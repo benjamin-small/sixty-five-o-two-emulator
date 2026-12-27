@@ -38,6 +38,17 @@ pub fn instruction(line: &Instruction) -> String {
     format!("{:04X}  {:<8} {mark}{line}", line.address, bytes.join(" "))
 }
 
+/// `0601  AD 34     .byte $AD, $34`, for bytes that aren't a whole instruction.
+pub fn data(address: u16, bytes: &[u8]) -> String {
+    let hex: Vec<String> = bytes.iter().map(|byte| format!("{byte:02X}")).collect();
+    format!("{address:04X}  {:<8}  {}", hex.join(" "), data_text(bytes))
+}
+
+fn data_text(bytes: &[u8]) -> String {
+    let values: Vec<String> = bytes.iter().map(|byte| format!("${byte:02X}")).collect();
+    format!(".byte {}", values.join(", "))
+}
+
 /// `     12  0200 = 05  write  write to memory`
 pub fn cycle(cycle: &BusCycle) -> String {
     format!(
@@ -74,6 +85,15 @@ pub fn instruction_json(line: &Instruction) -> Value {
         "bytes": line.bytes().collect::<Vec<u8>>(),
         "text": line.to_string(),
         "undocumented": line.opcode.undocumented,
+    })
+}
+
+pub fn data_json(address: u16, bytes: &[u8]) -> Value {
+    json!({
+        "address": address,
+        "bytes": bytes,
+        "text": data_text(bytes),
+        "undocumented": false,
     })
 }
 

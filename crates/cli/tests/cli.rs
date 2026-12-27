@@ -207,3 +207,52 @@ fn debug_explains_mistakes_and_carries_on() {
         );
     }
 }
+
+#[test]
+fn returning_to_the_same_address_is_not_an_endless_loop() {
+    // JSR $0604, BRK. At $0604, JSR $0607. At $0607, RTS: the first one returns
+    // to $0607 itself, the second to $0603.
+    let nested = program(
+        "nested-return.bin",
+        &[0x20, 0x04, 0x06, 0x00, 0x20, 0x07, 0x06, 0x60],
+    );
+    let result: Value = serde_json::from_str(&text(&["run", &nested, "--json"])).unwrap();
+    assert_eq!(result["stop"], "brk");
+    assert_eq!(result["registers"]["pc"], 0x0603);
+
+    let output = debug(&nested, "break 0603\ncontinue\n");
+    assert!(output.contains("Breakpoint."), "{output}");
+}
+
+#[test]
+fn a_branch_to_itself_is_an_endless_loop() {
+    let branch = program("branch-forever.bin", &[0xD0, 0xFE]); // BNE to itself
+    assert_eq!(stop_reason(&["run", &branch, "--json"]), "endless_loop");
+    let output = debug(&branch, "continue\n");
+    assert!(output.contains("jumps to itself"), "{output}");
+}
+
+#[test]
+fn the_cycle_limit_holds_in_the_middle_of_an_instruction() {
+    let store = program("limit.bin", &[0x85, 0x10, 0x00]); // STA $10 takes 3 cycles
+    let result: Value =
+        serde_json::from_str(&text(&["run", &store, "--json", "--max-cycles", "2"])).unwrap();
+    assert_eq!(result["stop"], "cycle_limit");
+    assert_eq!(result["cycles"], 2);
+
+    let trace = text(&["trace", &store, "--max-cycles", "2"]);
+    assert_eq!(trace.lines().count(), 1);
+}
+
+#[test]
+fn disasm_shows_a_cut_off_instruction_as_plain_bytes() {
+    let cut = program("cut.bin", &[0xE8, 0xAD, 0x34]); // INX, then LDA missing a byte
+    assert_eq!(
+        text(&["disasm", &cut]),
+        "0600  E8        INX\n0601  AD 34     .byte $AD, $34\n"
+    );
+    let json = text(&["disasm", &cut, "--json"]);
+    let last: Value = serde_json::from_str(json.lines().last().unwrap()).unwrap();
+    assert_eq!(last["bytes"], serde_json::json!([0xAD, 0x34]));
+    assert_eq!(last["text"], ".byte $AD, $34");
+}

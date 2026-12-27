@@ -4,10 +4,11 @@ use std::collections::BTreeSet;
 use std::io::{self, BufRead, Write};
 
 use emu6502_machine::cpu::disassemble;
-use emu6502_machine::{FlatMachine, Machine, Stop};
+use emu6502_machine::{FlatMachine, Machine};
 
 use crate::format;
 use crate::program::parse_address;
+use crate::run::{is_endless_loop, step_until};
 
 const HELP: &str = "\
 Moving:
@@ -178,21 +179,23 @@ impl Debugger {
     }
 
     fn resume(&mut self) -> String {
-        let breakpoints = &self.breakpoints;
-        let mut previous = self.machine.cpu.next_instruction();
-        let mut looping = false;
-        let stop = self.machine.run_until(CONTINUE_LIMIT, |machine| {
-            let Some(pc) = machine.cpu.next_instruction() else {
-                return false;
-            };
-            looping = previous.replace(pc) == Some(pc);
-            looping || breakpoints.contains(&pc)
-        });
-        let why = match stop {
-            Stop::Condition if looping => "This instruction jumps to itself forever.",
-            Stop::Condition => "Breakpoint.",
-            Stop::Jammed => "The processor jammed. Use jump or reset to free it.",
-            Stop::CycleLimit => "Still running after 100 million cycles. Paused.",
+        let end = self.machine.cpu.cycles + CONTINUE_LIMIT;
+        let why = loop {
+            let previous = self.machine.cpu.next_instruction();
+            step_until(&mut self.machine, end);
+            let cpu = &self.machine.cpu;
+            if cpu.is_jammed() {
+                break "The processor jammed. Use jump or reset to free it.";
+            } else if is_endless_loop(&self.machine, previous) {
+                break "This instruction jumps to itself forever.";
+            } else if cpu
+                .next_instruction()
+                .is_some_and(|pc| self.breakpoints.contains(&pc))
+            {
+                break "Breakpoint.";
+            } else if cpu.cycles >= end {
+                break "Still running after 100 million cycles. Paused.";
+            }
         };
         format!("{why}\n{}", self.position())
     }

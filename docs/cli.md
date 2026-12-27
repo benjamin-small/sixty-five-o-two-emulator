@@ -27,7 +27,7 @@ The last column shows the flags that are set, in the order N V D I Z C.
 | Option | Meaning |
 |---|---|
 | `--until <address>` | Stop before running the instruction there |
-| `--max-cycles <count>` | Stop after this many clock cycles. Default: 100 million |
+| `--max-cycles <count>` | Stop after this many clock cycles, even partway through an instruction. Default: 100 million |
 | `--run-brk` | Run BRK instructions instead of stopping at them |
 | `--json` | Print one JSON object |
 
@@ -77,7 +77,9 @@ For scripts and coding agents. All numbers are plain decimal integers.
 | `registers.flags` | `negative`, `overflow`, `decimal`, `interrupt_disable`, `zero`, `carry`, each true or false |
 
 `disasm --json` prints one object per line: `address`, `bytes`, `text` and
-`undocumented`. `trace --json` adds `cycle` and `registers` to each.
+`undocumented`. `trace --json` adds `cycle` and `registers` to each. If the file
+ends partway through an instruction, `disasm` shows the leftover bytes as
+`.byte`.
 
 `trace --cycles --json` prints one object per line: `cycle`, `address`,
 `value`, `write` and `stage`. The wording of `stage` may change between

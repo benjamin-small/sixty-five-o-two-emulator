@@ -2,7 +2,7 @@
 
 use std::io::{self, Write};
 
-use emu6502_machine::cpu::{disassemble, Mnemonic};
+use emu6502_machine::cpu::{disassemble, Mnemonic, Mode};
 use emu6502_machine::{FlatMachine, Machine};
 use serde_json::json;
 
@@ -43,10 +43,33 @@ impl Reason {
     }
 }
 
+/// Run to the end of the current instruction, or until the processor's cycle
+/// counter reaches `end`, even if that is partway through.
+pub fn step_until(machine: &mut FlatMachine, end: u64) {
+    while machine.cpu.cycles < end {
+        let done = machine.tick();
+        let cpu = &machine.cpu;
+        if cpu.is_jammed() || (cpu.is_between_instructions() && !done.stalled) {
+            return;
+        }
+    }
+}
+
+/// Whether the instruction that just ran from `previous` jumped to itself and
+/// will do so forever. Reaching the same address twice isn't enough: an RTS
+/// can return to itself and go somewhere else the next time.
+pub fn is_endless_loop(machine: &FlatMachine, previous: Option<u16>) -> bool {
+    machine.cpu.next_instruction().is_some_and(|pc| {
+        let opcode = machine.disassemble(pc).opcode;
+        previous == Some(pc) && (opcode.mnemonic == Mnemonic::JMP || opcode.mode == Mode::Relative)
+    })
+}
+
 /// Decides when a program is finished. Ask it before each instruction.
 struct Watcher<'a> {
     limits: &'a Limits,
-    first_cycle: u64,
+    /// The cycle count to stop at.
+    end: u64,
     previous: Option<u16>,
 }
 
@@ -54,7 +77,7 @@ impl<'a> Watcher<'a> {
     fn new(machine: &FlatMachine, limits: &'a Limits) -> Self {
         Self {
             limits,
-            first_cycle: machine.cpu.cycles,
+            end: machine.cpu.cycles.saturating_add(limits.max_cycles),
             previous: None,
         }
     }
@@ -69,12 +92,12 @@ impl<'a> Watcher<'a> {
                 return Some(Reason::Address);
             } else if is_brk && !self.limits.run_brk {
                 return Some(Reason::Brk);
-            } else if self.previous.replace(pc) == Some(pc) {
+            } else if is_endless_loop(machine, self.previous) {
                 return Some(Reason::EndlessLoop);
             }
+            self.previous = Some(pc);
         }
-        (machine.cpu.cycles - self.first_cycle >= self.limits.max_cycles)
-            .then_some(Reason::CycleLimit)
+        (machine.cpu.cycles >= self.end).then_some(Reason::CycleLimit)
     }
 }
 
@@ -89,7 +112,7 @@ pub fn run(
         if let Some(reason) = watcher.check(machine) {
             break reason;
         }
-        machine.step_instruction();
+        step_until(machine, watcher.end);
     };
 
     let cpu = &machine.cpu;
@@ -140,7 +163,7 @@ pub fn trace(
             let registers = format::registers(&machine.cpu);
             writeln!(out, "{:<32}{registers}", format::instruction(&line))?;
         }
-        machine.step_instruction();
+        step_until(machine, watcher.end);
     }
     Ok(())
 }
@@ -152,7 +175,18 @@ pub fn disasm(loaded: &Loaded, json: bool, out: &mut impl Write) -> io::Result<(
         if remaining == 0 {
             break;
         }
-        remaining = remaining.saturating_sub(line.opcode.len() as usize);
+        let len = line.opcode.len() as usize;
+        if len > remaining {
+            // The file ends partway through, so what follows isn't part of it.
+            let bytes: Vec<u8> = line.bytes().take(remaining).collect();
+            if json {
+                writeln!(out, "{}", format::data_json(line.address, &bytes))?;
+            } else {
+                writeln!(out, "{}", format::data(line.address, &bytes))?;
+            }
+            break;
+        }
+        remaining -= len;
         if json {
             writeln!(out, "{}", format::instruction_json(&line))?;
         } else {
