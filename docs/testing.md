@@ -2,7 +2,7 @@
 
 ## Current coverage
 
-Measured on 2026-12-27: **92.00% line coverage** across the workspace.
+Measured on 2026-12-27: **92.10% line coverage** across the workspace.
 Reproduce it with [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov):
 
 ```sh
