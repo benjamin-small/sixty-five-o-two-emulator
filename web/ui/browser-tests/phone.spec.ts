@@ -22,6 +22,20 @@ test("fits a phone, and a game can be started and played by touch", async ({ pag
   await expect.poll(() => variable(page, "heading")).toBe(LEFT);
 });
 
+for (const view of ["split", "inside"] as const) {
+  test(`${view} stacks its panels under a playable screen`, async ({ page }) => {
+    await open(page, view);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+    await expect(page.getByRole("button", { name: "Fire" })).toBeInViewport({ ratio: 1 });
+    const tops = await page.evaluate(() =>
+      ["Screen", "Speed and stepping", "Processor", "Code", "Bytes"].map(
+        (name) => document.querySelector(`section[aria-label="${name}"]`)!.getBoundingClientRect().top,
+      ),
+    );
+    expect(tops).toEqual([...tops].sort((one, other) => one - other));
+  });
+}
+
 test("a phone on its side has the controls beside the screen", async ({ page }) => {
   await page.setViewportSize({ width: 812, height: 375 });
   await open(page);

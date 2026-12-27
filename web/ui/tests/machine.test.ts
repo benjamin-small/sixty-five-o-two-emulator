@@ -187,3 +187,92 @@ test("ROMs that only work together wait for each other", async () => {
   expect(machine.c64).not.toBe(c64);
   expect(machine.romNames).toEqual({ kernal: "kernal.bin", basic: "basic.bin" });
 });
+
+test("a register changed while paused is used by the next instruction", () => {
+  machine.pause();
+  machine.c64.writeRam(0xc000, new Uint8Array([0x86, 0x02])); // STX $02
+  machine.setRegister("pc", 0xc000);
+  machine.setRegister("x", 0x10);
+  expect(machine.look.cpu.x).toBe(0x10);
+  machine.step("instruction");
+  expect(machine.c64.peek(2)).toBe(0x10);
+});
+
+test("changing PC starts cleanly there, even partway through an instruction", () => {
+  machine.pause();
+  while (machine.c64.nextInstruction() !== undefined) machine.step("cycle");
+  machine.setRegister("pc", 0xc000);
+  expect(machine.c64.nextInstruction()).toBe(0xc000);
+  expect(machine.look.at).toBe(0xc000);
+});
+
+test("changing PC frees a processor that locked up", async () => {
+  await machine.openFile(new File([new Uint8Array([0x00, 0xc0, 0x02])], "jam.prg"));
+  for (let i = 0; i < 5; i++) machine.refresh((now += 20));
+  expect(machine.lockedUp).toBe(true);
+  machine.setRegister("pc", 0xc100);
+  expect(machine.lockedUp).toBe(false);
+});
+
+test("a flag can be flipped, leaving the others alone", () => {
+  machine.pause();
+  const before = machine.look.cpu.flags;
+  machine.flipFlag("carry");
+  expect(machine.look.cpu.flags).toEqual({ ...before, carry: !before.carry });
+});
+
+test("any edit pauses first", () => {
+  expect(machine.running).toBe(true);
+  machine.setByte(0xc000, 1);
+  expect(machine.running).toBe(false);
+  expect(machine.c64.peek(0xc000)).toBe(1);
+  expect(machine.problem).toBe("");
+});
+
+test("says so when a changed byte is hidden behind a ROM", () => {
+  machine.startAtPrompt();
+  machine.setByte(0xe000, machine.c64.peek(0xe000) ^ 0xff);
+  expect(machine.problem).toMatch(/E000.*KERNAL ROM.*RAM underneath/);
+});
+
+test("knows which routines are busiest", () => {
+  for (let i = 0; i < 120; i++) machine.refresh((now += 1000 / 60));
+  const busiest = machine.profile.busiest(5);
+  expect(busiest.length).toBe(5);
+  expect(busiest.map(({ name }) => name)).toContain("draw_column");
+  expect(busiest[0].share).toBeGreaterThan(busiest[4].share);
+});
+
+test("what was touched keeps glowing while paused", () => {
+  for (let i = 0; i < 10; i++) machine.refresh((now += 1000 / 60));
+  machine.pause();
+  const lit = machine.heat.fetches.reduce((sum, level) => sum + level);
+  expect(lit).toBeGreaterThan(0);
+  for (let i = 0; i < 60; i++) machine.refresh((now += 1000 / 60));
+  expect(machine.heat.fetches.reduce((sum, level) => sum + level)).toBe(lit);
+});
+
+test("panels meant for reading change at most four times a second", () => {
+  const before = machine.steady;
+  for (let i = 0; i < 60; i++) machine.refresh((now += 1000 / 60));
+  expect(machine.steady - before).toBeLessThanOrEqual(4);
+  expect(machine.steady - before).toBeGreaterThanOrEqual(3);
+  machine.pause();
+  const paused = machine.steady;
+  machine.step("cycle");
+  expect(machine.steady).toBeGreaterThan(paused);
+});
+
+test("shows changes made from outside while paused", () => {
+  machine.pause();
+  machine.c64.change({ cpu: { a: 0x42 } });
+  for (let i = 0; i < 20; i++) machine.refresh((now += 1000 / 60));
+  expect(machine.look.cpu.a).toBe(0x42);
+});
+
+test("a panel that appears while paused is drawn straight away", () => {
+  machine.pause();
+  const drawn: boolean[] = [];
+  machine.onPaint((panels) => drawn.push(panels))();
+  expect(drawn).toEqual([true]);
+});

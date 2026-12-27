@@ -31,3 +31,14 @@ test("falls back to the area of memory outside the program", () => {
   expect(names.whereIs(0xe5cd, regions)).toBe("KERNAL ROM");
   expect(names.whereIs(0xc000, regions)).toBe("");
 });
+
+test("knows names both ways", () => {
+  expect(names.at(0x0805)).toBe("main");
+  expect(names.at(0x0806)).toBe("");
+  expect(names.at(0x02)).toBe("lives");
+  expect(names.find("lives")).toBe(0x02);
+  expect(names.find("LIVES")).toBe(0x02);
+  expect(names.find("nobody")).toBe(null);
+  expect(names.routineStart(0x0808)).toBe(0x0805);
+  expect(names.routineStart(0xe5cd)).toBe(null);
+});

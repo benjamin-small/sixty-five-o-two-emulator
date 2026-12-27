@@ -30,13 +30,13 @@ Each of the three parts is a pull request.
 
 ## 4. Looking inside (second pull request)
 
-- [ ] 4.1 Views as data, switching, and addresses that restore them
-- [ ] 4.2 Processor, code and busiest-routines panels
-- [ ] 4.3 Memory map and bytes, with reads, writes and running code told apart
-- [ ] 4.4 Bus and stack panels
-- [ ] 4.5 Changing registers, flags and memory
-- [ ] 4.6 Reduced motion, keyboard use, screen reader names and a flashing check in every view
-- [ ] 4.7 Speed check in the Inside view, screenshots for review, and docs
+- [x] 4.1 Views as data, switching, and addresses that restore them
+- [x] 4.2 Processor, code and busiest-routines panels
+- [x] 4.3 Memory map and bytes, with reads, writes and running code told apart
+- [x] 4.4 Bus and stack panels
+- [x] 4.5 Changing registers, flags and memory
+- [x] 4.6 Reduced motion, keyboard use, screen reader names and a flashing check in every view
+- [x] 4.7 Speed check in the Inside view, screenshots for review, and docs
 
 ## 5. Console (third pull request)
 

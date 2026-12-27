@@ -1,10 +1,8 @@
 <script lang="ts">
   import type { Machine, Step } from "../lib/machine.svelte";
-  import { describeSpeed, SLIDER_MAX, speedAt } from "../lib/speed";
+  import { describeSpeed, positionOf, SLIDER_MAX, speedAt } from "../lib/speed";
 
   let { machine }: { machine: Machine } = $props();
-
-  let position = $state(SLIDER_MAX);
 
   const STEPS: { step: Step; name: string; meaning: string }[] = [
     { step: "cycle", name: "Cycle", meaning: "One tick of the clock: one read or write" },
@@ -12,7 +10,7 @@
     { step: "frame", name: "Frame", meaning: "Until the picture is finished" },
   ];
 
-  const speed = $derived(describeSpeed(speedAt(position, machine.realTime), machine.realTime));
+  const speed = $derived(describeSpeed(machine.speed, machine.realTime));
 </script>
 
 <section aria-label="Speed and stepping">
@@ -38,8 +36,8 @@
       type="range"
       min="0"
       max={SLIDER_MAX}
-      bind:value={position}
-      oninput={() => (machine.speed = speedAt(position, machine.realTime))}
+      value={positionOf(machine.speed, machine.realTime)}
+      oninput={(event) => (machine.speed = speedAt(event.currentTarget.valueAsNumber, machine.realTime))}
       aria-valuetext={speed}
     />
   </div>

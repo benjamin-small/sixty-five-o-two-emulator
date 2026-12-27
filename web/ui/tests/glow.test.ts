@@ -25,3 +25,14 @@ test("fades over a third of a second, however often it is redrawn", () => {
   expect(once.reads[0]).toBeCloseTo(0.05, 3);
   expect(often.reads[0]).toBeCloseTo(once.reads[0], 3);
 });
+
+test("can glow byte by byte, and goes fully dark", () => {
+  const glow = new Glow(0x10000);
+  const counts = none();
+  counts.reads[0x1234] = 1;
+  glow.light(counts);
+  expect(glow.reads[0x1234]).toBe(1);
+  expect(glow.reads[0x1235]).toBe(0);
+  glow.fade(2000);
+  expect(glow.reads[0x1234]).toBe(0);
+});

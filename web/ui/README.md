@@ -34,13 +34,32 @@ pnpm test:browser   # the real page, in three browsers
 | `src/lib/machine.svelte.ts` | The running C64, and everything about how it runs. Start here. |
 | `src/lib/clock.ts` | How many cycles are due |
 | `src/lib/input.ts` | Keys and touches into a joystick and C64 keys |
-| `src/lib/names.ts` | Addresses into routine names |
-| `src/lib/glow.ts` | What the memory strip lights up |
+| `src/lib/views.ts` | Which panels each view has, and where. Add a view here. |
+| `src/lib/page.svelte.ts` | The view and the bytes someone is looking at |
+| `src/lib/names.ts` | Addresses into routine names, and back |
+| `src/lib/listing.ts` | The code around the current instruction |
+| `src/lib/profile.ts` | Which routines are busiest |
+| `src/lib/stack.ts` | What is on the stack |
+| `src/lib/glow.ts` | What lights up in the memory strip and map |
 | `src/components` | One file for each part of the page |
 | `src/app.css` | Colors and sizes, light and dark |
 | `browser-tests` | Tests that drive the page as a person would |
 
 Panels read from `Machine` and keep no emulator state of their own.
+
+## Views
+
+Play, Split and Inside show the same running C64. The address says which one is
+open, and which bundled program, so a link can open anywhere:
+`#view=inside&program=pellet-eater`.
+
+To change something, click a register, a flag or a byte. The C64 pauses, and
+carries on from your change when you press Resume. By keyboard, Tab to the
+bytes, move with the arrow keys, and type the new value.
+
+To add a panel, write a component that takes `machine`, add its name to
+`PanelName`, place it in a view, and draw it in `App.svelte`. If it shows a lot
+to read, have it follow `machine.steady`, which changes at a readable pace.
 
 In the browser's developer console, `c64` is the running machine. Try
 `c64.busWrite(0xD020, 2)` for a red border, or see

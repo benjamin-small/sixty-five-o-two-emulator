@@ -13,6 +13,7 @@
   --ran: #2b7a4b;
   --read: #2b67ad;
   --written: #b5502f;
+  --dot: #d3c6b5;
   --bezel: #1c1a18;
   --shadow: 0 1px 2px rgb(60 40 20 / 0.07);
 
@@ -20,6 +21,7 @@
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --small: 0.875rem;
   --large: 1.375rem;
+  --row: 1.5rem;
 
   --panel-radius: 14px;
   --button-radius: 9px;
@@ -38,6 +40,7 @@
     --ran: #7fcb98;
     --read: #86b4f0;
     --written: #e39a74;
+  --dot: #343d4a;
     --bezel: #0b0d10;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
   }
@@ -54,6 +57,12 @@ body {
   background: var(--page);
   color: var(--text);
   font: 1rem/1.5 var(--sans);
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
 }
 
 h1,
@@ -100,6 +109,46 @@ button:hover,
 .button:focus-within {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* The line at the top of a panel: what it is, and a note about it. */
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
+  margin-bottom: 0.375rem;
+  font-size: var(--small);
+}
+
+.heading h2 {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.heading p {
+  color: var(--muted);
+}
+
+/*
+ * A panel that shows as many rows as there is room for. `--rows` is the fewest
+ * it needs, and exactly how many it gets when the page can scroll.
+ */
+.panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.625rem 1.125rem 0.75rem;
+}
+
+.rows {
+  flex: 1 1 0;
+  min-height: calc(var(--rows) * var(--row));
+  overflow: hidden;
+  font-size: var(--small);
 }
 
 .starting {

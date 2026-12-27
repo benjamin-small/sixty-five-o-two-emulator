@@ -3,7 +3,7 @@
   import type { Machine } from "../lib/machine.svelte";
   import TouchControls from "./TouchControls.svelte";
 
-  let { machine }: { machine: Machine } = $props();
+  let { machine, fit = false }: { machine: Machine; /** Fill the space given, instead of the window. */ fit?: boolean } = $props();
 
   let frame: HTMLDivElement;
   let canvas: HTMLCanvasElement;
@@ -51,7 +51,8 @@
   );
 </script>
 
-<section aria-label="Screen">
+<section class={{ fit }} aria-label="Screen">
+  <div class="space">
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <div
     class="frame"
@@ -70,6 +71,7 @@
   >
     <canvas bind:this={canvas} {width} {height}></canvas>
     <div class="beam" bind:this={beam} hidden style:width="{(8 / width) * 100}%" style:height="{100 / height}%"></div>
+  </div>
   </div>
 
   <TouchControls {machine} />
@@ -99,7 +101,7 @@
   .frame {
     position: relative;
     /* As large as fits with the deck below it still in view. */
-    width: max(min(100%, 20rem), min(100%, (100vh - 25rem) * 384 / 272));
+    width: max(min(100%, 20rem), min(100%, (100vh - 25.1rem) * 384 / 272));
     margin: 0 auto;
     overflow: hidden;
     border-radius: var(--panel-radius);
@@ -110,6 +112,29 @@
   .frame:focus {
     outline: 3px solid var(--accent);
     outline-offset: 2px;
+  }
+
+  .fit {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .fit .space {
+    display: grid;
+    flex: 1 1 0;
+    min-height: 11rem;
+    place-items: center;
+    container-type: size;
+  }
+
+  .fit .frame {
+    width: min(100cqw, 100cqh * 384 / 272);
+  }
+
+  .fit .goal {
+    display: none;
   }
 
   canvas {
@@ -182,9 +207,12 @@
       width: 100%;
     }
 
-    .frame {
+    .space {
       grid-row: 1;
       grid-column: 2;
+    }
+
+    .frame {
       width: min(100%, (100vh - 5rem) * 384 / 272);
     }
 

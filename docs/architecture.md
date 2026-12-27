@@ -46,6 +46,14 @@ works out how many cycles are due from the time that has passed, runs them, and
 tells the panels to redraw. Panels read from it and keep no machine state of
 their own, so a new panel or view can't get out of step.
 
+The page has three views: Play, Split and Inside. Each is only a list, in
+`src/lib/views.ts`, of which panels go where. `Page` in `src/lib/page.svelte.ts`
+holds what someone has chosen to look at, and keeps the address in step, so
+that `#view=inside&program=pellet-eater` opens there. Changing the view never
+touches the C64. Things that move, such as the memory map, redraw on every
+refresh. Panels meant for reading change at most four times a second at full
+speed, and at once when paused.
+
 ## Rules
 
 **Open to apps.** Everything inside is readable and changeable between clock
