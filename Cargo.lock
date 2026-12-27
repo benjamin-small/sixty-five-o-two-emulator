@@ -177,8 +177,11 @@ name = "emu6502-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "emu6502-c64",
  "emu6502-cpu",
  "emu6502-machine",
+ "emu6502-roms",
+ "png",
  "serde_json",
 ]
 

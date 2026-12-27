@@ -16,6 +16,9 @@ path = "src/main.rs"
 
 [dependencies]
 emu6502-cpu = { path = "../cpu" }
+emu6502-c64 = { path = "../c64" }
 emu6502-machine = { path = "../machine" }
+emu6502-roms = { path = "../roms" }
 clap = { version = "4", features = ["derive"] }
+png = "0.18"
 serde_json = "1"

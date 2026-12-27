@@ -4,10 +4,9 @@ use std::collections::BTreeSet;
 use std::io::{self, BufRead, Write};
 
 use emu6502_machine::cpu::disassemble;
-use emu6502_machine::{FlatMachine, Machine};
 
 use crate::format;
-use crate::program::parse_address;
+use crate::program::{parse_address, Target};
 use crate::run::{is_endless_loop, step_until};
 
 const HELP: &str = "\
@@ -36,7 +35,7 @@ Numbers are hexadecimal, except counts. Enter repeats the last command.";
 const CONTINUE_LIMIT: u64 = 100_000_000;
 
 pub struct Debugger {
-    machine: FlatMachine,
+    target: Target,
     breakpoints: BTreeSet<u16>,
 }
 
@@ -44,9 +43,9 @@ pub struct Debugger {
 type Reply = Result<String, String>;
 
 impl Debugger {
-    pub fn new(machine: FlatMachine) -> Self {
+    pub fn new(target: Target) -> Self {
         Self {
-            machine,
+            target,
             breakpoints: BTreeSet::new(),
         }
     }
@@ -82,26 +81,29 @@ impl Debugger {
             ("help" | "h" | "?", _) => Ok(HELP.into()),
             ("step" | "s", _) => {
                 for _ in 0..count(arguments.first(), 1)? {
-                    self.machine.step_instruction();
+                    self.target.machine.step_instruction();
                 }
                 Ok(self.position())
             }
             ("tick" | "t", _) => {
                 let mut lines = Vec::new();
                 for _ in 0..count(arguments.first(), 1)? {
-                    lines.push(format::cycle(&self.machine.tick()));
+                    lines.push(format::cycle(&self.target.machine.tick()));
                 }
-                lines.push(format::registers(&self.machine.cpu));
+                lines.push(format::registers(self.target.machine.cpu()));
                 Ok(lines.join("\n"))
             }
             ("continue" | "c", _) => Ok(self.resume()),
             ("jump" | "j", [target]) => {
-                self.machine.cpu.jump_to(parse_address(target)?);
+                self.target
+                    .machine
+                    .cpu_mut()
+                    .jump_to(parse_address(target)?);
                 Ok(self.position())
             }
             ("reset", _) => {
-                self.machine.reset();
-                self.machine.step_instruction();
+                self.target.machine.reset();
+                self.target.machine.step_instruction();
                 Ok(self.position())
             }
 
@@ -112,20 +114,21 @@ impl Debugger {
             ("dis" | "d", _) => {
                 let start = match arguments.first() {
                     Some(start) => parse_address(start)?,
-                    None => self.machine.cpu.pc,
+                    None => self.target.machine.cpu().pc,
                 };
-                let lines: Vec<String> = disassemble(start, |address| self.machine.peek(address))
-                    .take(count(arguments.get(1), 10)?)
-                    .map(|line| format::instruction(&line))
-                    .collect();
+                let lines: Vec<String> =
+                    disassemble(start, |address| self.target.machine.peek(address))
+                        .take(count(arguments.get(1), 10)?)
+                        .map(|line| format::instruction(&line))
+                        .collect();
                 Ok(lines.join("\n"))
             }
             ("stack", _) => {
-                let used = 0xFF - self.machine.cpu.sp as usize;
+                let used = 0xFF - self.target.machine.cpu().sp as usize;
                 if used == 0 {
                     return Ok("The stack is empty.".into());
                 }
-                Ok(self.memory(0x0100 + self.machine.cpu.sp as u16 + 1, used))
+                Ok(self.memory(0x0100 + self.target.machine.cpu().sp as u16 + 1, used))
             }
 
             ("set", [name, value]) => {
@@ -138,7 +141,8 @@ impl Debugger {
                     .iter()
                     .map(|text| parse_byte(text))
                     .collect::<Result<_, _>>()?;
-                self.machine
+                self.target
+                    .machine
                     .load(start, &bytes)
                     .map_err(|error| error.to_string())?;
                 Ok(self.memory(start, bytes.len()))
@@ -151,7 +155,7 @@ impl Debugger {
                 let lines: Vec<String> = self
                     .breakpoints
                     .iter()
-                    .map(|&address| format::instruction(&self.machine.disassemble(address)))
+                    .map(|&address| format::instruction(&self.target.machine.disassemble(address)))
                     .collect();
                 Ok(lines.join("\n"))
             }
@@ -179,14 +183,14 @@ impl Debugger {
     }
 
     fn resume(&mut self) -> String {
-        let end = self.machine.cpu.cycles + CONTINUE_LIMIT;
+        let end = self.target.machine.cpu().cycles + CONTINUE_LIMIT;
         let why = loop {
-            let previous = self.machine.cpu.next_instruction();
-            step_until(&mut self.machine, end);
-            let cpu = &self.machine.cpu;
+            let previous = self.target.machine.cpu().next_instruction();
+            step_until(self.target.machine.as_mut(), end);
+            let cpu = self.target.machine.cpu();
             if cpu.is_jammed() {
                 break "The processor jammed. Use jump or reset to free it.";
-            } else if is_endless_loop(&self.machine, previous) {
+            } else if is_endless_loop(&self.target, previous) {
                 break "This instruction jumps to itself forever.";
             } else if cpu
                 .next_instruction()
@@ -201,7 +205,7 @@ impl Debugger {
     }
 
     fn set(&mut self, name: &str, value: &str) -> Result<(), String> {
-        let cpu = &mut self.machine.cpu;
+        let cpu = self.target.machine.cpu_mut();
         let switch = match name {
             "a" | "x" | "y" | "sp" => {
                 let register = match name {
@@ -238,7 +242,7 @@ impl Debugger {
 
     /// The registers, and what the processor will do next.
     fn position(&self) -> String {
-        let cpu = &self.machine.cpu;
+        let cpu = self.target.machine.cpu();
         let registers = format::registers(cpu);
         if cpu.is_jammed() {
             return format!("{registers}\nJammed.");
@@ -253,14 +257,14 @@ impl Debugger {
                 cpu.current.stage.describe()
             );
         }
-        let line = self.machine.disassemble(cpu.pc);
+        let line = self.target.machine.disassemble(cpu.pc);
         format!("{registers}\n{}", format::instruction(&line))
     }
 
     /// Rows of 16 bytes, with their characters.
     fn memory(&self, start: u16, count: usize) -> String {
         let bytes: Vec<u8> = (0..count.min(0x10000))
-            .map(|offset| self.machine.peek(start.wrapping_add(offset as u16)))
+            .map(|offset| self.target.machine.peek(start.wrapping_add(offset as u16)))
             .collect();
         let rows: Vec<String> = bytes
             .chunks(16)

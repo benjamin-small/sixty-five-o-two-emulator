@@ -256,3 +256,136 @@ fn disasm_shows_a_cut_off_instruction_as_plain_bytes() {
     assert_eq!(last["bytes"], serde_json::json!([0xAD, 0x34]));
     assert_eq!(last["text"], ".byte $AD, $34");
 }
+
+/// LDA #$02, STA $D020, STA $0400, then JMP to itself, behind `10 SYS 2064`.
+fn c64_program(name: &str, extra: &[u8]) -> String {
+    let mut bytes = vec![0x01, 0x08, 0x0B, 0x08, 10, 0, 0x9E];
+    bytes.extend(b" 2064\0\0\0");
+    bytes.resize(2 + 0x0F, 0);
+    bytes.extend([0xA9, 2, 0x8D, 0x20, 0xD0, 0x8D, 0x00, 0x04]);
+    bytes.extend(extra);
+    let end = 0x0801 + bytes.len() as u16 - 2;
+    bytes.extend([0x4C, end as u8, (end >> 8) as u8]);
+    program(name, &bytes)
+}
+
+#[test]
+fn debug_loads_a_c64_program_and_stops_at_its_first_instruction() {
+    let file = c64_program("debug-c64.prg", &[]);
+    let output = emu6502(
+        &["debug", &file, "--machine", "c64"],
+        "step 2\nmem d020 1\nregs\n",
+    );
+    let output = String::from_utf8(output.stdout).unwrap();
+    let first = output.lines().nth(2).unwrap();
+    assert_eq!(first, "0810  A9 02     LDA #$02");
+    assert!(output.contains("D020  F2"), "{output}");
+}
+
+#[test]
+fn a_c64_program_waiting_in_a_loop_is_not_finished() {
+    // An interrupt may still take it out of the loop.
+    let file = c64_program("run-c64.prg", &[]);
+    let arguments = ["run", &file, "--machine", "c64", "--json"];
+    let limit = ["--max-cycles", "5000"];
+    let result: Value = serde_json::from_str(&text(&[&arguments[..], &limit].concat())).unwrap();
+    assert_eq!(result["stop"], "cycle_limit");
+    assert_eq!(result["cycles"], 5000, "not counting the C64 starting up");
+    assert_eq!(result["registers"]["a"], 2);
+}
+
+#[test]
+fn trace_runs_c64_programs() {
+    let file = c64_program("trace-c64.prg", &[]);
+    let until = ["--machine", "c64", "--until", "0818"];
+    let output = text(&[&["trace", &file][..], &until].concat());
+    assert_eq!(output.lines().count(), 3, "{output}");
+}
+
+#[test]
+fn c64_programs_can_be_raw_bytes_with_an_address() {
+    let file = program("raw-c64.bin", &[0xA2, 7, 0x00]);
+    let on_c64 = ["run", &file, "--machine", "c64"];
+    let output = text(&[&on_c64[..], &["--load", "c000"]].concat());
+    assert!(
+        output.contains("$C002") && output.contains("X=07"),
+        "{output}"
+    );
+    assert!(failure(&on_c64).contains("--load"));
+}
+
+#[test]
+fn screen_prints_25_rows_of_40_characters() {
+    let output = text(&["screen", &c64_program("text.prg", &[])]);
+    let rows: Vec<&str> = output.lines().collect();
+    assert_eq!(rows.len(), 25);
+    assert!(rows.iter().all(|row| row.chars().count() == 40));
+    assert!(rows[0].starts_with('B'), "{output}");
+    assert!(output.contains("READY."));
+}
+
+/// The red, green and blue of every pixel in a PNG file.
+fn pixels(file: &str) -> Vec<u8> {
+    let bytes = std::fs::read(file).unwrap();
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    decoder.set_transformations(png::Transformations::EXPAND);
+    let mut reader = decoder.read_info().unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    reader.next_frame(&mut pixels).unwrap();
+    pixels
+}
+
+#[test]
+fn screen_saves_a_png() {
+    let picture = program("screen.png", &[]);
+    let file = c64_program("picture.prg", &[]);
+    text(&["screen", &file, "--frames", "3", "--png", &picture]);
+    let pixels = pixels(&picture);
+    assert_eq!(pixels.len(), 384 * 272 * 3);
+    assert_eq!(pixels[..3], [0x68, 0x37, 0x2B], "a red border");
+}
+
+#[test]
+fn screen_warns_about_hardware_we_do_not_have() {
+    let file = c64_program("sprites.prg", &[0x8D, 0x15, 0xD0]);
+    let output = emu6502(&["screen", &file], "");
+    assert!(output.status.success());
+    let warning = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        warning.contains("sprites") && !warning.contains("sound"),
+        "{warning}"
+    );
+    let quiet = emu6502(&["screen", &c64_program("plain.prg", &[])], "");
+    assert_eq!(quiet.stderr, b"");
+}
+
+#[test]
+fn a_rom_of_the_wrong_size_is_explained() {
+    let rom = program("short.rom", &[0; 100]);
+    let file = c64_program("rom.prg", &[]);
+    let message = failure(&["screen", &file, "--kernal", &rom]);
+    for part in ["short.rom", "100", "8192"] {
+        assert!(message.contains(part), "{message}");
+    }
+}
+
+#[test]
+fn users_can_supply_their_own_roms() {
+    let mut characters = emu6502_roms::CHARACTERS.to_vec();
+    characters[2 * 8..][..8].fill(0xFF); // B becomes a solid block
+    let rom = program("characters.rom", &characters);
+    let picture = program("characters.png", &[]);
+    let file = c64_program("own-rom.prg", &[]);
+
+    // The program puts a B in the top left corner of the text.
+    let corner_is_solid = |options: &[&str]| {
+        text(&[&["screen", &file, "--png", &picture], options].concat());
+        let corner = (35 * 384 + 32) * 3;
+        let pixels = pixels(&picture);
+        let row = &pixels[corner..][..8 * 3];
+        row.chunks(3).all(|pixel| pixel == &row[..3])
+    };
+    assert!(corner_is_solid(&["--characters", &rom]));
+    assert!(!corner_is_solid(&[]));
+    assert!(failure(&["run", &file, "--characters", &rom]).contains("--machine c64"));
+}
