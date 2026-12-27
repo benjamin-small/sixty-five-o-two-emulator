@@ -227,6 +227,20 @@ impl Bus for C64 {
     }
 }
 
+/// How the processor reaches everything else while the video chip has the bus.
+/// It is paused, and the chips can't hear it, so its reads have no effect.
+struct CutOff<'a>(&'a mut C64);
+
+impl Bus for CutOff<'_> {
+    fn read(&mut self, address: u16) -> u8 {
+        self.0.peek(address)
+    }
+
+    fn write(&mut self, address: u16, value: u8) {
+        self.0.write(address, value);
+    }
+}
+
 impl Machine for C64 {
     fn cpu(&self) -> &Cpu {
         &self.cpu
@@ -256,7 +270,11 @@ impl Machine for C64 {
         // To the processor, the rest of the machine is its bus. Take it out
         // for a moment so that both can be changed.
         let mut cpu = core::mem::take(&mut self.cpu);
-        let cycle = cpu.tick(self);
+        let cycle = if self.vic.has_bus() {
+            cpu.tick(&mut CutOff(self))
+        } else {
+            cpu.tick(self)
+        };
         self.cpu = cpu;
         self.activity.record(cycle);
         cycle

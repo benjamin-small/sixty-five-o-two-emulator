@@ -36,11 +36,15 @@ A frame SHALL last 312 lines of 63 clock cycles.
 - **THEN** 19,656 cycles pass
 
 ### Requirement: Shared bus
-On each line where the chip fetches a new row of characters, it SHALL pause the processor as a real C64 does, with writes already under way allowed to finish.
+On each line where the chip fetches a new row of characters, it SHALL pause the processor as a real C64 does, with writes already under way allowed to finish. While the video chip has the bus, reads the paused processor repeats SHALL NOT affect other chips.
 
 #### Scenario: Slower while drawing text
 - **WHEN** the same loop runs with the screen on and then blanked
 - **THEN** it completes fewer rounds per frame with the screen on, by the amount the paused cycles account for
+
+#### Scenario: Timer event during a pause
+- **WHEN** a program's read of `$DC0D` is paused and a timer runs out while the video chip has the bus
+- **THEN** the read reports that event when it completes
 
 ### Requirement: Line interrupt
 The chip SHALL interrupt the processor when drawing reaches a line the program chose, if enabled.

@@ -389,3 +389,20 @@ fn users_can_supply_their_own_roms() {
     assert!(!corner_is_solid(&[]));
     assert!(failure(&["run", &file, "--characters", &rom]).contains("--machine c64"));
 }
+
+#[test]
+fn trace_leaves_out_instructions_an_interrupt_put_off() {
+    // Long enough for the KERNAL's timer to interrupt, with each NOP run once
+    let mut code = vec![0xEA; 10_000];
+    code.push(0x00);
+    let file = program("interrupted.bin", &code);
+    let output = text(&["trace", &file, "--machine", "c64", "--load", "4000"]);
+    let (ours, handler): (Vec<&str>, Vec<&str>) = output
+        .lines()
+        .partition(|line| ("4000".."6711").contains(&&line[..4]));
+    assert!(!handler.is_empty(), "it was interrupted");
+    let mut once = ours.clone();
+    once.dedup_by_key(|line| line[..4].to_string());
+    assert_eq!(ours.len(), once.len());
+    assert!(ours.len() >= 10_000);
+}
