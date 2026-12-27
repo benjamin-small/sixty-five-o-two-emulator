@@ -38,6 +38,6 @@
 
 ## 6. Verify
 
-- [ ] 6.1 Full SingleStepTests suite and Dormann's functional test pass locally and in CI
+- [x] 6.1 Full SingleStepTests suite and Dormann's functional test pass locally and in CI
 - [x] 6.2 Speed benchmark with recording on, and measured coverage, in `docs/testing.md`
-- [ ] 6.3 Library crates build for wasm32; tests pass on Linux, macOS and Windows
+- [x] 6.3 Library crates build for wasm32; tests pass on Linux, macOS and Windows
