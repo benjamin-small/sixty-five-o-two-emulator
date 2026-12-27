@@ -45,6 +45,20 @@ jobs:
         env:
           OPENSPEC_TELEMETRY: "0"
 
+  cpu-suites:
+    name: full CPU suites
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v6
+        with:
+          path: .cache/test-suites
+          key: test-suites-${{ hashFiles('scripts/fetch-test-suites.sh') }}
+      - run: ./scripts/fetch-test-suites.sh
+      - run: cargo test --release -p emu6502-cpu --test full_suites -- --ignored
+
   msrv:
     name: oldest supported Rust
     runs-on: ubuntu-latest

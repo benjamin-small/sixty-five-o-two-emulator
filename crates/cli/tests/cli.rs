@@ -1,0 +1,209 @@
+//! Runs the real `emu6502` program, as a person or script would.
+
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::{Command, Output, Stdio};
+
+use serde_json::Value;
+
+fn emu6502(arguments: &[&str], input: &str) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_emu6502"))
+        .args(arguments)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // A command that never reads its input may already have exited.
+    let _ = child.stdin.take().unwrap().write_all(input.as_bytes());
+    child.wait_with_output().unwrap()
+}
+
+fn text(arguments: &[&str]) -> String {
+    let output = emu6502(arguments, "");
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{errors}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+fn failure(arguments: &[&str]) -> String {
+    let output = emu6502(arguments, "");
+    assert!(!output.status.success());
+    String::from_utf8(output.stderr).unwrap()
+}
+
+fn debug(file: &str, commands: &str) -> String {
+    let output = emu6502(&["debug", file], commands);
+    assert!(output.status.success());
+    String::from_utf8(output.stdout).unwrap()
+}
+
+fn fibonacci() -> String {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/fibonacci.prg");
+    path.to_str().unwrap().into()
+}
+
+/// Write a raw program to a file of its own.
+fn program(name: &str, bytes: &[u8]) -> String {
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    std::fs::write(&path, bytes).unwrap();
+    path.to_str().unwrap().into()
+}
+
+fn stop_reason(arguments: &[&str]) -> Value {
+    let result: Value = serde_json::from_str(&text(arguments)).unwrap();
+    result["stop"].clone()
+}
+
+#[test]
+fn run_says_why_it_stopped_and_shows_the_registers() {
+    let output = text(&["run", &fibonacci()]);
+    assert!(output.contains("Stopped at $061B"), "{output}");
+    assert!(output.contains("reached BRK"), "{output}");
+    assert!(output.contains("A=E9 X=0C"), "{output}");
+}
+
+#[test]
+fn run_can_answer_in_json() {
+    let result: Value = serde_json::from_str(&text(&["run", &fibonacci(), "--json"])).unwrap();
+    assert_eq!(result["stop"], "brk");
+    assert_eq!(result["registers"]["a"], 0xE9);
+    assert_eq!(result["registers"]["pc"], 0x061B);
+    assert_eq!(result["registers"]["flags"]["zero"], true);
+    assert!(result["cycles"].as_u64().unwrap() > 200);
+}
+
+#[test]
+fn run_stops_for_every_reason_it_promises() {
+    let forever = program("forever.bin", &[0x4C, 0x00, 0x06]);
+    let jam = program("jam.bin", &[0x02]);
+    let two_step = program("two-step.bin", &[0xEA, 0x4C, 0x00, 0x06]);
+    assert_eq!(stop_reason(&["run", &forever, "--json"]), "endless_loop");
+    assert_eq!(stop_reason(&["run", &jam, "--json"]), "jammed");
+    assert_eq!(
+        stop_reason(&["run", &two_step, "--json", "--max-cycles", "100"]),
+        "cycle_limit"
+    );
+    assert_eq!(
+        stop_reason(&["run", &fibonacci(), "--json", "--until", "$060C"]),
+        "address"
+    );
+}
+
+#[test]
+fn trace_prints_each_instruction_with_the_registers_before_it() {
+    let output = text(&["trace", &fibonacci()]);
+    let lines: Vec<&str> = output.lines().collect();
+    assert!(lines[0].starts_with("0600  A9 00"), "{}", lines[0]);
+    assert!(lines[0].contains("LDA #$00"), "{}", lines[0]);
+    assert!(lines[3].contains("A=01"), "{}", lines[3]);
+}
+
+#[test]
+fn trace_can_print_each_clock_cycle() {
+    let output = text(&["trace", &fibonacci(), "--cycles", "--until", "0605"]);
+    let lines: Vec<&str> = output.lines().collect();
+    assert_eq!(lines.len(), 6);
+    assert_eq!(lines[5], "       5  0200 = 00  write  write to memory");
+
+    let json = text(&[
+        "trace",
+        &fibonacci(),
+        "--cycles",
+        "--until",
+        "0605",
+        "--json",
+    ]);
+    let last: Value = serde_json::from_str(json.lines().last().unwrap()).unwrap();
+    assert_eq!(last["address"], 0x0200);
+    assert_eq!(last["write"], true);
+}
+
+#[test]
+fn disasm_lists_the_example_as_its_source_says() {
+    let source = include_str!("../../../examples/fibonacci.s");
+    let expected: Vec<String> = source
+        .lines()
+        .filter_map(|line| {
+            let code = line.split(';').next().unwrap().trim();
+            let code = code.strip_prefix("loop:").unwrap_or(code).trim();
+            (!code.is_empty() && !code.starts_with('*')).then(|| code.replace("loop", "$060C"))
+        })
+        .collect();
+    let listing = text(&["disasm", &fibonacci(), "--json"]);
+    let actual: Vec<String> = listing
+        .lines()
+        .map(|line| {
+            let line: Value = serde_json::from_str(line).unwrap();
+            line["text"].as_str().unwrap().to_string()
+        })
+        .collect();
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn raw_files_load_where_you_say() {
+    let raw = program("raw.bin", &[0xA2, 0x00, 0xE8]);
+    assert_eq!(
+        text(&["disasm", &raw]),
+        "0600  A2 00     LDX #$00\n0602  E8        INX\n"
+    );
+    assert!(text(&["disasm", &raw, "--load", "0xC000"]).starts_with("C000  A2 00"));
+}
+
+#[test]
+fn problems_are_explained() {
+    assert!(failure(&["run", "no-such-file.prg"]).contains("cannot read no-such-file.prg"));
+    let big = program("big.bin", &[0; 32]);
+    assert!(failure(&["run", &big, "--load", "FFF0"]).contains("past the end of memory"));
+    let short = program("short.prg", &[0]);
+    assert!(failure(&["run", &short]).contains("too short"));
+    assert!(failure(&["run", &big, "--load", "pizza"]).contains("not a hexadecimal address"));
+}
+
+#[test]
+fn debug_can_change_a_register_and_see_the_effect() {
+    let output = debug(
+        &program("store.bin", &[0xA9, 0x05, 0x85, 0x10]),
+        "step\nset a 42\nstep\nmem 10 1\nquit\n",
+    );
+    assert!(output.contains("0010  42"), "{output}");
+}
+
+#[test]
+fn debug_runs_to_breakpoints() {
+    let output = debug(&fibonacci(), "break 0616\ncontinue\ncontinue\nregs\n");
+    assert!(output.contains("Breakpoint."), "{output}");
+    assert!(output.contains("A=02 X=01"), "{output}");
+}
+
+#[test]
+fn debug_can_step_one_cycle_and_rewrite_code() {
+    let output = debug(&fibonacci(), "tick\npoke 0601 7\ntick\ndis 0600 1\n");
+    assert!(output.contains("read value"), "{output}");
+    assert!(output.contains("A=07"), "{output}");
+    assert!(output.contains("LDA #$07"), "{output}");
+}
+
+#[test]
+fn debug_explains_mistakes_and_carries_on() {
+    let output = debug(
+        &fibonacci(),
+        "dance\nset q 1\nset z 7\nmem\nstep many\ndelete 1234\nstack\nset x 9\n",
+    );
+    for expected in [
+        "Unknown command 'dance'",
+        "no register or flag called 'q'",
+        "z can only be 0 or 1",
+        "not how mem works",
+        "'many' is not a count",
+        "no breakpoint at $1234",
+        "The stack is empty.",
+        "X=09",
+    ] {
+        assert!(
+            output.contains(expected),
+            "missing {expected:?} in {output}"
+        );
+    }
+}

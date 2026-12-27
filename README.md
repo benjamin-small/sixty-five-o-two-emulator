@@ -11,8 +11,10 @@ It is built for learning and playing. The goal is a web page where you land on
 a game already running on an emulated Commodore 64, then slow it down until
 you are watching the processor think.
 
-**Status: early.** The processor is being built now. There is no web page or
-screen yet. See the [roadmap](docs/ROADMAP.md).
+**Status: early.** The processor works and matches the real chip on every
+clock cycle of 2.5 million public test cases. You can use it from Rust or the
+command line. There is no web page or screen yet; see the
+[roadmap](docs/ROADMAP.md).
 
 ## Getting started
 
@@ -21,9 +23,32 @@ Requires Rust 1.87 or newer.
 ```sh
 git clone https://github.com/benjamin-small/sixty-five-o-two-emulator
 cd sixty-five-o-two-emulator
-cargo test
-cargo run -p emu6502-cli
+cargo run -p emu6502-cli -- run examples/fibonacci.prg
+cargo run -p emu6502-cli -- debug examples/fibonacci.prg
 ```
+
+The second command opens a prompt where you can step through the program and
+change anything as it runs. [docs/cli.md](docs/cli.md) covers the rest.
+
+## Using the library
+
+```rust
+use emu6502_machine::{FlatMachine, Machine};
+
+// LDA #$05, then STA $10
+let mut machine = FlatMachine::with_program(0x0600, &[0xA9, 0x05, 0x85, 0x10])?;
+
+machine.step_instruction();
+assert_eq!(machine.cpu.a, 5);
+
+machine.cpu.a = 42; // reach in and change it
+machine.step_instruction();
+assert_eq!(machine.peek(0x10), 42);
+```
+
+Call `machine.tick()` instead to move one clock cycle at a time. It returns
+what happened on the bus. `machine.cpu.current` shows the instruction in
+progress, and `machine.cpu.next_access()` says what the next cycle will do.
 
 ## How it fits together
 
@@ -47,6 +72,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## More
 
+- [Command line tool](docs/cli.md)
 - [Architecture](docs/architecture.md)
 - [Roadmap, and what we can legally bundle](docs/ROADMAP.md)
 - [Testing](docs/testing.md)

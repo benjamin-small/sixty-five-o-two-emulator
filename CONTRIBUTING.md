@@ -31,7 +31,8 @@ cargo test --workspace
 cargo build -p emu6502-cpu -p emu6502-machine --target wasm32-unknown-unknown
 ```
 
-The last command needs `rustup target add wasm32-unknown-unknown`.
+The last command needs `rustup target add wasm32-unknown-unknown`. If you
+changed `crates/cpu`, also run the [full CPU suites](docs/testing.md#the-full-cpu-suites).
 
 Keep pull requests focused, and include tests and docs for changed behavior.
 Never add ROMs or games you don't have the right to publish; the
