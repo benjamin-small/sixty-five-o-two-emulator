@@ -10,8 +10,11 @@ const LONGEST_WORK_MS = 50;
 /** Refreshes that take longer than this update the panels less often. */
 const BUSY_MS = 12;
 const SLICE = 5_000;
-/** The bundled games draw their graphics first. Skip to where they begin. */
-const HEAD_START_SECONDS = 0.6;
+/**
+ * The bundled games prepare their graphics, then wait for you to get ready.
+ * Skip that, so that the page opens on something moving.
+ */
+const HEAD_START_SECONDS = 1.9;
 /** With less motion asked for, how often the panels change. */
 const CALM_UPDATE_MS = 500;
 

@@ -130,3 +130,11 @@ test("letting go of everything happens at once", () => {
   expect(joystick.left).toBe(false);
   expect(keys.size).toBe(0);
 });
+
+test("leaving the screen lets go of the keys, but not a touch button", () => {
+  input.keyDown(press("ArrowLeft"), 0);
+  input.push("fire", 0); // Touching a button is what takes the focus away.
+  input.releaseKeys();
+  expect(joystick.left).toBe(false);
+  expect(joystick.fire).toBe(true);
+});

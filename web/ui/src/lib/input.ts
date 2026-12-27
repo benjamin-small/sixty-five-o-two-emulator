@@ -107,6 +107,16 @@ export class Input {
     }
   }
 
+  /** Let go of the keys now, but not the touch buttons. */
+  releaseKeys(): void {
+    for (const [by, targets] of this.#holding) {
+      if (by.startsWith("touch ")) continue;
+      this.#holding.delete(by);
+      for (const target of targets) this.#holds.get(target)?.by.delete(by);
+    }
+    for (const [target, hold] of this.#holds) if (hold.by.size === 0) this.#drop(target);
+  }
+
   /** Let go of everything now. */
   releaseAll(): void {
     this.#holding.clear();

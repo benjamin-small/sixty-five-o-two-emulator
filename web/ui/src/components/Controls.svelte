@@ -30,10 +30,11 @@
     {/each}
   </div>
 
-  <label class="speed">
-    <span>Speed</span>
-    <output>{speed}</output>
+  <div class="speed">
+    <label for="speed">Speed</label>
+    <output for="speed">{speed}</output>
     <input
+      id="speed"
       type="range"
       min="0"
       max={SLIDER_MAX}
@@ -41,7 +42,7 @@
       oninput={() => (machine.speed = speedAt(position, machine.realTime))}
       aria-valuetext={speed}
     />
-  </label>
+  </div>
 </section>
 
 <style>
@@ -60,7 +61,7 @@
   }
 
   .group span,
-  .speed span,
+  .speed label,
   output {
     color: var(--muted);
     font-size: var(--small);

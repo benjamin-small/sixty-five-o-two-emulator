@@ -11,21 +11,21 @@ Each of the three parts is a pull request.
 
 ## 2. Playable page (first pull request)
 
-- [ ] 2.1 `web/ui` in Svelte and TypeScript, with color and type tokens for light and dark
-- [ ] 2.2 Clock that keeps real speed at any refresh rate, tested without a browser
-- [ ] 2.3 Screen, keyboard, joystick and touch controls
-- [ ] 2.4 Play view: register strip, memory strip, speed, pause and stepping
-- [ ] 2.5 Program picker, own files and ROMs, and notices about missing hardware
-- [ ] 2.6 About panel with credits, licenses and source links
+- [x] 2.1 `web/ui` in Svelte and TypeScript, with color and type tokens for light and dark
+- [x] 2.2 Clock that keeps real speed at any refresh rate, tested without a browser
+- [x] 2.3 Screen, keyboard, joystick and touch controls
+- [x] 2.4 Play view: register strip, memory strip, speed, pause and stepping
+- [x] 2.5 Program picker, own files and ROMs, and notices about missing hardware
+- [x] 2.6 About panel with credits, licenses and source links
 
 ## 3. Put it online (first pull request)
 
-- [ ] 3.1 Browser tests: opens on a moving game, starts on Space, keeps speed when slowed four times, makes no outside requests
-- [ ] 3.2 CI job for the API, the page and its browser tests
-- [ ] 3.3 Fix the overlapping animals in Pellet Eater, unless already done
-- [ ] 3.4 Review screenshots of the page at desktop and phone sizes, light and dark
-- [ ] 3.5 Publishing workflow, GitHub Pages turned on, and the link in the README's introduction
-- [ ] 3.6 Update architecture, testing, roadmap and contributing docs, and `AGENTS.md`
+- [x] 3.1 Browser tests: opens on a moving game, starts on Space, keeps speed when slowed four times, makes no outside requests
+- [x] 3.2 CI job for the API, the page and its browser tests
+- [x] 3.3 Fix the overlapping animals in Pellet Eater, unless already done
+- [x] 3.4 Review screenshots of the page at desktop and phone sizes, light and dark
+- [x] 3.5 Publishing workflow, GitHub Pages turned on, and the link in the README's introduction
+- [x] 3.6 Update architecture, testing, roadmap and contributing docs, and `AGENTS.md`
 - [ ] 3.7 Check by hand in Safari, Firefox and on a real phone, and have a person play a game
 
 ## 4. Looking inside (second pull request)

@@ -1,0 +1,36 @@
+import { expect, test } from "@playwright/test";
+import { open, playBegins, variable } from "./helpers";
+
+test("fits a phone, and a game can be started and played by touch", async ({ page }) => {
+  await open(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  const screen = (await page.getByRole("application").boundingBox())!;
+  expect(screen.x).toBeGreaterThanOrEqual(0);
+  expect(screen.x + screen.width).toBeLessThanOrEqual(375);
+
+  // The game and its controls are on screen together, without scrolling.
+  const fire = page.getByRole("button", { name: "Fire" });
+  await expect(fire).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Down" })).toBeInViewport({ ratio: 1 });
+
+  await fire.tap();
+  await playBegins(page);
+
+  const LEFT = 3;
+  const left = (await page.getByRole("button", { name: "Left" }).boundingBox())!;
+  await page.touchscreen.tap(left.x + left.width / 2, left.y + left.height / 2);
+  await expect.poll(() => variable(page, "heading")).toBe(LEFT);
+});
+
+test("a phone on its side has the controls beside the screen", async ({ page }) => {
+  await page.setViewportSize({ width: 812, height: 375 });
+  await open(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(812);
+  for (const part of [
+    page.getByRole("application"),
+    page.getByRole("button", { name: "Down" }),
+    page.getByRole("button", { name: "Fire" }),
+  ]) {
+    await expect(part).toBeInViewport({ ratio: 1 });
+  }
+});

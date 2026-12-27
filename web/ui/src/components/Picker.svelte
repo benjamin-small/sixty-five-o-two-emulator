@@ -82,8 +82,8 @@
           <span>{title}, {size}</span>
           <span class="file">{machine.romNames[name] ?? "Built in"}</span>
           <label class="button">
-            Choose<span class="unseen"> a {title} file</span>
-            <input class="unseen" type="file" onchange={(event) => useRom(name, event)} />
+            Choose
+            <input class="unseen" type="file" aria-label="Choose a {title} file" onchange={(event) => useRom(name, event)} />
           </label>
         </li>
       {/each}

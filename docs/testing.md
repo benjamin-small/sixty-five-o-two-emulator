@@ -38,6 +38,21 @@ cargo llvm-cov --workspace --summary-only
   bundled file matches its source. Whether it is fun needs a person.
 - **The command line tool**, by running the real program.
 
+The JavaScript API and the web page have tests of their own, which need the
+tools in [`web/ui`](../web/ui/README.md):
+
+- **The JavaScript API**, in Node.js: every chip's state read and written, bad
+  names and values refused, and the C64 surviving any number put into it.
+- **The page's logic**, without a browser: keeping time at any refresh rate,
+  keys and touch, speeds, and running programs.
+- **The page itself**, in Chromium, Firefox and Safari's engine, WebKit. It opens
+  on a moving game, starts one with Space or a touch, steps, takes your own
+  files, and asks no other site for anything. It must also keep within 2% of
+  real speed for ten seconds with the browser slowed down four times. CI skips
+  the slowing down, as its computers are slow enough.
+
+A real phone, and whether the page is pleasant to use, need a person.
+
 To add or change a video test program, edit its source and run
 `./scripts/vice/make-references.sh`. It needs Docker, and runs VICE and an
 assembler in a container. Do the same after changing how Pellet Eater plays.
@@ -87,8 +102,7 @@ That is the flat machine. The whole C64, which also runs its chips and draws:
 | Native | 31 times a real C64 | 32 times |
 | WebAssembly, in Node.js | 25 times | 26 times |
 
-The WebAssembly figures come from a throwaway harness; the web build will
-bring its own. For the native ones:
+The WebAssembly figures come from a throwaway harness. For the native ones:
 
 ```sh
 cargo run --release -p emu6502-machine --example speed

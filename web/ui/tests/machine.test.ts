@@ -142,3 +142,10 @@ test("gives up time it can't keep up with, and says so", () => {
 test("the running machine is a real C64 from the API", () => {
   expect(machine.c64).toBeInstanceOf(C64);
 });
+
+test("a game is already moving when the page opens", () => {
+  const { c64 } = new Machine();
+  const before = c64.wholePicture();
+  for (let frame = 0; frame < 25; frame++) c64.runFrame();
+  expect(c64.wholePicture()).not.toEqual(before);
+});

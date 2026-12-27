@@ -65,7 +65,7 @@
     onfocus={() => (focused = true)}
     onblur={() => {
       focused = false;
-      machine.input.releaseAll();
+      machine.input.releaseKeys();
     }}
   >
     <canvas bind:this={canvas} {width} {height}></canvas>
@@ -170,6 +170,27 @@
   input {
     margin: 0;
     accent-color: var(--accent);
+  }
+
+  /* A phone on its side: the controls go either side of the screen. */
+  @media (any-pointer: coarse) and (max-height: 30rem) and (orientation: landscape) {
+    section {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 0 1rem;
+      width: 100%;
+    }
+
+    .frame {
+      grid-row: 1;
+      grid-column: 2;
+      width: min(100%, (100vh - 5rem) * 384 / 272);
+    }
+
+    .below {
+      grid-column: 1 / -1;
+    }
   }
 
   @media (hover: none) and (pointer: coarse) {

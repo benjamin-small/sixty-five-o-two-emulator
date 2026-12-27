@@ -44,7 +44,9 @@
   ];
 </script>
 
-<div class="touch" role="group" aria-label="Joystick">
+<!-- Touching these leaves the screen focused, so that its keys still work. -->
+<!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
+<div class="touch" role="group" aria-label="Joystick" onmousedown={(event) => event.preventDefault()}>
   <!-- The buttons inside work by keyboard; this follows a sliding thumb. -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
@@ -102,6 +104,21 @@
   @media (any-pointer: coarse) {
     .touch {
       display: flex;
+    }
+  }
+
+  /* A phone on its side: see Screen.svelte, which places these. */
+  @media (any-pointer: coarse) and (max-height: 30rem) and (orientation: landscape) {
+    .touch {
+      display: contents;
+    }
+
+    .pad {
+      grid-column: 1;
+    }
+
+    .fire {
+      grid-column: 3;
     }
   }
 

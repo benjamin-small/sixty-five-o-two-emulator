@@ -1,0 +1,60 @@
+name: Pages
+
+# Publish the web page each time main changes.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build the page
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack@0.15.0
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/ui/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/ui/pnpm-lock.yaml
+      - run: wasm-pack build crates/wasm --target web
+      - run: pnpm install --frozen-lockfile
+        working-directory: web/ui
+      - run: pnpm build
+        working-directory: web/ui
+        env:
+          VITE_BASE: /sixty-five-o-two-emulator/
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web/ui/dist
+
+  deploy:
+    name: publish to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

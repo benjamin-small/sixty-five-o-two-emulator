@@ -18,8 +18,7 @@ crates/wasm             |                      |
                    crates/cpu        6502 and disassembler, knows only a Bus
 ```
 
-Each layer depends only on the ones below it. `crates/wasm` and `web/ui` arrive
-with their milestone; see [ROADMAP.md](ROADMAP.md).
+Each layer depends only on the ones below it.
 
 ## Inside the C64
 
@@ -34,6 +33,18 @@ because they have a different license.
 Every chip is a public field: `c64.vic`, `c64.cia1`, `c64.cia2`, `c64.port` for
 the memory banking, `c64.keyboard` and the two joysticks. `c64.unsupported`
 lists what a program used that isn't emulated yet.
+
+## The web page
+
+`crates/wasm` turns the C64 into a JavaScript class. It copies each chip's state
+out as a plain object and puts changes back. If the library gains a field that
+JavaScript can't see, the build fails.
+
+The page in `web/ui` uses only that class. One object, `Machine` in
+`src/lib/machine.svelte.ts`, owns the running C64. On each screen refresh it
+works out how many cycles are due from the time that has passed, runs them, and
+tells the panels to redraw. Panels read from it and keep no machine state of
+their own, so a new panel or view can't get out of step.
 
 ## Rules
 
