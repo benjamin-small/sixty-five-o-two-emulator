@@ -86,6 +86,9 @@ test("in keyboard mode everything types", () => {
 test("characters that need shift on a C64 hold it", () => {
   input.setMode("keyboard");
   input.keyDown(press("Quote", '"'), 0);
+  // Shift goes down first, so the C64 can't see the key without it.
+  expect([...keys]).toEqual(["LeftShift"]);
+  input.settle(2 * FRAME);
   expect([...keys].sort()).toEqual(["LeftShift", "Two"]);
   // Letting go of shift first changes what the browser calls the key.
   input.keyUp(press("Quote", "'"), 10 * FRAME);
@@ -101,17 +104,29 @@ test("keys the C64 names differently", () => {
     ["F1", ["F1"]], ["F2", ["F1", "LeftShift"]], ["Home", ["Home"]],
   ] as const) {
     input.keyDown(press(code), (now += 10 * FRAME));
+    input.settle((now += 2 * FRAME));
     expect([...keys].sort(), code).toEqual(expected);
     input.keyUp(press(code), (now += 10 * FRAME));
     expect(keys.size, code).toBe(0);
   }
 });
 
+test("shift comes up before the next key goes down", () => {
+  input.setMode("keyboard");
+  input.keyDown(press("Quote", '"'), 0);
+  input.settle(2 * FRAME);
+  input.keyDown(press("KeyH", "h"), 3 * FRAME);
+  input.settle(5 * FRAME);
+  expect(keys.size).toBe(0);
+  input.settle(7 * FRAME);
+  expect([...keys]).toEqual(["H"]);
+});
+
 test("a key held down gives way to another that shares its C64 key", () => {
   input.setMode("keyboard");
   input.keyDown(press("ArrowRight"), 0);
   input.keyDown(press("ArrowLeft"), 5 * FRAME);
-  expect(keys.size).toBe(0);
+  expect([...keys]).toEqual(["LeftShift"]);
   input.settle(7 * FRAME);
   expect([...keys].sort()).toEqual(["CursorRight", "LeftShift"]);
   input.keyUp(press("ArrowRight"), 20 * FRAME);

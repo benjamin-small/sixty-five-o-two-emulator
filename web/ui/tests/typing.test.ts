@@ -94,3 +94,30 @@ test("a letter tapped while another is still down is typed once, and so is the o
 test("a whole line arriving at once is typed in order", () => {
   expect(type(LINE, { every: 0, held: 0 })).toBe(LINE);
 });
+
+test("it makes no difference where the C64 is in reading its keyboard", () => {
+  const { c64 } = machine;
+  // A timer has it look at its keys, a column at a time, once in this many cycles.
+  const SCAN = c64.cia1.timer_a.latch + 1;
+  expect(SCAN).toBeGreaterThan(15_000);
+  // Shift changes before each of these, and two of them are the same key.
+  const text = '"H"2';
+  const wrong: string[] = [];
+  for (let offset = 0; offset < SCAN; offset += 150) {
+    // Only what is typed this time should be on the screen.
+    c64.writeRam(0x0400, new Uint8Array(1000).fill(0x20));
+    c64.run(SCAN - (c64.cpu.cycles % SCAN) + offset);
+    for (const key of text) {
+      const press = { code: key, key, ctrlKey: false, metaKey: false, altKey: false, repeat: false };
+      machine.input.keyDown(press, c64.cpu.cycles);
+      machine.input.keyUp(press, c64.cpu.cycles);
+    }
+    for (const end = c64.cpu.cycles + 500_000; c64.cpu.cycles < end; ) {
+      c64.run(487);
+      machine.input.settle(c64.cpu.cycles);
+    }
+    const typed = shown().replace(/[^\x21-\x7e]/g, "");
+    if (typed !== text) wrong.push(`${offset}: ${typed}`);
+  }
+  expect(wrong).toEqual([]);
+}, 20_000);

@@ -23,8 +23,13 @@ export interface Controls {
  */
 const FRAME = 63 * 312;
 const SHORTEST_PRESS = 3 * FRAME;
-/** How long a key stays up before going down again, to count as two presses. */
+/**
+ * How long a change needs before the next key goes down, so the C64 has read
+ * all its keys since. It reads them a column at a time, a little more often
+ * than once a frame.
+ */
 const SHORTEST_GAP = 2 * FRAME;
+const SHIFT: Target = "key LeftShift";
 
 const JOYSTICK: Record<string, Way> = {
   ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
@@ -81,6 +86,7 @@ export class Input {
   #waiting: Press[] = [];
   /** When the last key went down. */
   #typedAt = -Infinity;
+  #shiftWentDown = -Infinity;
   /** When each key last came up. */
   #cameUp = new Map<Target, number>();
 
@@ -155,6 +161,7 @@ export class Input {
   releaseAll(): void {
     this.#waiting = [];
     this.#typedAt = -Infinity;
+    this.#shiftWentDown = -Infinity;
     this.#cameUp.clear();
     this.#holding.clear();
     for (const target of [...this.#holds.keys()]) this.#drop(target);
@@ -180,7 +187,14 @@ export class Input {
       const stays = target !== key && next.targets.includes(target);
       if (target.startsWith("key ") && !stays) this.#lift(target, cycles);
     }
-    if (cycles < (this.#cameUp.get(key) ?? -Infinity) + SHORTEST_GAP) return;
+    // Shift changes first, or the C64 could see this key with the last one's.
+    if (next.targets.includes(SHIFT) && !this.#holds.has(SHIFT)) {
+      this.#holds.set(SHIFT, { by: new Set([next.by]), since: cycles });
+      this.#apply(SHIFT, true);
+      this.#shiftWentDown = cycles;
+    }
+    const cameUp = (target: Target) => this.#cameUp.get(target) ?? -Infinity;
+    if (cycles < Math.max(cameUp(key), cameUp(SHIFT), this.#shiftWentDown) + SHORTEST_GAP) return;
 
     this.#waiting.shift();
     this.#typedAt = cycles;
