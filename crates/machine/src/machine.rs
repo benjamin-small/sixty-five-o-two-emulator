@@ -1,0 +1,169 @@
+//! What every machine can do.
+
+use core::fmt;
+
+use emu6502_cpu::{BusCycle, Cpu, Instruction};
+
+use crate::Activity;
+
+/// A named stretch of memory, for labelling addresses in an app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Region {
+    /// What the area is for, such as `"Stack"`.
+    pub name: &'static str,
+    /// Its first address.
+    pub start: u16,
+    /// Its last address.
+    pub end: u16,
+}
+
+impl Region {
+    /// Whether an address is in this area.
+    pub fn contains(&self, address: u16) -> bool {
+        (self.start..=self.end).contains(&address)
+    }
+}
+
+/// Why [`Machine::run_until`] stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stop {
+    /// The app's condition became true.
+    Condition,
+    /// The cycle limit was reached first.
+    CycleLimit,
+    /// The processor hit a JAM opcode and locked up.
+    Jammed,
+}
+
+/// A program that would run past the end of memory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LoadError {
+    /// Where loading was meant to start.
+    pub address: u16,
+    /// How many bytes the program has.
+    pub len: usize,
+}
+
+impl fmt::Display for LoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} bytes at ${:04X} would run past the end of memory at $FFFF",
+            self.len, self.address
+        )
+    }
+}
+
+impl core::error::Error for LoadError {}
+
+/// A whole machine: a processor and whatever is wired to it.
+///
+/// Nothing here is hidden. `cpu_mut` hands you the processor to change as you
+/// like, `peek` and `poke` reach memory directly, and each machine's own
+/// fields are public too.
+///
+/// Machines are plain data. To save one, `clone()` it; to go back, assign the
+/// clone. Running again from a saved machine always gives the same result.
+pub trait Machine {
+    /// The processor.
+    fn cpu(&self) -> &Cpu;
+    /// The processor, to change.
+    fn cpu_mut(&mut self) -> &mut Cpu;
+
+    /// Run one clock cycle and return what happened on the bus.
+    fn tick(&mut self) -> BusCycle;
+    /// Press the reset button. Memory keeps its contents.
+    fn reset(&mut self);
+
+    /// Look at a byte. Never changes anything.
+    fn peek(&self, address: u16) -> u8;
+    /// Change a byte directly, without the side effects of a real write.
+    fn poke(&mut self, address: u16, value: u8);
+    /// Read as the processor would, side effects included.
+    fn bus_read(&mut self, address: u16) -> u8;
+    /// Write as the processor would, side effects included.
+    fn bus_write(&mut self, address: u16, value: u8);
+
+    /// The machine's memory areas, in address order.
+    fn regions(&self) -> &[Region];
+    /// What the processor has been touching.
+    fn activity(&self) -> &Activity;
+    /// The activity record, to clear or adjust.
+    fn activity_mut(&mut self) -> &mut Activity;
+
+    /// Copy a program into memory. Changes nothing if it doesn't fit.
+    fn load(&mut self, address: u16, program: &[u8]) -> Result<(), LoadError> {
+        if address as usize + program.len() > 0x10000 {
+            return Err(LoadError {
+                address,
+                len: program.len(),
+            });
+        }
+        for (target, &byte) in (address..=0xFFFF).zip(program) {
+            self.poke(target, byte);
+        }
+        Ok(())
+    }
+
+    /// Run until the current instruction finishes, or for one whole
+    /// instruction if between two. Returns the number of cycles taken.
+    ///
+    /// Servicing an interrupt counts as one step. Stops early if the processor
+    /// jams, or is still paused by other hardware after 256 cycles.
+    fn step_instruction(&mut self) -> u32 {
+        for taken in 1..=256 {
+            let done = self.tick();
+            let cpu = self.cpu();
+            if cpu.is_jammed() || (cpu.is_between_instructions() && !done.stalled) {
+                return taken;
+            }
+        }
+        256
+    }
+
+    /// Run a number of clock cycles.
+    fn run_cycles(&mut self, cycles: u64) {
+        for _ in 0..cycles {
+            self.tick();
+        }
+    }
+
+    /// Run until `condition` is true, checking after every cycle. At least one
+    /// cycle always runs, so calling this again moves on from a breakpoint.
+    ///
+    /// For a breakpoint, compare with
+    /// [`next_instruction`](Cpu::next_instruction), which is only set when an
+    /// instruction is about to begin:
+    ///
+    /// ```
+    /// # use emu6502_machine::{FlatMachine, Machine};
+    /// # let mut machine = FlatMachine::with_program(0x0600, &[0xEA, 0xEA, 0xEA]).unwrap();
+    /// machine.run_until(1_000, |m| m.cpu.next_instruction() == Some(0x0602));
+    /// assert_eq!(machine.cpu.pc, 0x0602);
+    /// ```
+    fn run_until(&mut self, max_cycles: u64, mut condition: impl FnMut(&Self) -> bool) -> Stop
+    where
+        Self: Sized,
+    {
+        for _ in 0..max_cycles {
+            self.tick();
+            if condition(self) {
+                return Stop::Condition;
+            }
+            if self.cpu().is_jammed() {
+                return Stop::Jammed;
+            }
+        }
+        Stop::CycleLimit
+    }
+
+    /// The instruction at an address, ready to print.
+    fn disassemble(&self, address: u16) -> Instruction {
+        Instruction::read(address, |address| self.peek(address))
+    }
+
+    /// The memory area an address is in.
+    fn region_at(&self, address: u16) -> Option<&Region> {
+        self.regions().iter().find(|area| area.contains(address))
+    }
+}

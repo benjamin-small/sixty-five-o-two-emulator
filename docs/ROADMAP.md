@@ -9,7 +9,7 @@ approved before they are built.
 | # | Result | State |
 |---|---|---|
 | 0 | Public repository with specs, docs and CI | Done |
-| 1 | Cycle-accurate CPU, disassembler, flat-RAM machine, command line tool | In progress: `add-cpu-core` |
+| 1 | Cycle-accurate CPU, disassembler, flat-RAM machine, command line tool | Done |
 | 2 | Playable C64 core: character graphics, keyboard and joystick, timers, and our own maze game, Pellet Eater | Planned |
 | 3 | Web page with three switchable views (Play, Split, Inside), Pellet Eater, and loading your own file | Planned |
 | 4 | Our own alien shooter, and BASIC. Then the public beta | Planned |

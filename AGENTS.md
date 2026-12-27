@@ -22,6 +22,16 @@ cargo build -p emu6502-cpu -p emu6502-machine --target wasm32-unknown-unknown
 OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@2.4.2 validate --all --strict
 ```
 
+If you changed `crates/cpu`, also run the full suites:
+
+```sh
+./scripts/fetch-test-suites.sh   # about 1 GB, once
+cargo test --release -p emu6502-cpu --test full_suites -- --ignored
+```
+
+`emu6502 run|trace|disasm --json` is a quick way to check a program's behavior;
+see `docs/cli.md`.
+
 ## Constraints
 
 - Library crates stay `no_std` with no runtime dependencies.

@@ -5,7 +5,7 @@
 /// On the stack the flags travel as one byte laid out `NV1BDIZC`. Bit 5 is
 /// always 1, and B is not a stored flag: it only records whether the byte was
 /// pushed by an instruction (1) or by a hardware interrupt (0).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct Flags {
     /// N: bit 7 of the last result.
     pub negative: bool,
