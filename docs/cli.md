@@ -24,6 +24,8 @@ emu6502 debug game.prg --machine c64
 The C64 starts up first, then the program is loaded, and cycles are counted from
 its first instruction. A program that begins with a BASIC line such as
 `10 SYS 2064` starts at that address. Files that aren't `.prg` need `--load`.
+One that starts where a ROM or the chips would hide it, such as `$A000`, runs
+with them switched out.
 
 The C64 comes with the free Open ROMs. To use ROM files you own instead, pass
 `--kernal`, `--basic` and `--characters`. A KERNAL usually needs the BASIC ROM
@@ -99,7 +101,8 @@ $ emu6502 screen game.prg
 | `--frames <count>` | How many frames to run first; a second has 50. Default: 50 |
 | `--png <file>` | Save the picture as a PNG instead, 384 by 272 pixels |
 
-Programs that draw their own character shapes may not read as text. If a program
+Programs that draw their own character shapes may not read as text, and one that
+has switched the screen off prints blank rows. If a program
 uses sprites, bitmap graphics or sound, which aren't emulated yet, `screen` says
 so on standard error.
 

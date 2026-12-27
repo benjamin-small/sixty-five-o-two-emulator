@@ -168,11 +168,10 @@ impl Time {
         /// Add one in decimal. Returns whether it reached `limit` and
         /// started over.
         fn add(part: &mut u8, limit: u8) -> bool {
-            *part += if *part & 0x0F == 9 { 7 } else { 1 };
-            let over = *part >= limit;
-            if over {
-                *part = 0;
-            }
+            // An app may have put any value here, even one with no room to grow.
+            let next = part.saturating_add(if *part & 0x0F == 9 { 7 } else { 1 });
+            let over = next >= limit;
+            *part = if over { 0 } else { next };
             over
         }
         if add(&mut self.tenths, 0x10)
@@ -465,6 +464,8 @@ impl Cia {
             0x8 => time.tenths = value & 0x0F,
             0x9 => time.seconds = value & 0x7F,
             0xA => time.minutes = value & 0x7F,
+            // A quirk of the chip: writing 12 to the clock swaps AM and PM.
+            _ if value & 0x1F == 0x12 && !sets_alarm => time.hours = value & 0x9F ^ 0x80,
             _ => time.hours = value & 0x9F,
         }
         if !sets_alarm {

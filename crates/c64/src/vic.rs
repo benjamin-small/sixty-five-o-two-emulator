@@ -99,6 +99,9 @@ pub struct Vic {
     pub cycle: u8,
     /// How many frames have been finished.
     pub frame: u64,
+    /// The value of `frame` when characters were last drawn where the border
+    /// didn't cover them.
+    pub last_text_frame: Option<u64>,
     /// Interrupts that have happened and not been cleared. Bit 0 is for
     /// reaching the chosen line; the others need sprites or a light pen.
     pub interrupts: u8,
@@ -162,6 +165,7 @@ impl Default for Vic {
             line: 0,
             cycle: 0,
             frame: 0,
+            last_text_frame: None,
             interrupts: 0,
             line_matched: false,
             screen_enabled: false,
@@ -237,6 +241,19 @@ impl Vic {
         self.bus_requested > 0
     }
 
+    /// Whether the chip has the bus, which cuts the processor off from
+    /// everything else.
+    pub fn has_bus(&self) -> bool {
+        self.bus_requested > 3
+    }
+
+    /// Whether the picture has characters in it, from this frame or the one
+    /// before. It has none if the program has switched the screen off.
+    pub fn shows_text(&self) -> bool {
+        self.last_text_frame
+            .is_some_and(|frame| frame >= self.frame.saturating_sub(1))
+    }
+
     /// Where in the picture the next pixels will appear, as the x and y of the first
     /// of 8 pixels. `None` while the beam is outside the picture.
     pub fn beam(&self) -> Option<(usize, usize)> {
@@ -253,7 +270,6 @@ impl Vic {
             self.line += 1;
             if self.line >= LINES {
                 self.line = 0;
-                self.frame += 1;
                 self.screen_enabled = false;
                 self.row_start = 0;
             }
@@ -292,7 +308,12 @@ impl Vic {
                     self.character_line = (self.character_line + 1) & 0b111;
                 }
             }
-            63 => self.check_vertical_border(),
+            63 => {
+                self.check_vertical_border();
+                if self.line == LINES - 1 {
+                    self.frame += 1;
+                }
+            }
             _ => {}
         }
         if (16..=55).contains(&self.cycle) {
@@ -315,7 +336,7 @@ impl Vic {
     /// Fetch the next character of the row, and its color.
     fn fetch_character(&mut self, memory: &VideoMemory) {
         let column = self.column as usize % 40;
-        if self.bus_requested <= 3 {
+        if !self.has_bus() {
             // The processor still has the bus, so the chip sees nothing.
             self.row_characters[column] = 0xFF;
             self.row_colors[column] = 0x0F;
@@ -330,6 +351,9 @@ impl Vic {
         let extended = self.control_1(0x40);
         let mut cell = Cell::default();
         let address = if self.displaying {
+            if !self.vertical_border {
+                self.last_text_frame = Some(self.frame);
+            }
             let column = self.column as usize % 40;
             cell.character = self.row_characters[column];
             cell.color = self.row_colors[column];

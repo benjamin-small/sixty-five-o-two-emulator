@@ -43,11 +43,15 @@ With the bundled system ROMs, the C64 SHALL start up to a prompt and accept typi
 - **THEN** the screen shows a prompt, and keys pressed afterwards appear on it
 
 ### Requirement: Loading C64 programs
-The C64 SHALL load a `.prg` at the address in its first two bytes and start it. If the program begins with a BASIC line holding `SYS` and an address, it SHALL start there; otherwise it SHALL start where it was loaded.
+The C64 SHALL load a `.prg` at the address in its first two bytes and start it. If the program loads at `$0801` and begins with a BASIC line holding `SYS` and an address, it SHALL start there; otherwise it SHALL start where it was loaded, with any ROM or chips that hide that address switched out.
 
 #### Scenario: Program with a BASIC line
 - **WHEN** a program loads at `$0801` with the line `10 SYS 2064`
 - **THEN** it starts running at `$0810`
+
+#### Scenario: Program under a ROM
+- **WHEN** a program without a BASIC line loads at `$A000`
+- **THEN** the processor runs the program and not the BASIC ROM
 
 ### Requirement: Report unsupported hardware
 The C64 SHALL record when a program uses sprites, bitmap graphics or sound, which this version does not emulate, and let apps read that record.

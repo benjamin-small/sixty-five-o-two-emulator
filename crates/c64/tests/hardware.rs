@@ -291,10 +291,10 @@ fn saving_and_going_back_gives_the_same_result() {
 #[test]
 fn a_frame_is_19656_cycles() {
     let mut c64 = C64::new(open_roms());
-    assert_eq!(c64.run_frame(|_| false), Some(Stop::FrameDone));
-    let before = c64.cpu.cycles;
-    assert_eq!(c64.run_frame(|_| false), Some(Stop::FrameDone));
-    assert_eq!(c64.cpu.cycles - before, 19_656);
+    for frame in 1..=3 {
+        assert_eq!(c64.run_frame(|_| false), Some(Stop::FrameDone));
+        assert_eq!(c64.cpu.cycles, frame * 19_656, "after frame {frame}");
+    }
 
     let stop = c64.run_frame(|c64| c64.vic.line == 100);
     assert_eq!(stop, Some(Stop::Condition));
@@ -383,4 +383,120 @@ fn poke_changes_a_running_timer() {
     assert_eq!(c64.cia1.timer_a.counter, before - 10, "it carries on");
     c64.poke(0xDC03, 0xF0);
     assert_eq!(c64.cia1.direction_b, 0xF0);
+}
+
+#[test]
+fn a_paused_read_waits_for_the_bus_before_reaching_a_chip() {
+    // LDA $DC0D, JMP back to it, with the screen on so that the video chip
+    // pauses the processor
+    let mut c64 = with_code(&[0xAD, 0x0D, 0xDC, 0x4C, 0x00, 0x10]);
+    c64.cpu.flags.interrupt_disable = true;
+    c64.bus_write(0xD011, 0x1B);
+    let polling = |c64: &C64| c64.cpu.next_access().address == 0xDC0D;
+
+    // While the video chip is still waiting for the bus, repeated reads count.
+    c64.run_until(100_000, |c64| c64.vic.bus_requested == 1 && polling(c64));
+    c64.cia1.events = 1;
+    assert!(c64.tick().stalled);
+    assert_eq!(c64.cia1.events, 0);
+
+    // Once it has the bus, they don't.
+    c64.run_until(100_000, |c64| c64.vic.bus_requested == 10 && polling(c64));
+    c64.cia1.events = 1;
+    let read = loop {
+        let cycle = c64.tick();
+        if !cycle.stalled {
+            break cycle;
+        }
+        assert_eq!(c64.cia1.events, 1, "still waiting to be read");
+    };
+    assert_eq!((read.address, read.value), (0xDC0D, 1));
+    assert_eq!(c64.cia1.events, 0);
+}
+
+#[test]
+fn machine_code_that_looks_like_a_sys_line_starts_where_it_loads() {
+    // JMP $C009, an unused byte, then what would be SYS 2064 in BASIC
+    let mut code = vec![0x4C, 0x09, 0xC0, 0xFF, 0x9E];
+    code.extend(b"2064");
+    let at = |address: u16| [&address.to_le_bytes()[..], &code].concat();
+    let mut c64 = C64::new(Roms::default());
+    assert_eq!(c64.load_program(&at(0xC000)), Ok(0xC000));
+
+    // Even where BASIC lines go, one can't link to an address below 256.
+    code[1] = 0;
+    let at = |address: u16| [&address.to_le_bytes()[..], &code].concat();
+    assert_eq!(c64.load_program(&at(0x0801)), Ok(0x0801));
+}
+
+#[test]
+fn a_program_under_a_rom_or_the_chips_is_uncovered_to_run() {
+    for start in [0xA000u16, 0xBFF0, 0xD000, 0xE000, 0xFF00] {
+        // INX, JMP back to it
+        let [low, high] = start.to_le_bytes();
+        let mut c64 = C64::new(open_roms());
+        let program = [low, high, 0xE8, 0x4C, low, high];
+        assert_eq!(c64.load_program(&program), Ok(start));
+        assert_eq!(c64.peek(start), 0xE8, "at ${start:04X}");
+        let x = c64.cpu.x;
+        c64.step_instruction();
+        assert_eq!(c64.cpu.x, x.wrapping_add(1), "at ${start:04X}");
+
+        // The KERNAL's timer must not send it somewhere else.
+        c64.activity.clear();
+        c64.run_cycles(100_000);
+        assert!(
+            c64.activity.fetches[start as usize] > 10_000,
+            "at ${start:04X}"
+        );
+    }
+    // Anywhere else, the ROMs stay.
+    let mut c64 = C64::new(open_roms());
+    c64.load_program(&[0x00, 0xC0, 0x60]).unwrap();
+    assert_eq!(c64.peek(1) & 0b111, 0b111);
+}
+
+#[test]
+fn any_value_can_be_put_in_the_clock() {
+    let mut c64 = with_code(&[0x4C, 0x00, 0x10]);
+    c64.bus_write(0xDC08, 0); // Start it
+    for address in 0xDC08..=0xDC0B {
+        c64.poke(address, 0xFF);
+    }
+    c64.run_cycles(985_248 / 8);
+    assert_eq!(c64.peek(0xDC08), 0);
+    assert_eq!(c64.peek(0xDC09), 0);
+    assert_eq!(c64.peek(0xDC0A), 0);
+}
+
+#[test]
+fn writing_12_to_the_clock_swaps_am_and_pm() {
+    let mut c64 = C64::new(Roms::default());
+    for (written, kept) in [(0x12, 0x92), (0x92, 0x12), (0x11, 0x11), (0x81, 0x81)] {
+        c64.bus_write(0xDC0B, written);
+        assert_eq!(c64.cia1.clock.time.hours, kept, "after {written:02X}");
+        c64.poke(0xDC0B, written);
+        assert_eq!(c64.cia1.clock.time.hours, written, "poke sets it exactly");
+    }
+    c64.bus_write(0xDC0F, 0x80); // Set the alarm instead
+    c64.bus_write(0xDC0B, 0x12);
+    assert_eq!(c64.cia1.clock.alarm.hours, 0x12, "the alarm doesn't swap");
+}
+
+#[test]
+fn text_is_only_what_the_screen_shows() {
+    let mut c64 = C64::new(open_roms());
+    let ready = |c64: &C64| c64.text().iter().any(|row| row.starts_with("READY."));
+    assert!(!ready(&c64));
+    assert!(c64.wait_for_prompt());
+    // Halfway through a frame, before it reaches the text, the last one shows.
+    c64.run_until(20_000, |c64| c64.vic.line == 20);
+    assert!(ready(&c64));
+
+    c64.bus_write(0xD011, 0x0B); // Screen off
+    frames(&mut c64, 2);
+    assert_eq!(c64.text(), vec![" ".repeat(40); 25]);
+    c64.bus_write(0xD011, 0x1B);
+    frames(&mut c64, 2);
+    assert!(ready(&c64));
 }

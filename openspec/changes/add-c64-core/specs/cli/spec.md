@@ -22,4 +22,4 @@
 
 #### Scenario: Printing text
 - **WHEN** no PNG is asked for
-- **THEN** the 25 rows of 40 characters are printed as plain text
+- **THEN** the 25 rows of 40 characters are printed as plain text, or blank rows if the program has switched the screen off

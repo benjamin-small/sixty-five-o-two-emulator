@@ -162,7 +162,12 @@ pub fn trace(
             }
             continue;
         }
-        let line = machine.disassemble(machine.cpu().pc);
+        let Some(pc) = machine.cpu().next_instruction() else {
+            // An interrupt goes first, and the instruction here runs later.
+            step_until(machine, watcher.end);
+            continue;
+        };
+        let line = machine.disassemble(pc);
         if json {
             let mut entry = format::instruction_json(&line);
             entry["cycle"] = machine.cpu().cycles.into();
