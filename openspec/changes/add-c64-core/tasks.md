@@ -36,25 +36,25 @@ Groups 1 to 6 are the first pull request. Groups 7 to 9 are the second.
 ## 6. Check the hardware
 
 - [x] 6.1 Speed with recording on, native and in WebAssembly: at least 10 times a real C64 in WebAssembly
-- [ ] 6.2 Library crates build for wasm32 and tests pass on Linux, macOS and Windows
+- [x] 6.2 Library crates build for wasm32 and tests pass on Linux, macOS and Windows
 - [x] 6.3 Update architecture, testing and roadmap docs, including what we learned about BASIC
 
 ## 7. Pellet Eater: the game
 
-- [ ] 7.1 Build script using `ca65`, and a CI check that the bundled file matches its source
-- [ ] 7.2 Maze, custom characters and smooth movement
-- [ ] 7.3 Pellets, cheeks, nest and scoring
-- [ ] 7.4 Owls, lives, levels and game over
-- [ ] 7.5 Demo mode
+- [x] 7.1 Build script using `ca65`, and a CI check that the bundled file matches its source
+- [x] 7.2 Maze, custom characters and smooth movement
+- [x] 7.3 Pellets, cheeks, nest and scoring
+- [x] 7.4 Owls, lives, levels and game over
+- [x] 7.5 Demo mode
 
 ## 8. Pellet Eater: in the project
 
-- [ ] 8.1 List it in `crates/roms` with its description and labels
-- [ ] 8.2 Tests that play scripted games and check each rule in the spec
-- [ ] 8.3 A guide to the source for people learning assembly
+- [x] 8.1 List it in `crates/roms` with its description and labels
+- [x] 8.2 Tests that play scripted games and check each rule in the spec
+- [x] 8.3 A guide to the source for people learning assembly
 
 ## 9. Check the game
 
-- [ ] 9.1 Runs the same in VICE as here
+- [x] 9.1 Runs the same in VICE as here
 - [ ] 9.2 Screenshots for review, and a person has played it
-- [ ] 9.3 Compare its look with well-known maze games to confirm it is clearly its own
+- [x] 9.3 Compare its look with well-known maze games to confirm it is clearly its own

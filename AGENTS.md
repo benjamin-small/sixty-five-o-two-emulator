@@ -34,6 +34,9 @@ If you changed a video test program in `crates/c64/tests/video`, retake its
 picture with `./scripts/vice/make-references.sh`, which needs Docker. Don't
 retake pictures to make a failing test pass.
 
+If you changed a game in `roms`, run `./scripts/build-games.sh`, then the tests,
+then retake its picture the same way if play changed on purpose.
+
 `emu6502 run|trace|disasm --json` is a quick way to check a program's behavior;
 see `docs/cli.md`.
 

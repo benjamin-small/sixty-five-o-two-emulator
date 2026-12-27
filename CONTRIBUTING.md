@@ -34,6 +34,9 @@ cargo build -p emu6502-cpu -p emu6502-machine -p emu6502-c64 -p emu6502-roms --t
 The last command needs `rustup target add wasm32-unknown-unknown`. If you
 changed `crates/cpu`, also run the [full CPU suites](docs/testing.md#the-full-cpu-suites).
 
+If you changed a game in `roms`, run `./scripts/build-games.sh` and commit what
+it builds. It needs [ca65](https://cc65.github.io) or Docker.
+
 Keep pull requests focused, and include tests and docs for changed behavior.
 Never add ROMs or games you don't have the right to publish; the
 [roadmap](docs/ROADMAP.md#what-we-can-bundle) explains what is allowed.

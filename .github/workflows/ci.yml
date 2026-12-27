@@ -38,6 +38,11 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo build -p emu6502-cpu -p emu6502-machine -p emu6502-c64 -p emu6502-roms --target wasm32-unknown-unknown
+      - name: Bundled games match their source
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends cc65
+          ./scripts/build-games.sh
+          git diff --exit-code crates/roms
       - uses: actions/setup-node@v7
         with:
           node-version: 24
