@@ -31,8 +31,10 @@ pub struct Timer {
     pub feeding: bool,
     /// Count signals on their way to the counter. The last one arrives next.
     pub counting: [bool; 4],
-    /// Requests to reload on their way. The last one arrives next.
-    pub loading: [bool; 2],
+    /// Requests to reload on their way. The second one arrives next, and the
+    /// last one has just arrived: until the next cycle, a new latch value
+    /// still goes straight through to the counter.
+    pub loading: [bool; 3],
     /// The one-shot setting as of the last cycle, which still counts.
     pub was_one_shot: bool,
     /// The square wave.
@@ -50,7 +52,7 @@ impl Default for Timer {
             control: 0,
             feeding: false,
             counting: [false; 4],
-            loading: [false; 2],
+            loading: [false; 3],
             was_one_shot: false,
             toggle: false,
             pulse: false,
@@ -99,21 +101,24 @@ impl Timer {
             self.counting[1],
             self.counting[2],
         ];
-        self.loading = [false, self.loading[0]];
+        self.loading = [false, self.loading[0], self.loading[1]];
         self.was_one_shot = self.is_one_shot();
         ran_out
     }
 
     fn set_latch_low(&mut self, value: u8) {
         self.latch = self.latch & 0xFF00 | value as u16;
-        if self.loading[1] {
+        if self.loading[2] {
             self.counter = self.latch;
         }
     }
 
     fn set_latch_high(&mut self, value: u8) {
         self.latch = self.latch & 0x00FF | (value as u16) << 8;
-        if self.loading[1] || !self.is_running() {
+        if self.loading[2] {
+            self.counter = self.latch;
+        }
+        if !self.is_running() {
             self.loading[0] = true;
         }
     }
@@ -271,8 +276,8 @@ pub struct Cia {
     pub events: u8,
     /// Which of those should interrupt the processor.
     pub enabled: u8,
-    /// An interrupt that will reach the processor one cycle from now.
-    pub interrupt_due: bool,
+    /// Interrupts on their way to the processor. The last one arrives next.
+    pub interrupt_due: [bool; 2],
     /// Whether the chip is asking for an interrupt.
     pub interrupting: bool,
 }
@@ -293,10 +298,8 @@ impl Cia {
 
     /// Run one clock cycle.
     pub fn tick(&mut self) {
-        if self.interrupt_due {
-            self.interrupt_due = false;
-            self.interrupting = true;
-        }
+        self.interrupting |= self.interrupt_due[1];
+        self.interrupt_due = [false, self.interrupt_due[0]];
         if self.timer_a.tick() {
             if self.timer_b.is_running() && self.timer_b_input() == TimerInput::TimerA {
                 self.timer_b.count_once();
@@ -313,7 +316,7 @@ impl Cia {
 
     fn report(&mut self, event: u8) {
         self.events |= event;
-        self.interrupt_due |= self.enabled & event != 0;
+        self.interrupt_due[1] |= self.enabled & event != 0;
     }
 
     /// The signals on port A's pins, before anything outside pulls on them.
@@ -372,7 +375,7 @@ impl Cia {
             0xB if self.clock.frozen.is_none() => self.clock.frozen = Some(self.clock.time),
             0xD => {
                 self.events = 0;
-                self.interrupt_due = false;
+                self.interrupt_due = [false; 2];
                 self.interrupting = false;
             }
             _ => {}
@@ -399,7 +402,7 @@ impl Cia {
                 } else {
                     self.enabled &= !value;
                 }
-                self.interrupt_due |= !self.interrupting && self.events & self.enabled != 0;
+                self.interrupt_due[0] |= !self.interrupting && self.events & self.enabled != 0;
             }
             0xE => {
                 let input = match value & 0x20 {

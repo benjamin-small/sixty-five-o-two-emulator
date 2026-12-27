@@ -1,4 +1,5 @@
-* text=auto eol=lf
-*.prg binary
-*.bin binary
+# Keep these exactly as published, line endings included.
+crates/roms/open-roms/** -text
 *.rom binary
+*.prg binary
+*.png binary
