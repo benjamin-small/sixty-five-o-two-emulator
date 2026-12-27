@@ -74,10 +74,12 @@ test("in keyboard mode everything types", () => {
   input.setMode("keyboard");
   input.keyDown(press("KeyA", "a"), 0);
   input.keyDown(press("Space", " "), 0);
-  // One after the other, but both stay down for as long as they are held.
+  // One at a time, though both are held: a C64 would miss the second.
   expect([...keys]).toEqual(["A"]);
   input.settle(3 * FRAME);
-  expect([...keys]).toEqual(["A", "Space"]);
+  expect([...keys]).toEqual(["Space"]);
+  input.settle(100 * FRAME);
+  expect([...keys]).toEqual(["Space"]);
   expect(joystick.fire).toBe(false);
 });
 

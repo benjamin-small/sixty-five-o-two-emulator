@@ -68,8 +68,9 @@ interface Press {
  * Turns the browser's keys and the touch buttons into a joystick and C64 keys.
  * Times are the C64's clock cycles, so this works at any speed.
  *
- * Keys go down one after another, never together, or the C64 would miss some.
- * They can arrive together when someone types fast or the page stalls.
+ * Only one C64 key is down at a time, along with shift if it needs it, as the
+ * C64 misses keys that are down together. They can arrive together when someone
+ * types fast or the page stalls, so each waits its turn.
  */
 export class Input {
   #mode: Mode = "joystick";
@@ -173,16 +174,16 @@ export class Input {
   #pressNext(cycles: number): void {
     const next = this.#waiting[0];
     if (!next || cycles < this.#typedAt + SHORTEST_PRESS) return;
-    // Shift can stay down from one key to the next, but the key itself must
-    // come up first if it is the same one.
+    // The last key comes up, even if it is still held. Shift can stay down.
     const key = next.targets.at(-1)!;
-    if (this.#holds.has(key)) this.#lift(key, cycles);
+    for (const target of [...this.#holds.keys()]) {
+      const stays = target !== key && next.targets.includes(target);
+      if (target.startsWith("key ") && !stays) this.#lift(target, cycles);
+    }
     if (cycles < (this.#cameUp.get(key) ?? -Infinity) + SHORTEST_GAP) return;
 
     this.#waiting.shift();
     this.#typedAt = cycles;
-    // The last key may still be down. Its shift isn't meant for this one.
-    if (!next.targets.includes("key LeftShift") && this.#holds.has("key LeftShift")) this.#drop("key LeftShift");
     this.#hold(next.by, next.targets, cycles);
     if (next.over) this.#let(next.by, cycles);
   }

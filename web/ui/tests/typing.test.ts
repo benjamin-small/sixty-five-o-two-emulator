@@ -70,6 +70,27 @@ test("nothing is lost when each key is still down as the next goes down", () => 
   expect(type(LINE, { every: 90, held: 130 })).toBe(LINE);
 });
 
+test("a letter tapped while another is still down is typed once, and so is the other", () => {
+  const send = (kind: "keyDown" | "keyUp", key: string) => {
+    const press = { code: `Key${key}`, key, ctrlKey: false, metaKey: false, altKey: false, repeat: false };
+    machine.input[kind](press, machine.c64.cpu.cycles);
+  };
+  const wait = (ms: number) => {
+    for (const end = now + ms; now < end; ) machine.refresh((now += REFRESH));
+  };
+  for (const between of [0, 30, 100]) {
+    send("keyDown", "a");
+    wait(between);
+    send("keyDown", "b");
+    wait(between);
+    send("keyUp", "b");
+    wait(150);
+    send("keyUp", "a");
+    wait(150);
+  }
+  expect(shown().split("READY.")[1]).toMatch(/ABABAB[^A-Z]/);
+});
+
 test("a whole line arriving at once is typed in order", () => {
   expect(type(LINE, { every: 0, held: 0 })).toBe(LINE);
 });

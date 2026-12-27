@@ -10,11 +10,9 @@ test("opens on a moving game with nothing to click", async ({ page }) => {
   const canvas = page.locator("canvas").first();
   const before = await canvas.screenshot();
   const registers = page.locator("[data-register]");
-  const seen = new Set<string>();
-  for (let i = 0; i < 10; i++) seen.add((await registers.allTextContents()).join(" "));
-  await page.waitForTimeout(500);
-  expect((await canvas.screenshot()).equals(before)).toBe(false);
-  expect(seen.size).toBeGreaterThan(1);
+  const first = await registers.allTextContents();
+  await expect.poll(() => registers.allTextContents()).not.toEqual(first);
+  await expect.poll(async () => (await canvas.screenshot()).equals(before)).toBe(false);
   expect(errors).toEqual([]);
 });
 
