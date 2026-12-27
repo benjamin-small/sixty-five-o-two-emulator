@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = ["crates/cpu", "crates/machine", "crates/cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.87"
+repository = "https://github.com/benjamin-small/sixty-five-o-two-emulator"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"

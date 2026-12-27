@@ -1,0 +1,33 @@
+# Roadmap
+
+The goal: open a web page, land on a game already running on an emulated
+Commodore 64, and slow it down until you are watching single clock ticks.
+
+Each milestone is one or more [OpenSpec](../openspec) changes, proposed and
+approved before they are built.
+
+| # | Result | State |
+|---|---|---|
+| 0 | Public repository with specs, docs and CI | Done |
+| 1 | Cycle-accurate CPU, disassembler, flat-RAM machine, command line tool | In progress: `add-cpu-core` |
+| 2 | Playable C64 core: character graphics, keyboard and joystick, timers, and our own maze game, Pellet Eater | Planned |
+| 3 | Web page with three switchable views (Play, Split, Inside), Pellet Eater, and loading your own file | Planned |
+| 4 | Our own alien shooter, and BASIC. Then the public beta | Planned |
+| 5 | Fuller C64: sprites, bitmap graphics, scrolling, sound | Planned |
+| 6 | Interactive play in a terminal; Mac and Windows window apps | Planned |
+
+Later: guided lessons, stepping backwards, an assembler in the page, disk
+images, and other 6502 machines.
+
+## What we can bundle
+
+This repository is public, so everything in it must be legal to publish.
+
+- **Commodore's ROMs are still copyrighted** and never go in this repository.
+  People can load their own copies, which stay on their computer.
+- **System ROM and font:** the [MEGA65 Open ROMs](https://github.com/MEGA65/open-roms)
+  (LGPL), unmodified, with their license and source commit.
+- **BASIC:** Microsoft's [BASIC-M6502](https://github.com/microsoft/BASIC-M6502)
+  (MIT), adapted to run here.
+- **Games:** our own code, mazes, characters and names. Games inspired by
+  famous ones must not copy how they look.

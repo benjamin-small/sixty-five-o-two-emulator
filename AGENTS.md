@@ -1,0 +1,34 @@
+# Agent instructions
+
+This is a 6502 emulator library in Rust with apps built on top. People use it
+to learn, so clarity matters more than speed.
+
+## Before changing anything
+
+1. Read `docs/architecture.md`. Its rules are binding.
+2. Look in `openspec/specs` for what the code must do, and `openspec/changes`
+   for work in progress.
+3. For new behavior, write an OpenSpec change and get it approved before
+   building. The skills in `.agents/skills` (also linked from
+   `.claude/skills`) walk through it.
+
+## Validation
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo build -p emu6502-cpu -p emu6502-machine --target wasm32-unknown-unknown
+OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@2.4.2 validate --all --strict
+```
+
+## Constraints
+
+- Library crates stay `no_std` with no runtime dependencies.
+- Keep state public and documented. Don't add access only our own apps can use.
+- One tick is one clock cycle.
+- Write the failing test first.
+- Never commit Commodore ROMs, commercial games, or GPL test suites.
+- Don't add an MCP server.
+- Tick off tasks in the change's `tasks.md` as they are finished, and keep docs
+  and tests in step with behavior.

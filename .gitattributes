@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.prg binary
+*.bin binary
+*.rom binary
