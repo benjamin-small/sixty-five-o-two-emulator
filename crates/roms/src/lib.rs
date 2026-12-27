@@ -1,4 +1,4 @@
-//! The system software this project is allowed to ship.
+//! The system software and games this project is allowed to ship.
 //!
 //! The MEGA65 Open ROMs are a free replacement for Commodore's own, which are
 //! still under copyright. Their license and exact source are in the
@@ -12,9 +12,36 @@
 //! c64.wait_for_prompt();
 //! assert!(c64.text().iter().any(|row| row.starts_with("READY.")));
 //! ```
+//!
+//! The games are our own. [`PROGRAMS`] lists them, ready to load:
+//!
+//! ```
+//! use emu6502_c64::{Machine, Roms, C64};
+//! use emu6502_roms::{PELLET_EATER, PROGRAMS};
+//!
+//! for program in PROGRAMS {
+//!     println!("{}: {}", program.name, program.description);
+//! }
+//!
+//! // It brings everything it needs, so it runs without the system ROMs too.
+//! let mut c64 = C64::new(Roms::default());
+//! c64.load_program(PELLET_EATER.prg)?;
+//! for _ in 0..100 {
+//!     c64.run_frame(|_| false);
+//! }
+//!
+//! // Look at the game's own variables by name.
+//! let lives = PELLET_EATER.address_of("lives").unwrap();
+//! assert_eq!(c64.peek(lives), 3);
+//! # Ok::<(), emu6502_c64::ProgramError>(())
+//! ```
 #![no_std]
 
+mod programs;
+
 use emu6502_c64::Roms;
+
+pub use programs::{Program, PELLET_EATER, PROGRAMS};
 
 /// The Open ROMs KERNAL: the routines programs call for input and output.
 pub static KERNAL: &[u8; 0x2000] = include_bytes!("../open-roms/kernal_generic.rom");

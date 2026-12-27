@@ -2,7 +2,7 @@
 
 ## Current coverage
 
-Measured on 2026-12-27: **92.00% line coverage** across the workspace.
+Measured on 2026-12-27: **92.10% line coverage** across the workspace.
 Reproduce it with [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov):
 
 ```sh
@@ -32,11 +32,17 @@ cargo llvm-cov --workspace --summary-only
   line. Two of them change colors as fast as they can, which shows to the cycle
   when the processor is paused.
 - **The bundled ROMs** are unmodified, by checksum.
+- **Pellet Eater's rules**, by playing it with a joystick: moving, scoring,
+  each owl's habits, levels, and that it keeps up with the screen. A minute of
+  its demo must also end on exactly the picture VICE shows. CI checks that the
+  bundled file matches its source. Whether it is fun needs a person.
 - **The command line tool**, by running the real program.
 
 To add or change a video test program, edit its source and run
 `./scripts/vice/make-references.sh`. It needs Docker, and runs VICE and an
-assembler in a container.
+assembler in a container. Do the same after changing how Pellet Eater plays.
+Now and then VICE runs one of the timing programs a cycle out, so if a picture
+you didn't mean to change does change, run it again.
 
 ## The full suites
 

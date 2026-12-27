@@ -12,3 +12,7 @@ repository = "https://github.com/benjamin-small/sixty-five-o-two-emulator"
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
+
+[profile.test]
+# Tests run whole games, which is slow without this. Checks stay on.
+opt-level = 1

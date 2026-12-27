@@ -11,11 +11,17 @@ It is built for learning and playing. The goal is a web page where you land on
 a game already running on an emulated Commodore 64, then slow it down until
 you are watching the processor think.
 
+![Pellet Eater, a maze game about a hamster and three owls](crates/roms/tests/pellet-eater.png)
+
+That is Pellet Eater, our own C64 game. Its
+[source](roms/pellet-eater) is written to be read.
+
 **Status: early.** The processor works and matches the real chip on every
 clock cycle of 2.5 million public test cases. The Commodore 64 starts up, draws
 text and character graphics, and runs simple programs; sprites, bitmap graphics
 and sound are still to come. You can use both from Rust or the command line.
-There is no web page yet; see the [roadmap](docs/ROADMAP.md).
+There is no web page yet, so no way to play live here; see the
+[roadmap](docs/ROADMAP.md).
 
 ## Getting started
 
@@ -78,7 +84,8 @@ let border = &mut c64.vic.registers[0x20]; // change a chip directly
 | `crates/cpu` | The 6502 itself, and a disassembler |
 | `crates/machine` | The interface apps use to run, inspect and edit a machine |
 | `crates/c64` | The Commodore 64: video chip, timers, keyboard, joysticks |
-| `crates/roms` | The free system ROMs the C64 starts with |
+| `crates/roms` | The free system ROMs the C64 starts with, and our games |
+| `roms` | The games' source, in 6502 assembly |
 | `crates/cli` | `emu6502`, the command line tool |
 | `openspec` | What the project must do, and changes in progress |
 

@@ -11,7 +11,7 @@ crates/wasm             |                      |
       +-----------------+----------------------+
                         |
                    crates/c64        VIC-II video, CIA timers/input, memory banking
-                        |            (crates/roms: the bundled system ROMs)
+                        |            (crates/roms: the bundled ROMs and games)
                         |
                    crates/machine    Machine trait, activity recording, flat-RAM machine
                         |

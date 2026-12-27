@@ -105,6 +105,29 @@ affects. Comparing with VICE settled it:
 Four of the Lorenz programs depend on bytes in Commodore's ROMs, so the test
 puts stand-ins in its own copy. `docs/testing.md` explains which.
 
+## Learned while building the game
+
+- **Animals are 16 pixels square, not 8.** At 8 they were too small to have
+  faces. Each covers four to six characters, and paths are two wide.
+- **Drawing takes most of each frame.** Blending every picture with what is
+  behind it missed frames. Almost always that is bare floor, so the game has a
+  quicker way for it, and a turn now takes about three quarters of a frame.
+- **The demo thinks while it walks.** Searching the whole maze for the next
+  pellet takes too long for one turn, so it looks at four places a turn.
+- **An owl that always takes the closest way can circle forever.** One choice in
+  four is random, which breaks the loop.
+- **It matches VICE exactly.** Eight pictures over four minutes of the demo,
+  through a second level and a game over, had no pixel different.
+- **Bigger loads pay.** Over 20 minutes of play each, the demo's player scored
+  about 2,500 a minute taking 6 pellets home at a time and 700 taking 2, though
+  it was caught more often.
+
+How it differs from Pac-Man, the game it could be mistaken for: brown earth and
+stones instead of blue lines on black; an uneven burrow instead of a mirrored
+maze; animals with faces, wings and feet; no power pellets, no ghosts, no pen in
+the middle and no tunnel; and the rule the game turns on, carrying pellets home,
+which Pac-Man has nothing like.
+
 ## Learned for later
 
 The Open ROMs instructions say its system ROM only works together with its own
