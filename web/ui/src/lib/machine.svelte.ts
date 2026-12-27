@@ -321,6 +321,7 @@ export class Machine {
         owed -= cycles;
         this.#ran += cycles;
         this.#credit(this.#routine(), cycles);
+        this.input.settle(this.c64.cpu.cycles);
         if (stop === "jammed") {
           this.running = false;
           this.lockedUp = true;

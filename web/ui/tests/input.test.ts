@@ -74,6 +74,9 @@ test("in keyboard mode everything types", () => {
   input.setMode("keyboard");
   input.keyDown(press("KeyA", "a"), 0);
   input.keyDown(press("Space", " "), 0);
+  // One after the other, but both stay down for as long as they are held.
+  expect([...keys]).toEqual(["A"]);
+  input.settle(3 * FRAME);
   expect([...keys]).toEqual(["A", "Space"]);
   expect(joystick.fire).toBe(false);
 });
@@ -89,16 +92,50 @@ test("characters that need shift on a C64 hold it", () => {
 
 test("keys the C64 names differently", () => {
   input.setMode("keyboard");
+  let now = 0;
   for (const [code, expected] of [
     ["Enter", ["Return"]], ["Backspace", ["Delete"]], ["Escape", ["RunStop"]],
     ["ArrowDown", ["CursorDown"]], ["ArrowLeft", ["CursorRight", "LeftShift"]],
     ["F1", ["F1"]], ["F2", ["F1", "LeftShift"]], ["Home", ["Home"]],
   ] as const) {
-    input.keyDown(press(code), 0);
+    input.keyDown(press(code), (now += 10 * FRAME));
     expect([...keys].sort(), code).toEqual(expected);
-    input.keyUp(press(code), 10 * FRAME);
+    input.keyUp(press(code), (now += 10 * FRAME));
     expect(keys.size, code).toBe(0);
   }
+});
+
+test("a key held down gives way to another that shares its C64 key", () => {
+  input.setMode("keyboard");
+  input.keyDown(press("ArrowRight"), 0);
+  input.keyDown(press("ArrowLeft"), 5 * FRAME);
+  expect(keys.size).toBe(0);
+  input.settle(7 * FRAME);
+  expect([...keys].sort()).toEqual(["CursorRight", "LeftShift"]);
+  input.keyUp(press("ArrowRight"), 20 * FRAME);
+  expect(keys.size).toBe(2);
+  input.keyUp(press("ArrowLeft"), 21 * FRAME);
+  expect(keys.size).toBe(0);
+});
+
+test("what was typed still arrives after leaving the screen, and is let go", () => {
+  input.setMode("keyboard");
+  input.keyDown(press("KeyO", "o"), 0);
+  input.keyDown(press("KeyK", "k"), 0);
+  input.releaseKeys();
+  input.settle(3 * FRAME);
+  expect([...keys]).toEqual(["K"]);
+  input.settle(6 * FRAME);
+  expect(keys.size).toBe(0);
+});
+
+test("starting something else forgets what was waiting", () => {
+  input.setMode("keyboard");
+  input.keyDown(press("KeyO", "o"), 0);
+  input.keyDown(press("KeyK", "k"), 0);
+  input.releaseAll();
+  input.settle(100 * FRAME);
+  expect(keys.size).toBe(0);
 });
 
 test("leaves Tab, shortcuts and unknown keys to the browser", () => {
