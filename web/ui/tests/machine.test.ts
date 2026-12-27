@@ -1,0 +1,144 @@
+import { C64, programs } from "emu6502-wasm";
+import { beforeEach, expect, test } from "vitest";
+import { Machine } from "../src/lib/machine.svelte";
+
+const REAL_TIME = 985_248;
+let machine: Machine;
+let now: number;
+
+beforeEach(() => {
+  machine = new Machine();
+  now = 0;
+  machine.refresh(now);
+});
+
+/** Refresh the page 60 times a second for a while. */
+function pass(seconds: number) {
+  for (let i = 0; i < seconds * 60; i++) machine.refresh((now += 1000 / 60));
+}
+
+test("opens on the game, already past its preparations", () => {
+  expect(machine.program?.id).toBe("pellet-eater");
+  expect(machine.running).toBe(true);
+  const colors = new Set(new Uint32Array(machine.c64.wholePicture().buffer));
+  expect(colors.size).toBeGreaterThan(5);
+});
+
+test("runs at real speed", () => {
+  const before = machine.c64.cpu.cycles;
+  pass(2);
+  expect(Math.abs(machine.c64.cpu.cycles - before - 2 * REAL_TIME)).toBeLessThan(100);
+});
+
+test("Space starts a real game", () => {
+  const demo = programs()[0].labels.find((label) => label.name === "demo")!.address;
+  pass(1);
+  expect(machine.c64.peek(demo)).not.toBe(0);
+  machine.input.push("fire", machine.c64.cpu.cycles);
+  pass(0.2);
+  machine.input.letGo("fire", machine.c64.cpu.cycles);
+  pass(1);
+  expect(machine.c64.peek(demo)).toBe(0);
+});
+
+test("pausing stops it, and steps are exact", () => {
+  machine.pause();
+  const before = machine.c64.cpu.cycles;
+  pass(1);
+  expect(machine.c64.cpu.cycles).toBe(before);
+  machine.step("cycle");
+  expect(machine.c64.cpu.cycles).toBe(before + 1);
+  machine.step("instruction");
+  expect(machine.c64.nextInstruction()).toBeDefined();
+  const { frame } = machine.c64.vic;
+  machine.step("frame");
+  expect(machine.c64.vic.frame).toBe(frame + 1);
+});
+
+test("stepping while running pauses first", () => {
+  machine.step("cycle");
+  expect(machine.running).toBe(false);
+});
+
+test("resuming doesn't make up for the time paused", () => {
+  machine.pause();
+  now += 60_000;
+  machine.resume();
+  const before = machine.c64.cpu.cycles;
+  machine.refresh((now += 16));
+  machine.refresh((now += 16));
+  expect(machine.c64.cpu.cycles - before).toBeLessThan(REAL_TIME / 20);
+});
+
+test("a wrong file says why and leaves the game running", async () => {
+  const c64 = machine.c64;
+  await machine.openFile(new File([new Uint8Array(1)], "tiny.prg"));
+  expect(machine.problem).toMatch(/tiny\.prg.*too short/);
+  expect(machine.c64).toBe(c64);
+  expect(machine.program?.id).toBe("pellet-eater");
+
+  await machine.openFile(new File([new Uint8Array(174_848)], "disk.d64"));
+  expect(machine.problem).toMatch(/disk\.d64.*disk image/);
+  expect(machine.c64).toBe(c64);
+});
+
+test("runs someone's own program and says what it is missing", async () => {
+  // At $C000: turn on a sprite, then loop.
+  const program = [0x00, 0xc0, 0xa9, 0x01, 0x8d, 0x15, 0xd0, 0x4c, 0x05, 0xc0];
+  await machine.openFile(new File([new Uint8Array(program)], "sprite.prg"));
+  expect(machine.problem).toBe("");
+  expect(machine.title).toBe("sprite.prg");
+  pass(0.1);
+  expect(machine.missing).toEqual(["sprites"]);
+  expect(machine.running).toBe(true);
+});
+
+test("notices when the processor locks up", async () => {
+  await machine.openFile(new File([new Uint8Array([0x00, 0xc0, 0x02])], "jam.prg"));
+  pass(0.1);
+  expect(machine.running).toBe(false);
+  expect(machine.lockedUp).toBe(true);
+  machine.start(programs()[0]);
+  expect(machine.lockedUp).toBe(false);
+  expect(machine.running).toBe(true);
+});
+
+test("starts the C64 at its prompt, with keys that type", () => {
+  machine.startAtPrompt();
+  expect(machine.title).toBe("C64 prompt");
+  expect(machine.input.mode).toBe("keyboard");
+  expect(machine.c64.text().some((row) => row.startsWith("READY."))).toBe(true);
+  machine.start(programs()[0]);
+  expect(machine.input.mode).toBe("joystick");
+});
+
+test("uses someone's own ROMs, and can go back", async () => {
+  const mine = new File([new Uint8Array(0x1000).fill(0xaa)], "chargen.bin");
+  await machine.useRom("characters", mine);
+  expect(machine.problem).toBe("");
+  expect(machine.romNames.characters).toBe("chargen.bin");
+  expect(machine.c64.roms.characters![0]).toBe(0xaa);
+  expect(machine.program?.id).toBe("pellet-eater");
+
+  const c64 = machine.c64;
+  await machine.useRom("kernal", new File([new Uint8Array(3)], "bad.bin"));
+  expect(machine.problem).toMatch(/bad\.bin.*8192 bytes, not 3/);
+  expect(machine.c64).toBe(c64);
+
+  machine.useBundledRoms();
+  expect(machine.romNames).toEqual({});
+  expect(machine.c64.roms.characters![0]).not.toBe(0xaa);
+});
+
+test("gives up time it can't keep up with, and says so", () => {
+  // A computer on which every slice of work takes 30 ms.
+  let time = 0;
+  machine = new Machine(() => (time += 30));
+  machine.refresh(0);
+  for (let i = 1; i <= 60; i++) machine.refresh(i * 100);
+  expect(machine.actualSpeed).toBeLessThan(0.9);
+});
+
+test("the running machine is a real C64 from the API", () => {
+  expect(machine.c64).toBeInstanceOf(C64);
+});

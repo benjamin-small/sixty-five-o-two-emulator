@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- A chip with its pins, seen from above. -->
+  <path d="M6 9h20M6 16h20M6 23h20" stroke="#8a93a1" stroke-width="3" stroke-linecap="round" />
+  <rect x="8" y="4" width="16" height="24" rx="3" fill="#1c2027" stroke="#e39a74" stroke-width="1.5" />
+  <path d="M13 4a3 3 0 0 0 6 0" fill="none" stroke="#e39a74" stroke-width="1.5" />
+</svg>

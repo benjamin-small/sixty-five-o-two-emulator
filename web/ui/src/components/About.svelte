@@ -1,0 +1,71 @@
+<script lang="ts">
+  import Dialog from "./Dialog.svelte";
+
+  let dialog: Dialog;
+
+  export function open() {
+    dialog.open();
+  }
+
+  const REPOSITORY = "https://github.com/benjamin-small/sixty-five-o-two-emulator";
+  const OPEN_ROMS = `${REPOSITORY}/tree/main/crates/roms/open-roms`;
+  // The commit named in crates/roms/open-roms/SOURCE.md.
+  const OPEN_ROMS_SOURCE =
+    "https://github.com/MEGA65/open-roms/tree/ad178dbe4d48cd6a317737a8e0e7e662f7e33d32";
+</script>
+
+<Dialog bind:this={dialog} title="About this page">
+  <p>
+    The 6502 is the processor that ran the Commodore 64, the Apple II and many others. This page
+    runs a whole C64 in your browser, one clock cycle at a time, so you can play a game on it and
+    see how it works while you do.
+  </p>
+  <p>
+    It is free to use, change and learn from, under the MIT license.
+    <a href={REPOSITORY}>Read the source on GitHub</a>, or start with
+    <a href="{REPOSITORY}/tree/main/roms/pellet-eater">how Pellet Eater was written</a>.
+  </p>
+  <p>
+    You can reach the running machine from your browser's developer console: it is called
+    <code>c64</code>. <a href="{REPOSITORY}/tree/main/crates/wasm">What it can do</a>.
+  </p>
+
+  <h3>Made with</h3>
+  <ul>
+    <li>
+      <a href={OPEN_ROMS_SOURCE}>MEGA65 Open ROMs</a>, a free replacement for the C64's system
+      software, by Paul Gardner-Stephen, Roman Standzikowski and others, under the
+      <a href={OPEN_ROMS}>GNU LGPL, version 3 or later</a>. You can use other ROMs in its place.
+    </li>
+    <li>
+      <a href="{import.meta.env.BASE_URL}licenses.md">Svelte</a>, and the Rust packages
+      <a href="https://github.com/wasm-bindgen/wasm-bindgen">wasm-bindgen</a> and
+      <a href="https://github.com/serde-rs/serde">serde</a>.
+    </li>
+    <li>C64 colors as measured by Philip "Pepto" Timmermann.</li>
+  </ul>
+
+  <p>
+    This page loads nothing from other sites and doesn't track you. It isn't connected with
+    Commodore.
+  </p>
+</Dialog>
+
+<style>
+  h3 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  ul {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding-left: 1.25rem;
+  }
+
+  code {
+    font-family: var(--mono);
+  }
+</style>

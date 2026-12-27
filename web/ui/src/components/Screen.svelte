@@ -1,0 +1,181 @@
+<script lang="ts">
+  import type { Mode } from "../lib/input";
+  import type { Machine } from "../lib/machine.svelte";
+  import TouchControls from "./TouchControls.svelte";
+
+  let { machine }: { machine: Machine } = $props();
+
+  let frame: HTMLDivElement;
+  let canvas: HTMLCanvasElement;
+  let beam: HTMLDivElement;
+  let focused = $state(false);
+
+  const width = $derived(machine.c64.width);
+  const height = $derived(machine.c64.height);
+
+  export function focus() {
+    frame.focus({ preventScroll: true });
+  }
+
+  $effect(() => {
+    const context = canvas.getContext("2d")!;
+    return machine.onPaint(() => {
+      const { c64, atRealSpeed } = machine;
+      // At real speed the machine stops partway down the picture, so showing
+      // it as it stands would tear. Slowed down, that is the point.
+      const picture = atRealSpeed ? c64.wholePicture() : c64.livePicture();
+      context.putImageData(new ImageData(picture as ImageDataArray, width), 0, 0);
+
+      const at = atRealSpeed ? null : c64.beam();
+      beam.hidden = at === null;
+      if (at) {
+        beam.style.left = `${(at.x / width) * 100}%`;
+        beam.style.top = `${(at.y / height) * 100}%`;
+      }
+    });
+  });
+
+  function keyDown(event: KeyboardEvent) {
+    if (machine.input.keyDown(event, machine.c64.cpu.cycles)) event.preventDefault();
+  }
+
+  function choose(mode: Mode) {
+    machine.setMode(mode);
+    focus();
+  }
+
+  const controls = $derived(
+    machine.mode === "joystick"
+      ? "Arrow keys or WASD to move. Space to start."
+      : "Type as you would on a C64. Escape is Run/Stop.",
+  );
+</script>
+
+<section aria-label="Screen">
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+  <div
+    class="frame"
+    bind:this={frame}
+    tabindex="0"
+    role="application"
+    aria-label="C64 screen: {machine.title}"
+    aria-describedby="controls"
+    onkeydown={keyDown}
+    onkeyup={(event) => machine.input.keyUp(event, machine.c64.cpu.cycles)}
+    onfocus={() => (focused = true)}
+    onblur={() => {
+      focused = false;
+      machine.input.releaseAll();
+    }}
+  >
+    <canvas bind:this={canvas} {width} {height}></canvas>
+    <div class="beam" bind:this={beam} hidden style:width="{(8 / width) * 100}%" style:height="{100 / height}%"></div>
+  </div>
+
+  <TouchControls {machine} />
+
+  <div class="below">
+    <p id="controls">
+      {#if machine.program}<span class="goal">{machine.program.description}</span>{/if}
+      <span class="keys">{focused ? controls : "Click the screen to use the keyboard."}</span>
+    </p>
+    <fieldset>
+      <legend>Keys act as</legend>
+      {#each [["joystick", "Joystick"], ["keyboard", "C64 keyboard"]] as const as [mode, name] (mode)}
+        <label>
+          <input type="radio" name="mode" value={mode} checked={machine.mode === mode} onchange={() => choose(mode)} />
+          {name}
+        </label>
+      {/each}
+    </fieldset>
+  </div>
+</section>
+
+<style>
+  section {
+    width: min(100%, 58rem);
+  }
+
+  .frame {
+    position: relative;
+    /* As large as fits with the deck below it still in view. */
+    width: max(min(100%, 20rem), min(100%, (100vh - 25rem) * 384 / 272));
+    margin: 0 auto;
+    overflow: hidden;
+    border-radius: var(--panel-radius);
+    background: var(--bezel);
+    line-height: 0;
+  }
+
+  .frame:focus {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  canvas {
+    width: 100%;
+    height: auto;
+    image-rendering: pixelated;
+  }
+
+  /* Where the picture is being drawn, big enough to find. */
+  .beam {
+    position: absolute;
+    background: #fff;
+    box-shadow:
+      0 0 0 1px #000,
+      0 0 0 3px #fff,
+      0 0 12px 4px rgb(255 255 255 / 0.6);
+  }
+
+  .below {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    justify-content: space-between;
+    gap: 0.25rem 2rem;
+    padding: 0.625rem 0.25rem 0;
+    font-size: var(--small);
+  }
+
+  .goal,
+  .keys {
+    display: block;
+  }
+
+  .keys {
+    color: var(--muted);
+  }
+
+  fieldset {
+    display: flex;
+    gap: 0.875rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    float: left;
+    padding: 0;
+    color: var(--muted);
+  }
+
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  input {
+    margin: 0;
+    accent-color: var(--accent);
+  }
+
+  @media (hover: none) and (pointer: coarse) {
+    .keys,
+    fieldset {
+      display: none;
+    }
+  }
+</style>
