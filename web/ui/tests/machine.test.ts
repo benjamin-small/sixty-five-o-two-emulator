@@ -276,3 +276,25 @@ test("a panel that appears while paused is drawn straight away", () => {
   machine.onPaint((panels) => drawn.push(panels))();
   expect(drawn).toEqual([true]);
 });
+
+test("stepping counts towards the busiest routines too", () => {
+  for (const step of ["cycle", "instruction", "frame"] as const) {
+    machine.pause();
+    machine.profile.clear();
+    const doing = machine.names.whereIs(machine.c64.currentInstruction(), machine.c64.regions());
+    const { frame } = machine.c64.vic;
+    machine.step(step);
+    const busiest = machine.profile.busiest(9);
+    if (step !== "frame") expect(busiest, step).toEqual([{ name: doing, share: 1 }]);
+    else expect(busiest.length).toBeGreaterThan(3);
+    expect(machine.c64.vic.frame - frame).toBe(step === "frame" ? 1 : 0);
+  }
+});
+
+test("stepping a frame still stops at a breakpoint", () => {
+  machine.pause();
+  const { address } = machine.program!.labels.find(({ name }) => name === "draw_column")!;
+  machine.c64.breakpoints = [address];
+  machine.step("frame");
+  expect(machine.c64.nextInstruction()).toBe(address);
+});

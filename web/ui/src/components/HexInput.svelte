@@ -6,20 +6,23 @@
   interface Props {
     label: string;
     digits: number;
-    /** What the box starts with. */
+    /** The number as it is now. */
     value: string;
-    /** Select it all, so that typing replaces it. */
-    replace?: boolean;
+    /** What someone has typed already, in place of that. */
+    draft?: string;
     onset: (value: number) => void;
     /** Called once when done. `byKey` is whether a key ended it. */
     onclose: (byKey: boolean, changed: boolean) => void;
   }
 
-  let { label, digits, value, replace = true, onset, onclose }: Props = $props();
+  let { label, digits, value, draft, onset, onclose }: Props = $props();
+
+  /** Space around the message, in pixels. */
+  const GAP = 6;
 
   const id = $props.id();
   // svelte-ignore state_referenced_locally
-  let typed = $state(value);
+  let typed = $state(draft ?? value);
   let wrong = $state(false);
   let done = false;
 
@@ -33,7 +36,8 @@
     if (done) return;
     const number = parseHex(typed, digits);
     if (number !== null) {
-      if (byKey || typed !== value) onset(number);
+      // Setting PC starts a new instruction, so leave alone what is the same.
+      if (number !== parseHex(value, digits)) onset(number);
       close(byKey, true);
     } else if (byKey) {
       wrong = true;
@@ -44,7 +48,29 @@
 
   const start: Attachment<HTMLInputElement> = (input) => {
     input.focus();
-    if (untrack(() => replace)) input.select();
+    if (untrack(() => draft === undefined)) input.select();
+  };
+
+  /**
+   * Put the message just below the box. It shows above everything else on the
+   * page, so that no panel can cut it off.
+   */
+  const show: Attachment<HTMLElement> = (rule) => {
+    const place = () => {
+      const { left, bottom } = rule.previousElementSibling!.getBoundingClientRect();
+      const { width, height } = rule.getBoundingClientRect();
+      const { clientWidth, clientHeight } = document.documentElement;
+      rule.style.left = `${Math.max(GAP, Math.min(left, clientWidth - width - GAP))}px`;
+      rule.style.top = `${Math.min(bottom + GAP, clientHeight - height - GAP)}px`;
+    };
+    rule.showPopover();
+    place();
+    addEventListener("scroll", place, { passive: true });
+    addEventListener("resize", place);
+    return () => {
+      removeEventListener("scroll", place);
+      removeEventListener("resize", place);
+    };
   };
 
   function keyDown(event: KeyboardEvent) {
@@ -63,7 +89,6 @@
     aria-label={label}
     aria-invalid={wrong}
     aria-describedby={wrong ? id : undefined}
-    maxlength={digits + 2}
     autocomplete="off"
     autocapitalize="characters"
     spellcheck="false"
@@ -72,12 +97,11 @@
     onkeydown={keyDown}
     onblur={() => accept(false)}
   />
-  {#if wrong}<span class="rule" {id} role="alert">{hexRule(digits)}</span>{/if}
+  {#if wrong}<span class="rule" {id} role="alert" popover="manual" {@attach show}>{hexRule(digits)}</span>{/if}
 </span>
 
 <style>
   .box {
-    position: relative;
     display: inline-block;
   }
 
@@ -97,11 +121,10 @@
   }
 
   .rule {
-    position: absolute;
-    z-index: 2;
-    top: calc(100% + 0.375rem);
-    left: 0;
+    position: fixed;
+    inset: auto;
     width: 15rem;
+    margin: 0;
     padding: 0.5rem 0.625rem;
     border: 1px solid var(--accent);
     border-radius: var(--button-radius);

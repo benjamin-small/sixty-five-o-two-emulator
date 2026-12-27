@@ -28,6 +28,9 @@ const SLOW = 1000;
  * Skip that, so that the page opens on something moving.
  */
 const HEAD_START_SECONDS = 1.9;
+/** How many lines the video chip draws for a picture, borders included. */
+const LINES = 312;
+const LINE_CYCLES = 63;
 /** How much a step dims what earlier ones touched. */
 const STEP_FADE_MS = 80;
 /** With less motion asked for, how often the panels change. */
@@ -262,9 +265,14 @@ export class Machine {
   /** Pause, then run one cycle, instruction or frame. */
   step(step: Step): void {
     this.running = false;
-    if (step === "cycle") this.c64.tick();
-    else if (step === "instruction") this.c64.stepInstruction();
-    else this.c64.runFrame();
+    if (step === "frame") {
+      this.#stepFrame();
+    } else {
+      const doing = this.#routine();
+      if (step === "cycle") this.c64.tick();
+      const cycles = step === "cycle" ? 1 : this.c64.stepInstruction().cycles;
+      this.#credit(doing, cycles);
+    }
     this.#afterRunning();
     // Dim what came before, so that what this step touched stands out.
     for (const glow of [this.glow, this.heat]) glow.fade(STEP_FADE_MS);
@@ -312,7 +320,7 @@ export class Machine {
         const { cycles, stop } = this.c64.run(Math.min(owed, SAMPLE));
         owed -= cycles;
         this.#ran += cycles;
-        this.#noteRoutine(cycles);
+        this.#credit(this.#routine(), cycles);
         if (stop === "jammed") {
           this.running = false;
           this.lockedUp = true;
@@ -347,10 +355,27 @@ export class Machine {
     if (missing.length !== this.missing.length) this.missing = missing;
   }
 
-  #noteRoutine(cycles: number): void {
-    const at = this.c64.currentInstruction();
-    const start = this.names.routineStart(at);
-    this.profile.add(start === null ? this.names.whereIs(at, this.c64.regions()) : this.names.at(start), cycles);
+  /** Finish the picture, looking now and then at which routine is running. */
+  #stepFrame(): void {
+    const { line, cycle } = this.c64.vic;
+    let left = (LINES - line) * LINE_CYCLES - cycle;
+    while (left > SAMPLE) {
+      const { cycles, stop } = this.c64.run(SAMPLE);
+      this.#credit(this.#routine(), cycles);
+      if (stop !== "cycles") return;
+      left -= cycles;
+    }
+    const doing = this.#routine();
+    this.#credit(doing, this.c64.runFrame().cycles);
+  }
+
+  /** The name of what is running now. */
+  #routine(): string {
+    return this.names.whereIs(this.c64.currentInstruction(), this.c64.regions());
+  }
+
+  #credit(routine: string, cycles: number): void {
+    this.profile.add(routine, cycles);
     this.profile.pass(cycles);
   }
 

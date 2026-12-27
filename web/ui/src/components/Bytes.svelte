@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { hex2, hex4, parseHex } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
@@ -18,7 +18,7 @@
   let grid: HTMLDivElement;
   let height = $state(0);
   let width = $state(ROOM_FOR_16);
-  let editing: { address: number; value: string; replace: boolean } | null = $state(null);
+  let editing: { address: number; value: string; draft?: string } | null = $state(null);
   let wanted = $state("");
   let lost = $state(false);
 
@@ -26,6 +26,8 @@
   const down = $derived(rowsIn(height, FEWEST));
   $effect(() => {
     page.showing = across * down;
+    // Bring the chosen byte back if there is no longer room for it.
+    if (height > 0) untrack(() => page.goTo(page.selected));
   });
 
   const lines = $derived.by(() => {
@@ -64,10 +66,10 @@
     void focusChosen();
   }
 
-  function edit(address: number, value: string, replace = true) {
+  function edit(address: number, draft?: string) {
     machine.pause();
     page.goTo(address);
-    editing = { address, value, replace };
+    editing = { address, value: hex2(machine.c64.peek(address)), draft };
   }
 
   function keyDown(event: KeyboardEvent) {
@@ -81,7 +83,7 @@
       PageDown: across * down,
     };
     if (event.key in steps) move(page.selected + steps[event.key]);
-    else if (/^[0-9a-f]$/i.test(event.key)) edit(page.selected, event.key.toUpperCase(), false);
+    else if (/^[0-9a-f]$/i.test(event.key)) edit(page.selected, event.key.toUpperCase());
     else return;
     event.preventDefault();
   }
@@ -156,7 +158,7 @@
                 label="New value for {hex4(address)}"
                 digits={2}
                 value={editing.value}
-                replace={editing.replace}
+                draft={editing.draft}
                 onset={(number) => machine.setByte(address, number)}
                 onclose={(byKey) => {
                   editing = null;
@@ -172,7 +174,7 @@
               aria-label="{hex4(address)} is {value}"
               aria-selected={address === page.selected}
               data-address={hex4(address)}
-              onclick={() => edit(address, value)}>{value}</button>
+              onclick={() => edit(address)}>{value}</button>
           {/if}
         {/each}
       </div>

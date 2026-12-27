@@ -7,6 +7,12 @@ const byte = (page: Page, address: string) => page.locator(`[data-address="${add
 const pause = (page: Page) => page.getByRole("button", { name: "Pause" }).click();
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 
+/** Step a cycle into the next instruction, once the video chip lets it start. */
+async function startInstruction(page: Page) {
+  do await press(page, "Cycle");
+  while ((await page.evaluate(() => window.c64.nextInstruction())) !== undefined);
+}
+
 async function goTo(page: Page, where: string) {
   await page.getByLabel("Go to").fill(where);
   await page.keyboard.press("Enter");
@@ -85,8 +91,7 @@ test.describe("watching", () => {
     await pause(page);
     await press(page, "Instruction");
     const at = await page.evaluate(() => window.c64.nextInstruction()!);
-    await press(page, "Cycle");
-    expect(await page.evaluate(() => window.c64.nextInstruction())).toBeUndefined();
+    await startInstruction(page);
     await expect(page.getByRole("region", { name: "Code" }).locator("[aria-current]")).toContainText(hex(at, 4));
   });
 
@@ -208,6 +213,70 @@ test.describe("changing", () => {
     await carry.click();
     expect(await page.evaluate(() => window.c64.cpu.flags.carry)).toBe(!before);
     await expect(carry).toHaveAttribute("aria-pressed", String(!before));
+  });
+
+  test("a number that is too long is refused, not cut short", async ({ page }) => {
+    await open(page, "inside");
+    await goTo(page, "C000");
+    await page.evaluate(() => window.c64.poke(0xc000, 0x55));
+    await byte(page, "C000").click();
+    // Typed or pasted, as fill() would get around a limit on length
+    await page.keyboard.insertText("0x123");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("alert").filter({ hasText: "up to FF" })).toBeVisible();
+    expect(await page.evaluate(() => window.c64.peek(0xc000))).toBe(0x55);
+  });
+
+  test("confirming PC as it was lets the instruction finish", async ({ page }) => {
+    await open(page, "inside");
+    await pause(page);
+    await page.evaluate(() => {
+      window.c64.writeRam(0xc000, new Uint8Array([0xa9, 0x42])); // LDA #$42
+      window.c64.jumpTo(0xc000);
+    });
+    await startInstruction(page);
+    await expect(register(page, "PC")).toHaveText("C001");
+    await register(page, "PC").getByRole("button").click();
+    await page.keyboard.press("Enter");
+    await press(page, "Instruction");
+    await expect(register(page, "A")).toHaveText("42");
+    await expect(register(page, "PC")).toHaveText("C002");
+  });
+
+  test("one digit typed straight onto a byte is kept when tabbing away", async ({ page }) => {
+    await open(page, "inside");
+    await page.evaluate(() => window.c64.poke(0xc000, 0x27));
+    await goTo(page, "C000");
+    await byte(page, "C000").focus();
+    await page.keyboard.press("a");
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => window.c64.peek(0xc000))).toBe(0x0a);
+  });
+
+  test("what a byte accepts can be read, even on the last line", async ({ page }) => {
+    await open(page, "inside");
+    await page.locator("[data-address]").last().click();
+    await page.keyboard.type("xy");
+    await page.keyboard.press("Enter");
+    const rule = page.getByRole("alert").filter({ hasText: "0 to 9 and A to F" });
+    await expect(rule).toBeInViewport({ ratio: 1 });
+    // Nothing covers it or cuts it off.
+    const onTop = await rule.evaluate((rule) => {
+      const { left, right, top, bottom } = rule.getBoundingClientRect();
+      return [[left + 12, top + 6], [right - 12, bottom - 6]].every(([x, y]) => rule.contains(document.elementFromPoint(x, y)));
+    });
+    expect(onTop).toBe(true);
+  });
+
+  test("the chosen byte stays in reach when the window gets smaller", async ({ page }) => {
+    await page.setViewportSize({ width: 700, height: 800 });
+    await open(page, "inside");
+    await goTo(page, "043F");
+    await goTo(page, "0438");
+    await expect(byte(page, "0438")).toHaveAttribute("tabindex", "0");
+    await page.setViewportSize({ width: 430, height: 800 });
+    await expect(page.locator("[data-address]")).toHaveCount(32);
+    await expect(byte(page, "0438")).toHaveAttribute("tabindex", "0");
   });
 
   test("bytes can be reached and changed with only a keyboard", async ({ page }) => {
