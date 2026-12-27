@@ -24,7 +24,7 @@ pub const HEIGHT: usize = 272;
 /// The line that is drawn at the top of the picture.
 const FIRST_VISIBLE_LINE: u16 = 16;
 /// The cycle that draws the leftmost 8 pixels of the picture.
-const FIRST_VISIBLE_CYCLE: u8 = 13;
+const FIRST_VISIBLE_CYCLE: u8 = 14;
 /// How far into the picture the text area starts.
 const TEXT_LEFT: usize = 32;
 
@@ -127,16 +127,27 @@ pub struct Vic {
     pub row_characters: [u8; 40],
     /// Their colors.
     pub row_colors: [u8; 40],
-    /// The next 8 pixels to draw, once the horizontal scroll says so.
-    pub fetched: Option<Cell>,
-    /// The 8 pixels being drawn.
+    /// Pixels on their way to being drawn. The last ones start as soon as the
+    /// horizontal scroll says so.
+    pub fetched: [Option<Cell>; 2],
+    /// How many pixels to the right the picture is scrolled, 0 to 7. The chip
+    /// only takes this from its register while it is fetching pixels.
+    pub scroll_right: u8,
+    /// The pixels being drawn. They move along one bit at a time, so the next
+    /// one is always the top bit.
     pub drawing: Cell,
-    /// How many of them have been drawn.
-    pub drawn: u8,
+    /// Two bits that choose the color. In multicolor they come from a pair of
+    /// pixels and last for two; otherwise one pixel sets the upper one.
+    pub color_bits: u8,
+    /// Whether the next pixel is the second of a pair.
+    pub second_of_pair: bool,
     /// Whether the border covers what is being drawn.
     pub border: bool,
     /// Whether the line is above or below the text area.
     pub vertical_border: bool,
+    /// The registers as they were one cycle ago. A change takes a moment to
+    /// reach the pixels being drawn; see `draw` in the source.
+    pub last_registers: [u8; 64],
     /// The last byte the chip read. Reads from addresses where nothing is
     /// connected pick this up.
     pub last_read: u8,
@@ -163,11 +174,14 @@ impl Default for Vic {
             column: 0,
             row_characters: [0; 40],
             row_colors: [0; 40],
-            fetched: None,
+            fetched: [None; 2],
+            scroll_right: 0,
             drawing: Cell::default(),
-            drawn: 8,
+            color_bits: 0,
+            second_of_pair: false,
             border: true,
             vertical_border: true,
+            last_registers: [0; 64],
             last_read: 0,
             picture: vec![0; WIDTH * HEIGHT],
         }
@@ -186,10 +200,6 @@ impl Vic {
 
     fn control_1(&self, bit: u8) -> bool {
         self.registers[Self::CONTROL_1] & bit != 0
-    }
-
-    fn control_2(&self, bit: u8) -> bool {
-        self.registers[Self::CONTROL_2] & bit != 0
     }
 
     /// Where the screen's characters are, within the 16K the chip sees.
@@ -227,11 +237,11 @@ impl Vic {
         self.bus_requested > 0
     }
 
-    /// Where in the picture the next cycle draws, as the x and y of the first
+    /// Where in the picture the next pixels will appear, as the x and y of the first
     /// of 8 pixels. `None` while the beam is outside the picture.
     pub fn beam(&self) -> Option<(usize, usize)> {
         let y = self.line.checked_sub(FIRST_VISIBLE_LINE)? as usize;
-        let x = self.cycle.checked_sub(FIRST_VISIBLE_CYCLE - 1)? as usize * 8;
+        let x = self.cycle.checked_sub(FIRST_VISIBLE_CYCLE)? as usize * 8;
         (x < WIDTH && y < HEIGHT).then_some((x, y))
     }
 
@@ -263,8 +273,8 @@ impl Vic {
             && self.line as u8 & 0b111 == scroll_down;
         self.displaying |= self.bad_line;
 
-        // Draw what was fetched on the last cycle, then fetch some more.
         self.draw();
+        self.last_registers = self.registers;
         match self.cycle {
             14 => {
                 self.position = self.row_start;
@@ -286,6 +296,7 @@ impl Vic {
             _ => {}
         }
         if (16..=55).contains(&self.cycle) {
+            self.scroll_right = self.registers[Self::CONTROL_2] & 0b111;
             self.fetch_pixels(memory);
         } else {
             self.last_read = memory.read(0x3FFF);
@@ -331,48 +342,19 @@ impl Vic {
         let address = if extended { address & !0x0600 } else { address };
         cell.pixels = memory.read(address);
         self.last_read = cell.pixels;
-        self.fetched = Some(cell);
-    }
-
-    /// The color of the next pixel of the text area.
-    fn text_color(&self) -> u8 {
-        let background = |number: u8| self.registers[Self::BACKGROUND + number as usize];
-        if self.vertical_border {
-            return background(0);
-        }
-        let Cell {
-            pixels,
-            character,
-            color,
-        } = self.drawing;
-        let one = self.drawn < 8 && pixels << self.drawn & 0x80 != 0;
-        let two = if self.drawn < 8 {
-            pixels >> (6 - (self.drawn & 0b110)) & 0b11
-        } else {
-            0
-        };
-        let extended = self.control_1(0x40);
-        let bitmap = self.control_1(0x20);
-        let multicolor = self.control_2(0x10);
-        match (extended, bitmap, multicolor) {
-            (false, false, false) if one => color,
-            (false, false, false) => background(0),
-            (false, false, true) if color & 0x08 != 0 => match two {
-                0b11 => color & 0x07,
-                pair => background(pair),
-            },
-            (false, false, true) if one => color & 0x07,
-            (false, false, true) => background(0),
-            (true, false, false) if one => color,
-            (true, false, false) => background(character >> 6),
-            // Bitmap graphics are not emulated yet. The remaining
-            // combinations show black on a real C64 too.
-            _ => 0,
-        }
+        self.fetched[0] = Some(cell);
     }
 
     /// Draw 8 pixels.
+    ///
+    /// The processor may have just changed a register. Colors are looked up
+    /// last, so a new one shows from the second of the 8 pixels. Multicolor
+    /// changes which colors are used from the fifth, but only groups the
+    /// pixels into pairs from the eighth. Extended color starts at the fifth
+    /// and stops at the seventh. The scroll waits for the next 8.
     fn draw(&mut self) {
+        let mut cell = self.fetched[1].take();
+        self.fetched[1] = self.fetched[0].take();
         let Some(x) = self.cycle.checked_sub(FIRST_VISIBLE_CYCLE) else {
             return;
         };
@@ -380,16 +362,19 @@ impl Vic {
         if x >= WIDTH {
             return;
         }
-        let wide = self.control_2(0x08);
+        let (before, now) = (self.last_registers, self.registers);
+        let modes = |registers: &[u8; 64]| {
+            let multicolor = registers[Self::CONTROL_2] & 0x10;
+            (registers[Self::CONTROL_1] & 0x60, multicolor)
+        };
+        let (mode_before, multicolor_before) = modes(&before);
+        let (mode_now, multicolor_now) = modes(&now);
+
+        let wide = before[Self::CONTROL_2] & 0x08 != 0;
         let (left, right) = if wide { (0, 320) } else { (7, 311) };
         let (left, right) = (TEXT_LEFT + left, TEXT_LEFT + right);
-        let scroll_right = self.registers[Self::CONTROL_2] as usize & 0b111;
-        let row = self
-            .line
-            .checked_sub(FIRST_VISIBLE_LINE)
-            .map(|y| y as usize * WIDTH + x);
-        let mut pixels = [0; 8];
 
+        let mut pixels = [0; 8];
         for (offset, pixel) in pixels.iter_mut().enumerate() {
             if x + offset == right {
                 self.border = true;
@@ -399,22 +384,78 @@ impl Vic {
                     self.border = false;
                 }
             }
-            if offset == scroll_right {
-                if let Some(cell) = self.fetched.take() {
+            if offset == self.scroll_right as usize {
+                if let Some(cell) = cell.take() {
                     self.drawing = cell;
-                    self.drawn = 0;
+                    self.second_of_pair = false;
                 }
             }
-            let color = if self.border {
-                self.registers[Self::BORDER_COLOR]
+            let multicolor = if offset < 7 {
+                multicolor_before
             } else {
-                self.text_color()
+                multicolor_now
+            };
+            self.next_color_bits(multicolor != 0);
+            let colors = if offset == 0 { &before } else { &now };
+            let mode = match offset {
+                0..=3 => mode_before | multicolor_before,
+                4..=5 => mode_before | mode_now | multicolor_now,
+                _ => mode_now | multicolor_now,
+            };
+            let color = if self.border {
+                colors[Self::BORDER_COLOR]
+            } else {
+                self.text_color(mode, |number| colors[Self::BACKGROUND + number as usize])
             };
             *pixel = color & 0x0F;
-            self.drawn = (self.drawn + 1).min(8);
         }
-        if let Some(target) = row.and_then(|start| self.picture.get_mut(start..start + 8)) {
+
+        let row = self.line.checked_sub(FIRST_VISIBLE_LINE);
+        let start = row.map(|y| y as usize * WIDTH + x);
+        if let Some(target) = start.and_then(|start| self.picture.get_mut(start..start + 8)) {
             target.copy_from_slice(&pixels);
+        }
+    }
+
+    /// Take the next pixel from the ones being drawn.
+    fn next_color_bits(&mut self, multicolor: bool) {
+        let pixels = self.drawing.pixels;
+        if multicolor && self.drawing.color & 0x08 != 0 {
+            if !self.second_of_pair {
+                self.color_bits = pixels >> 6;
+            }
+            self.second_of_pair = !self.second_of_pair;
+        } else {
+            self.color_bits = pixels >> 6 & 0b10;
+            self.second_of_pair = true;
+        }
+        self.drawing.pixels = pixels << 1;
+    }
+
+    /// The color of a pixel of the text area. The mode has bit 6 set for
+    /// extended color, bit 5 for bitmap and bit 4 for multicolor.
+    fn text_color(&self, mode: u8, background: impl Fn(u8) -> u8) -> u8 {
+        if self.vertical_border {
+            return background(0);
+        }
+        let Cell {
+            character, color, ..
+        } = self.drawing;
+        let foreground = self.color_bits & 0b10 != 0;
+        match mode {
+            0x00 if foreground => color,
+            0x00 => background(0),
+            0x10 if color & 0x08 != 0 => match self.color_bits {
+                0b11 => color & 0x07,
+                pair => background(pair),
+            },
+            0x10 if foreground => color & 0x07,
+            0x10 => background(0),
+            0x40 if foreground => color,
+            0x40 => background(character >> 6),
+            // Bitmap graphics are not emulated yet. The remaining
+            // combinations show black on a real C64 too.
+            _ => 0,
         }
     }
 
