@@ -17,7 +17,7 @@ Apple silicon Mac:
 | Redrawing a map of all 64K with fading | 0.3 ms |
 | **Everything, per screen refresh** | **1.1 ms, of 16.7 ms available** |
 | Starting the C64 and loading the game | 12 ms |
-| Emulator, ROMs and game, compressed | 35 KB |
+| Emulator, ROMs and game, compressed, as finally built | 113 KB |
 | Console, compressed | about 330 KB |
 
 ## Goals / Non-Goals
@@ -93,7 +93,7 @@ second preparing its graphics, with the C64's start-up text still showing. The
 page runs through that before it draws anything, which takes a few hundredths of
 a second.
 
-**The console is loaded on demand.** It is ten times the size of the emulator, and
+**The console is loaded on demand.** It is three times the size of the emulator, and
 most visitors won't open it. Like fs-emulator, the page imports it the first time
 it is opened, turns off its file storage and gives it our commands.
 

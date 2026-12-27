@@ -1,0 +1,644 @@
+//! The emulated Commodore 64, for JavaScript.
+//!
+//! Everything Rust code can do with the library, JavaScript can do here. Each
+//! chip is a property that gives a plain object with the same field names as
+//! in Rust, and `change` puts values back:
+//!
+//! ```js
+//! const c64 = new C64();
+//! c64.loadProgram(programs()[0].prg);
+//! c64.runFrame();
+//! c64.cpu.pc;                        // look
+//! c64.change({ cpu: { a: 5 } });     // and touch
+//! ```
+//!
+//! See the README next to this code for more.
+
+mod state;
+mod types;
+
+use emu6502_c64::machine::cpu::NextAccess;
+use emu6502_c64::{Key, Machine, Roms, C64, CYCLES_PER_SECOND, HEIGHT, PALETTE, WIDTH};
+use emu6502_roms::{open_roms, PROGRAMS};
+use js_sys::{Reflect, Uint8Array};
+use serde::Serialize;
+use state::{to_js, CycleState};
+use wasm_bindgen::prelude::*;
+use wasm_bindgen::Clamped;
+
+/// Runs once when the module loads, so that a crash in here reaches the
+/// browser's console with a message.
+#[wasm_bindgen(start)]
+fn start() {
+    console_error_panic_hook::set_once();
+}
+
+fn error(message: impl ToString) -> JsError {
+    JsError::new(&message.to_string())
+}
+
+/// What `run`, `stepInstruction` and `runFrame` give back.
+#[derive(Serialize)]
+struct RunResult {
+    cycles: u32,
+    stop: &'static str,
+}
+
+/// An emulated Commodore 64.
+#[wasm_bindgen(js_name = C64)]
+#[derive(Clone)]
+pub struct JsC64 {
+    c64: C64,
+    /// The last frame that was finished, as color numbers.
+    whole: Vec<u8>,
+    breakpoints: Vec<u16>,
+    /// The same breakpoints as one flag per address, which is quick to check.
+    is_breakpoint: Vec<bool>,
+}
+
+#[wasm_bindgen(js_class = C64)]
+impl JsC64 {
+    /// A C64 that has just been switched on. It uses the bundled Open ROMs,
+    /// except where you give it others. Pass `null` for one to leave it out.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        #[wasm_bindgen(unchecked_param_type = "Partial<RomFiles> | undefined")] roms: JsValue,
+    ) -> Result<Self, JsError> {
+        Ok(Self {
+            c64: C64::new(choose_roms(&roms)?),
+            whole: vec![0; WIDTH * HEIGHT],
+            breakpoints: Vec::new(),
+            is_breakpoint: vec![false; 0x10000],
+        })
+    }
+
+    /// A separate copy, exactly as this one is now. Keep one to go back to.
+    #[wasm_bindgen(js_name = clone)]
+    pub fn copy(&self) -> Self {
+        self.clone()
+    }
+
+    // Getting a program running
+
+    /// Load the contents of a `.prg` file and get ready to run it. Returns the
+    /// address it starts at. A bad file changes nothing.
+    #[wasm_bindgen(js_name = loadProgram)]
+    pub fn load_program(&mut self, prg: &[u8]) -> Result<u16, JsError> {
+        // Loading lets the machine start up first. Try the file on a spare
+        // one, so that a bad file doesn't get that far.
+        C64::new(Roms::default()).load_program(prg).map_err(error)?;
+        if self.c64.roms.kernal.is_some() {
+            self.wait_for_prompt();
+        }
+        self.c64.load_program(prg).map_err(error)
+    }
+
+    /// Run until the C64 has started up and shows `READY.`, for at most 10
+    /// seconds of its time. Returns whether it did.
+    #[wasm_bindgen(js_name = waitForPrompt)]
+    pub fn wait_for_prompt(&mut self) -> bool {
+        let frame = self.c64.vic.frame;
+        let ready = self.c64.wait_for_prompt();
+        // It stops as a frame finishes, so the picture is a whole one.
+        if self.c64.vic.frame != frame {
+            self.whole.copy_from_slice(&self.c64.vic.picture);
+        }
+        ready
+    }
+
+    /// Press the reset button. Memory keeps its contents.
+    pub fn reset(&mut self) {
+        self.c64.reset();
+    }
+
+    // Running
+
+    /// Run one clock cycle and say what happened on the bus.
+    #[wasm_bindgen(unchecked_return_type = "BusCycle")]
+    pub fn tick(&mut self) -> JsValue {
+        let frame = self.c64.vic.frame;
+        let cycle = self.c64.tick();
+        if self.c64.vic.frame != frame {
+            self.whole.copy_from_slice(&self.c64.vic.picture);
+        }
+        to_js(&CycleState::from(&cycle))
+    }
+
+    /// Run a number of clock cycles, stopping early at a breakpoint or if the
+    /// processor locks up. Always moves on from a breakpoint it is already at.
+    #[wasm_bindgen(unchecked_return_type = "RunResult")]
+    pub fn run(&mut self, cycles: u32) -> JsValue {
+        self.run_until(cycles, "cycles", |_, _| false)
+    }
+
+    /// Run to the end of the current instruction, or for one whole instruction
+    /// if between two. Servicing an interrupt counts as one.
+    #[wasm_bindgen(js_name = stepInstruction, unchecked_return_type = "RunResult")]
+    pub fn step_instruction(&mut self) -> JsValue {
+        // The limit is for a processor that other hardware keeps paused.
+        self.run_until(256, "instruction", |c64, stalled| {
+            c64.cpu.is_between_instructions() && !stalled
+        })
+    }
+
+    /// Run until the picture being drawn is finished, or a breakpoint.
+    #[wasm_bindgen(js_name = runFrame, unchecked_return_type = "RunResult")]
+    pub fn run_frame(&mut self) -> JsValue {
+        let frame = self.c64.vic.frame;
+        self.run_until(u32::MAX, "frame", |c64, _| c64.vic.frame != frame)
+    }
+
+    /// Run until `done`, or until something else gets in the way. Inlined so
+    /// that each caller gets its own quick version of the loop.
+    #[inline(always)]
+    fn run_until(
+        &mut self,
+        limit: u32,
+        finished: &'static str,
+        done: impl Fn(&C64, bool) -> bool,
+    ) -> JsValue {
+        let has_breakpoints = !self.breakpoints.is_empty();
+        let (mut cycles, mut stop) = (0, finished);
+        while cycles < limit {
+            let frame = self.c64.vic.frame;
+            let stalled = self.c64.tick().stalled;
+            cycles += 1;
+            if self.c64.vic.frame != frame {
+                self.whole.copy_from_slice(&self.c64.vic.picture);
+            }
+            if self.c64.cpu.is_jammed() {
+                stop = "jammed";
+                break;
+            }
+            if done(&self.c64, stalled) {
+                break;
+            }
+            if has_breakpoints && self.at_breakpoint() {
+                stop = "breakpoint";
+                break;
+            }
+        }
+        to_js(&RunResult { cycles, stop })
+    }
+
+    fn at_breakpoint(&self) -> bool {
+        let next = self.c64.cpu.next_instruction();
+        next.is_some_and(|address| self.is_breakpoint[address as usize])
+    }
+
+    /// Addresses to stop at, before the instruction there runs.
+    #[wasm_bindgen(getter)]
+    pub fn breakpoints(&self) -> Vec<u16> {
+        self.breakpoints.clone()
+    }
+
+    #[wasm_bindgen(setter)]
+    #[allow(missing_docs)] // The getter's description is the one shown.
+    pub fn set_breakpoints(&mut self, addresses: Vec<u16>) {
+        self.is_breakpoint.fill(false);
+        for &address in &addresses {
+            self.is_breakpoint[address as usize] = true;
+        }
+        self.breakpoints = addresses;
+    }
+
+    // Looking at and changing every part
+
+    /// Change anything, by the names the properties below use. Leave out what
+    /// should stay as it is:
+    ///
+    /// `c64.change({ cpu: { a: 5, flags: { carry: true } } })`
+    ///
+    /// Throws, and changes nothing, if a name or value makes no sense.
+    pub fn change(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Changes<C64State>")] changes: &JsValue,
+    ) -> Result<(), JsError> {
+        state::change(&mut self.c64, changes).map_err(error)
+    }
+
+    fn part(&self, name: &str) -> JsValue {
+        state::read(&self.c64, name).expect("every property is a part")
+    }
+
+    /// The processor.
+    #[wasm_bindgen(getter, unchecked_return_type = "CpuState")]
+    pub fn cpu(&self) -> JsValue {
+        self.part("cpu")
+    }
+
+    /// A copy of all 65,536 bytes of memory, including those hidden behind
+    /// ROMs and chips.
+    #[wasm_bindgen(getter, unchecked_return_type = "Uint8Array")]
+    pub fn ram(&self) -> JsValue {
+        self.part("ram")
+    }
+
+    /// The color of each place on the screen.
+    #[wasm_bindgen(getter, unchecked_return_type = "Uint8Array")]
+    pub fn color_memory(&self) -> JsValue {
+        self.part("color_memory")
+    }
+
+    /// The processor's own pins, which choose what it sees in memory.
+    #[wasm_bindgen(getter, unchecked_return_type = "PortState")]
+    pub fn port(&self) -> JsValue {
+        self.part("port")
+    }
+
+    /// The video chip.
+    #[wasm_bindgen(getter, unchecked_return_type = "VicState")]
+    pub fn vic(&self) -> JsValue {
+        self.part("vic")
+    }
+
+    /// The sound chip.
+    #[wasm_bindgen(getter, unchecked_return_type = "SidState")]
+    pub fn sid(&self) -> JsValue {
+        self.part("sid")
+    }
+
+    /// The first timer chip, which also reads the keyboard and joysticks.
+    #[wasm_bindgen(getter, unchecked_return_type = "CiaState")]
+    pub fn cia1(&self) -> JsValue {
+        self.part("cia1")
+    }
+
+    /// The second timer chip.
+    #[wasm_bindgen(getter, unchecked_return_type = "CiaState")]
+    pub fn cia2(&self) -> JsValue {
+        self.part("cia2")
+    }
+
+    /// Which keys are down.
+    #[wasm_bindgen(getter, unchecked_return_type = "KeyboardState")]
+    pub fn keyboard(&self) -> JsValue {
+        self.part("keyboard")
+    }
+
+    /// The joystick in port 1. It shares wires with the keyboard.
+    #[wasm_bindgen(getter, unchecked_return_type = "JoystickState")]
+    pub fn joystick1(&self) -> JsValue {
+        self.part("joystick1")
+    }
+
+    /// The joystick in port 2, which most games use.
+    #[wasm_bindgen(getter, unchecked_return_type = "JoystickState")]
+    pub fn joystick2(&self) -> JsValue {
+        self.part("joystick2")
+    }
+
+    /// The system software.
+    #[wasm_bindgen(getter, unchecked_return_type = "RomFiles")]
+    pub fn roms(&self) -> JsValue {
+        self.part("roms")
+    }
+
+    /// What the program has tried to use that isn't emulated yet.
+    #[wasm_bindgen(getter, unchecked_return_type = "UnsupportedState")]
+    pub fn unsupported(&self) -> JsValue {
+        self.part("unsupported")
+    }
+
+    /// What the processor has been touching. This copies a lot; for just a
+    /// piece of it, use `reads`, `writes`, `fetches` or `recentCycles`.
+    #[wasm_bindgen(getter, unchecked_return_type = "ActivityState")]
+    pub fn activity(&self) -> JsValue {
+        self.part("activity")
+    }
+
+    // The processor
+
+    /// Drop whatever is in progress and carry on from an address. Also frees
+    /// a processor that has locked up.
+    #[wasm_bindgen(js_name = jumpTo)]
+    pub fn jump_to(&mut self, address: u16) {
+        self.c64.cpu.jump_to(address);
+    }
+
+    /// The address of the instruction about to begin, or `undefined` in the
+    /// middle of one.
+    #[wasm_bindgen(js_name = nextInstruction)]
+    pub fn next_instruction(&self) -> Option<u16> {
+        self.c64.cpu.next_instruction()
+    }
+
+    /// Where the instruction in progress began, or the one about to begin.
+    /// `cpu.pc` has already moved on partway through one.
+    ///
+    /// It is found in the recent cycles, so it needs activity recording on.
+    #[wasm_bindgen(js_name = currentInstruction)]
+    pub fn current_instruction(&self) -> u16 {
+        let cpu = &self.c64.cpu;
+        if cpu.is_between_instructions() || cpu.current.servicing.is_some() {
+            return cpu.pc;
+        }
+        let mut recent = self.c64.activity.recent.iter().rev();
+        let fetch = recent.find(|cycle| cycle.is_opcode_fetch && !cycle.stalled);
+        fetch.map_or(cpu.pc, |cycle| cycle.address)
+    }
+
+    /// What the next cycle will do on the bus.
+    #[wasm_bindgen(js_name = nextAccess, unchecked_return_type = "NextAccess")]
+    pub fn next_access(&self) -> JsValue {
+        #[derive(Serialize)]
+        struct Next {
+            address: u16,
+            write: Option<u8>,
+        }
+        let NextAccess { address, write } = self.c64.cpu.next_access();
+        to_js(&Next { address, write })
+    }
+
+    /// The latest bus cycles, oldest first.
+    #[wasm_bindgen(js_name = recentCycles, unchecked_return_type = "BusCycle[]")]
+    pub fn recent_cycles(&self, count: usize) -> JsValue {
+        let recent = &self.c64.activity.recent;
+        let skip = recent.len().saturating_sub(count);
+        let cycles: Vec<CycleState> = recent.iter().skip(skip).map(CycleState::from).collect();
+        to_js(&cycles)
+    }
+
+    // Memory
+
+    /// Look at a byte as the processor sees it. Never changes anything.
+    pub fn peek(&self, address: u16) -> u8 {
+        self.c64.peek(address)
+    }
+
+    /// Look at several bytes, wrapping at the end of memory.
+    #[wasm_bindgen(js_name = peekRange)]
+    pub fn peek_range(&self, address: u16, length: u32) -> Vec<u8> {
+        (0..length.min(0x10000))
+            .map(|offset| self.c64.peek(address.wrapping_add(offset as u16)))
+            .collect()
+    }
+
+    /// Change a byte directly, without the side effects of a real write.
+    pub fn poke(&mut self, address: u16, value: u8) {
+        self.c64.poke(address, value);
+    }
+
+    /// Read as the processor would, side effects included.
+    #[wasm_bindgen(js_name = busRead)]
+    pub fn bus_read(&mut self, address: u16) -> u8 {
+        self.c64.bus_read(address)
+    }
+
+    /// Write as the processor would, side effects included.
+    #[wasm_bindgen(js_name = busWrite)]
+    pub fn bus_write(&mut self, address: u16, value: u8) {
+        self.c64.bus_write(address, value);
+    }
+
+    /// Write straight into RAM, whatever is showing in front of it.
+    #[wasm_bindgen(js_name = writeRam)]
+    pub fn write_ram(&mut self, address: u16, bytes: &[u8]) -> Result<(), JsError> {
+        let start = address as usize;
+        let room = self.c64.ram.get_mut(start..start + bytes.len());
+        room.ok_or_else(|| error("that would run past the end of memory at $FFFF"))?
+            .copy_from_slice(bytes);
+        Ok(())
+    }
+
+    /// The named areas of memory, as the processor sees them now.
+    #[wasm_bindgen(unchecked_return_type = "Region[]")]
+    pub fn regions(&self) -> JsValue {
+        #[derive(Serialize)]
+        struct Area {
+            name: &'static str,
+            start: u16,
+            end: u16,
+        }
+        let areas = self.c64.regions().iter().map(|region| Area {
+            name: region.name,
+            start: region.start,
+            end: region.end,
+        });
+        to_js(&areas.collect::<Vec<_>>())
+    }
+
+    /// Read `count` instructions starting at an address.
+    #[wasm_bindgen(unchecked_return_type = "Line[]")]
+    pub fn disassemble(&self, address: u16, count: u32) -> JsValue {
+        #[derive(Serialize)]
+        struct Line {
+            address: u16,
+            #[serde(with = "serde_bytes")]
+            bytes: Vec<u8>,
+            text: String,
+            undocumented: bool,
+        }
+        let mut next = address;
+        let lines = (0..count.min(0x10000)).map(|_| {
+            let instruction = self.c64.disassemble(next);
+            next = instruction.next_address();
+            Line {
+                address: instruction.address,
+                bytes: instruction.bytes().collect(),
+                text: instruction.to_string(),
+                undocumented: instruction.opcode.undocumented,
+            }
+        });
+        to_js(&lines.collect::<Vec<_>>())
+    }
+
+    /// How often each address was read, not counting the start of
+    /// instructions.
+    pub fn reads(&self) -> Vec<u32> {
+        self.c64.activity.reads.clone()
+    }
+
+    /// How often each address was written.
+    pub fn writes(&self) -> Vec<u32> {
+        self.c64.activity.writes.clone()
+    }
+
+    /// How often an instruction started at each address.
+    pub fn fetches(&self) -> Vec<u32> {
+        self.c64.activity.fetches.clone()
+    }
+
+    /// Set those three to zero. The recent cycles stay.
+    #[wasm_bindgen(js_name = clearCounts)]
+    pub fn clear_counts(&mut self) {
+        let activity = &mut self.c64.activity;
+        for counts in [
+            &mut activity.reads,
+            &mut activity.writes,
+            &mut activity.fetches,
+        ] {
+            counts.fill(0);
+        }
+    }
+
+    // The picture
+
+    /// How many pixels wide the picture is.
+    #[wasm_bindgen(getter)]
+    pub fn width(&self) -> usize {
+        WIDTH
+    }
+
+    /// How many pixels high the picture is.
+    #[wasm_bindgen(getter)]
+    pub fn height(&self) -> usize {
+        HEIGHT
+    }
+
+    /// How many clock cycles a real C64 runs in a second.
+    #[wasm_bindgen(getter, js_name = cyclesPerSecond)]
+    pub fn cycles_per_second(&self) -> u32 {
+        CYCLES_PER_SECOND as u32
+    }
+
+    /// The last finished frame, ready for `new ImageData(picture, width)`.
+    #[wasm_bindgen(js_name = wholePicture)]
+    pub fn whole_picture(&self) -> Clamped<Vec<u8>> {
+        in_color(&self.whole)
+    }
+
+    /// The picture as it is right now. Below the beam it still shows the
+    /// frame before.
+    #[wasm_bindgen(js_name = livePicture)]
+    pub fn live_picture(&self) -> Clamped<Vec<u8>> {
+        in_color(&self.c64.vic.picture)
+    }
+
+    /// Where the next 8 pixels will be drawn, or `null` while that is outside
+    /// the picture.
+    #[wasm_bindgen(unchecked_return_type = "{ x: number; y: number } | null")]
+    pub fn beam(&self) -> JsValue {
+        #[derive(Serialize)]
+        struct Beam {
+            x: usize,
+            y: usize,
+        }
+        to_js(&self.c64.vic.beam().map(|(x, y)| Beam { x, y }))
+    }
+
+    /// The text on the screen: 25 rows of 40 characters.
+    pub fn text(&self) -> Vec<String> {
+        self.c64.text()
+    }
+
+    /// Names of the missing hardware the program has tried to use, for showing
+    /// to people.
+    #[wasm_bindgen(js_name = missingHardware)]
+    pub fn missing_hardware(&self) -> Vec<String> {
+        self.c64.unsupported.names().map(String::from).collect()
+    }
+
+    // Keys
+
+    /// Push a key down. It stays down until released.
+    pub fn press(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "KeyName")] key: &str,
+    ) -> Result<(), JsError> {
+        self.c64.keyboard.press(state::key(key).map_err(error)?);
+        Ok(())
+    }
+
+    /// Let a key go.
+    pub fn release(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "KeyName")] key: &str,
+    ) -> Result<(), JsError> {
+        self.c64.keyboard.release(state::key(key).map_err(error)?);
+        Ok(())
+    }
+
+    /// Let every key go.
+    #[wasm_bindgen(js_name = releaseAllKeys)]
+    pub fn release_all_keys(&mut self) {
+        self.c64.keyboard.release_all();
+    }
+}
+
+/// The key that types a character, and whether to hold shift. `undefined` if
+/// the C64 has no such key.
+#[wasm_bindgen(js_name = keyForCharacter, unchecked_return_type = "{ key: KeyName; shift: boolean } | undefined")]
+pub fn key_for_character(character: &str) -> JsValue {
+    let Some((key, shift)) = character.chars().next().and_then(Key::for_char) else {
+        return JsValue::UNDEFINED;
+    };
+    let result = js_sys::Object::new();
+    for (name, value) in [
+        ("key", state::key_name(key)),
+        ("shift", JsValue::from_bool(shift)),
+    ] {
+        Reflect::set(&result, &name.into(), &value).expect("a new object can be changed");
+    }
+    result.into()
+}
+
+/// The bundled programs, ready to load.
+#[wasm_bindgen(unchecked_return_type = "Program[]")]
+pub fn programs() -> JsValue {
+    #[derive(Serialize)]
+    struct Label {
+        address: u16,
+        name: &'static str,
+    }
+    #[derive(Serialize)]
+    struct Program {
+        id: &'static str,
+        name: &'static str,
+        description: &'static str,
+        #[serde(with = "serde_bytes")]
+        prg: &'static [u8],
+        labels: Vec<Label>,
+    }
+    let programs = PROGRAMS.iter().map(|program| Program {
+        id: program.id,
+        name: program.name,
+        description: program.description,
+        prg: program.prg,
+        labels: program
+            .labels()
+            .map(|(address, name)| Label { address, name })
+            .collect(),
+    });
+    to_js(&programs.collect::<Vec<_>>())
+}
+
+/// The bundled ROMs, with the caller's in place of some.
+fn choose_roms(files: &JsValue) -> Result<Roms, JsError> {
+    let mut roms = open_roms();
+    if files.is_undefined() || files.is_null() {
+        return Ok(roms);
+    }
+    for (name, size, rom) in [
+        ("kernal", 0x2000, &mut roms.kernal),
+        ("basic", 0x2000, &mut roms.basic),
+        ("characters", 0x1000, &mut roms.characters),
+    ] {
+        let file = Reflect::get(files, &name.into()).unwrap_or(JsValue::UNDEFINED);
+        if file.is_undefined() {
+            continue;
+        }
+        if file.is_null() {
+            *rom = None;
+            continue;
+        }
+        let bytes = Uint8Array::new(&file).to_vec();
+        if bytes.len() != size {
+            let actual = bytes.len();
+            return Err(error(format!(
+                "a {name} ROM has {size} bytes, not {actual}"
+            )));
+        }
+        *rom = Some(bytes);
+    }
+    Ok(roms)
+}
+
+/// Color numbers as red, green, blue and opacity, which is what a canvas takes.
+fn in_color(pixels: &[u8]) -> Clamped<Vec<u8>> {
+    let colors = pixels.iter().flat_map(|&pixel| {
+        let [red, green, blue] = PALETTE[pixel as usize & 0x0F];
+        [red, green, blue, 0xFF]
+    });
+    Clamped(colors.collect())
+}

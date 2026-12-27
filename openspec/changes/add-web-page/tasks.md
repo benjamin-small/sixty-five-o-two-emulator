@@ -4,10 +4,10 @@ Each of the three parts is a pull request.
 
 ## 1. JavaScript API (first pull request)
 
-- [ ] 1.1 `crates/wasm` built with wasm-pack: load, run, step, reset, keys, joysticks, and tests that run in Node.js
-- [ ] 1.2 Every chip's state as plain objects, in both directions, with a build that fails if a field is missed
-- [ ] 1.3 Memory, activity counts, disassembly, labels, bundled programs, and where the current instruction began
-- [ ] 1.4 Breakpoints, reasons for stopping, whole-frame and in-progress pictures, and error messages
+- [x] 1.1 `crates/wasm` built with wasm-pack: load, run, step, reset, keys, joysticks, and tests that run in Node.js
+- [x] 1.2 Every chip's state as plain objects, in both directions, with a build that fails if a field is missed
+- [x] 1.3 Memory, activity counts, disassembly, labels, bundled programs, and where the current instruction began
+- [x] 1.4 Breakpoints, reasons for stopping, whole-frame and in-progress pictures, and error messages
 
 ## 2. Playable page (first pull request)
 
