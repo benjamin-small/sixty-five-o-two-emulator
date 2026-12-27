@@ -1,0 +1,525 @@
+//! The VIC-II video chip, model 6569, as in European C64s.
+//!
+//! It draws 8 pixels on every clock cycle. It shares memory with the
+//! processor: they take turns within each cycle, but on every eighth line the
+//! chip needs more time to fetch the next row of characters, and pauses the
+//! processor to get it. Those are called bad lines.
+//!
+//! The rules here come from Christian Bauer's article "The MOS 6567/6569
+//! video controller (VIC-II) and its application in the Commodore 64", and
+//! the names of the counters follow it where they can.
+
+use alloc::vec;
+use alloc::vec::Vec;
+
+/// Clock cycles in one line.
+pub const CYCLES_PER_LINE: u8 = 63;
+/// Lines in one frame, including the ones above and below the picture.
+pub const LINES: u16 = 312;
+/// Pixels across the picture, border included.
+pub const WIDTH: usize = 384;
+/// Pixels down the picture, border included.
+pub const HEIGHT: usize = 272;
+
+/// The line that is drawn at the top of the picture.
+const FIRST_VISIBLE_LINE: u16 = 16;
+/// The cycle that draws the leftmost 8 pixels of the picture.
+const FIRST_VISIBLE_CYCLE: u8 = 14;
+/// How far into the picture the text area starts.
+const TEXT_LEFT: usize = 32;
+
+/// The red, green and blue of the 16 colors, as measured by Philip "Pepto"
+/// Timmermann.
+pub static PALETTE: [[u8; 3]; 16] = [
+    [0x00, 0x00, 0x00], // Black
+    [0xFF, 0xFF, 0xFF], // White
+    [0x68, 0x37, 0x2B], // Red
+    [0x70, 0xA4, 0xB2], // Cyan
+    [0x6F, 0x3D, 0x86], // Purple
+    [0x58, 0x8D, 0x43], // Green
+    [0x35, 0x28, 0x79], // Blue
+    [0xB8, 0xC7, 0x6F], // Yellow
+    [0x6F, 0x4F, 0x25], // Orange
+    [0x43, 0x39, 0x00], // Brown
+    [0x9A, 0x67, 0x59], // Light red
+    [0x44, 0x44, 0x44], // Dark gray
+    [0x6C, 0x6C, 0x6C], // Medium gray
+    [0x9A, 0xD2, 0x84], // Light green
+    [0x6C, 0x5E, 0xB5], // Light blue
+    [0x95, 0x95, 0x95], // Light gray
+];
+
+/// What the video chip can see: 16K of the C64's memory at a time, the
+/// character shapes, and color memory.
+#[derive(Debug, Clone, Copy)]
+pub struct VideoMemory<'a> {
+    /// All of the C64's memory.
+    pub ram: &'a [u8; 0x10000],
+    /// The character ROM, if there is one. It appears at `$1000` in the first
+    /// and third 16K.
+    pub characters: Option<&'a [u8]>,
+    /// One color for each place on the screen.
+    pub colors: &'a [u8; 0x0400],
+    /// Where the 16K starts.
+    pub bank: u16,
+}
+
+impl VideoMemory<'_> {
+    fn read(&self, address: u16) -> u8 {
+        let address = address & 0x3FFF;
+        let has_rom = self.bank & 0x4000 == 0 && address & 0x3000 == 0x1000;
+        let rom_byte = match self.characters {
+            Some(rom) if has_rom => rom.get(address as usize & 0x0FFF).copied(),
+            _ => None,
+        };
+        rom_byte.unwrap_or_else(|| self.ram[(self.bank | address) as usize])
+    }
+}
+
+/// Eight pixels' worth of a character, on its way to the screen.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Cell {
+    /// The pixels: one bit each, or two bits for each pair of pixels.
+    pub pixels: u8,
+    /// The character's number.
+    pub character: u8,
+    /// The character's color.
+    pub color: u8,
+}
+
+/// The video chip.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Vic {
+    /// The registers at `$D000`, as programs last wrote them. The ones that
+    /// read back differently are described below.
+    pub registers: [u8; 64],
+    /// The line being drawn, from 0 to 311. The text area starts at line 51.
+    pub line: u16,
+    /// The clock cycle within the line, from 1 to 63.
+    pub cycle: u8,
+    /// How many frames have been finished.
+    pub frame: u64,
+    /// The value of `frame` when characters were last drawn where the border
+    /// didn't cover them.
+    pub last_text_frame: Option<u64>,
+    /// Interrupts that have happened and not been cleared. Bit 0 is for
+    /// reaching the chosen line; the others need sprites or a light pen.
+    pub interrupts: u8,
+    /// Whether this is the line the program asked to be interrupted at.
+    pub line_matched: bool,
+    /// Whether the screen was switched on during line 48. If not, no
+    /// characters are fetched for the whole frame.
+    pub screen_enabled: bool,
+    /// Whether this line fetches a new row of characters.
+    pub bad_line: bool,
+    /// How many cycles in a row the chip has been asking for the bus. It gets
+    /// it after three, by which time the processor has finished any writes.
+    pub bus_requested: u8,
+    /// Whether there are characters to draw. If not, the chip draws from one
+    /// fixed address.
+    pub displaying: bool,
+    /// Which of the 1,000 places on the screen is being drawn ("VC").
+    pub position: u16,
+    /// The place where the current row starts ("VCBASE").
+    pub row_start: u16,
+    /// Which of the 8 lines of the characters is being drawn ("RC").
+    pub character_line: u8,
+    /// How far along the row the chip is ("VMLI").
+    pub column: u8,
+    /// The row of characters fetched on the last bad line.
+    pub row_characters: [u8; 40],
+    /// Their colors.
+    pub row_colors: [u8; 40],
+    /// Pixels on their way to being drawn. The last ones start as soon as the
+    /// horizontal scroll says so.
+    pub fetched: [Option<Cell>; 2],
+    /// How many pixels to the right the picture is scrolled, 0 to 7. The chip
+    /// only takes this from its register while it is fetching pixels.
+    pub scroll_right: u8,
+    /// The pixels being drawn. They move along one bit at a time, so the next
+    /// one is always the top bit.
+    pub drawing: Cell,
+    /// Two bits that choose the color. In multicolor they come from a pair of
+    /// pixels and last for two; otherwise one pixel sets the upper one.
+    pub color_bits: u8,
+    /// Whether the next pixel is the second of a pair.
+    pub second_of_pair: bool,
+    /// Whether the border covers what is being drawn.
+    pub border: bool,
+    /// Whether the line is above or below the text area.
+    pub vertical_border: bool,
+    /// The registers as they were one cycle ago. A change takes a moment to
+    /// reach the pixels being drawn; see `draw` in the source.
+    pub last_registers: [u8; 64],
+    /// The last byte the chip read. Reads from addresses where nothing is
+    /// connected pick this up.
+    pub last_read: u8,
+    /// The picture: one color number per pixel, row by row.
+    pub picture: Vec<u8>,
+}
+
+impl Default for Vic {
+    fn default() -> Self {
+        Self {
+            registers: [0; 64],
+            line: 0,
+            cycle: 0,
+            frame: 0,
+            last_text_frame: None,
+            interrupts: 0,
+            line_matched: false,
+            screen_enabled: false,
+            bad_line: false,
+            bus_requested: 0,
+            displaying: false,
+            position: 0,
+            row_start: 0,
+            character_line: 0,
+            column: 0,
+            row_characters: [0; 40],
+            row_colors: [0; 40],
+            fetched: [None; 2],
+            scroll_right: 0,
+            drawing: Cell::default(),
+            color_bits: 0,
+            second_of_pair: false,
+            border: true,
+            vertical_border: true,
+            last_registers: [0; 64],
+            last_read: 0,
+            picture: vec![0; WIDTH * HEIGHT],
+        }
+    }
+}
+
+impl Vic {
+    const CONTROL_1: usize = 0x11;
+    const LINE: usize = 0x12;
+    const CONTROL_2: usize = 0x16;
+    const MEMORY: usize = 0x18;
+    const INTERRUPTS: usize = 0x19;
+    const INTERRUPTS_ENABLED: usize = 0x1A;
+    const BORDER_COLOR: usize = 0x20;
+    const BACKGROUND: usize = 0x21;
+
+    fn control_1(&self, bit: u8) -> bool {
+        self.registers[Self::CONTROL_1] & bit != 0
+    }
+
+    /// Where the screen's characters are, within the 16K the chip sees.
+    pub fn screen_memory(&self) -> u16 {
+        (self.registers[Self::MEMORY] as u16 & 0xF0) << 6
+    }
+
+    /// Where the character shapes are, within the 16K the chip sees.
+    pub fn character_memory(&self) -> u16 {
+        (self.registers[Self::MEMORY] as u16 & 0x0E) << 10
+    }
+
+    /// The line to interrupt at.
+    pub fn interrupt_line(&self) -> u16 {
+        (self.registers[Self::CONTROL_1] as u16 & 0x80) << 1 | self.registers[Self::LINE] as u16
+    }
+
+    /// The line number programs see. The change from 311 to 0 shows up one
+    /// cycle late.
+    pub fn shown_line(&self) -> u16 {
+        if self.line == 0 && self.cycle == 1 {
+            LINES - 1
+        } else {
+            self.line
+        }
+    }
+
+    /// Whether the chip is asking for an interrupt.
+    pub fn interrupting(&self) -> bool {
+        self.interrupts & self.registers[Self::INTERRUPTS_ENABLED] & 0x0F != 0
+    }
+
+    /// Whether the chip is asking the processor to stay off the bus.
+    pub fn wants_bus(&self) -> bool {
+        self.bus_requested > 0
+    }
+
+    /// Whether the chip has the bus, which cuts the processor off from
+    /// everything else.
+    pub fn has_bus(&self) -> bool {
+        self.bus_requested > 3
+    }
+
+    /// Whether the picture has characters in it, from this frame or the one
+    /// before. It has none if the program has switched the screen off.
+    pub fn shows_text(&self) -> bool {
+        self.last_text_frame
+            .is_some_and(|frame| frame >= self.frame.saturating_sub(1))
+    }
+
+    /// Where in the picture the next pixels will appear, as the x and y of the first
+    /// of 8 pixels. `None` while the beam is outside the picture.
+    pub fn beam(&self) -> Option<(usize, usize)> {
+        let y = self.line.checked_sub(FIRST_VISIBLE_LINE)? as usize;
+        let x = self.cycle.checked_sub(FIRST_VISIBLE_CYCLE)? as usize * 8;
+        (x < WIDTH && y < HEIGHT).then_some((x, y))
+    }
+
+    /// Run one clock cycle.
+    pub fn tick(&mut self, memory: &VideoMemory) {
+        self.cycle += 1;
+        if self.cycle > CYCLES_PER_LINE {
+            self.cycle = 1;
+            self.line += 1;
+            if self.line >= LINES {
+                self.line = 0;
+                self.screen_enabled = false;
+                self.row_start = 0;
+            }
+        }
+
+        let matched = self.shown_line() == self.interrupt_line();
+        if matched && !self.line_matched {
+            self.interrupts |= 0x01;
+        }
+        self.line_matched = matched;
+
+        let screen_on = self.control_1(0x10);
+        let scroll_down = self.registers[Self::CONTROL_1] & 0b111;
+        self.screen_enabled |= self.line == 0x30 && screen_on;
+        self.bad_line = self.screen_enabled
+            && (0x30..=0xF7).contains(&self.line)
+            && self.line as u8 & 0b111 == scroll_down;
+        self.displaying |= self.bad_line;
+
+        self.draw();
+        self.last_registers = self.registers;
+        match self.cycle {
+            14 => {
+                self.position = self.row_start;
+                self.column = 0;
+                if self.bad_line {
+                    self.character_line = 0;
+                }
+            }
+            58 => {
+                if self.character_line == 7 {
+                    self.row_start = self.position;
+                    self.displaying = self.bad_line;
+                }
+                if self.displaying {
+                    self.character_line = (self.character_line + 1) & 0b111;
+                }
+            }
+            63 => {
+                self.check_vertical_border();
+                if self.line == LINES - 1 {
+                    self.frame += 1;
+                }
+            }
+            _ => {}
+        }
+        if (16..=55).contains(&self.cycle) {
+            self.scroll_right = self.registers[Self::CONTROL_2] & 0b111;
+            self.fetch_pixels(memory);
+        } else {
+            self.last_read = memory.read(0x3FFF);
+        }
+
+        if self.bad_line && (12..=54).contains(&self.cycle) {
+            self.bus_requested = self.bus_requested.saturating_add(1);
+            if self.cycle >= 15 {
+                self.fetch_character(memory);
+            }
+        } else {
+            self.bus_requested = 0;
+        }
+    }
+
+    /// Fetch the next character of the row, and its color.
+    fn fetch_character(&mut self, memory: &VideoMemory) {
+        let column = self.column as usize % 40;
+        if !self.has_bus() {
+            // The processor still has the bus, so the chip sees nothing.
+            self.row_characters[column] = 0xFF;
+            self.row_colors[column] = 0x0F;
+            return;
+        }
+        self.row_characters[column] = memory.read(self.screen_memory() | self.position);
+        self.row_colors[column] = memory.colors[self.position as usize & 0x03FF] & 0x0F;
+    }
+
+    /// Fetch one line of one character: 8 pixels.
+    fn fetch_pixels(&mut self, memory: &VideoMemory) {
+        let extended = self.control_1(0x40);
+        let mut cell = Cell::default();
+        let address = if self.displaying {
+            if !self.vertical_border {
+                self.last_text_frame = Some(self.frame);
+            }
+            let column = self.column as usize % 40;
+            cell.character = self.row_characters[column];
+            cell.color = self.row_colors[column];
+            self.position = (self.position + 1) & 0x03FF;
+            self.column += 1;
+            self.character_memory() | (cell.character as u16) << 3 | self.character_line as u16
+        } else {
+            0x3FFF
+        };
+        let address = if extended { address & !0x0600 } else { address };
+        cell.pixels = memory.read(address);
+        self.last_read = cell.pixels;
+        self.fetched[0] = Some(cell);
+    }
+
+    /// Draw 8 pixels.
+    ///
+    /// The processor may have just changed a register. Colors are looked up
+    /// last, so a new one shows from the second of the 8 pixels. Multicolor
+    /// changes which colors are used from the fifth, but only groups the
+    /// pixels into pairs from the eighth. Extended color starts at the fifth
+    /// and stops at the seventh. The scroll waits for the next 8.
+    fn draw(&mut self) {
+        let mut cell = self.fetched[1].take();
+        self.fetched[1] = self.fetched[0].take();
+        let Some(x) = self.cycle.checked_sub(FIRST_VISIBLE_CYCLE) else {
+            return;
+        };
+        let x = x as usize * 8;
+        if x >= WIDTH {
+            return;
+        }
+        let (before, now) = (self.last_registers, self.registers);
+        let modes = |registers: &[u8; 64]| {
+            let multicolor = registers[Self::CONTROL_2] & 0x10;
+            (registers[Self::CONTROL_1] & 0x60, multicolor)
+        };
+        let (mode_before, multicolor_before) = modes(&before);
+        let (mode_now, multicolor_now) = modes(&now);
+
+        let wide = before[Self::CONTROL_2] & 0x08 != 0;
+        let (left, right) = if wide { (0, 320) } else { (7, 311) };
+        let (left, right) = (TEXT_LEFT + left, TEXT_LEFT + right);
+
+        let mut pixels = [0; 8];
+        for (offset, pixel) in pixels.iter_mut().enumerate() {
+            if x + offset == right {
+                self.border = true;
+            } else if x + offset == left {
+                self.check_vertical_border();
+                if !self.vertical_border {
+                    self.border = false;
+                }
+            }
+            if offset == self.scroll_right as usize {
+                if let Some(cell) = cell.take() {
+                    self.drawing = cell;
+                    self.second_of_pair = false;
+                }
+            }
+            let multicolor = if offset < 7 {
+                multicolor_before
+            } else {
+                multicolor_now
+            };
+            self.next_color_bits(multicolor != 0);
+            let colors = if offset == 0 { &before } else { &now };
+            let mode = match offset {
+                0..=3 => mode_before | multicolor_before,
+                4..=5 => mode_before | mode_now | multicolor_now,
+                _ => mode_now | multicolor_now,
+            };
+            let color = if self.border {
+                colors[Self::BORDER_COLOR]
+            } else {
+                self.text_color(mode, |number| colors[Self::BACKGROUND + number as usize])
+            };
+            *pixel = color & 0x0F;
+        }
+
+        let row = self.line.checked_sub(FIRST_VISIBLE_LINE);
+        let start = row.map(|y| y as usize * WIDTH + x);
+        if let Some(target) = start.and_then(|start| self.picture.get_mut(start..start + 8)) {
+            target.copy_from_slice(&pixels);
+        }
+    }
+
+    /// Take the next pixel from the ones being drawn.
+    fn next_color_bits(&mut self, multicolor: bool) {
+        let pixels = self.drawing.pixels;
+        if multicolor && self.drawing.color & 0x08 != 0 {
+            if !self.second_of_pair {
+                self.color_bits = pixels >> 6;
+            }
+            self.second_of_pair = !self.second_of_pair;
+        } else {
+            self.color_bits = pixels >> 6 & 0b10;
+            self.second_of_pair = true;
+        }
+        self.drawing.pixels = pixels << 1;
+    }
+
+    /// The color of a pixel of the text area. The mode has bit 6 set for
+    /// extended color, bit 5 for bitmap and bit 4 for multicolor.
+    fn text_color(&self, mode: u8, background: impl Fn(u8) -> u8) -> u8 {
+        if self.vertical_border {
+            return background(0);
+        }
+        let Cell {
+            character, color, ..
+        } = self.drawing;
+        let foreground = self.color_bits & 0b10 != 0;
+        match mode {
+            0x00 if foreground => color,
+            0x00 => background(0),
+            0x10 if color & 0x08 != 0 => match self.color_bits {
+                0b11 => color & 0x07,
+                pair => background(pair),
+            },
+            0x10 if foreground => color & 0x07,
+            0x10 => background(0),
+            0x40 if foreground => color,
+            0x40 => background(character >> 6),
+            // Bitmap graphics are not emulated yet. The remaining
+            // combinations show black on a real C64 too.
+            _ => 0,
+        }
+    }
+
+    fn check_vertical_border(&mut self) {
+        let tall = self.control_1(0x08);
+        let (top, bottom) = if tall { (51, 251) } else { (55, 247) };
+        if self.line == bottom {
+            self.vertical_border = true;
+        } else if self.line == top && self.control_1(0x10) {
+            self.vertical_border = false;
+        }
+    }
+
+    /// Look at a register without changing anything.
+    pub fn peek(&self, register: u8) -> u8 {
+        let register = register as usize & 0x3F;
+        let stored = self.registers[register];
+        match register {
+            Self::CONTROL_1 => stored & 0x7F | (self.shown_line() >> 1) as u8 & 0x80,
+            Self::LINE => self.shown_line() as u8,
+            // The light pen position, and which sprites have touched.
+            0x13 | 0x14 | 0x1E | 0x1F => 0,
+            // Bits that aren't connected read as 1.
+            Self::CONTROL_2 => stored | 0xC0,
+            Self::MEMORY => stored | 0x01,
+            Self::INTERRUPTS => self.interrupts | 0x70 | (self.interrupting() as u8) << 7,
+            Self::INTERRUPTS_ENABLED => stored | 0xF0,
+            0x20..=0x2E => stored | 0xF0,
+            0x2F..=0x3F => 0xFF,
+            _ => stored,
+        }
+    }
+
+    /// Write a register as a program does.
+    pub fn write(&mut self, register: u8, value: u8) {
+        let register = register as usize & 0x3F;
+        self.registers[register] = value;
+        if register == Self::INTERRUPTS {
+            // Writing a 1 clears that interrupt.
+            self.interrupts &= !value;
+        }
+    }
+}

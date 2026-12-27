@@ -2,7 +2,7 @@
 
 ## Current coverage
 
-Measured on 2026-12-27: **93.12% line coverage** across the workspace.
+Measured on 2026-12-27: **92.00% line coverage** across the workspace.
 Reproduce it with [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov):
 
 ```sh
@@ -23,9 +23,22 @@ cargo llvm-cov --workspace --summary-only
   changed between cycles, and the program carries on from the change.
 - **The machine library.** Breakpoints, limits, activity counts, and replaying
   from a saved machine.
+- **The C64's memory, timers, keyboard, joysticks and start-up**, with small
+  machine code programs and the bundled ROMs.
+- **The C64's picture, pixel by pixel.** Ten small programs in
+  [`crates/c64/tests/video`](../crates/c64/tests/video) must match the pictures
+  the [VICE](https://vice-emu.sourceforge.io/) emulator draws for them. They
+  cover every text mode, scrolling, borders, and changes made partway across a
+  line. Two of them change colors as fast as they can, which shows to the cycle
+  when the processor is paused.
+- **The bundled ROMs** are unmodified, by checksum.
 - **The command line tool**, by running the real program.
 
-## The full CPU suites
+To add or change a video test program, edit its source and run
+`./scripts/vice/make-references.sh`. It needs Docker, and runs VICE and an
+assembler in a container.
+
+## The full suites
 
 These run in CI on every pull request. To run them yourself, download about
 1 GB of test data once:
@@ -33,6 +46,7 @@ These run in CI on every pull request. To run them yourself, download about
 ```sh
 ./scripts/fetch-test-suites.sh
 cargo test --release -p emu6502-cpu --test full_suites -- --ignored
+cargo test --release -p emu6502-c64 --test lorenz -- --ignored
 ```
 
 - **SingleStepTests, NMOS 6502:** all 2,560,000 cases pass. There are no
@@ -40,6 +54,13 @@ cargo test --release -p emu6502-cpu --test full_suites -- --ignored
   chips; we use the same constant the suite does.
 - **[Klaus Dormann's functional test](https://github.com/Klaus2m5/6502_65C02_functional_tests):**
   passes. It is GPL licensed, so it is downloaded and never committed.
+- **Wolfgang Lorenz's C64 suite:** all 24 programs we use pass. They cover the
+  timers, their interrupts, memory banking and the processor's timing. The
+  suite was written for Commodore's ROMs, which we can't include. Four programs
+  (`mmu`, `mmufetch`, `cia2ta` and `cia2tb`) depend on a few bytes in them, so
+  the test puts stand-ins at those addresses in its own copy of the Open ROMs.
+  We leave out the programs for newer chips and other machines, and the ones
+  that test single instructions, which SingleStepTests already covers.
 
 On Windows, run the script from Git Bash.
 
@@ -53,9 +74,17 @@ Apple silicon Mac:
 | Native | 184 times a real C64 | 208 times |
 | WebAssembly, in Node.js | 106 times | 158 times |
 
+That is the flat machine. The whole C64, which also runs its chips and draws:
+
+| Build | Recording activity | Not recording |
+|---|---|---|
+| Native | 31 times a real C64 | 32 times |
+| WebAssembly, in Node.js | 25 times | 26 times |
+
 The WebAssembly figures come from a throwaway harness; the web build will
 bring its own. For the native ones:
 
 ```sh
 cargo run --release -p emu6502-machine --example speed
+cargo run --release -p emu6502-c64 --example speed
 ```

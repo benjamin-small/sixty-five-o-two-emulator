@@ -8,10 +8,16 @@ SINGLESTEP_COMMIT=2f6980a2d95757486c7bee24355c360e40e2a224
 # GPL-3.0, so it is downloaded and never committed:
 # https://github.com/Klaus2m5/6502_65C02_functional_tests
 DORMANN_COMMIT=7954e2dbb49c469ea286070bf46cdd71aeb29e4b
+# Public domain: Wolfgang Lorenz's C64 test suite 2.15, from VICE's collection.
+# Mirrored at https://github.com/libsidplayfp/VICE-testprogs
+LORENZ_COMMIT=e7aa2aab2e5ac4208fcd53acd4bb237902149e4f
+LORENZ_TESTS="cia1pb6 cia1pb7 cia1ta cia1tab cia1tb cia1tb123 cia2pb6 cia2pb7
+  cia2ta cia2tb cia2tb123 cntdef cnto2 cpuport cputiming flipos icr01 imr irq
+  loadth mmu mmufetch nmi oneshot"
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 dir="${EMU6502_TEST_SUITES:-$root/.cache/test-suites}"
-mkdir -p "$dir/singlestep-6502" "$dir/dormann"
+mkdir -p "$dir/singlestep-6502" "$dir/dormann" "$dir/lorenz"
 
 config="$(mktemp)"
 trap 'rm -f "$config"' EXIT
@@ -27,6 +33,10 @@ for n in $(seq 0 255); do
 done
 want "https://raw.githubusercontent.com/Klaus2m5/6502_65C02_functional_tests/$DORMANN_COMMIT/bin_files/6502_functional_test.bin" \
   "$dir/dormann/6502_functional_test.bin"
+for name in $LORENZ_TESTS; do
+  want "https://raw.githubusercontent.com/libsidplayfp/VICE-testprogs/$LORENZ_COMMIT/general/Lorenz-2.15/src/$name.prg" \
+    "$dir/lorenz/$name.prg"
+done
 
 if [ -s "$config" ]; then
   # --remove-on-error keeps a broken download from looking finished next time.

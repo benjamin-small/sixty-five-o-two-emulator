@@ -56,4 +56,4 @@ mod machine;
 pub use activity::Activity;
 pub use emu6502_cpu as cpu;
 pub use flat::FlatMachine;
-pub use machine::{LoadError, Machine, Region, Stop};
+pub use machine::{LoadError, Machine, Region, Screen, Stop};

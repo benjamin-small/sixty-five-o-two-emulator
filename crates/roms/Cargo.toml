@@ -1,0 +1,17 @@
+[package]
+name = "emu6502-roms"
+description = "The system software this project is allowed to ship"
+version.workspace = true
+edition.workspace = true
+license = "MIT AND LGPL-3.0-or-later"
+rust-version.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+emu6502-c64 = { path = "../c64" }
+
+[dev-dependencies]
+sha2 = "0.10"

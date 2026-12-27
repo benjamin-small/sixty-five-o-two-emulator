@@ -4,13 +4,14 @@ mod debug;
 mod format;
 mod program;
 mod run;
+mod screen;
 
 use std::error::Error;
 use std::io::{self, ErrorKind, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 
 /// Run, trace, disassemble and debug 6502 programs.
 ///
@@ -29,6 +30,8 @@ enum Command {
         #[command(flatten)]
         program: ProgramArgs,
         #[command(flatten)]
+        machine: MachineArgs,
+        #[command(flatten)]
         limits: Limits,
         /// Print the result as one JSON object
         #[arg(long)]
@@ -38,6 +41,8 @@ enum Command {
     Trace {
         #[command(flatten)]
         program: ProgramArgs,
+        #[command(flatten)]
+        machine: MachineArgs,
         #[command(flatten)]
         limits: Limits,
         /// Print every clock cycle instead of every instruction
@@ -59,6 +64,21 @@ enum Command {
     Debug {
         #[command(flatten)]
         program: ProgramArgs,
+        #[command(flatten)]
+        machine: MachineArgs,
+    },
+    /// Run a C64 program and show its screen, as text or a picture
+    Screen {
+        #[command(flatten)]
+        program: ProgramArgs,
+        #[command(flatten)]
+        roms: RomArgs,
+        /// How many frames to run first. A second has 50
+        #[arg(long, value_name = "COUNT", default_value_t = 50)]
+        frames: u64,
+        /// Save the picture to this PNG file instead of printing the text
+        #[arg(long, value_name = "FILE")]
+        png: Option<PathBuf>,
     },
 }
 
@@ -66,12 +86,49 @@ enum Command {
 struct ProgramArgs {
     /// The program. A .prg file says where to load itself; anything else is raw bytes
     file: PathBuf,
-    /// Where to load the program [default: 0600, or the address in a .prg]
+    /// Where to load the program [default: the address in a .prg, or 0600]
     #[arg(long, value_name = "ADDRESS", value_parser = program::parse_address)]
     load: Option<u16>,
-    /// Where to start running [default: where it was loaded]
+    /// Where to start running [default: where it was loaded, or the SYS address of a C64 program]
     #[arg(long, value_name = "ADDRESS", value_parser = program::parse_address)]
     start: Option<u16>,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum MachineKind {
+    /// A processor and 64K of RAM
+    Flat,
+    /// A Commodore 64
+    C64,
+}
+
+#[derive(Args)]
+struct MachineArgs {
+    /// The machine to run it on
+    #[arg(long, value_enum, default_value_t = MachineKind::Flat)]
+    machine: MachineKind,
+    #[command(flatten)]
+    roms: RomArgs,
+}
+
+/// The user's own C64 ROMs, to use in place of the bundled ones.
+#[derive(Args)]
+struct RomArgs {
+    /// Use your own C64 KERNAL ROM. It usually needs its own BASIC ROM too
+    #[arg(long, value_name = "FILE")]
+    kernal: Option<PathBuf>,
+    /// Use your own C64 BASIC ROM
+    #[arg(long, value_name = "FILE")]
+    basic: Option<PathBuf>,
+    /// Use your own C64 character ROM
+    #[arg(long, value_name = "FILE")]
+    characters: Option<PathBuf>,
+}
+
+impl RomArgs {
+    fn any(&self) -> bool {
+        self.kernal.is_some() || self.basic.is_some() || self.characters.is_some()
+    }
 }
 
 #[derive(Args)]
@@ -104,27 +161,42 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
     match command {
         Command::Run {
             program,
+            machine,
             limits,
             json,
         } => {
-            let mut machine = program::load(&program)?.machine;
-            run::run(&mut machine, &limits, json, &mut out)?;
+            let mut target = program::start(&program, &machine)?;
+            run::run(&mut target, &limits, json, &mut out)?;
         }
         Command::Trace {
             program,
+            machine,
             limits,
             cycles,
             json,
         } => {
-            let mut machine = program::load(&program)?.machine;
-            run::trace(&mut machine, &limits, cycles, json, &mut out)?;
+            let mut target = program::start(&program, &machine)?;
+            run::trace(&mut target, &limits, cycles, json, &mut out)?;
         }
         Command::Disasm { program, json } => {
             run::disasm(&program::load(&program)?, json, &mut out)?;
         }
-        Command::Debug { program } => {
-            let machine = program::load(&program)?.machine;
-            debug::Debugger::new(machine).run(io::stdin().lock(), &mut out)?;
+        Command::Debug { program, machine } => {
+            let target = program::start(&program, &machine)?;
+            debug::Debugger::new(target).run(io::stdin().lock(), &mut out)?;
+        }
+        Command::Screen {
+            program,
+            roms,
+            frames,
+            png,
+        } => {
+            let mut c64 = program::load_c64(&program, &roms)?;
+            screen::run(&mut c64, frames);
+            match png {
+                Some(file) => screen::save(&c64, &file)?,
+                None => screen::print(&c64, &mut out)?,
+            }
         }
     }
     out.flush()?;

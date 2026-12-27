@@ -28,7 +28,7 @@ Rust 1.87 or newer:
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo build -p emu6502-cpu -p emu6502-machine --target wasm32-unknown-unknown
+cargo build -p emu6502-cpu -p emu6502-machine -p emu6502-c64 -p emu6502-roms --target wasm32-unknown-unknown
 ```
 
 The last command needs `rustup target add wasm32-unknown-unknown`. If you

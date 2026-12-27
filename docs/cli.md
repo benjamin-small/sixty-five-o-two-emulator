@@ -12,6 +12,28 @@ A `.prg` file says where to load itself in its first two bytes. Any other file
 is treated as raw bytes and loads at `$0600` unless you pass `--load`. Programs
 start where they were loaded unless you pass `--start`.
 
+## Programs for the C64
+
+`run`, `trace` and `debug` use a flat machine, just a processor and 64K of RAM,
+unless you pass `--machine c64`. `screen` always uses a C64.
+
+```sh
+emu6502 debug game.prg --machine c64
+```
+
+The C64 starts up first, then the program is loaded, and cycles are counted from
+its first instruction. A program that begins with a BASIC line such as
+`10 SYS 2064` starts at that address. Files that aren't `.prg` need `--load`.
+One that starts where a ROM or the chips would hide it, such as `$A000`, runs
+with them switched out.
+
+The C64 comes with the free Open ROMs. To use ROM files you own instead, pass
+`--kernal`, `--basic` and `--characters`. A KERNAL usually needs the BASIC ROM
+made for it, so replace both together.
+
+A program that returns goes back to the C64's prompt, which waits for typing.
+`run` then carries on to its cycle limit, so pass a smaller `--max-cycles`.
+
 ## run
 
 Runs a program and says why it stopped.
@@ -63,6 +85,27 @@ the result:
 
 It also reads commands from a pipe.
 
+On the C64, the chips set `irq`, `nmi` and `rdy` on every cycle, so changing
+those by hand has no lasting effect there.
+
+## screen
+
+Runs a C64 program for a while, then prints the text on its screen.
+
+```
+$ emu6502 screen game.prg
+```
+
+| Option | Meaning |
+|---|---|
+| `--frames <count>` | How many frames to run first; a second has 50. Default: 50 |
+| `--png <file>` | Save the picture as a PNG instead, 384 by 272 pixels |
+
+Programs that draw their own character shapes may not read as text, and one that
+has switched the screen off prints blank rows. If a program
+uses sprites, bitmap graphics or sound, which aren't emulated yet, `screen` says
+so on standard error.
+
 ## JSON
 
 For scripts and coding agents. All numbers are plain decimal integers.
@@ -71,7 +114,7 @@ For scripts and coding agents. All numbers are plain decimal integers.
 
 | Field | Meaning |
 |---|---|
-| `stop` | `brk`, `jammed`, `endless_loop`, `address` or `cycle_limit` |
+| `stop` | `brk`, `jammed`, `endless_loop`, `address` or `cycle_limit`. The C64 never reports `endless_loop`, because an interrupt can end one |
 | `cycles` | Clock cycles run |
 | `registers` | `a`, `x`, `y`, `sp`, `pc`, and `flags` |
 | `registers.flags` | `negative`, `overflow`, `decimal`, `interrupt_disable`, `zero`, `carry`, each true or false |

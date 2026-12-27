@@ -2,14 +2,42 @@
 
 use std::error::Error;
 use std::fs;
+use std::path::Path;
 
-use emu6502_machine::FlatMachine;
+use emu6502_c64::{Roms, C64};
+use emu6502_machine::{FlatMachine, Machine};
+use emu6502_roms::open_roms;
 
-use crate::ProgramArgs;
+use crate::{MachineArgs, MachineKind, ProgramArgs, RomArgs};
 
 const DEFAULT_LOAD_ADDRESS: u16 = 0x0600;
 
-/// A program loaded into a machine that is ready to run it.
+/// A machine with a program ready to run, whichever kind it is.
+pub struct Target {
+    pub machine: Box<dyn Machine>,
+    /// Whether the machine can interrupt the program by itself. If it can, an
+    /// instruction that jumps to itself is waiting rather than stuck.
+    pub interrupts: bool,
+}
+
+/// Start the machine the user chose and load a program into it.
+pub fn start(program: &ProgramArgs, args: &MachineArgs) -> Result<Target, Box<dyn Error>> {
+    Ok(match args.machine {
+        MachineKind::Flat if args.roms.any() => {
+            return Err("ROM files are only for the C64. Add --machine c64".into());
+        }
+        MachineKind::Flat => Target {
+            machine: Box::new(load(program)?.machine),
+            interrupts: false,
+        },
+        MachineKind::C64 => Target {
+            machine: Box::new(load_c64(program, &args.roms)?),
+            interrupts: true,
+        },
+    })
+}
+
+/// A program loaded into the flat machine.
 pub struct Loaded {
     pub machine: FlatMachine,
     /// Where the program was loaded.
@@ -18,15 +46,12 @@ pub struct Loaded {
     pub len: usize,
 }
 
+/// Load a program into the flat machine.
 pub fn load(args: &ProgramArgs) -> Result<Loaded, Box<dyn Error>> {
     let name = args.file.display();
-    let bytes = fs::read(&args.file).map_err(|error| format!("cannot read {name}: {error}"))?;
-    let is_prg = args
-        .file
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("prg"));
+    let bytes = read(&args.file)?;
 
-    let (address, program) = if is_prg {
+    let (address, program) = if is_prg(&args.file) {
         let [low, high, program @ ..] = &bytes[..] else {
             return Err(format!("{name} is too short to be a .prg file").into());
         };
@@ -46,6 +71,64 @@ pub fn load(args: &ProgramArgs) -> Result<Loaded, Box<dyn Error>> {
         address,
         len: program.len(),
     })
+}
+
+/// Load a program into a C64 that has started up.
+pub fn load_c64(args: &ProgramArgs, roms: &RomArgs) -> Result<C64, Box<dyn Error>> {
+    let name = args.file.display();
+    let mut bytes = read(&args.file)?;
+    match args.load.map(u16::to_le_bytes) {
+        Some(address) if is_prg(&args.file) && bytes.len() >= 2 => {
+            bytes[..2].copy_from_slice(&address);
+        }
+        Some(address) if !is_prg(&args.file) => {
+            bytes.splice(..0, address);
+        }
+        None if !is_prg(&args.file) => {
+            return Err(
+                format!("{name} is not a .prg file, so say where it goes with --load").into(),
+            )
+        }
+        _ => {}
+    }
+
+    let mut c64 = C64::new(read_roms(roms)?);
+    c64.load_program(&bytes)
+        .map_err(|error| format!("cannot load {name}: {error}"))?;
+    if let Some(start) = args.start {
+        c64.cpu.jump_to(start);
+    }
+    // Count from the program's first instruction, not from switching on.
+    c64.cpu.cycles = 0;
+    Ok(c64)
+}
+
+/// The bundled ROMs, with any the user supplied in their place.
+fn read_roms(args: &RomArgs) -> Result<Roms, Box<dyn Error>> {
+    let mut roms = open_roms();
+    for (file, size, rom) in [
+        (&args.kernal, 0x2000, &mut roms.kernal),
+        (&args.basic, 0x2000, &mut roms.basic),
+        (&args.characters, 0x1000, &mut roms.characters),
+    ] {
+        let Some(file) = file else { continue };
+        let bytes = read(file)?;
+        if bytes.len() != size {
+            let (name, actual) = (file.display(), bytes.len());
+            return Err(format!("{name} is {actual} bytes, but this ROM has {size}").into());
+        }
+        *rom = Some(bytes);
+    }
+    Ok(roms)
+}
+
+fn read(file: &Path) -> Result<Vec<u8>, String> {
+    fs::read(file).map_err(|error| format!("cannot read {}: {error}", file.display()))
+}
+
+fn is_prg(file: &Path) -> bool {
+    file.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("prg"))
 }
 
 /// A hexadecimal address, with or without `$` or `0x`.

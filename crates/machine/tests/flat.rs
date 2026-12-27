@@ -150,3 +150,11 @@ fn reset_starts_from_the_reset_vector_and_keeps_memory() {
     assert_eq!(machine.cpu.next_instruction(), Some(0x0600));
     assert_eq!(machine.peek(0x0600), 0xA2);
 }
+
+#[test]
+fn the_flat_machine_has_no_screen() {
+    let mut machine = FlatMachine::new();
+    assert_eq!(machine.screen(), None);
+    assert_eq!(machine.run_frame(|_| false), None);
+    assert_eq!(machine.cpu.cycles, 0);
+}

@@ -3,11 +3,11 @@
 use std::io::{self, Write};
 
 use emu6502_machine::cpu::{disassemble, Mnemonic, Mode};
-use emu6502_machine::{FlatMachine, Machine};
+use emu6502_machine::Machine;
 use serde_json::json;
 
 use crate::format;
-use crate::program::Loaded;
+use crate::program::{Loaded, Target};
 use crate::Limits;
 
 /// Why a program stopped.
@@ -45,10 +45,10 @@ impl Reason {
 
 /// Run to the end of the current instruction, or until the processor's cycle
 /// counter reaches `end`, even if that is partway through.
-pub fn step_until(machine: &mut FlatMachine, end: u64) {
-    while machine.cpu.cycles < end {
+pub fn step_until(machine: &mut dyn Machine, end: u64) {
+    while machine.cpu().cycles < end {
         let done = machine.tick();
-        let cpu = &machine.cpu;
+        let cpu = machine.cpu();
         if cpu.is_jammed() || (cpu.is_between_instructions() && !done.stalled) {
             return;
         }
@@ -58,10 +58,13 @@ pub fn step_until(machine: &mut FlatMachine, end: u64) {
 /// Whether the instruction that just ran from `previous` jumped to itself and
 /// will do so forever. Reaching the same address twice isn't enough: an RTS
 /// can return to itself and go somewhere else the next time.
-pub fn is_endless_loop(machine: &FlatMachine, previous: Option<u16>) -> bool {
-    machine.cpu.next_instruction().is_some_and(|pc| {
+pub fn is_endless_loop(target: &Target, previous: Option<u16>) -> bool {
+    let machine = &target.machine;
+    machine.cpu().next_instruction().is_some_and(|pc| {
         let opcode = machine.disassemble(pc).opcode;
-        previous == Some(pc) && (opcode.mnemonic == Mnemonic::JMP || opcode.mode == Mode::Relative)
+        previous == Some(pc)
+            && !target.interrupts
+            && (opcode.mnemonic == Mnemonic::JMP || opcode.mode == Mode::Relative)
     })
 }
 
@@ -74,48 +77,53 @@ struct Watcher<'a> {
 }
 
 impl<'a> Watcher<'a> {
-    fn new(machine: &FlatMachine, limits: &'a Limits) -> Self {
+    fn new(target: &Target, limits: &'a Limits) -> Self {
         Self {
             limits,
-            end: machine.cpu.cycles.saturating_add(limits.max_cycles),
+            end: target
+                .machine
+                .cpu()
+                .cycles
+                .saturating_add(limits.max_cycles),
             previous: None,
         }
     }
 
-    fn check(&mut self, machine: &FlatMachine) -> Option<Reason> {
-        if machine.cpu.is_jammed() {
+    fn check(&mut self, target: &Target) -> Option<Reason> {
+        let machine = &target.machine;
+        if machine.cpu().is_jammed() {
             return Some(Reason::Jammed);
         }
-        if let Some(pc) = machine.cpu.next_instruction() {
+        if let Some(pc) = machine.cpu().next_instruction() {
             let is_brk = machine.disassemble(pc).opcode.mnemonic == Mnemonic::BRK;
             if self.limits.until == Some(pc) {
                 return Some(Reason::Address);
             } else if is_brk && !self.limits.run_brk {
                 return Some(Reason::Brk);
-            } else if is_endless_loop(machine, self.previous) {
+            } else if is_endless_loop(target, self.previous) {
                 return Some(Reason::EndlessLoop);
             }
             self.previous = Some(pc);
         }
-        (machine.cpu.cycles >= self.end).then_some(Reason::CycleLimit)
+        (machine.cpu().cycles >= self.end).then_some(Reason::CycleLimit)
     }
 }
 
 pub fn run(
-    machine: &mut FlatMachine,
+    target: &mut Target,
     limits: &Limits,
     json: bool,
     out: &mut impl Write,
 ) -> io::Result<()> {
-    let mut watcher = Watcher::new(machine, limits);
+    let mut watcher = Watcher::new(target, limits);
     let reason = loop {
-        if let Some(reason) = watcher.check(machine) {
+        if let Some(reason) = watcher.check(target) {
             break reason;
         }
-        step_until(machine, watcher.end);
+        step_until(target.machine.as_mut(), watcher.end);
     };
 
-    let cpu = &machine.cpu;
+    let cpu = target.machine.cpu();
     if json {
         let result = json!({
             "stop": reason.name(),
@@ -136,14 +144,15 @@ pub fn run(
 }
 
 pub fn trace(
-    machine: &mut FlatMachine,
+    target: &mut Target,
     limits: &Limits,
     by_cycle: bool,
     json: bool,
     out: &mut impl Write,
 ) -> io::Result<()> {
-    let mut watcher = Watcher::new(machine, limits);
-    while watcher.check(machine).is_none() {
+    let mut watcher = Watcher::new(target, limits);
+    while watcher.check(target).is_none() {
+        let machine = target.machine.as_mut();
         if by_cycle {
             let cycle = machine.tick();
             if json {
@@ -153,14 +162,19 @@ pub fn trace(
             }
             continue;
         }
-        let line = machine.disassemble(machine.cpu.pc);
+        let Some(pc) = machine.cpu().next_instruction() else {
+            // An interrupt goes first, and the instruction here runs later.
+            step_until(machine, watcher.end);
+            continue;
+        };
+        let line = machine.disassemble(pc);
         if json {
             let mut entry = format::instruction_json(&line);
-            entry["cycle"] = machine.cpu.cycles.into();
-            entry["registers"] = format::registers_json(&machine.cpu);
+            entry["cycle"] = machine.cpu().cycles.into();
+            entry["registers"] = format::registers_json(machine.cpu());
             writeln!(out, "{entry}")?;
         } else {
-            let registers = format::registers(&machine.cpu);
+            let registers = format::registers(machine.cpu());
             writeln!(out, "{:<32}{registers}", format::instruction(&line))?;
         }
         step_until(machine, watcher.end);
