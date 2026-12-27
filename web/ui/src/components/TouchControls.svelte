@@ -36,6 +36,14 @@
     };
   }
 
+  /** Screen readers press a button by sending only a click. */
+  function tap(way: Way) {
+    machine.input.push(way, cycles());
+    machine.input.letGo(way, cycles());
+  }
+
+  let touchedFire = false;
+
   const WAYS: { way: Way; name: string; turn: number }[] = [
     { way: "up", name: "Up", turn: 0 },
     { way: "left", name: "Left", turn: 270 },
@@ -66,6 +74,7 @@
       <button
         class={[way, { pushed: pushed === way }]}
         aria-label={name}
+        onclick={() => tap(way)}
         onkeydown={byKey(way, true)}
         onkeyup={byKey(way, false)}
       >
@@ -79,10 +88,18 @@
     class="fire"
     onpointerdown={(event) => {
       event.currentTarget.setPointerCapture(event.pointerId);
+      touchedFire = true;
       machine.input.push("fire", cycles());
     }}
+    onclick={() => {
+      if (!touchedFire) tap("fire");
+      touchedFire = false;
+    }}
     onpointerup={() => machine.input.letGo("fire", cycles())}
-    onpointercancel={() => machine.input.letGo("fire", cycles())}
+    onpointercancel={() => {
+      touchedFire = false;
+      machine.input.letGo("fire", cycles());
+    }}
     onkeydown={byKey("fire", true)}
     onkeyup={byKey("fire", false)}
   >

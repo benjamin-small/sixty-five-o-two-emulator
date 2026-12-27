@@ -88,6 +88,9 @@
         </li>
       {/each}
     </ul>
+    {#if machine.romsWaiting}
+      <p class="problem" role="status">The C64 can't start with these yet, so it carries on with the ones it had. Choose the others that go with them, or go back to the built-in ones.</p>
+    {/if}
     {#if Object.keys(machine.romNames).length > 0}
       <button onclick={() => machine.useBundledRoms()}>Go back to the built-in ROMs</button>
     {/if}

@@ -75,6 +75,10 @@ People SHALL be able to choose a bundled program, start the C64 at its prompt, o
 - **WHEN** someone loads a file that can't be used
 - **THEN** the page says why and the current program keeps running
 
+#### Scenario: ROMs that belong together
+- **WHEN** someone supplies a ROM that the C64 can't start with until another is supplied
+- **THEN** the page says so and the current program keeps running, and both are used once the second arrives
+
 ### Requirement: Usable by keyboard, touch and with less motion
 Every control SHALL work by keyboard and have a name for screen readers. The game SHALL receive keys only while its screen has focus, and Tab SHALL always move on. On a touch screen, the game SHALL have on-screen controls. When the system asks for reduced motion, panels SHALL update at most twice a second without fading. No large area SHALL flash more than three times a second.
 

@@ -70,6 +70,8 @@ export class Machine {
   actualSpeed = $state(1);
   /** The names of the ROM files people have supplied. */
   romNames: Partial<Record<RomName, string>> = $state.raw({});
+  /** The C64 can't start with some of those yet, so it isn't using them. */
+  romsWaiting = $state(false);
   /** Update panels gently, for people who ask for less motion. */
   calm = $state(false);
 
@@ -78,6 +80,7 @@ export class Machine {
 
   #launch!: Launch;
   #roms: Partial<RomFiles> = {};
+  #waiting: Partial<RomFiles> = {};
   #names!: Names;
   #clock = new Clock();
   #time: () => number;
@@ -134,21 +137,40 @@ export class Machine {
       this.problem = `${file.name} is ${kind}, which can't be loaded yet. Choose a .prg file.`;
       return false;
     }
+    // Any bytes look like a program, so go by the name.
+    if (extension !== "prg") {
+      this.problem = `${file.name} isn't a C64 program. Choose a .prg file.`;
+      return false;
+    }
     return this.#attempt(file, (prg) =>
       this.#begin({ title: file.name, mode: "joystick", program: null, prg }),
     );
   }
 
-  /** Swap one of the ROMs for someone's own, and start again. */
+  /**
+   * Swap one of the ROMs for someone's own, and start again. A KERNAL and its
+   * BASIC may only work together, so if the C64 can't start with this one yet,
+   * keep it until the others come and carry on as before.
+   */
   async useRom(name: RomName, file: File): Promise<boolean> {
     return this.#attempt(file, (bytes) => {
-      this.#begin(this.#launch, { ...this.#roms, [name]: bytes });
+      const waiting = { ...this.#waiting, [name]: bytes };
+      const roms = { ...this.#roms, ...waiting };
+      const trial = new C64(roms);
+      const starts = trial.waitForPrompt();
+      trial.free();
+      if (starts) this.#begin(this.#launch, roms);
+      this.#waiting = starts ? {} : waiting;
+      this.romsWaiting = !starts;
       this.romNames = { ...this.romNames, [name]: file.name };
+      this.problem = "";
     });
   }
 
   useBundledRoms(): void {
     this.#begin(this.#launch, {});
+    this.#waiting = {};
+    this.romsWaiting = false;
     this.romNames = {};
   }
 
@@ -217,7 +239,8 @@ export class Machine {
   /** Run for the time since the last call, then update what is shown. */
   refresh(now: number): void {
     const started = this.#time();
-    if (this.running) {
+    const wasRunning = this.running;
+    if (wasRunning) {
       let owed = this.#clock.advance(now, this.speed);
       while (owed > 0) {
         const { cycles, stop } = this.c64.run(Math.min(owed, SLICE));
@@ -226,6 +249,10 @@ export class Machine {
         if (stop === "jammed") {
           this.running = false;
           this.lockedUp = true;
+          break;
+        }
+        if (stop === "breakpoint") {
+          this.running = false;
           break;
         }
         if (this.#time() - started > LONGEST_WORK_MS) {
@@ -239,7 +266,8 @@ export class Machine {
     this.#refreshes++;
     const wait = this.calm ? CALM_UPDATE_MS : 0;
     const due = now - this.#lookedAt >= wait && (!this.#busy || this.#refreshes % 4 === 0);
-    if (due && this.running) this.#lookNow(now);
+    const stopped = wasRunning && !this.running;
+    if (stopped || (due && this.running)) this.#lookNow(now);
     else if (due) this.#paint(true, now);
     else this.#paint(false, now);
     this.#busy = this.#time() - started > BUSY_MS;

@@ -34,3 +34,12 @@ test("a phone on its side has the controls beside the screen", async ({ page }) 
     await expect(part).toBeInViewport({ ratio: 1 });
   }
 });
+
+test("a screen reader can press the buttons, which only sends a click", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Fire" }).dispatchEvent("click");
+  await playBegins(page);
+  await page.getByRole("button", { name: "Left" }).dispatchEvent("click");
+  const LEFT = 3;
+  await expect.poll(() => variable(page, "heading")).toBe(LEFT);
+});

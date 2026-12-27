@@ -149,3 +149,41 @@ test("a game is already moving when the page opens", () => {
   for (let frame = 0; frame < 25; frame++) c64.runFrame();
   expect(c64.wholePicture()).not.toEqual(before);
 });
+
+test("stops at a breakpoint, and Resume goes on from it", () => {
+  const { address } = programs()[0].labels.find((label) => label.name === "draw_column")!;
+  machine.c64.breakpoints = [address];
+  for (let i = 1; i <= 30 && machine.running; i++) machine.refresh((now += 1000 / 60));
+  expect(machine.running).toBe(false);
+  expect(machine.c64.nextInstruction()).toBe(address);
+  expect(machine.look.cpu.pc).toBe(address);
+
+  const before = machine.c64.cpu.cycles;
+  machine.resume();
+  machine.refresh((now += 1000 / 60));
+  machine.refresh((now += 1000 / 60));
+  expect(machine.c64.cpu.cycles).toBeGreaterThan(before);
+});
+
+test("a file that isn't a program is refused, however small", async () => {
+  const { c64 } = machine;
+  expect(await machine.openFile(new File([new Uint8Array(1000)], "photo.png"))).toBe(false);
+  expect(machine.problem).toMatch(/photo\.png.*\.prg/);
+  expect(machine.c64).toBe(c64);
+  expect(await machine.openFile(new File([new Uint8Array([0, 0xc0, 0xea])], "LOUD.PRG"))).toBe(true);
+});
+
+test("ROMs that only work together wait for each other", async () => {
+  const { kernal, basic } = machine.c64.roms;
+  const { c64 } = machine;
+  // Without a working BASIC, the KERNAL never reaches its prompt.
+  await machine.useRom("basic", new File([new Uint8Array(8192)], "blank.bin"));
+  expect(machine.c64).toBe(c64);
+  expect(machine.romsWaiting).toBe(true);
+  await machine.useRom("kernal", new File([new Uint8Array(kernal!)], "kernal.bin"));
+  expect(machine.c64).toBe(c64);
+  await machine.useRom("basic", new File([new Uint8Array(basic!)], "basic.bin"));
+  expect(machine.romsWaiting).toBe(false);
+  expect(machine.c64).not.toBe(c64);
+  expect(machine.romNames).toEqual({ kernal: "kernal.bin", basic: "basic.bin" });
+});
