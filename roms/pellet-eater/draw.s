@@ -452,6 +452,7 @@ copy_character:
         sec
         sbc offset              ; so that one index does for both
         sta from
+        php                     ; Shifting would lose what that borrowed
         txa
         lsr
         lsr
@@ -459,6 +460,7 @@ copy_character:
         lsr
         lsr
         ora #>CHARSET
+        plp
         sbc #0
         sta from+1
         ldy offset
