@@ -33,6 +33,25 @@ pub enum Stop {
     CycleLimit,
     /// The processor hit a JAM opcode and locked up.
     Jammed,
+    /// The frame being drawn was finished. Only from [`Machine::run_frame`].
+    FrameDone,
+}
+
+/// A machine's picture, as it is right now. While a frame is being drawn, the
+/// part not reached yet still shows the frame before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Screen<'a> {
+    /// How many pixels wide it is.
+    pub width: usize,
+    /// How many pixels high it is.
+    pub height: usize,
+    /// One color number per pixel, row by row from the top left.
+    pub pixels: &'a [u8],
+    /// The red, green and blue of each color number. Apps are free to use
+    /// other colors instead.
+    pub palette: &'a [[u8; 3]],
+    /// How many frames have been finished.
+    pub frame: u64,
 }
 
 /// A program that would run past the end of memory.
@@ -90,6 +109,11 @@ pub trait Machine {
     fn activity(&self) -> &Activity;
     /// The activity record, to clear or adjust.
     fn activity_mut(&mut self) -> &mut Activity;
+
+    /// The machine's picture, or `None` if it has no screen.
+    fn screen(&self) -> Option<Screen<'_>> {
+        None
+    }
 
     /// Copy a program into memory. Changes nothing if it doesn't fit.
     fn load(&mut self, address: u16, program: &[u8]) -> Result<(), LoadError> {
@@ -155,6 +179,21 @@ pub trait Machine {
             }
         }
         Stop::CycleLimit
+    }
+
+    /// Run until the frame being drawn is finished, or until `condition` is
+    /// true or the processor jams. Pass `|_| false` for no condition. Returns
+    /// `None`, and runs nothing, if the machine has no screen.
+    fn run_frame(&mut self, mut condition: impl FnMut(&Self) -> bool) -> Option<Stop>
+    where
+        Self: Sized,
+    {
+        let frame = self.screen()?.frame;
+        let stop = self.run_until(u64::MAX, |machine| {
+            condition(machine) || machine.screen().is_none_or(|screen| screen.frame != frame)
+        });
+        let finished = self.screen()?.frame != frame;
+        Some(if finished { Stop::FrameDone } else { stop })
     }
 
     /// The instruction at an address, ready to print.
