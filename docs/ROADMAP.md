@@ -10,7 +10,7 @@ approved before they are built.
 |---|---|---|
 | 0 | Public repository with specs, docs and CI | Done |
 | 1 | Cycle-accurate CPU, disassembler, flat-RAM machine, command line tool | Done |
-| 2 | Playable C64 core: character graphics, keyboard and joystick, timers, and our own maze game, Pellet Eater | Planned |
+| 2 | Playable C64 core: character graphics, keyboard and joystick, timers, and our own maze game, Pellet Eater | C64 done; game next |
 | 3 | Web page with three switchable views (Play, Split, Inside), Pellet Eater, and loading your own file | Planned |
 | 4 | Our own alien shooter, and BASIC. Then the public beta | Planned |
 | 5 | Fuller C64: sprites, bitmap graphics, scrolling, sound | Planned |
@@ -26,8 +26,10 @@ This repository is public, so everything in it must be legal to publish.
 - **Commodore's ROMs are still copyrighted** and never go in this repository.
   People can load their own copies, which stay on their computer.
 - **System ROM and font:** the [MEGA65 Open ROMs](https://github.com/MEGA65/open-roms)
-  (LGPL), unmodified, with their license and source commit.
+  (LGPL), unmodified, with their license and source commit, in
+  [`crates/roms/open-roms`](../crates/roms/open-roms).
 - **BASIC:** Microsoft's [BASIC-M6502](https://github.com/microsoft/BASIC-M6502)
-  (MIT), adapted to run here.
+  (MIT), adapted to run here. The Open ROMs system ROM only works with its own
+  BASIC ROM, so this one will load into memory as an ordinary program.
 - **Games:** our own code, mazes, characters and names. Games inspired by
   famous ones must not copy how they look.

@@ -12,9 +12,10 @@ a game already running on an emulated Commodore 64, then slow it down until
 you are watching the processor think.
 
 **Status: early.** The processor works and matches the real chip on every
-clock cycle of 2.5 million public test cases. You can use it from Rust or the
-command line. There is no web page or screen yet; see the
-[roadmap](docs/ROADMAP.md).
+clock cycle of 2.5 million public test cases. The Commodore 64 starts up, draws
+text and character graphics, and runs simple programs; sprites, bitmap graphics
+and sound are still to come. You can use both from Rust or the command line.
+There is no web page yet; see the [roadmap](docs/ROADMAP.md).
 
 ## Getting started
 
@@ -28,7 +29,8 @@ cargo run -p emu6502-cli -- debug examples/fibonacci.prg
 ```
 
 The second command opens a prompt where you can step through the program and
-change anything as it runs. [docs/cli.md](docs/cli.md) covers the rest.
+change anything as it runs. To see a C64 program's screen, use
+`emu6502 screen`. [docs/cli.md](docs/cli.md) covers the rest.
 
 ## Using the library
 
@@ -50,12 +52,33 @@ Call `machine.tick()` instead to move one clock cycle at a time. It returns
 what happened on the bus. `machine.cpu.current` shows the instruction in
 progress, and `machine.cpu.next_access()` says what the next cycle will do.
 
+The Commodore 64 works the same way, with a screen and a keyboard added:
+
+```rust
+use emu6502_c64::{Key, Machine, C64};
+
+let mut c64 = C64::new(emu6502_roms::open_roms());
+c64.wait_for_prompt();
+
+c64.keyboard.press(Key::A);
+for _ in 0..3 {
+    c64.run_frame(|_| false);
+}
+c64.keyboard.release(Key::A);
+
+let screen = c64.screen().unwrap(); // 384 by 272 color numbers
+let border = &mut c64.vic.registers[0x20]; // change a chip directly
+*border = 2;
+```
+
 ## How it fits together
 
 | Folder | What it is |
 |---|---|
 | `crates/cpu` | The 6502 itself, and a disassembler |
 | `crates/machine` | The interface apps use to run, inspect and edit a machine |
+| `crates/c64` | The Commodore 64: video chip, timers, keyboard, joysticks |
+| `crates/roms` | The free system ROMs the C64 starts with |
 | `crates/cli` | `emu6502`, the command line tool |
 | `openspec` | What the project must do, and changes in progress |
 
@@ -81,4 +104,5 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The files in `crates/roms/open-roms` come from the
+MEGA65 Open ROMs project and are under the LGPL; their license is beside them.

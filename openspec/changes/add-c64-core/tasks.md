@@ -4,40 +4,40 @@ Groups 1 to 6 are the first pull request. Groups 7 to 9 are the second.
 
 ## 1. Memory and start-up
 
-- [ ] 1.1 `crates/roms` with the Open ROMs system, BASIC and character ROMs, their license, source commit and a checksum test
-- [ ] 1.2 `crates/c64` with RAM, banking, color memory, side-effect-free `peek` and `poke`, and named memory areas that follow the banking
-- [ ] 1.3 Fixed tick order joining the chips to the processor's IRQ, NMI and RDY lines
+- [x] 1.1 `crates/roms` with the Open ROMs system, BASIC and character ROMs, their license, source commit and a checksum test
+- [x] 1.2 `crates/c64` with RAM, banking, color memory, side-effect-free `peek` and `poke`, and named memory areas that follow the banking
+- [x] 1.3 Fixed tick order joining the chips to the processor's IRQ, NMI and RDY lines
 
 ## 2. Timers and input
 
-- [ ] 2.1 Timer chip: both timers, reload and one-shot, chaining, interrupts, and the time-of-day clock
-- [ ] 2.2 Keyboard, both joysticks and RESTORE
-- [ ] 2.3 Download the Lorenz timer programs at a pinned version and run them in CI, listing any exclusions
+- [x] 2.1 Timer chip: both timers, reload and one-shot, chaining, interrupts, and the time-of-day clock
+- [x] 2.2 Keyboard, both joysticks and RESTORE
+- [x] 2.3 Download the Lorenz timer programs at a pinned version and run them in CI, listing any exclusions
 
 ## 3. Video
 
-- [ ] 3.1 Line and cycle counting, line interrupt, and the paused cycles on lines that fetch characters
-- [ ] 3.2 Standard, multicolor and extended color text, borders and scrolling, 8 pixels per cycle
-- [ ] 3.3 Small video test programs, reference pictures from VICE, and a comparison test
+- [x] 3.1 Line and cycle counting, line interrupt, and the paused cycles on lines that fetch characters
+- [x] 3.2 Standard, multicolor and extended color text, borders and scrolling, 8 pixels per cycle
+- [x] 3.3 Small video test programs, reference pictures from VICE, and a comparison test
 
 ## 4. Whole machine
 
-- [ ] 4.1 Boot the bundled ROMs to a prompt and type on it
-- [ ] 4.2 `.prg` loading, including programs that start with a BASIC line
-- [ ] 4.3 Record of unsupported hardware used
-- [ ] 4.4 `screen` and `run_frame` on the `Machine` interface
+- [x] 4.1 Boot the bundled ROMs to a prompt and type on it
+- [x] 4.2 `.prg` loading, including programs that start with a BASIC line
+- [x] 4.3 Record of unsupported hardware used
+- [x] 4.4 `screen` and `run_frame` on the `Machine` interface
 
 ## 5. Command line tool
 
-- [ ] 5.1 `--machine c64` and ROM options for `run`, `trace` and `debug`
-- [ ] 5.2 `screen` command with text and PNG output
-- [ ] 5.3 Update `docs/cli.md`
+- [x] 5.1 `--machine c64` and ROM options for `run`, `trace` and `debug`
+- [x] 5.2 `screen` command with text and PNG output
+- [x] 5.3 Update `docs/cli.md`
 
 ## 6. Check the hardware
 
-- [ ] 6.1 Speed with recording on, native and in WebAssembly: at least 10 times a real C64 in WebAssembly
+- [x] 6.1 Speed with recording on, native and in WebAssembly: at least 10 times a real C64 in WebAssembly
 - [ ] 6.2 Library crates build for wasm32 and tests pass on Linux, macOS and Windows
-- [ ] 6.3 Update architecture, testing and roadmap docs, including what we learned about BASIC
+- [x] 6.3 Update architecture, testing and roadmap docs, including what we learned about BASIC
 
 ## 7. Pellet Eater: the game
 

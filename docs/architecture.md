@@ -11,15 +11,29 @@ crates/wasm             |                      |
       +-----------------+----------------------+
                         |
                    crates/c64        VIC-II video, CIA timers/input, memory banking
+                        |            (crates/roms: the bundled system ROMs)
                         |
                    crates/machine    Machine trait, activity recording, flat-RAM machine
                         |
                    crates/cpu        6502 and disassembler, knows only a Bus
 ```
 
-Each layer depends only on the ones below it. `crates/cpu`, `crates/machine`
-and `crates/cli` come first. `crates/c64`, `crates/wasm` and `web/ui` arrive
-with their milestones; see [ROADMAP.md](ROADMAP.md).
+Each layer depends only on the ones below it. `crates/wasm` and `web/ui` arrive
+with their milestone; see [ROADMAP.md](ROADMAP.md).
+
+## Inside the C64
+
+Each tick runs the parts in the same order: the video chip, the two timer
+chips, the processor's IRQ, NMI and RDY lines, then the processor. The video
+chip draws 8 pixels per tick, so a paused machine shows a half-drawn picture.
+
+The C64 needs no ROMs of its own. An app hands them to `C64::new`: the free ones
+from `crates/roms`, or files the user supplied. They are in a crate of their own
+because they have a different license.
+
+Every chip is a public field: `c64.vic`, `c64.cia1`, `c64.cia2`, `c64.port` for
+the memory banking, `c64.keyboard` and the two joysticks. `c64.unsupported`
+lists what a program used that isn't emulated yet.
 
 ## Rules
 

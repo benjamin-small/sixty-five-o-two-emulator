@@ -90,6 +90,21 @@ only to make new reference pictures.
 - **Bundling LGPL files in an MIT project.** They stay unmodified, separate
   and labelled, with a link to the exact source they were built from.
 
+## Learned while building the hardware
+
+Published descriptions don't say exactly which pixel a changed register first
+affects. Comparing with VICE settled it:
+
+- A new color shows from the second of the 8 pixels drawn that cycle.
+- Switching multicolor changes the colors from the fifth pixel, but the pairing
+  of pixels only from the eighth. Extended color starts at the fifth and stops
+  at the seventh.
+- A new horizontal scroll waits for the next 8 pixels, and is ignored once the
+  chip has fetched the last character of the line.
+
+Four of the Lorenz programs depend on bytes in Commodore's ROMs, so the test
+puts stand-ins in its own copy. `docs/testing.md` explains which.
+
 ## Learned for later
 
 The Open ROMs instructions say its system ROM only works together with its own

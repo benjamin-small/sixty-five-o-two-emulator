@@ -20,6 +20,12 @@ fn with_banking() -> C64 {
     c64
 }
 
+fn frames(c64: &mut C64, count: u32) {
+    for _ in 0..count {
+        c64.run_frame(|_| false);
+    }
+}
+
 #[test]
 fn writes_reach_the_ram_under_a_rom() {
     let mut c64 = with_banking();
@@ -296,4 +302,85 @@ fn a_frame_is_19656_cycles() {
     assert_eq!((screen.width, screen.height), (384, 272));
     assert_eq!(screen.pixels.len(), 384 * 272);
     assert_eq!(screen.palette.len(), 16);
+}
+
+#[test]
+fn every_character_types_as_itself() {
+    let mut c64 = C64::new(open_roms());
+    assert!(c64.wait_for_prompt());
+    for typed in [
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+        "0123456789+-*/=@.,:;",
+        "!#$%&'()<>?[]£↑←",
+    ] {
+        for character in typed.chars() {
+            let (key, shift) = Key::for_char(character).unwrap();
+            if shift {
+                c64.keyboard.press(Key::LeftShift);
+            }
+            c64.keyboard.press(key);
+            frames(&mut c64, 4);
+            c64.keyboard.release_all();
+            frames(&mut c64, 4);
+        }
+        let text = c64.text();
+        assert!(
+            text.iter().any(|row| row.starts_with(typed)),
+            "typed {typed} but got {text:#?}"
+        );
+        let (key, _) = Key::for_char('\n').unwrap();
+        c64.keyboard.press(key);
+        frames(&mut c64, 4);
+        c64.keyboard.release(key);
+        frames(&mut c64, 10);
+    }
+    assert_eq!(Key::for_char('é'), None);
+}
+
+#[test]
+fn the_clock_counts_hours_from_12_to_11() {
+    let mut c64 = with_code(&[0x4C, 0x00, 0x10]);
+    c64.bus_write(0xDC0E, 0x80); // 50 Hz mains
+    let am_pm = |hour: u8| hour | 0x80;
+    for (hour, next) in [
+        (0x12, 0x01),
+        (0x01, 0x02),
+        (0x09, 0x10),
+        (0x10, 0x11),
+        (0x11, am_pm(0x12)),
+        (am_pm(0x12), am_pm(0x01)),
+        (am_pm(0x09), am_pm(0x10)),
+        (am_pm(0x11), 0x12),
+    ] {
+        // Set directly: a program would have to allow for AM and PM swapping
+        // when it writes 12.
+        c64.poke(0xDC0B, hour);
+        c64.poke(0xDC0A, 0x59);
+        c64.poke(0xDC09, 0x59);
+        c64.poke(0xDC08, 0x09);
+        c64.bus_write(0xDC08, 0x09); // Start it
+        c64.run_cycles(985_248 / 8);
+        assert_eq!(c64.peek(0xDC0B), next, "after {hour:02X}");
+        assert_eq!(c64.peek(0xDC0A), 0x00);
+    }
+}
+
+#[test]
+fn poke_changes_a_running_timer() {
+    let mut c64 = with_code(&[0x4C, 0x00, 0x10]);
+    c64.bus_write(0xDC04, 0xFF);
+    c64.bus_write(0xDC05, 0xFF);
+    c64.bus_write(0xDC0E, 0x11); // Load and start timer A
+    c64.run_cycles(100);
+    c64.poke(0xDC05, 0x12);
+    assert_eq!(c64.cia1.timer_a.counter >> 8, 0x12);
+    assert_eq!(
+        c64.cia1.timer_a.latch, 0xFFFF,
+        "what it reloads is unchanged"
+    );
+    let before = c64.cia1.timer_a.counter;
+    c64.run_cycles(10);
+    assert_eq!(c64.cia1.timer_a.counter, before - 10, "it carries on");
+    c64.poke(0xDC03, 0xF0);
+    assert_eq!(c64.cia1.direction_b, 0xF0);
 }
