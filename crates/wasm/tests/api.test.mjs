@@ -1,7 +1,7 @@
 // The JavaScript API, tested from JavaScript. Build it first:
 //
 //   wasm-pack build crates/wasm --target web
-//   node --test crates/wasm/tests/
+//   node --test crates/wasm/tests/api.test.mjs
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

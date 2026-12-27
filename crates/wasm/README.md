@@ -5,7 +5,7 @@ uses nothing else, so you can build your own page with the same access.
 
 ```sh
 wasm-pack build crates/wasm --target web
-node --test crates/wasm/tests/
+node --test crates/wasm/tests/api.test.mjs
 ```
 
 ```js
