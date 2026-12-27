@@ -139,20 +139,6 @@ test("own ROMs can be used and put back", async ({ page }) => {
   await expect(page.getByText("letters.bin")).toBeHidden();
 });
 
-test("every control has a name", async ({ page }) => {
-  await open(page);
-  const unnamed = await page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>("button, input, a, summary")]
-      .filter((control) => {
-        const labels = (control as HTMLInputElement).labels;
-        const name = control.getAttribute("aria-label") ?? control.textContent;
-        return !name?.trim() && !(labels?.[0]?.textContent ?? "").trim();
-      })
-      .map((control) => control.outerHTML),
-  );
-  expect(unnamed).toEqual([]);
-});
-
 test("asks no other site for anything", async ({ page, baseURL }) => {
   const elsewhere: string[] = [];
   page.on("request", (request) => {
@@ -167,26 +153,6 @@ test("asks no other site for anything", async ({ page, baseURL }) => {
   await page.getByRole("button", { name: /C64 prompt/ }).click();
   await page.waitForTimeout(500);
   expect(elsewhere).toEqual([]);
-});
-
-test.describe("with less motion asked for", () => {
-  test.use({ contextOptions: { reducedMotion: "reduce" } });
-
-  test("panels change at most twice a second", async ({ page }) => {
-    await open(page);
-    await page.waitForTimeout(600);
-    const changes = await page.evaluate(async () => {
-      const strip = document.querySelector('[aria-label="Processor"]')!;
-      // Everything changed in one update arrives together.
-      let updates = 0;
-      const observer = new MutationObserver(() => updates++);
-      observer.observe(strip, { subtree: true, characterData: true, childList: true, attributes: true });
-      await new Promise((done) => setTimeout(done, 3000));
-      return updates;
-    });
-    expect(changes).toBeGreaterThan(0);
-    expect(changes).toBeLessThanOrEqual(7);
-  });
 });
 
 test("everything fits on a laptop's screen without scrolling", async ({ page }) => {

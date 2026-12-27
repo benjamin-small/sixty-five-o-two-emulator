@@ -1,12 +1,11 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import type { FlagsState } from "emu6502-wasm";
   import { hex2, hex4 } from "../lib/hex";
-  import type { Machine } from "../lib/machine.svelte";
+  import type { Machine, RegisterName } from "../lib/machine.svelte";
+  import HexInput from "./HexInput.svelte";
 
   let { machine }: { machine: Machine } = $props();
-
-  /** Slower than this, single cycles can be read as they go by. */
-  const READABLE = 10;
 
   const FLAGS: { flag: keyof FlagsState; letter: string; meaning: string }[] = [
     { flag: "negative", letter: "N", meaning: "Negative: the last result had its top bit set" },
@@ -17,32 +16,64 @@
     { flag: "carry", letter: "C", meaning: "Carry: the last sum carried over, or a shift pushed out a 1" },
   ];
 
+  let editing: RegisterName | null = $state(null);
+  const buttons: Partial<Record<RegisterName, HTMLButtonElement>> = $state({});
+
+  function edit(id: RegisterName) {
+    machine.pause();
+    editing = id;
+  }
+
+  async function finish(id: RegisterName, byKey: boolean) {
+    editing = null;
+    await tick();
+    if (byKey) buttons[id]?.focus();
+  }
+
   const cpu = $derived(machine.look.cpu);
-  const registers = $derived([
-    { name: "A", value: hex2(cpu.a), meaning: "Accumulator: where arithmetic happens" },
-    { name: "X", value: hex2(cpu.x), meaning: "X: counts, and picks items from lists" },
-    { name: "Y", value: hex2(cpu.y), meaning: "Y: counts, and picks items from lists" },
-    { name: "SP", value: hex2(cpu.sp), meaning: "Stack pointer: the next free place on the stack" },
-    { name: "PC", value: hex4(cpu.pc), meaning: "Program counter: the address of the next program byte" },
+  const registers: { id: RegisterName; name: string; value: string; meaning: string }[] = $derived([
+    { id: "a", name: "A", value: hex2(cpu.a), meaning: "Accumulator: where arithmetic happens" },
+    { id: "x", name: "X", value: hex2(cpu.x), meaning: "X: counts, and picks items from lists" },
+    { id: "y", name: "Y", value: hex2(cpu.y), meaning: "Y: counts, and picks items from lists" },
+    { id: "sp", name: "SP", value: hex2(cpu.sp), meaning: "Stack pointer: the next free place on the stack" },
+    { id: "pc", name: "PC", value: hex4(cpu.pc), meaning: "Program counter: the address of the next program byte" },
   ]);
-  const readable = $derived(!machine.running || machine.speed <= READABLE);
   const last = $derived(machine.look.last);
 </script>
 
+<div class="fitted">
 <section aria-label="Processor">
   <dl class="registers">
-    {#each registers as { name, value, meaning } (name)}
+    {#each registers as { id, name, value, meaning } (id)}
       <div title={meaning}>
         <dt>{name}</dt>
-        <dd data-register={name}>{value}</dd>
+        <dd data-register={name}>
+          {#if editing === id}
+            <HexInput
+              label="New value for {name}"
+              digits={value.length}
+              {value}
+              onset={(number) => machine.setRegister(id, number)}
+              onclose={(byKey) => finish(id, byKey)}
+            />
+          {:else}
+            <button bind:this={buttons[id]} aria-label="{name} is {value}. Change it" onclick={() => edit(id)}>{value}</button>
+          {/if}
+        </dd>
       </div>
     {/each}
   </dl>
 
   <ul class="flags" aria-label="Flags">
     {#each FLAGS as { flag, letter, meaning } (flag)}
-      <li class={{ on: cpu.flags[flag] }} title={meaning}>
-        {letter}<span class="unseen">{cpu.flags[flag] ? " on" : " off"}</span>
+      <li>
+        <button
+          class={{ on: cpu.flags[flag] }}
+          title={meaning}
+          aria-label={meaning.split(":")[0]}
+          aria-pressed={cpu.flags[flag]}
+          onclick={() => machine.flipFlag(flag)}
+        >{letter}</button>
       </li>
     {/each}
   </ul>
@@ -53,8 +84,8 @@
   </p>
 
   <p class="cycle" data-testid="cycle">
-    {#if !readable}
-      Pause or slow down to see what each clock cycle does.
+    {#if !machine.readable}
+      Pause or slow down to see what each clock cycle does. Click a value to change it.
     {:else if last}
       <span>Last cycle: {last.is_write ? "wrote" : "read"} <code>{hex2(last.value)}</code>
         {last.is_write ? "to" : "from"} <code>{hex4(last.address)}</code></span>
@@ -62,8 +93,14 @@
     {/if}
   </p>
 </section>
+</div>
 
 <style>
+  /* It fits itself to its box, which differs from view to view. */
+  .fitted {
+    container-type: inline-size;
+  }
+
   section {
     display: grid;
     grid-template-columns: auto auto 1fr;
@@ -92,6 +129,40 @@
     font: 600 var(--large)/1.2 var(--mono);
   }
 
+  /* Buttons that look like the values they hold, and take no more room. */
+  dd button,
+  li button {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    font: inherit;
+    /* These change too often to fade. */
+    transition: none;
+  }
+
+  dd button {
+    margin: 0 -0.1875rem;
+    padding: 0 0.1875rem;
+    background: none;
+  }
+
+  dd button:hover {
+    background: var(--sunken);
+    text-decoration: underline;
+    text-decoration-color: var(--accent);
+    text-underline-offset: 0.2em;
+  }
+
+  dd :global(.box) {
+    margin: 0 -0.25rem;
+  }
+
+  dd :global(input) {
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+
   .flags {
     display: flex;
     gap: 0.25rem;
@@ -100,16 +171,18 @@
     list-style: none;
   }
 
-  li {
+  li button {
     width: 1.625rem;
-    border-radius: 6px;
     background: var(--sunken);
     color: var(--muted);
     font: 600 var(--small)/1.625rem var(--mono);
-    text-align: center;
   }
 
-  li.on {
+  li button:hover {
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+
+  li button.on {
     background: var(--accent);
     color: var(--on-accent);
   }
@@ -152,7 +225,7 @@
     color: var(--text);
   }
 
-  @media (max-width: 50rem) {
+  @container (max-width: 50rem) {
     section {
       grid-template-columns: 1fr;
     }

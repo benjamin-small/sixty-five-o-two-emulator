@@ -1,20 +1,38 @@
-import type { BusCycle, CpuState, Program, RomFiles } from "emu6502-wasm";
+import { untrack } from "svelte";
+import type { BusCycle, CpuState, FlagsState, Program, RomFiles } from "emu6502-wasm";
 import { C64, programs } from "emu6502-wasm";
 import { Clock } from "./clock";
 import { Glow } from "./glow";
+import { hex4 } from "./hex";
 import { Input, type Mode } from "./input";
 import { Names } from "./names";
+import { Profile } from "./profile";
 
 /** How much of each refresh the C64 may use before the page would stall. */
 const LONGEST_WORK_MS = 50;
 /** Refreshes that take longer than this update the panels less often. */
 const BUSY_MS = 12;
-const SLICE = 5_000;
+/**
+ * How often to look at which routine is running. The odd number keeps it out
+ * of step with the screen's 63-cycle lines, or it would favor some routines.
+ */
+const SAMPLE = 487;
+/** Panels with a lot to read change no more often than this. */
+const STEADY_MS = 250;
+/** Slower than this many cycles a second, single cycles can be read. */
+const READABLE = 10;
+/** Slower than this, the glow fades by what has run and not by the time. */
+const SLOW = 1000;
 /**
  * The bundled games prepare their graphics, then wait for you to get ready.
  * Skip that, so that the page opens on something moving.
  */
 const HEAD_START_SECONDS = 1.9;
+/** How many lines the video chip draws for a picture, borders included. */
+const LINES = 312;
+const LINE_CYCLES = 63;
+/** How much a step dims what earlier ones touched. */
+const STEP_FADE_MS = 80;
 /** With less motion asked for, how often the panels change. */
 const CALM_UPDATE_MS = 500;
 
@@ -25,6 +43,7 @@ const NOT_PROGRAMS: Record<string, string> = {
 
 export type RomName = keyof RomFiles;
 export type Step = "cycle" | "instruction" | "frame";
+export type RegisterName = "a" | "x" | "y" | "sp" | "pc";
 
 /** What the panels show, as of the last time they looked. */
 export interface Look {
@@ -59,6 +78,11 @@ export class Machine {
   speed = $state(0);
   mode: Mode = $state("joystick");
   look: Look = $state.raw(null!);
+  /**
+   * Goes up when panels with a lot to read should look again: a few times a
+   * second, or at once when paused or slow enough to follow.
+   */
+  steady = $state(0);
 
   /** What went wrong with the last file, or nothing. */
   problem = $state("");
@@ -77,15 +101,20 @@ export class Machine {
 
   readonly input: Input;
   readonly glow = new Glow();
+  /** The same for every single byte. */
+  readonly heat = new Glow(0x10000);
+  readonly profile = new Profile();
+  /** What the current program calls its addresses. */
+  names: Names = $state.raw(null!);
 
   #launch!: Launch;
   #roms: Partial<RomFiles> = {};
   #waiting: Partial<RomFiles> = {};
-  #names!: Names;
   #clock = new Clock();
   #time: () => number;
   #painters = new Set<(panels: boolean) => void>();
   #lookedAt = 0;
+  #steadyAt = 0;
   #refreshes = 0;
   #busy = false;
   #ran = 0;
@@ -110,6 +139,11 @@ export class Machine {
   /** Whether the C64 is running as fast as a real one. */
   get atRealSpeed(): boolean {
     return this.running && this.speed >= this.realTime;
+  }
+
+  /** Whether people can follow single clock cycles. */
+  get readable(): boolean {
+    return !this.running || this.speed <= READABLE;
   }
 
   // What runs
@@ -196,7 +230,7 @@ export class Machine {
     this.c64 = c64;
     this.#launch = launch;
     this.#roms = roms;
-    this.#names = new Names(launch.program?.labels ?? [], launch.prg ?? new Uint8Array(2));
+    this.names = new Names(launch.program?.labels ?? [], launch.prg ?? new Uint8Array(2));
     this.program = launch.program;
     this.title = launch.title;
     this.setMode(launch.mode);
@@ -204,6 +238,8 @@ export class Machine {
     this.missing = [];
     this.lockedUp = false;
     this.glow.clear();
+    this.heat.clear();
+    this.profile.clear();
     c64.clearCounts();
     this.resume();
     this.#lookNow();
@@ -229,11 +265,49 @@ export class Machine {
   /** Pause, then run one cycle, instruction or frame. */
   step(step: Step): void {
     this.running = false;
-    if (step === "cycle") this.c64.tick();
-    else if (step === "instruction") this.c64.stepInstruction();
-    else this.c64.runFrame();
+    if (step === "frame") {
+      this.#stepFrame();
+    } else {
+      const doing = this.#routine();
+      if (step === "cycle") this.c64.tick();
+      const cycles = step === "cycle" ? 1 : this.c64.stepInstruction().cycles;
+      this.#credit(doing, cycles);
+    }
     this.#afterRunning();
+    // Dim what came before, so that what this step touched stands out.
+    for (const glow of [this.glow, this.heat]) glow.fade(STEP_FADE_MS);
     this.#lookNow();
+  }
+
+  // Changing things
+
+  /** Change a register. Changing PC starts a new instruction there. */
+  setRegister(name: RegisterName, value: number): void {
+    if (name === "pc") {
+      this.c64.jumpTo(value);
+      this.lockedUp = false;
+    } else {
+      this.c64.change({ cpu: { [name]: value } });
+    }
+    this.pause();
+  }
+
+  flipFlag(flag: keyof FlagsState): void {
+    this.c64.change({ cpu: { flags: { [flag]: !this.c64.cpu.flags[flag] } } });
+    this.pause();
+  }
+
+  /** Change a byte of memory. Explains itself if the change can't be seen. */
+  setByte(address: number, value: number): void {
+    this.c64.poke(address, value);
+    this.problem = "";
+    if (this.c64.peek(address) !== value) {
+      const area = this.c64.regions().find(({ start, end }) => start <= address && address <= end)?.name;
+      this.problem = area?.endsWith("ROM")
+        ? `${hex4(address)} shows the ${area}, which can't change. The RAM underneath now has your value.`
+        : `${hex4(address)} belongs to the ${area?.toLowerCase()}, which doesn't read back what is put there.`;
+    }
+    this.pause();
   }
 
   /** Run for the time since the last call, then update what is shown. */
@@ -243,9 +317,10 @@ export class Machine {
     if (wasRunning) {
       let owed = this.#clock.advance(now, this.speed);
       while (owed > 0) {
-        const { cycles, stop } = this.c64.run(Math.min(owed, SLICE));
+        const { cycles, stop } = this.c64.run(Math.min(owed, SAMPLE));
         owed -= cycles;
         this.#ran += cycles;
+        this.#credit(this.#routine(), cycles);
         if (stop === "jammed") {
           this.running = false;
           this.lockedUp = true;
@@ -267,9 +342,10 @@ export class Machine {
     const wait = this.calm ? CALM_UPDATE_MS : 0;
     const due = now - this.#lookedAt >= wait && (!this.#busy || this.#refreshes % 4 === 0);
     const stopped = wasRunning && !this.running;
-    if (stopped || (due && this.running)) this.#lookNow(now);
-    else if (due) this.#paint(true, now);
-    else this.#paint(false, now);
+    // Someone may change the paused machine from the browser's own console.
+    const idle = !this.running && now - this.#lookedAt >= STEADY_MS;
+    if (stopped || idle || (due && this.running)) this.#lookNow(now);
+    else this.#paint(false);
     this.#busy = this.#time() - started > BUSY_MS;
   }
 
@@ -277,6 +353,30 @@ export class Machine {
     this.input.settle(this.c64.cpu.cycles);
     const missing = this.c64.missingHardware();
     if (missing.length !== this.missing.length) this.missing = missing;
+  }
+
+  /** Finish the picture, looking now and then at which routine is running. */
+  #stepFrame(): void {
+    const { line, cycle } = this.c64.vic;
+    let left = (LINES - line) * LINE_CYCLES - cycle;
+    while (left > SAMPLE) {
+      const { cycles, stop } = this.c64.run(SAMPLE);
+      this.#credit(this.#routine(), cycles);
+      if (stop !== "cycles") return;
+      left -= cycles;
+    }
+    const doing = this.#routine();
+    this.#credit(doing, this.c64.runFrame().cycles);
+  }
+
+  /** The name of what is running now. */
+  #routine(): string {
+    return this.names.whereIs(this.c64.currentInstruction(), this.c64.regions());
+  }
+
+  #credit(routine: string, cycles: number): void {
+    this.profile.add(routine, cycles);
+    this.profile.pass(cycles);
   }
 
   /** Once a second, work out how much of the wanted speed we managed. */
@@ -293,6 +393,8 @@ export class Machine {
   /** Call something on every refresh, and say if the panels are due too. */
   onPaint(painter: (panels: boolean) => void): () => void {
     this.#painters.add(painter);
+    // Untracked, so that painting doesn't tie the caller to what it reads.
+    untrack(() => painter(true));
     return () => this.#painters.delete(painter);
   }
 
@@ -303,27 +405,30 @@ export class Machine {
       cpu: c64.cpu,
       at,
       instruction: c64.disassemble(at, 1)[0].text,
-      where: this.#names.whereIs(at, c64.regions()),
+      where: this.names.whereIs(at, c64.regions()),
       last: c64.recentCycles(1)[0],
     };
-    this.#paint(true, now, true);
+    if (this.running) this.#fade(now - this.#lookedAt);
+    const counts = { fetches: c64.fetches(), reads: c64.reads(), writes: c64.writes() };
+    for (const glow of [this.glow, this.heat]) glow.light(counts);
+    c64.clearCounts();
+    if (this.readable || now - this.#steadyAt >= STEADY_MS) {
+      this.steady++;
+      this.#steadyAt = now;
+    }
+    this.#lookedAt = now;
+    this.#paint(true);
   }
 
-  #paint(panels: boolean, now: number, looked = false): void {
-    if (panels) {
-      if (this.calm) {
-        // Show what was used since last time, with no fading.
-        if (looked) this.glow.clear();
-      } else {
-        this.glow.fade(now - this.#lookedAt);
-      }
-      if (looked) {
-        const { c64 } = this;
-        this.glow.light({ fetches: c64.fetches(), reads: c64.reads(), writes: c64.writes() });
-        c64.clearCounts();
-      }
-      this.#lookedAt = now;
+  #fade(passed: number): void {
+    for (const glow of [this.glow, this.heat]) {
+      // With less motion asked for, show what was used since last time.
+      if (this.calm) glow.clear();
+      else glow.fade(passed * Math.min(1, this.speed / SLOW));
     }
+  }
+
+  #paint(panels: boolean): void {
     for (const painter of this.#painters) painter(panels);
   }
 }

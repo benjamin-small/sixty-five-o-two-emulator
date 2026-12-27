@@ -9,9 +9,11 @@ declare global {
   }
 }
 
+export const VIEWS = ["play", "split", "inside"] as const;
+
 /** Open the page and wait until the C64 is there. */
-export async function open(page: Page) {
-  await page.goto("./");
+export async function open(page: Page, view?: (typeof VIEWS)[number]) {
+  await page.goto(view ? `./#view=${view}` : "./");
   await page.getByRole("application").waitFor();
 }
 

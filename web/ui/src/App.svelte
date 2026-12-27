@@ -1,16 +1,30 @@
 <script lang="ts">
+  import { onMount } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import About from "./components/About.svelte";
+  import Bus from "./components/Bus.svelte";
+  import Bytes from "./components/Bytes.svelte";
+  import Code from "./components/Code.svelte";
   import Controls from "./components/Controls.svelte";
+  import MemoryMap from "./components/MemoryMap.svelte";
   import MemoryRibbon from "./components/MemoryRibbon.svelte";
   import Notices from "./components/Notices.svelte";
   import Picker from "./components/Picker.svelte";
   import Processor from "./components/Processor.svelte";
+  import Routines from "./components/Routines.svelte";
   import Screen from "./components/Screen.svelte";
+  import Stack from "./components/Stack.svelte";
   import type { Machine } from "./lib/machine.svelte";
+  import type { Page } from "./lib/page.svelte";
+  import { stacked, VIEWS, type Card, type PanelName, type ViewId } from "./lib/views";
 
-  let { machine }: { machine: Machine } = $props();
+  let { machine, page }: { machine: Machine; page: Page } = $props();
 
-  let screen: Screen;
+  let screen: Screen = $state()!;
+  const view = $derived(VIEWS[page.view]);
+  /** Whether there is room for columns. Otherwise everything stacks. */
+  const roomy = new MediaQuery("(min-width: 64rem)");
+  const wide = $derived(roomy.current && page.view !== "play");
   let picker: Picker;
   let about: About;
   let dropping = $state(false);
@@ -31,7 +45,12 @@
     return () => lessMotion.removeEventListener("change", follow);
   });
 
-  $effect(() => screen.focus());
+  onMount(() => screen.focus());
+
+  // Keep the address in step, so that it can be shared or reloaded.
+  $effect(() => {
+    if (location.hash !== page.address) history.replaceState(null, "", page.address);
+  });
 
   function dragOver(event: DragEvent) {
     if (!event.dataTransfer?.types.includes("Files")) return;
@@ -52,6 +71,7 @@
 </script>
 
 <svelte:window
+  onhashchange={() => page.open(location.hash)}
   ondragover={dragOver}
   ondragleave={(event) => {
     if (!event.relatedTarget) dropping = false;
@@ -68,16 +88,47 @@
       <path d="M3.5 6 8 10.5 12.5 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
     </svg>
   </button>
+  <div class="views" role="group" aria-label="View">
+    {#each Object.entries(VIEWS) as [id, { name }] (id)}
+      <button aria-pressed={page.view === id} onclick={() => (page.view = id as ViewId)}>{name}</button>
+    {/each}
+  </div>
   <button class="about" onclick={() => about.open()} aria-haspopup="dialog">About</button>
 </header>
 
-<main>
-  <Screen bind:this={screen} {machine} />
-  <div class="deck">
-    <Processor {machine} />
-    <MemoryRibbon {machine} />
-    <Controls {machine} />
+{#snippet panel(name: PanelName)}
+  {#if name === "screen"}<Screen bind:this={screen} {machine} fit={wide} />
+  {:else if name === "processor"}<Processor {machine} />
+  {:else if name === "ribbon"}<MemoryRibbon {machine} />
+  {:else if name === "controls"}<Controls {machine} />
+  {:else if name === "code"}<Code {machine} />
+  {:else if name === "routines"}<Routines {machine} />
+  {:else if name === "map"}<MemoryMap {machine} {page} />
+  {:else if name === "bytes"}<Bytes {machine} {page} />
+  {:else if name === "bus"}<Bus {machine} />
+  {:else if name === "stack"}<Stack {machine} />
+  {/if}
+{/snippet}
+
+{#snippet box({ panels, grow }: Card)}
+  <div class={["box", { deck: !panels.includes("screen"), grows: grow }]} style:--grow={grow}>
+    {#each panels as name (name)}{@render panel(name)}{/each}
   </div>
+{/snippet}
+
+<main class={{ wide }}>
+  {#if wide}
+    <div class="columns" style:grid-template-columns={view.columns.map(({ width }) => `minmax(0, ${width}fr)`).join(" ")}>
+      {#each view.columns as { cards }, column (column)}
+        <div class="column">
+          {#each cards as card (card.panels.join())}{@render box(card)}{/each}
+        </div>
+      {/each}
+    </div>
+    {#each view.bar as card (card.panels.join())}{@render box(card)}{/each}
+  {:else}
+    {#each stacked(view) as card (card.panels.join())}{@render box(card)}{/each}
+  {/if}
 </main>
 
 <Notices {machine} />
@@ -108,23 +159,101 @@
     white-space: nowrap;
   }
 
-  .about {
+  .views {
+    display: flex;
+    gap: 2px;
     margin-left: auto;
+    padding: 2px;
+    border-radius: calc(var(--button-radius) + 2px);
+    background: var(--sunken);
+  }
+
+  .views button {
+    min-height: 2.25rem;
+    border-color: transparent;
+    background: none;
+  }
+
+  .views button:hover {
+    border-color: var(--line);
+  }
+
+  .views button[aria-pressed="true"] {
+    border-color: var(--line);
+    background: var(--surface);
+    font-weight: 600;
+  }
+
+  @media (max-width: 40rem) {
+    header {
+      flex-wrap: wrap;
+      gap: 0.625rem 0.75rem;
+      padding: 0.75rem 1rem;
+    }
+
+    .about {
+      margin-left: auto;
+    }
+
+    .views {
+      order: 1;
+      flex-basis: 100%;
+      margin: 0;
+    }
+
+    .views button {
+      flex: 1;
+    }
   }
 
   main {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
     justify-items: center;
     padding: 0 1rem 1.5rem;
   }
 
-  .deck {
+  .box {
     width: min(100%, 58rem);
+  }
+
+  .deck {
     border: 1px solid var(--line);
     border-radius: var(--panel-radius);
     background: var(--surface);
     box-shadow: var(--shadow);
+  }
+
+  /* Fills the window, or more if the panels need it. */
+  .wide {
+    flex: 1;
+    grid-template-rows: 1fr auto;
+    gap: 0.75rem;
+    padding-bottom: 1rem;
+  }
+
+  .columns {
+    display: grid;
+    gap: 0.75rem;
+    width: 100%;
+  }
+
+  .column {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  .wide .box {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .wide .grows {
+    flex: var(--grow) 1 0;
   }
 
   .deck > :global(* + *) {

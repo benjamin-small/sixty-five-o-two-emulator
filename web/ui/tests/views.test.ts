@@ -1,0 +1,28 @@
+import { expect, test } from "vitest";
+import { stacked, VIEWS } from "../src/lib/views";
+
+const panels = (id: keyof typeof VIEWS) =>
+  [...VIEWS[id].columns, { cards: VIEWS[id].bar }].flatMap(({ cards }) => cards.flatMap((card) => card.panels));
+
+test("every view has the screen and the controls, and no panel twice", () => {
+  for (const id of Object.keys(VIEWS) as (keyof typeof VIEWS)[]) {
+    expect(panels(id)).toContain("screen");
+    expect(panels(id)).toContain("controls");
+    expect(new Set(panels(id)).size).toBe(panels(id).length);
+  }
+});
+
+test("Inside shows everything there is to see", () => {
+  for (const panel of ["processor", "code", "routines", "map", "bytes", "bus", "stack"]) {
+    expect(panels("inside")).toContain(panel);
+  }
+});
+
+test("stacked on a phone, the screen comes first and its controls next", () => {
+  for (const id of Object.keys(VIEWS) as (keyof typeof VIEWS)[]) {
+    const order = stacked(VIEWS[id]).flatMap((card) => card.panels);
+    expect(order[0]).toBe("screen");
+    expect([...order].sort()).toEqual(panels(id).sort());
+  }
+  expect(stacked(VIEWS.inside)[1].panels).toEqual(["controls"]);
+});

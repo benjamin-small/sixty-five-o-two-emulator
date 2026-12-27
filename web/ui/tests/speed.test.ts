@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { describeSpeed, SLIDER_MAX, speedAt } from "../src/lib/speed";
+import { describeSpeed, positionOf, SLIDER_MAX, speedAt } from "../src/lib/speed";
 
 const REAL_TIME = 985_248;
 
@@ -22,4 +22,11 @@ test("speeds read as words", () => {
   expect(describeSpeed(1, REAL_TIME)).toBe("1 cycle a second");
   expect(describeSpeed(2000, REAL_TIME)).toBe("2,000 cycles a second");
   expect(describeSpeed(REAL_TIME, REAL_TIME)).toBe("Real time");
+});
+
+test("finds the slider position for a speed, so the slider can be put back", () => {
+  for (let position = 0; position <= SLIDER_MAX; position++) {
+    const speed = speedAt(position, REAL_TIME);
+    expect(speedAt(positionOf(speed, REAL_TIME), REAL_TIME)).toBe(speed);
+  }
 });

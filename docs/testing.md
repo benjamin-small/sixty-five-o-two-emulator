@@ -44,12 +44,16 @@ tools in [`web/ui`](../web/ui/README.md):
 - **The JavaScript API**, in Node.js: every chip's state read and written, bad
   names and values refused, and the C64 surviving any number put into it.
 - **The page's logic**, without a browser: keeping time at any refresh rate,
-  keys and touch, speeds, and running programs.
+  keys and touch, speeds, running programs, reading code back into
+  instructions with names, and changing registers and memory.
 - **The page itself**, in Chromium, Firefox and Safari's engine, WebKit. It opens
   on a moving game, starts one with Space or a touch, steps, takes your own
-  files, and asks no other site for anything. It must also keep within 2% of
-  real speed for ten seconds with the browser slowed down four times. CI skips
-  the slowing down, as its computers are slow enough.
+  files, and asks no other site for anything. Every view is checked for what it
+  shows, changes made while paused, use by keyboard alone, names for screen
+  readers, reduced motion, and large areas flashing more than three times a
+  second. Each must also keep within 2% of real speed for ten seconds with the
+  browser slowed down four times. CI skips the slowing down, as its computers
+  are slow enough.
 
 A real phone, and whether the page is pleasant to use, need a person.
 

@@ -1,13 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { open } from "./helpers";
+import { open, VIEWS } from "./helpers";
 
 const REAL_TIME = 985_248;
 
 // The computers that run CI are slow enough already.
 const SLOWDOWN = process.env.CI ? 1 : 4;
 
-test(`keeps real speed for ten seconds on a computer ${SLOWDOWN} times slower`, async ({ page }) => {
-  await open(page);
+for (const view of VIEWS) test(`${view} keeps real speed for ten seconds on a computer ${SLOWDOWN} times slower`, async ({ page }) => {
+  await open(page, view);
   const session = await page.context().newCDPSession(page);
   await session.send("Emulation.setCPUThrottlingRate", { rate: SLOWDOWN });
   await page.waitForTimeout(500);
