@@ -30,6 +30,14 @@ cargo test --release -p emu6502-cpu --test full_suites -- --ignored
 cargo test --release -p emu6502-c64 --test lorenz -- --ignored
 ```
 
+If you changed `crates/wasm`, `web/ui`, or a library crate's public fields:
+
+```sh
+wasm-pack build crates/wasm --target web
+node --test crates/wasm/tests/api.test.mjs
+cd web/ui && pnpm install && pnpm check && pnpm test && pnpm test:browser
+```
+
 If you changed a video test program in `crates/c64/tests/video`, retake its
 picture with `./scripts/vice/make-references.sh`, which needs Docker. Don't
 retake pictures to make a failing test pass.

@@ -1,0 +1,33 @@
+import { expect, test } from "vitest";
+import { Names } from "../src/lib/names";
+
+const regions = [
+  { name: "Zero page", start: 2, end: 0xff },
+  { name: "Program memory", start: 0x800, end: 0x9fff },
+  { name: "KERNAL ROM", start: 0xe000, end: 0xffff },
+];
+// Loads at $0801 and is 16 bytes long.
+const prg = new Uint8Array(18);
+prg.set([0x01, 0x08]);
+const names = new Names(
+  [
+    { address: 0x02, name: "lives" },
+    { address: 0x0805, name: "main" },
+    { address: 0x0809, name: "draw" },
+  ],
+  prg,
+);
+
+test("names the routine an address is in", () => {
+  expect(names.whereIs(0x0805, regions)).toBe("main");
+  expect(names.whereIs(0x0808, regions)).toBe("main");
+  expect(names.whereIs(0x0810, regions)).toBe("draw");
+});
+
+test("falls back to the area of memory outside the program", () => {
+  expect(names.whereIs(0x0803, regions)).toBe("Program memory");
+  expect(names.whereIs(0x0811, regions)).toBe("Program memory");
+  expect(names.whereIs(0x0010, regions)).toBe("Zero page");
+  expect(names.whereIs(0xe5cd, regions)).toBe("KERNAL ROM");
+  expect(names.whereIs(0xc000, regions)).toBe("");
+});

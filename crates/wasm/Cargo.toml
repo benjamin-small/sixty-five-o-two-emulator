@@ -1,0 +1,25 @@
+[package]
+name = "emu6502-wasm"
+description = "The emulated Commodore 64, for JavaScript"
+version.workspace = true
+edition.workspace = true
+# The compiled package contains the Open ROMs, which have their own license.
+license = "MIT AND LGPL-3.0-or-later"
+rust-version.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+emu6502-c64 = { path = "../c64" }
+emu6502-roms = { path = "../roms" }
+console_error_panic_hook = "0.1"
+js-sys = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde-wasm-bindgen = "0.6"
+serde_bytes = "0.11"
+wasm-bindgen = "0.2.100"

@@ -532,6 +532,36 @@ fn animals_leave_no_trail() {
     }
 }
 
+/// When animals overlap, the one on top is drawn over a copy of the one below.
+/// Try the routine that makes the copy on every shape there is.
+#[test]
+fn an_animal_behind_another_is_copied_whole() {
+    const SHAPES: usize = 0x3000;
+    const COPY: u16 = 0xC000;
+    const RETURN: u16 = 0xC100;
+    let mut game = Game::demo();
+    let routine = game.address("copy_character");
+    let strip = game.address("strip");
+    for shape in 0..=255u8 {
+        for offset in [0, 8, 16] {
+            game.set("offset", offset);
+            game.c64.poke(strip, COPY as u8);
+            game.c64.poke(strip + 1, (COPY >> 8) as u8);
+            game.c64.cpu.x = shape;
+            // Call it, as JSR would
+            game.c64.cpu.sp = 0xFD;
+            game.c64.ram[0x01FE..=0x01FF].copy_from_slice(&(RETURN - 1).to_le_bytes());
+            game.c64.cpu.jump_to(routine);
+            game.c64
+                .run_until(1000, |c64| c64.cpu.next_instruction() == Some(RETURN));
+
+            let copied = &game.c64.ram[COPY as usize + offset as usize..][..8];
+            let original = &game.c64.ram[SHAPES + shape as usize * 8..][..8];
+            assert_eq!(copied, original, "shape {shape:02X} at offset {offset}");
+        }
+    }
+}
+
 #[test]
 fn the_screen_only_changes_while_the_beam_is_away() {
     const MAZE: std::ops::Range<u16> = 0x0400..0x0400 + 22 * 40;

@@ -7,9 +7,9 @@ the Commodore 64, the Apple II and the NES. This project provides a Rust
 library that imitates it one clock cycle at a time, with every register, flag
 and byte of memory open to read and change while it runs.
 
-It is built for learning and playing. The goal is a web page where you land on
-a game already running on an emulated Commodore 64, then slow it down until
-you are watching the processor think.
+**[Play with it in your browser](https://benjamin-small.github.io/sixty-five-o-two-emulator/).**
+You land on a game already running on an emulated Commodore 64. Slow it down
+until you are watching the processor think, one clock cycle at a time.
 
 ![Pellet Eater, a maze game about a hamster and three owls](crates/roms/tests/pellet-eater.png)
 
@@ -19,9 +19,8 @@ That is Pellet Eater, our own C64 game. Its
 **Status: early.** The processor works and matches the real chip on every
 clock cycle of 2.5 million public test cases. The Commodore 64 starts up, draws
 text and character graphics, and runs simple programs; sprites, bitmap graphics
-and sound are still to come. You can use both from Rust or the command line.
-There is no web page yet, so no way to play live here; see the
-[roadmap](docs/ROADMAP.md).
+and sound are still to come. You can use both on the web page, from the command
+line, or from Rust or JavaScript. See the [roadmap](docs/ROADMAP.md).
 
 ## Getting started
 
@@ -77,6 +76,9 @@ let border = &mut c64.vic.registers[0x20]; // change a chip directly
 *border = 2;
 ```
 
+From JavaScript, [`crates/wasm`](crates/wasm) gives the same access. On the web
+page, the running machine is called `c64` in the browser's developer console.
+
 ## How it fits together
 
 | Folder | What it is |
@@ -87,6 +89,8 @@ let border = &mut c64.vic.registers[0x20]; // change a chip directly
 | `crates/roms` | The free system ROMs the C64 starts with, and our games |
 | `roms` | The games' source, in 6502 assembly |
 | `crates/cli` | `emu6502`, the command line tool |
+| `crates/wasm` | The C64 for JavaScript, compiled to WebAssembly |
+| `web/ui` | The web page |
 | `openspec` | What the project must do, and changes in progress |
 
 The library never opens files, reads the clock or talks to a browser. Apps do
@@ -103,6 +107,8 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 ## More
 
 - [Command line tool](docs/cli.md)
+- [JavaScript API](crates/wasm/README.md)
+- [The web page](web/ui/README.md)
 - [Architecture](docs/architecture.md)
 - [Roadmap, and what we can legally bundle](docs/ROADMAP.md)
 - [Testing](docs/testing.md)

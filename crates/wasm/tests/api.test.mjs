@@ -1,0 +1,397 @@
+// The JavaScript API, tested from JavaScript. Build it first:
+//
+//   wasm-pack build crates/wasm --target web
+//   node --test crates/wasm/tests/api.test.mjs
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { C64, initSync, keyForCharacter, programs } from "../pkg/emu6502_wasm.js";
+
+const pkg = new URL("../pkg/", import.meta.url);
+initSync({ module: readFileSync(new URL("emu6502_wasm_bg.wasm", pkg)) });
+
+const NO_ROMS = { kernal: null, basic: null, characters: null };
+const CYCLES_PER_FRAME = 63 * 312;
+
+/** A C64 with no system software, running a program at $C000. */
+function running(...program) {
+  const c64 = new C64(NO_ROMS);
+  c64.loadProgram(new Uint8Array([0x00, 0xc0, ...program]));
+  return c64;
+}
+
+/** Everything about a machine, for comparing. */
+function everything(c64) {
+  const parts = {};
+  for (const name of PARTS) parts[name] = c64[name];
+  return parts;
+}
+const PARTS = [
+  "cpu", "ram", "color_memory", "port", "vic", "sid", "cia1", "cia2",
+  "keyboard", "joystick1", "joystick2", "roms", "unsupported", "activity",
+];
+
+test("starts up to the prompt with the bundled ROMs", () => {
+  const c64 = new C64();
+  assert.equal(c64.waitForPrompt(), true);
+  assert.ok(c64.text().some((row) => row.startsWith("READY.")));
+});
+
+test("lists the bundled programs with their labels, and runs one", () => {
+  const game = programs().find((program) => program.id === "pellet-eater");
+  assert.equal(game.name, "Pellet Eater");
+  const lives = game.labels.find((label) => label.name === "lives").address;
+
+  const c64 = new C64();
+  assert.equal(c64.loadProgram(game.prg), 0x0810);
+  for (let i = 0; i < 100; i++) c64.runFrame();
+  assert.equal(c64.peek(lives), 3);
+});
+
+test("reads a chip as a plain object with Rust's names", () => {
+  const timer = new C64().cia1.timer_a;
+  assert.equal(Object.getPrototypeOf(timer), Object.prototype);
+  assert.deepEqual(Object.keys(timer), [
+    "counter", "latch", "control", "feeding", "counting", "loading",
+    "was_one_shot", "toggle", "pulse",
+  ]);
+});
+
+test("every part survives a round trip", () => {
+  const c64 = new C64();
+  c64.loadProgram(programs()[0].prg);
+  c64.run(1_234_567);
+  const before = everything(c64);
+  for (const name of PARTS) c64.change({ [name]: before[name] });
+  assert.deepEqual(everything(c64), before);
+});
+
+test("the type definitions list every field", () => {
+  const types = readFileSync(new URL("emu6502_wasm.d.ts", pkg), "utf8");
+  const fields = (name) => {
+    const body = types.match(new RegExp(`interface ${name} \\{([^}]*)\\}`))[1];
+    return [...body.matchAll(/^\s*(\w+)\??:/gm)].map((match) => match[1]).sort();
+  };
+  const c64 = running(0xea);
+  const cycle = c64.tick();
+  const { cpu, port, vic, sid, cia1, keyboard, joystick1, roms, unsupported, activity } = c64;
+  const shapes = {
+    CpuState: cpu, FlagsState: cpu.flags, CurrentState: cpu.current, OpcodeState: cpu.current.opcode,
+    PortState: port, VicState: vic, CellState: vic.drawing, SidState: sid,
+    CiaState: cia1, TimerState: cia1.timer_a, ClockState: cia1.clock, TimeState: cia1.clock.time,
+    KeyboardState: keyboard, JoystickState: joystick1, RomFiles: roms,
+    UnsupportedState: unsupported, ActivityState: activity, BusCycle: cycle,
+    Line: c64.disassemble(0xc000, 1)[0],
+    C64State: Object.fromEntries(PARTS.map((name) => [name, true])),
+  };
+  for (const [name, value] of Object.entries(shapes)) {
+    assert.deepEqual(fields(name), Object.keys(value).sort(), name);
+  }
+});
+
+test("changes a register partway through an instruction", () => {
+  const c64 = running(0x8d, 0x00, 0x20); // STA $2000
+  c64.tick();
+  c64.tick();
+  c64.change({ cpu: { a: 5 } });
+  c64.stepInstruction();
+  assert.equal(c64.peek(0x2000), 5);
+});
+
+test("changes nested values and leaves the rest alone", () => {
+  const c64 = new C64();
+  const before = c64.cpu;
+  c64.change({ cpu: { flags: { carry: true } }, cia2: { timer_b: { counter: 1234 } } });
+  assert.deepEqual(c64.cpu, { ...before, flags: { ...before.flags, carry: true } });
+  assert.equal(c64.cia2.timer_b.counter, 1234);
+  c64.change({ cia1: { clock: { frozen: { tenths: 1, seconds: 2, minutes: 3, hours: 4 } } } });
+  assert.equal(c64.cia1.clock.frozen.minutes, 3);
+  c64.change({ cia1: { clock: { frozen: null } } });
+  assert.equal(c64.cia1.clock.frozen, null);
+});
+
+test("the current opcode can be swapped by its byte", () => {
+  const c64 = new C64();
+  c64.change({ cpu: { current: { opcode: { byte: 0xa9 } } } });
+  assert.deepEqual(c64.cpu.current.opcode, {
+    byte: 0xa9, mnemonic: "LDA", mode: "Immediate", undocumented: false,
+  });
+});
+
+test("a change that makes no sense is refused whole", () => {
+  const c64 = new C64();
+  assert.throws(() => c64.change({ cpu: { a: 1, q: 2 } }), /cpu has no "q"/);
+  assert.throws(() => c64.change({ gpu: {} }), /the C64 has no "gpu"/);
+  assert.throws(() => c64.change({ cpu: { a: 1 }, vic: { line: -1 } }), /vic: .*-1/);
+  assert.throws(() => c64.change({ cpu: { x: 256 } }), /cpu: .*256/);
+  assert.throws(() => c64.change({ ram: new Uint8Array(5) }), /ram: .*65536/);
+  assert.throws(() => c64.change({ activity: { reads: new Uint32Array(5) } }), /activity: .*65536/);
+  assert.throws(() => c64.change({ vic: { picture: new Uint8Array(5) } }), /vic: .*104448/);
+  assert.throws(() => c64.change({ cpu: 7 }), /cpu: expected an object/);
+  assert.throws(() => c64.change(7), /expected an object/);
+  assert.equal(c64.cpu.a, 0);
+});
+
+test("looking changes nothing", () => {
+  const c64 = new C64();
+  c64.loadProgram(programs()[0].prg);
+  c64.run(500_000);
+  const before = everything(c64);
+  for (let address = 0; address < 0x10000; address++) c64.peek(address);
+  c64.peekRange(0, 0x10000);
+  c64.disassemble(0, 500);
+  c64.text();
+  c64.livePicture();
+  c64.wholePicture();
+  c64.regions();
+  c64.recentCycles(100);
+  c64.currentInstruction();
+  c64.nextAccess();
+  c64.missingHardware();
+  assert.deepEqual(everything(c64), before);
+});
+
+test("memory: poke is direct, bus access has side effects", () => {
+  const c64 = running(0xea);
+  c64.poke(0x2000, 7);
+  assert.deepEqual([...c64.peekRange(0x1fff, 3)], [0, 7, 0]);
+  assert.deepEqual([...c64.peekRange(0xffff, 2)], [c64.peek(0xffff), c64.peek(0)]);
+  c64.busWrite(0xd020, 1);
+  assert.equal(c64.busRead(0xd020) & 0x0f, 1);
+  assert.equal(c64.vic.registers[0x20], 1);
+
+  c64.writeRam(0xd020, new Uint8Array([9])); // underneath the chip
+  assert.equal(c64.ram[0xd020], 9);
+  assert.equal(c64.peek(0xd020) & 0x0f, 1);
+  assert.throws(() => c64.writeRam(0xffff, new Uint8Array(2)), /past the end of memory/);
+});
+
+test("runs for a number of cycles", () => {
+  const c64 = running(0x4c, 0x00, 0xc0);
+  assert.deepEqual(c64.run(1000), { cycles: 1000, stop: "cycles" });
+  assert.equal(c64.cpu.cycles, 1000);
+  assert.deepEqual(c64.run(0), { cycles: 0, stop: "cycles" });
+});
+
+test("stops at a breakpoint, before its first instruction", () => {
+  const game = programs()[0];
+  const { address } = game.labels.find((label) => label.name === "draw_column");
+  const c64 = new C64();
+  c64.loadProgram(game.prg);
+  c64.breakpoints = new Uint16Array([address]);
+  assert.deepEqual([...c64.breakpoints], [address]);
+  const result = c64.run(1_000_000);
+  assert.equal(result.stop, "breakpoint");
+  assert.ok(result.cycles < 1_000_000);
+  assert.equal(c64.cpu.pc, address);
+  assert.equal(c64.nextInstruction(), address);
+  // Running again moves on from it.
+  assert.ok(c64.run(1_000_000).cycles > 1);
+});
+
+test("steps by instruction and by frame", () => {
+  const c64 = running(0xee, 0x00, 0x20, 0x4c, 0x00, 0xc0); // INC $2000, JMP
+  assert.deepEqual(c64.stepInstruction(), { cycles: 6, stop: "instruction" });
+  assert.equal(c64.runFrame().stop, "frame");
+  assert.deepEqual(c64.runFrame(), { cycles: CYCLES_PER_FRAME, stop: "frame" });
+  c64.breakpoints = new Uint16Array([0xc000]);
+  assert.equal(c64.runFrame().stop, "breakpoint");
+});
+
+test("says when the processor has locked up", () => {
+  const c64 = running(0x02);
+  assert.equal(c64.run(100).stop, "jammed");
+  assert.equal(c64.stepInstruction().stop, "jammed");
+  c64.jumpTo(0xc001);
+  assert.equal(c64.cpu.pc, 0xc001);
+  assert.equal(c64.nextInstruction(), 0xc001);
+});
+
+test("a cycle says what happened on the bus", () => {
+  const c64 = running(0xa9, 0x05);
+  assert.deepEqual(c64.nextAccess(), { address: 0xc000, write: null });
+  assert.deepEqual(c64.tick(), {
+    cycle: 0, address: 0xc000, value: 0xa9, is_write: false, stage: "FetchOpcode",
+    stalled: false, is_opcode_fetch: true, purpose: "fetch opcode",
+  });
+  const second = c64.tick();
+  assert.equal(second.purpose, "read value");
+  assert.deepEqual(c64.recentCycles(1), [second]);
+  assert.equal(c64.recentCycles(50).length, 2);
+});
+
+test("knows where the current instruction began", () => {
+  const c64 = running(0xee, 0x00, 0x20, 0xea);
+  assert.equal(c64.currentInstruction(), 0xc000);
+  for (let cycle = 1; cycle < 6; cycle++) {
+    c64.tick();
+    assert.equal(c64.currentInstruction(), 0xc000, `after cycle ${cycle}`);
+  }
+  c64.tick();
+  assert.equal(c64.currentInstruction(), 0xc003);
+});
+
+test("disassembles, wrapping at the end of memory", () => {
+  const c64 = running(0xb1, 0x10, 0xd0, 0xfc, 0xa7, 0x10);
+  const lines = c64.disassemble(0xc000, 3);
+  assert.deepEqual(lines.map((line) => line.text), ["LDA ($10),Y", "BNE $C000", "LAX $10"]);
+  assert.deepEqual([...lines[0].bytes], [0xb1, 0x10]);
+  assert.deepEqual(lines.map((line) => line.address), [0xc000, 0xc002, 0xc004]);
+  assert.deepEqual(lines.map((line) => line.undocumented), [false, false, true]);
+  assert.equal(c64.disassemble(0xffff, 2).length, 2);
+});
+
+test("counts activity, which can be cleared", () => {
+  const c64 = running(0xee, 0x00, 0x20, 0x4c, 0x00, 0xc0);
+  c64.run(9 * 100);
+  assert.equal(c64.reads()[0x2000], 100);
+  assert.equal(c64.writes()[0x2000], 200);
+  assert.equal(c64.fetches()[0xc000], 100);
+  c64.clearCounts();
+  assert.equal(c64.fetches()[0xc000], 0);
+  assert.equal(c64.recentCycles(5).length, 5);
+});
+
+test("the last whole frame has none of the current one in it", () => {
+  const c64 = running(0xee, 0x20, 0xd0, 0x4c, 0x00, 0xc0); // changes the border all the time
+  c64.runFrame();
+  c64.runFrame();
+  const whole = c64.wholePicture();
+  assert.ok(whole instanceof Uint8ClampedArray);
+  assert.equal(whole.length, c64.width * c64.height * 4);
+  assert.deepEqual(c64.livePicture(), whole);
+
+  c64.run(150 * 63 + 30);
+  assert.equal(c64.vic.line, 150);
+  assert.deepEqual(c64.wholePicture(), whole);
+  assert.notDeepEqual(c64.livePicture(), whole);
+  assert.deepEqual(c64.beam(), { x: (c64.vic.cycle - 14) * 8, y: 150 - 16 });
+
+  c64.runFrame();
+  assert.notDeepEqual(c64.wholePicture(), whole);
+});
+
+test("the start-up screen counts as a whole frame", () => {
+  const c64 = new C64();
+  c64.loadProgram(programs()[0].prg);
+  const colors = new Set(new Uint32Array(c64.wholePicture().buffer));
+  assert.ok(colors.size > 1);
+});
+
+test("keys and joysticks reach the program", () => {
+  const c64 = new C64();
+  c64.waitForPrompt();
+  c64.press("A");
+  for (let i = 0; i < 4; i++) c64.runFrame();
+  c64.release("A");
+  for (let i = 0; i < 4; i++) c64.runFrame();
+  assert.ok(c64.text().some((row) => row.startsWith("A ")));
+  c64.press("LeftShift");
+  c64.press("Space");
+  c64.releaseAllKeys();
+  assert.deepEqual([...c64.keyboard.columns], [0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.throws(() => c64.press("Escape"), /no key called "Escape"/);
+
+  c64.change({ joystick2: { fire: true } });
+  assert.equal(c64.busRead(0xdc00) & 0x10, 0);
+});
+
+test("finds the key for a character", () => {
+  assert.deepEqual(keyForCharacter('"'), { key: "Two", shift: true });
+  assert.deepEqual(keyForCharacter("a"), { key: "A", shift: false });
+  assert.equal(keyForCharacter("é"), undefined);
+  assert.equal(keyForCharacter(""), undefined);
+});
+
+test("says which missing hardware a program used", () => {
+  const c64 = running(0xa9, 0x01, 0x8d, 0x15, 0xd0); // turns on a sprite
+  assert.deepEqual(c64.missingHardware(), []);
+  c64.run(20);
+  assert.deepEqual(c64.missingHardware(), ["sprites"]);
+  assert.equal(c64.unsupported.sprites, true);
+});
+
+test("a bad program file is refused and the machine still runs", () => {
+  const c64 = new C64();
+  c64.loadProgram(programs()[0].prg);
+  c64.run(10_000);
+  const before = everything(c64);
+  assert.throws(() => c64.loadProgram(new Uint8Array(1)), (error) =>
+    error instanceof Error && /too short to be a \.prg file/.test(error.message));
+  assert.throws(() => c64.loadProgram(new Uint8Array([0xff, 0xff, 1, 2])), /past the end of memory/);
+  assert.deepEqual(everything(c64), before);
+  assert.equal(c64.run(1000).cycles, 1000);
+});
+
+test("ROMs can be replaced, if they are the right size", () => {
+  const characters = new Uint8Array(0x1000).fill(0xff);
+  const c64 = new C64({ characters });
+  assert.equal(c64.roms.characters[5], 0xff);
+  assert.equal(c64.roms.kernal.length, 0x2000); // still the bundled one
+  assert.throws(() => new C64({ kernal: new Uint8Array(10) }), /kernal ROM has 8192 bytes, not 10/);
+  assert.equal(new C64(NO_ROMS).roms.kernal, null);
+});
+
+test("resets, and keeps memory", () => {
+  const c64 = running(0xea);
+  c64.poke(0x2000, 7);
+  c64.reset();
+  assert.equal(c64.cpu.current.servicing, "Reset");
+  assert.equal(c64.peek(0x2000), 7);
+});
+
+test("a clone goes its own way", () => {
+  const c64 = running(0xee, 0x00, 0x20, 0x4c, 0x00, 0xc0);
+  const saved = c64.clone();
+  c64.run(900);
+  assert.equal(saved.peek(0x2000), 0);
+  saved.run(900);
+  assert.deepEqual(everything(saved), everything(c64));
+});
+
+test("names the areas of memory as the processor sees them", () => {
+  const c64 = new C64();
+  const at = (address) => c64.regions().find((r) => r.start <= address && address <= r.end).name;
+  assert.equal(at(0x0150), "Stack");
+  assert.notEqual(at(0xe000), at(0x2000));
+});
+
+test("no single edit can crash the machine", () => {
+  const start = new C64();
+  start.loadProgram(programs()[0].prg);
+  start.run(300_000);
+
+  /** Every number in a part, as a change that sets it to `value`. */
+  function* edits(object, value) {
+    for (const [name, old] of Object.entries(object)) {
+      if (typeof old === "number") yield { [name]: value };
+      else if (old instanceof Uint8Array) yield { [name]: new Uint8Array(old.length).fill(value) };
+      else if (old && Object.getPrototypeOf(old) === Object.prototype) {
+        for (const inner of edits(old, value)) yield { [name]: inner };
+      }
+    }
+  }
+
+  let tried = 0;
+  for (const part of ["cpu", "port", "vic", "sid", "cia1", "cia2"]) {
+    for (const value of [0, 41, 200, 255, 511, 65535, 4294967295]) {
+      for (const edit of edits(start[part], value)) {
+        const c64 = start.clone();
+        try {
+          c64.change({ [part]: edit });
+        } catch (error) {
+          assert.match(error.message, /invalid value/); // too big for the field
+          c64.free();
+          continue;
+        }
+        const label = JSON.stringify({ [part]: Object.keys(edit) }) + ` = ${value}`;
+        assert.doesNotThrow(() => c64.run(25_000), label);
+        assert.doesNotThrow(() => [c64.text(), c64.beam(), c64.livePicture()], label);
+        c64.free();
+        tried++;
+      }
+    }
+  }
+  assert.ok(tried > 200, `${tried} edits tried`);
+});
