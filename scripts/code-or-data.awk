@@ -3,8 +3,8 @@
 #
 #   awk -v ranges=out.code -f code-or-data.awk game.dbg game.names >game.labels
 #
-# Names come out as "0810 start code", or "0002 turns" for anything else. The
-# file of ranges has lines such as "0810-0A2F code", which the tests compare
+# Names come out as "0810 start code", or as "0002 turns 2" for anything else,
+# with how many bytes it has. The file of ranges has lines such as "0810-0A2F code", which the tests compare
 # with what the debugger finds by itself.
 
 function number(hex,    i, value) {
@@ -21,6 +21,13 @@ function field(name,    from, rest) {
   sub(/,.*/, "", rest)
   gsub(/"/, "", rest)
   return rest
+}
+
+# Where each part of memory ends. A variable goes no further than that.
+$1 == "seg" { ends[field("id")] = number(substr(field("start"), 3)) + number(substr(field("size"), 3)) }
+
+$1 == "sym" && field("type") == "lab" {
+  limits[number(substr(field("val"), 3))] = ends[field("seg")]
 }
 
 # Only the parts that are in the file have code. The first two bytes of it say
@@ -43,11 +50,22 @@ $1 == "span" && field("seg") in base {
 }
 
 FILENAME != ARGV[1] {
-  address = number($1)
-  print $0 ((address in starts) && kind[address] == "code" ? " code" : "")
+  names[++count] = $0
 }
 
 END {
+  # The others go on until the next name, or the end of their part of memory.
+  for (i = count; i > 0; i--) {
+    split(names[i], words, " ")
+    address = number(words[1])
+    if (address != nearest) { next_name = nearest; nearest = address }
+    if ((address in starts) && kind[address] == "code") { notes[i] = "code"; continue }
+    limit = limits[address]
+    if (next_name != "" && next_name < limit) limit = next_name
+    notes[i] = limit - address
+  }
+  for (i = 1; i <= count; i++) print names[i], notes[i]
+
   for (address = 0; address <= 65536; address++) {
     now = (address in kind) ? kind[address] : ""
     if (now == last) continue

@@ -125,6 +125,51 @@ test("someone's own program is data until it runs, then code", async ({ page }) 
   await expect(chosen(page).locator(".bytes")).toHaveText(/20 C0/);
 });
 
+test("a breakpoint can be at any byte in a row of data", async ({ page }) => {
+  await open(page, "inside");
+  await page.getByRole("button", { name: /Choose what runs/ }).click();
+  // Wait until C010 is not zero, then JMP (C012), which goes to C023: INX / JMP C023
+  const bytes = Array.from({ length: 0x27 }, () => 0);
+  bytes.splice(0, 8, 0xad, 0x10, 0xc0, 0xf0, 0xfb, 0x6c, 0x12, 0xc0);
+  bytes.splice(0x12, 2, 0x23, 0xc0);
+  bytes.splice(0x20, 7, 0x01, 0x02, 0x03, 0xe8, 0x4c, 0x23, 0xc0);
+  await page.getByLabel("Open a .prg file").setInputFiles(prg("later.prg", 0x00, 0xc0, ...bytes));
+  await wait(page);
+  await goTo(page, "C023");
+  await expect(chosen(page).locator(".address")).not.toHaveText("C023");
+  await expect(chosen(page).locator("b")).toHaveText("E8");
+  await code(page).getByRole("button", { name: "Pause here" }).click();
+  expect(await page.evaluate(() => window.c64.breakpoints.map((it) => it.first))).toEqual([0xc023]);
+  // The dot beside the row takes it away, and puts it back at the byte chosen.
+  await expect(chosen(page).locator(".gutter")).toContainText("Breakpoint");
+  await chosen(page).locator(".gutter").click();
+  expect(await page.evaluate(() => window.c64.breakpoints.length)).toBe(0);
+  await goTo(page, "C023");
+  await code(page).getByRole("button", { name: "Run to here" }).click();
+  await page.evaluate(() => window.c64.poke(0xc010, 1));
+  await paused(page);
+  await expect(code(page).locator("[aria-current]")).toContainText("INX");
+  await expect(code(page).locator("[aria-current] .address")).toHaveText("C023");
+});
+
+test("with larger text, the last row can still be seen", async ({ page }) => {
+  // Room for the whole page, so that only the list has to scroll
+  await page.setViewportSize({ width: 1600, height: 1200 });
+  await open(page, "split");
+  await press(page, "Pause");
+  await page.evaluate(() => (document.documentElement.style.fontSize = "20px"));
+  await code(page).getByRole("listbox").focus();
+  await page.keyboard.press("End");
+  await expect(chosen(page)).toBeInViewport({ ratio: 0.9 });
+  expect(Number(await chosen(page).getAttribute("data-line"))).toBeGreaterThan(0xfff7);
+  const [row, list] = [await chosen(page).boundingBox(), await code(page).getByRole("listbox").boundingBox()];
+  expect(row!.height).toBe(30);
+  expect(row!.y + row!.height).toBeLessThanOrEqual(list!.y + list!.height + 1);
+  // And going up a page moves by what can be seen.
+  await page.keyboard.press("Home");
+  await expect(chosen(page)).toBeInViewport({ ratio: 0.9 });
+});
+
 test("a view that is switched to shows the same place", async ({ page }) => {
   await openTurnipPatrol(page, "inside");
   await press(page, "Pause");

@@ -20,7 +20,7 @@ export interface Row extends ListingLine {
 
 /** What `findCode` calls the first byte of an instruction, and data. */
 const START = 1;
-const DATA = 0;
+export const DATA = 0;
 
 const ALL = 0x10000;
 /** How many bytes of data go on a row. */

@@ -1,62 +1,62 @@
-0002 turns
-0004 seed
-0006 mode
-0007 pause
-0008 demo
-0009 level
-000A lives
-000B score
-000E unbanked
-000F cheeks
-0010 stick
-0011 fire_before
-0012 wanted
-0013 walking
-0014 place
-0018 heading
-001C step
-0020 step_part
-0024 speed
-0028 speed_part
-002C x_at
-0030 y_at
-0034 image
-0038 searching
-0039 plan
-003A head
-003B tail
-003C budget
-003D actor
-003E open
-003F target
-0040 best
-0041 best_way
-0042 here
-0043 first
-0044 last
-0045 temp
-0046 code
-0047 grow
-0048 row
-0049 column
-004A columns_left
-004B rows_left
-004C rows_high
-004D offset
-004E fine
-004F tile
-0050 busy
-0051 color
-0052 from
-0054 to
-0056 cell
-0058 spot
-005A under
-005C strip
-005E picture
-0060 buffer
-0061 tile_count
-0062 tiles_end
+0002 turns 2
+0004 seed 2
+0006 mode 1
+0007 pause 1
+0008 demo 1
+0009 level 1
+000A lives 1
+000B score 3
+000E unbanked 1
+000F cheeks 1
+0010 stick 1
+0011 fire_before 1
+0012 wanted 1
+0013 walking 1
+0014 place 4
+0018 heading 4
+001C step 4
+0020 step_part 4
+0024 speed 4
+0028 speed_part 4
+002C x_at 4
+0030 y_at 4
+0034 image 4
+0038 searching 1
+0039 plan 1
+003A head 1
+003B tail 1
+003C budget 1
+003D actor 1
+003E open 1
+003F target 1
+0040 best 1
+0041 best_way 1
+0042 here 1
+0043 first 1
+0044 last 1
+0045 temp 1
+0046 code 1
+0047 grow 1
+0048 row 1
+0049 column 1
+004A columns_left 1
+004B rows_left 1
+004C rows_high 1
+004D offset 1
+004E fine 1
+004F tile 1
+0050 busy 1
+0051 color 1
+0052 from 2
+0054 to 2
+0056 cell 2
+0058 spot 2
+005A under 2
+005C strip 2
+005E picture 2
+0060 buffer 1
+0061 tile_count 1
+0062 tiles_end 2
 0810 start code
 0827 turn code
 0848 take_over code
@@ -70,8 +70,8 @@
 08BE start_level code
 08CE start_try code
 08FA pause_in_mode code
-08FF starting_places
-0903 starting_ways
+08FF starting_places 4
+0903 starting_ways 4
 0907 start_if_asked code
 0920 run_mode code
 0956 play code
@@ -79,8 +79,8 @@
 0993 caught code
 09A5 absolute code
 09AC bank_pellets code
-09EA points_low
-09F3 points_high
+09EA points_low 9
+09F3 points_high 9
 09FC spill_cheeks code
 0A13 build_maze code
 0A2C fill_with_soil code
@@ -90,31 +90,31 @@
 0AE9 find_tiles code
 0B0A shape_soil code
 0B58 is_soil code
-0B5F side_offset
-0B63 way_bit
-0B67 way_change
+0B5F side_offset 4
+0B63 way_bit 4
+0B67 way_change 4
 0B6B add_stones code
 0B93 close_nest_to_owls code
 0BBE show_backdrop code
 0C0C fill_maze code
 0C4B put_pellet code
 0C58 draw_object code
-0C86 object_offset
+0C86 object_offset 4
 0C8A show_object code
-0CB4 place_row
-0CBB place_column
-0CC8 row_low
-0CE1 row_high
-0CFA map
+0CB4 place_row 7
+0CBB place_column 13
+0CC8 row_low 25
+0CE1 row_high 25
+0CFA map 405
 0E8F read_controls code
-0EB8 key_column
-0EBD key_row
-0EC2 key_meaning
+0EB8 key_column 5
+0EBD key_row 5
+0EC2 key_meaning 5
 0EC7 steer code
-0EE2 stick_bit
+0EE2 stick_bit 4
 0EE6 move_hamster code
-0F16 hamster_speed
-0F1F hamster_speed_part
+0F16 hamster_speed 9
+0F1F hamster_speed_part 9
 0F28 advance code
 0F49 turn_back code
 0F67 choose_way code
@@ -125,10 +125,10 @@
 1012 chase code
 1041 wander code
 1058 distance code
-108D squares
+108D squares 13
 109A set_owl_speeds code
-10B2 owl_speed
-10BA owl_speed_part
+10B2 owl_speed 8
+10BA owl_speed_part 8
 10C2 think_ahead code
 10CD start_search code
 10EE search_more code
@@ -143,25 +143,25 @@
 1227 make_solid_table code
 124C shift_pictures code
 12C9 place_actors code
-134E actor_phase
-1352 column_x
-135F row_y
+134E actor_phase 4
+1352 column_x 13
+135F row_y 7
 1366 draw_actors code
-1380 list_start
+1380 list_start 2
 1382 draw_actor code
 1417 draw_column code
 148D copy_behind code
 1503 copy_character code
-1548 actor_color
-154C shift_offset
-1550 image_low
-1563 image_high
-1576 spare_code
-157E spare_low
-1586 spare_high
+1548 actor_color 4
+154C shift_offset 4
+1550 image_low 19
+1563 image_high 19
+1576 spare_code 8
+157E spare_low 8
+1586 spare_high 8
 158E show_actors code
 1614 draw_status_line code
-163C status_text
+163C status_text 40
 1664 show_score code
 166C write_score code
 168A show_cheeks code
@@ -175,23 +175,23 @@
 16ED say_in_game code
 16F2 say_game_over code
 1704 say code
-172D no_text
-172E demo_text
-1751 ready_text
-1766 full_text
-1789 caught_text
-1791 cleared_text
-17A1 over_text
-17BE characters
-1ABE object_colors
-1ADE pictures
-6000 links
-6070 owl_links
-60E0 pellets
-6150 carried
-6158 route
-61C8 queue
-6238 tile_low
-6268 tile_high
-6298 tile_code
-62C8 tile_color
+172D no_text 1
+172E demo_text 35
+1751 ready_text 21
+1766 full_text 35
+1789 caught_text 8
+1791 cleared_text 16
+17A1 over_text 29
+17BE characters 768
+1ABE object_colors 32
+1ADE pictures 608
+6000 links 112
+6070 owl_links 112
+60E0 pellets 112
+6150 carried 8
+6158 route 112
+61C8 queue 112
+6238 tile_low 48
+6268 tile_high 48
+6298 tile_code 48
+62C8 tile_color 48

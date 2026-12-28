@@ -21,7 +21,8 @@ for name in pellet-eater turnip-patrol basic; do
   # whose names are in lower case, as "0810 start".
   sed -nE 's/^al 00([0-9A-F]{4}) \.([a-z][a-z0-9_]*)$/\1 \2/p' "$work/$name.vice" |
     LC_ALL=C sort >"$work/$name.names"
-  # Say which are routines, as "0810 start code", and where all the code is.
+  # Say which are routines, as "0810 start code", how many bytes the others
+  # have, as "0002 turns 2", and where all the code is.
   awk -v ranges="$work/$name.code" -f scripts/code-or-data.awk \
     "$work/$name.dbg" "$work/$name.names" >"$work/$name.labels"
   cp "$work/$name.prg" "$work/$name.labels" "$out/"

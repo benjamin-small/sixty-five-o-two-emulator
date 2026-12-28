@@ -91,6 +91,25 @@ fn a_place_known_to_be_data_stops_it() {
 }
 
 #[test]
+fn a_guess_does_not_swallow_known_data() {
+    // LDX #$01, a BNE back to it, which is always taken, and a spare $AD. That
+    // would be LDA with the first two bytes of the table for its address.
+    let mut machine = machine(&[0xA2, 0x01, 0xD0, 0xFC, 0xAD, 0x05, 0x06, 0xE8]);
+    machine.cpu.jump_to(0x0700);
+    let mut code = CodeMap {
+        known: vec![ORIGIN],
+        known_data: vec![0x0605],
+        ..CodeMap::default()
+    };
+    code.find(&machine);
+    assert_eq!(code.bytes[0x0604..0x0608], [Data; 4]);
+    // Unless it has run after all.
+    code.ran[0x0604] = Some(0xAD);
+    code.find(&machine);
+    assert_eq!(code.bytes[0x0604..0x0608], [Start, Rest, Rest, Start]);
+}
+
+#[test]
 fn a_jump_to_an_address_it_worked_out_is_found_by_running() {
     // JMP (0010), and at 0604 INX and RTS.
     let mut machine = machine(&[0x6C, 0x10, 0x00, 0xFF, 0xE8, 0x60]);

@@ -1,7 +1,7 @@
 //! What a program picker or a debugger needs to know about bundled programs.
 
 use emu6502_c64::{Roms, C64};
-use emu6502_roms::{Controls, MICROSOFT_BASIC, PELLET_EATER, PROGRAMS, TURNIP_PATROL};
+use emu6502_roms::{Controls, Program, MICROSOFT_BASIC, PELLET_EATER, PROGRAMS, TURNIP_PATROL};
 
 #[test]
 fn every_program_can_be_shown_and_loaded() {
@@ -62,4 +62,28 @@ fn routines_are_the_names_that_are_code() {
     let is_routine = |name: &str| PELLET_EATER.routines().any(|(_, it)| it == name);
     assert!(is_routine("bank_pellets"));
     assert!(!is_routine("lives") && !is_routine("pictures"));
+}
+
+#[test]
+fn variables_have_as_many_bytes_as_their_source_gives_them() {
+    let size_in = |program: Program, name| {
+        let mut names = program.names();
+        names.find(|&(_, it, _)| it == name).unwrap().2
+    };
+    let size = |name| size_in(TURNIP_PATROL, name);
+    assert_eq!(size("turns"), Some(2));
+    assert_eq!(size("patch"), Some(8));
+    // The last ones of their parts of memory, with nothing after them
+    assert_eq!(size("tiles_end"), Some(2));
+    assert_eq!(size("tile_under"), Some(76));
+    // Given its room in two pieces
+    assert_eq!(size_in(MICROSOFT_BASIC, "rndx"), Some(5));
+    assert_eq!(size("take_turnip"), None);
+    // A table ends where the next name begins.
+    assert_eq!(size("spot_x"), Some(8));
+    for program in PROGRAMS {
+        for (address, name, size) in program.names() {
+            assert_ne!(size, Some(0), "{name} at {address:04X}");
+        }
+    }
 }

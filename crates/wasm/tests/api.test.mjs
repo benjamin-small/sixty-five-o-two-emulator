@@ -539,3 +539,23 @@ test("moves on from a breakpoint even while the video chip has the bus", () => {
     assert.equal(c64.peek(0xfb), (before + 1) & 0xff, `stop ${stop}`);
   }
 });
+
+test("lists the latest instructions as they were when they ran", () => {
+  const c64 = new C64({ kernal: null, basic: null, characters: null });
+  // LDA #$01, INX
+  c64.writeRam(0xc000, new Uint8Array([0xa9, 0x01, 0xe8]));
+  c64.jumpTo(0xc000);
+  c64.stepInstruction();
+  c64.stepInstruction();
+  c64.poke(0xc001, 0x02);
+  const ran = c64.recentInstructions(2);
+  assert.deepEqual(ran.map(({ address, text }) => [address, text]), [[0xc000, "LDA #$01"], [0xc002, "INX"]]);
+  assert.equal(c64.recentInstructions(1)[0].text, "INX");
+});
+
+test("says how many bytes a program's variables have", () => {
+  const { labels } = programs()[1];
+  const find = (wanted) => labels.find(({ name }) => name === wanted);
+  assert.equal(find("patch").size, 8);
+  assert.equal(find("take_turnip").size, undefined);
+});

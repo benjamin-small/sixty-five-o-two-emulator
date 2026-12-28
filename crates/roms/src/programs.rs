@@ -23,8 +23,8 @@ pub struct Program {
     /// [`C64::load_program`]: emu6502_c64::C64::load_program
     pub prg: &'static [u8],
     /// The names of its routines and variables, one to a line, each after its
-    /// address in hexadecimal, with `code` after the routines. Easier to use
-    /// through [`Program::labels`] and [`Program::routines`].
+    /// address in hexadecimal. After that is `code`, or else how many bytes it
+    /// has. Easier to use through [`Program::names`].
     pub label_file: &'static str,
     /// A few debugger commands worth trying while it runs, for the web page's
     /// console. They use the program's own names, as in `break some_routine`.
@@ -43,16 +43,17 @@ impl Program {
     /// debugger can find the rest of the code from these.
     pub fn routines(&self) -> impl Iterator<Item = (u16, &'static str)> {
         self.names()
-            .filter(|&(_, _, is_code)| is_code)
+            .filter(|&(_, _, size)| size.is_none())
             .map(|(address, name, _)| (address, name))
     }
 
-    /// Every address with its name, and whether it is code.
-    fn names(&self) -> impl Iterator<Item = (u16, &'static str, bool)> {
+    /// Every address with its name, lowest address first. Variables and tables
+    /// have a size in bytes, and code has none.
+    pub fn names(&self) -> impl Iterator<Item = (u16, &'static str, Option<u16>)> {
         self.label_file.lines().filter_map(|line| {
             let mut words = line.split(' ');
             let address = u16::from_str_radix(words.next()?, 16).ok()?;
-            Some((address, words.next()?, words.next() == Some("code")))
+            Some((address, words.next()?, words.next()?.parse().ok()))
         })
     }
 

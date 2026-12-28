@@ -1,4 +1,4 @@
-import type { C64, Call } from "emu6502-wasm";
+import type { Call } from "emu6502-wasm";
 import { hex4 } from "./hex";
 import { named, type ListingLine } from "./listing";
 import type { Machine } from "./machine.svelte";
@@ -30,19 +30,7 @@ export function howItGotHere({ c64, names }: Machine): Step[] {
   ];
 }
 
-/**
- * How many cycles to look back through, which is all there are. An instruction
- * takes 8 at most, but the video chip can hold it up for another 43.
- */
-const LOOK_BACK = 256;
-
 /** The latest instructions that ran, last one last. */
 export function lastInstructions({ c64, names }: Machine, count: number): ListingLine[] {
-  const starts = c64.recentCycles(LOOK_BACK).filter((it) => it.is_opcode_fetch);
-  // The one in progress hasn't run yet.
-  if (isPartway(c64)) starts.pop();
-  return starts.slice(-count).map(({ address }) => named(c64.disassemble(address, 1)[0], names));
+  return c64.recentInstructions(count).map((line) => named(line, names));
 }
-
-/** Whether an instruction has begun but not finished. An interrupt isn't one. */
-const isPartway = (c64: C64) => c64.nextInstruction() === undefined && !c64.cpu.current.servicing;

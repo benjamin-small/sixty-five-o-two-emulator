@@ -19,7 +19,7 @@ mod state;
 mod types;
 
 use debug::{Filmed, RunResult};
-use emu6502_c64::machine::cpu::NextAccess;
+use emu6502_c64::machine::cpu::{Instruction, NextAccess};
 use emu6502_c64::machine::{ByteKind, CodeMap, Condition, Debugger, Goal};
 use emu6502_c64::{Key, Machine, Roms, C64, CYCLES_PER_SECOND, HEIGHT, PALETTE, WIDTH};
 use emu6502_roms::{open_roms, Controls, PROGRAMS};
@@ -518,26 +518,24 @@ impl JsC64 {
     /// Read `count` instructions starting at an address.
     #[wasm_bindgen(unchecked_return_type = "Line[]")]
     pub fn disassemble(&self, address: u16, count: u32) -> JsValue {
-        #[derive(Serialize)]
-        struct Line {
-            address: u16,
-            #[serde(with = "serde_bytes")]
-            bytes: Vec<u8>,
-            text: String,
-            undocumented: bool,
-        }
         let mut next = address;
         let lines = (0..count.min(0x10000)).map(|_| {
             let instruction = self.it.c64.disassemble(next);
             next = instruction.next_address();
-            Line {
-                address: instruction.address,
-                bytes: instruction.bytes().collect(),
-                text: instruction.to_string(),
-                undocumented: instruction.opcode.undocumented,
-            }
+            Line::from(instruction)
         });
         to_js(&lines.collect::<Vec<_>>())
+    }
+
+    /// The latest instructions that finished, last one last. They are as they
+    /// were when they ran, even if memory has changed since.
+    ///
+    /// They are found in the recent cycles, so this needs activity recording
+    /// on, and goes back no further than those do.
+    #[wasm_bindgen(js_name = recentInstructions, unchecked_return_type = "Line[]")]
+    pub fn recent_instructions(&self, count: usize) -> JsValue {
+        let recent = self.it.c64.recent_instructions(count);
+        to_js(&recent.into_iter().map(Line::from).collect::<Vec<_>>())
     }
 
     /// How often each address was read, not counting the start of
@@ -699,6 +697,27 @@ pub fn parse_condition(
     Ok(debug::condition_to_js(condition))
 }
 
+/// An instruction, ready to print.
+#[derive(Serialize)]
+struct Line {
+    address: u16,
+    #[serde(with = "serde_bytes")]
+    bytes: Vec<u8>,
+    text: String,
+    undocumented: bool,
+}
+
+impl From<Instruction> for Line {
+    fn from(instruction: Instruction) -> Self {
+        Self {
+            address: instruction.address,
+            bytes: instruction.bytes().collect(),
+            text: instruction.to_string(),
+            undocumented: instruction.opcode.undocumented,
+        }
+    }
+}
+
 /// The bundled programs, ready to load.
 #[wasm_bindgen(unchecked_return_type = "Program[]")]
 pub fn programs() -> JsValue {
@@ -707,6 +726,8 @@ pub fn programs() -> JsValue {
         address: u16,
         name: &'static str,
         code: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        size: Option<u16>,
     }
     #[derive(Serialize)]
     struct Program {
@@ -720,11 +741,11 @@ pub fn programs() -> JsValue {
         controls: &'static str,
     }
     let labels = |program: &emu6502_roms::Program| {
-        let routines: Vec<_> = program.routines().collect();
-        let labels = program.labels().map(|(address, name)| Label {
+        let labels = program.names().map(|(address, name, size)| Label {
             address,
             name,
-            code: routines.binary_search(&(address, name)).is_ok(),
+            code: size.is_none(),
+            size,
         });
         labels.collect()
     };

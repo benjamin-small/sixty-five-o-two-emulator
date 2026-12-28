@@ -1,6 +1,6 @@
 import type { Label, Region } from "emu6502-wasm";
 
-/** No variable is thought to be longer than this. */
+/** Without its size, no variable is thought to be longer than this. */
 const MOST_BYTES = 0x100;
 
 export interface Variable {
@@ -58,9 +58,11 @@ export class Names {
     return this.#variables.map(({ address, name }) => ({ address, name, size: this.sizeOf(address) }));
   }
 
-  /** How many bytes something has: as many as there are up to the next name. */
+  /** How many bytes something has. If nobody said, those up to the next name. */
   sizeOf(address: number): number {
-    if (!this.at(address)) return 1;
+    const label = this.#labels.find((it) => it.address === address);
+    if (!label) return 1;
+    if (label.size !== undefined) return label.size;
     const next = this.#labels.find((other) => other.address > address)?.address ?? Infinity;
     // If that is far off, this is the last of a group, and there is no telling.
     return next - address <= MOST_BYTES ? next - address : 1;

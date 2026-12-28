@@ -2,10 +2,10 @@
   import { untrack } from "svelte";
   import { describePlace, isAtLine } from "../lib/breakpoints";
   import { hex2, hex4 } from "../lib/hex";
-  import { layOut, type Layout } from "../lib/listing";
+  import { DATA, layOut, type Layout } from "../lib/listing";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
-  import { ROW } from "../lib/rows";
+  import { rowHeight } from "../lib/rows";
   import GoTo from "./GoTo.svelte";
 
   let { machine, page }: { machine: Machine; page: Page } = $props();
@@ -13,7 +13,7 @@
   const FEWEST = 10;
   const id = $props.id();
   let list: HTMLDivElement;
-  let height = $state(FEWEST * ROW);
+  let height = $state(FEWEST * rowHeight());
   /** Whether a mouse is over the list. It stays still then, to be clicked. */
   let pointing = $state(false);
   /** What to tell a screen reader after a key press. */
@@ -26,11 +26,14 @@
     return (last = layOut(machine.c64, machine.names, last));
   });
 
+  /** A row's size as it is on the page, which larger text changes. */
+  let sample: DOMRectReadOnly | undefined = $state();
+  const tall = $derived(sample?.height || rowHeight());
   // Every row is as high as the next, so only those in view need to exist.
-  const down = $derived(Math.max(1, Math.floor(height / ROW)));
-  const lowest = $derived(Math.max(0, layout.rows * ROW - height));
-  const scrolled = $derived(Math.min(layout.rowOf(page.code.first) * ROW + page.code.above, lowest));
-  const first = $derived(Math.floor(scrolled / ROW));
+  const down = $derived(Math.max(1, Math.floor(height / tall)));
+  const lowest = $derived(Math.max(0, layout.rows * tall - height));
+  const scrolled = $derived(Math.min(layout.rowOf(page.code.first) * tall + page.code.above, lowest));
+  const first = $derived(Math.floor(scrolled / tall));
 
   /** Where the processor is. */
   const at = $derived(machine.look.at);
@@ -44,21 +47,36 @@
     return Array.from({ length: count }, (_, index) => {
       const row = first + index;
       const line = layout.read(c64, row);
-      const here = breakpoints.filter((it) => it.when === "run" && it.first <= line.address && line.address <= it.last);
+      // One can be at any byte in a row of data.
+      const end = line.isCode ? line.address : line.address + line.bytes.length - 1;
+      const here = breakpoints.filter((it) => it.when === "run" && it.first <= end && line.address <= it.last);
       const on = here.find((it) => it.enabled);
       return {
         ...line,
         row,
         now: row === now,
+        // The byte that was chosen, if it isn't the first
+        within: row === chosen ? wantedIn(row) - line.address : 0,
         ran: heat.fetches[line.address],
+        // The one that a click beside the row takes away
+        stopsAt: here.find((it) => it.first === it.last)?.first,
         stop: on ? (on.condition ? "sometimes" : "always") : here.length > 0 ? "off" : "",
       };
     });
   });
 
+  /**
+   * The address someone chose in a row. In a row of data that can be any byte,
+   * as it may turn out to be code once it runs.
+   */
+  function wantedIn(row: number): number {
+    const start = layout.starts[row];
+    return layout.kinds[start] === DATA ? page.code.line! : start;
+  }
+
   /** The line that the buttons are about. While it runs, that must be chosen. */
   const subject = $derived.by(() => {
-    if (chosen !== null) return layout.starts[chosen];
+    if (chosen !== null) return wantedIn(chosen);
     return machine.running || !page.code.following ? null : at;
   });
   const pausesHere = $derived(subject !== null && machine.breakpoints.some((it) => isAtLine(it, subject)));
@@ -95,16 +113,18 @@
 
   function onscroll() {
     if (Math.abs(list.scrollTop - scrolled) < 1) return;
-    const row = Math.min(Math.floor(list.scrollTop / ROW), layout.rows - 1);
+    const row = Math.min(Math.floor(list.scrollTop / tall), layout.rows - 1);
     // Someone moved it, so stay there.
-    page.code = { ...page.code, following: false, first: layout.starts[row], above: list.scrollTop - row * ROW };
+    page.code = { ...page.code, following: false, first: layout.starts[row], above: list.scrollTop - row * tall };
   }
+
+  const hexes = (bytes: Uint8Array) => Array.from(bytes, hex2).join(" ");
 
   function startAt(row: number) {
     page.code = { ...page.code, first: layout.starts[Math.max(0, row)], above: 0 };
   }
 
-  const isInView = (row: number) => row * ROW >= scrolled && (row + 1) * ROW <= scrolled + height;
+  const isInView = (row: number) => row * tall >= scrolled && (row + 1) * tall <= scrolled + height;
 
   /** If a row isn't in view, put it a third of the way down. */
   function bringIntoView(row: number) {
@@ -132,7 +152,8 @@
     if (target.closest(".names")) return followJump();
     const address = Number(line.dataset.line);
     page.choose(address);
-    if (target.closest(".gutter")) toggle(address);
+    // In a row of data, the breakpoint can be at another byte.
+    if (target.closest(".gutter")) toggle(rows.find((it) => it.address === address)?.stopsAt ?? address);
   }
 
   /** Choose a row, scrolling no further than it takes. */
@@ -189,6 +210,7 @@
       onclick={() => machine.runTo(subject!)}>Run to here</button>
   </div>
   <p class="unseen" role="status">{said}</p>
+  <div class="sample" aria-hidden="true" bind:contentRect={sample}></div>
   <div
     class="rows"
     style:--rows={FEWEST}
@@ -204,8 +226,8 @@
     onpointerenter={(event) => (pointing = event.pointerType === "mouse")}
     onpointerleave={() => (pointing = false)}
   >
-    <div style:height="{layout.rows * ROW}px" style:padding-top="{first * ROW}px" role="presentation">
-      {#each rows as { row, address, label, bytes, text, isCode, target, now, ran, stop } (row)}
+    <div style:height="{layout.rows * tall}px" style:padding-top="{first * tall}px" role="presentation">
+      {#each rows as { row, address, label, bytes, text, isCode, target, within, now, ran, stop } (row)}
         <div
           class={["line", { now, data: !isCode, unnamed: !label }]}
           role="option"
@@ -223,7 +245,11 @@
           <span class="ran" style:opacity={ran}></span>
           <span class="label" title={label}>{label}</span>
           <span class="address">{hex4(address)}</span>
-          <span class="bytes">{Array.from(bytes, hex2).join(" ")}</span>
+          <span class="bytes"
+            >{#if within > 0}{hexes(bytes.subarray(0, within))} <b title={hex4(address + within)}
+                >{hex2(bytes[within])}</b
+              > {hexes(bytes.subarray(within + 1))}{:else}{hexes(bytes)}{/if}</span
+          >
           {#if row === chosen && target !== null}
             <!-- Every mnemonic has three letters. -->
             <span class="text"
@@ -280,6 +306,11 @@
 
   .rows:focus-visible {
     outline-offset: -3px;
+  }
+
+  .sample {
+    position: absolute;
+    height: var(--row);
   }
 
   .line {
@@ -365,6 +396,13 @@
 
   .data .bytes {
     color: var(--read);
+  }
+
+  /* The byte someone went to */
+  .bytes b {
+    border-radius: 3px;
+    outline: 1px solid var(--muted);
+    outline-offset: 1px;
   }
 
   .data .text {

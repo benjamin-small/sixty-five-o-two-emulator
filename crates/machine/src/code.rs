@@ -99,7 +99,11 @@ impl CodeMap {
         }
         while let Some(at) = places.pop() {
             let instruction = machine.disassemble(at);
-            if !is_data[at as usize] && self.fits(&instruction) {
+            let crosses_data = [at]
+                .into_iter()
+                .chain(rest(&instruction))
+                .any(|at| is_data[at as usize]);
+            if !crosses_data && self.fits(&instruction) {
                 self.bytes[at as usize] = ByteKind::Start;
                 self.mark_rest(&instruction);
                 places.extend(ways_on(&instruction).into_iter().flatten());

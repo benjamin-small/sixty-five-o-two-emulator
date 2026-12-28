@@ -1,96 +1,96 @@
-0006 charac
-0007 endchr
-0008 count
-0009 dimflg
-000A valtyp
-000B intflg
-000C dores
-000D subflg
-000E inpflg
-000F tansgn
-0010 cntwfl
-0011 channl
-0012 linwid
-0013 ncmwid
-0014 linnum
-0016 temppt
-0017 lastpt
-0019 tempst
-0022 index1
-0024 index2
-0026 resho
-0027 resmoh
-0028 resmo
-0029 reslo
-002B txttab
-002D vartab
-002F arytab
-0031 strend
-0033 fretop
-0035 frespc
-0037 memsiz
-0039 curlin
-003B oldlin
-003D oldtxt
-003F datlin
-0041 datptr
-0043 inpptr
-0045 varnam
-0047 varpnt
-0049 forpnt
-004B opptr
-004D opmask
-004E defpnt
-0050 dscpnt
-0053 four6
-0054 jmper
-0057 tempf1
-0058 highds
-005A hightr
-005C tempf2
-005D lowds
-005F lowtr
-0061 fac
-0061 facexp
-0062 facho
-0063 facmoh
-0064 facmo
-0065 faclo
-0066 facsgn
-0067 sgnflg
-0068 bits
-0069 argexp
-006A argho
-006B argmoh
-006C argmo
-006D arglo
-006E argsgn
-006F arisgn
-0070 facov
-0071 fbufpt
-0073 chrget
-0079 chrgot
-0080 qnum
-008A chrrts
-008B rndx
+0006 charac 1
+0007 endchr 1
+0008 count 1
+0009 dimflg 1
+000A valtyp 1
+000B intflg 1
+000C dores 1
+000D subflg 1
+000E inpflg 1
+000F tansgn 1
+0010 cntwfl 1
+0011 channl 1
+0012 linwid 1
+0013 ncmwid 1
+0014 linnum 2
+0016 temppt 1
+0017 lastpt 2
+0019 tempst 9
+0022 index1 2
+0024 index2 2
+0026 resho 1
+0027 resmoh 1
+0028 resmo 1
+0029 reslo 2
+002B txttab 2
+002D vartab 2
+002F arytab 2
+0031 strend 2
+0033 fretop 2
+0035 frespc 2
+0037 memsiz 2
+0039 curlin 2
+003B oldlin 2
+003D oldtxt 2
+003F datlin 2
+0041 datptr 2
+0043 inpptr 2
+0045 varnam 2
+0047 varpnt 2
+0049 forpnt 2
+004B opptr 2
+004D opmask 1
+004E defpnt 2
+0050 dscpnt 3
+0053 four6 1
+0054 jmper 3
+0057 tempf1 1
+0058 highds 2
+005A hightr 2
+005C tempf2 1
+005D lowds 2
+005F lowtr 2
+0061 fac 1
+0061 facexp 1
+0062 facho 1
+0063 facmoh 1
+0064 facmo 1
+0065 faclo 1
+0066 facsgn 1
+0067 sgnflg 1
+0068 bits 1
+0069 argexp 1
+006A argho 1
+006B argmoh 1
+006C argmo 1
+006D arglo 1
+006E argsgn 1
+006F arisgn 1
+0070 facov 1
+0071 fbufpt 2
+0073 chrget 6
+0079 chrgot 7
+0080 qnum 10
+008A chrrts 1
+008B rndx 5
 7C00 start code
-7C03 stmdsp
-7C49 fundsp
-7C4F usrloc
-7C5D cosfix
-7C5F sinfix
-7C61 tanfix
-7C63 atnfix
-7C77 optab
-7C8C negtab
-7C8F nottab
-7C92 ptdorl
-7C95 reslst
-7D95 errtab
-7E8E err
-7E95 intxt
-7E9A reddy
-7EA5 brktxt
+7C03 stmdsp 70
+7C49 fundsp 6
+7C4F usrloc 14
+7C5D cosfix 2
+7C5F sinfix 2
+7C61 tanfix 2
+7C63 atnfix 20
+7C77 optab 21
+7C8C negtab 3
+7C8F nottab 3
+7C92 ptdorl 3
+7C95 reslst 256
+7D95 errtab 249
+7E8E err 7
+7E95 intxt 5
+7E9A reddy 11
+7EA5 brktxt 8
 7EAD fndfor code
 7EB2 ffloop code
 7EC7 cmpfor code
@@ -325,8 +325,8 @@
 87F6 varend code
 8801 vary0 code
 8812 inprts code
-8813 exignt
-8824 tryagn
+8813 exignt 17
+8824 tryagn 19
 8837 next code
 883D getfor code
 8840 stxfor code
@@ -370,7 +370,7 @@
 899F eval0 code
 89A4 eval1 code
 89A7 eval2 code
-89BA pival
+89BA pival 5
 89BF qdot code
 89CF strtxt code
 89D8 strtx2 code
@@ -439,7 +439,7 @@
 8C8A finnow code
 8C8F fmaptr code
 8C9B jsrgm code
-8CA0 n32768
+8CA0 n32768 4
 8CA4 intidx code
 8CAA posint code
 8CB1 ayint code
@@ -622,12 +622,12 @@
 94E2 rolshf code
 94E9 shftr7 code
 94EC shftrt code
-94EE fone
-94F3 logcn2
-9508 sqrhlf
-950D sqrtwo
-9512 neghlf
-9517 log2
+94EE fone 5
+94F3 logcn2 21
+9508 sqrhlf 5
+950D sqrtwo 5
+9512 neghlf 5
+9517 log2 5
 951C log code
 9523 logerr code
 9526 log1 code
@@ -649,7 +649,7 @@
 9614 mul10 code
 961F finml6 code
 962A mul10r code
-962B tenzc
+962B tenzc 5
 9630 div10 code
 9639 fdivf code
 9641 fdiv code
@@ -723,9 +723,9 @@
 98C3 finedg code
 98D2 mlex10 code
 98E0 mlexmi code
-98E5 nz0999
-98EA nz9999
-98EF nzmil
+98E5 nz0999 5
+98EA nz9999 5
+98EF nzmil 5
 98F4 inprt code
 98FF linprt code
 990C strou2 code
@@ -761,10 +761,10 @@
 9A39 fout17 code
 9A3E fout20 code
 9A42 fpwrrt code
-9A43 fhalf
-9A45 zero
-9A48 foutbl
-9A6C fdcend
+9A43 fhalf 2
+9A45 zero 3
+9A48 foutbl 36
+9A6C fdcend 24
 9A84 sqr code
 9A84 timend code
 9A8E fpwrt code
@@ -772,8 +772,8 @@
 9AB1 fpwr1 code
 9AC7 negop code
 9AD1 negrts code
-9AD2 logeb2
-9AD7 expcon
+9AD2 logeb2 5
+9AD7 expcon 41
 9B00 exp code
 9B10 stold code
 9B1B gomldv code
@@ -786,8 +786,8 @@
 9B80 poly2 code
 9B8D poly4 code
 9B9C randrt code
-9B9D rmulzc
-9BA1 raddzc
+9B9D rmulzc 4
+9BA1 raddzc 4
 9BA5 rnd code
 9BC3 qsetnr code
 9BD8 rnd1 code
@@ -802,16 +802,16 @@
 9C4E tan code
 9C73 gfdiv code
 9C76 cosc code
-9C7A pi2
-9C7F twopi
-9C84 fr4
-9C89 sincon
+9C7A pi2 5
+9C7F twopi 5
+9C84 fr4 5
+9C89 sincon 41
 9CB2 atn code
 9CBA atn1 code
 9CC8 atn2 code
 9CDB atn3 code
 9CE1 atn4 code
-9CE2 atncon
+9CE2 atncon 61
 9D1F initat code
 9D25 chzgot code
 9D36 chzrts code
@@ -820,7 +820,7 @@
 9D82 usedef code
 9D8A ttyw code
 9D99 qroom code
-9DCE words
+9DCE words 13
 9DDB sys code
 9E04 stop_waiting code
 9E10 end_val code
@@ -831,8 +831,8 @@
 9E86 warm_start code
 9EA9 take_vectors code
 9EBE load_example code
-9EDB example
-9EFB hello
-9F56 advice
-9FA5 val_open
-9FA6 val_saved
+9EDB example 32
+9EFB hello 91
+9F56 advice 79
+9FA5 val_open 1
+9FA6 val_saved 1

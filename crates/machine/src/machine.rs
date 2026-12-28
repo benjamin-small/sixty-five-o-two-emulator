@@ -244,6 +244,39 @@ pub trait Machine {
         fetch.map_or(cpu.pc, |cycle| cycle.address)
     }
 
+    /// The latest instructions that finished, last one last. They are as they
+    /// were when they ran, even if memory has changed since.
+    ///
+    /// They are found in the recent cycles, so this needs activity recording
+    /// on, and goes back no further than those do.
+    fn recent_instructions(&self, count: usize) -> Vec<Instruction> {
+        let cpu = self.cpu();
+        let recent = &self.activity().recent;
+        let is_partway = !cpu.is_between_instructions() && cpu.current.servicing.is_none();
+        let starts = (0..recent.len())
+            .rev()
+            .filter(|&at| recent[at].is_opcode_fetch);
+        let mut found: Vec<Instruction> = starts
+            .skip(is_partway as usize)
+            .take(count)
+            .map(|at| {
+                let address = recent[at].address;
+                // Its other bytes were read before the next one was fetched.
+                let read = |wanted| {
+                    let mut later = recent.range(at + 1..).take_while(|it| !it.is_opcode_fetch);
+                    later.find(|it| it.address == wanted && !it.is_write && !it.stalled)
+                };
+                Instruction::read(address, |wanted| match read(wanted) {
+                    _ if wanted == address => recent[at].value,
+                    Some(cycle) => cycle.value,
+                    None => self.peek(wanted),
+                })
+            })
+            .collect();
+        found.reverse();
+        found
+    }
+
     /// The instruction at an address, ready to print.
     fn disassemble(&self, address: u16) -> Instruction {
         Instruction::read(address, |address| self.peek(address))

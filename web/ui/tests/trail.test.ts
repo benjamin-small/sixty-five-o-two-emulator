@@ -67,3 +67,18 @@ test("always knows the latest instructions, even when held up or interrupted", (
   expect(seen.heldUp).toBeGreaterThan(30);
   expect(seen.interrupts).toBeGreaterThan(0);
 });
+
+test("changing an instruction doesn't change what ran", () => {
+  const machine = new Machine();
+  machine.startAtPrompt();
+  machine.pause();
+  const { c64 } = machine;
+  // LDA #$01, INX
+  c64.writeRam(0xc000, new Uint8Array([0xa9, 0x01, 0xe8]));
+  c64.jumpTo(0xc000);
+  c64.stepInstruction();
+  c64.poke(0xc001, 0x02);
+  expect(lastInstructions(machine, 1)[0].text).toBe("LDA #$01");
+  c64.poke(0xc000, 0xa2);
+  expect(lastInstructions(machine, 1)[0].text).toBe("LDA #$01");
+});

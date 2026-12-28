@@ -158,3 +158,29 @@ fn the_flat_machine_has_no_screen() {
     assert_eq!(machine.run_frame(|_| false), None);
     assert_eq!(machine.cpu.cycles, 0);
 }
+
+#[test]
+fn recent_instructions_are_as_they_were_when_they_ran() {
+    // LDA #$01, INX, JMP $0600
+    let program = [0xA9, 0x01, 0xE8, 0x4C, 0x00, 0x06];
+    let mut machine = FlatMachine::with_program(0x0600, &program).unwrap();
+    let recent = |machine: &FlatMachine, count| -> Vec<String> {
+        let recent = machine.recent_instructions(count).into_iter();
+        recent
+            .map(|it| format!("{:04X} {it}", it.address))
+            .collect()
+    };
+    assert!(recent(&machine, 3).is_empty());
+    machine.step_instruction();
+    machine.step_instruction();
+    let ran = ["0600 LDA #$01", "0602 INX"];
+    assert_eq!(recent(&machine, 3), ran);
+    assert_eq!(recent(&machine, 1), ran[1..]);
+    // Partway through the JMP, that one hasn't finished.
+    machine.tick();
+    assert_eq!(recent(&machine, 3), ran);
+    // Changing the code changes neither what ran nor what it did.
+    machine.poke(0x0601, 0x02);
+    machine.poke(0x0602, 0xC8);
+    assert_eq!(recent(&machine, 3), ran);
+}
