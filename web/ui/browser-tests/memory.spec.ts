@@ -165,7 +165,15 @@ test("with larger text, the last row can still be seen", async ({ page }) => {
   const [row, list] = [await chosen(page).boundingBox(), await code(page).getByRole("listbox").boundingBox()];
   expect(row!.height).toBe(30);
   expect(row!.y + row!.height).toBeLessThanOrEqual(list!.y + list!.height + 1);
-  // And going up a page moves by what can be seen.
+  // A line that was chosen stays in view when there is less room.
+  await page.evaluate(() => (document.documentElement.style.fontSize = "16px"));
+  await expect.poll(async () => (await chosen(page).boundingBox())?.height).toBe(24);
+  await page.keyboard.press("End");
+  await expect(chosen(page)).toBeInViewport({ ratio: 0.9 });
+  await page.evaluate(() => (document.documentElement.style.fontSize = "22px"));
+  await expect.poll(async () => (await chosen(page).boundingBox())?.height).toBe(33);
+  await expect(chosen(page)).toBeInViewport({ ratio: 0.9 });
+  // The first row can be reached, too.
   await page.keyboard.press("Home");
   await expect(chosen(page)).toBeInViewport({ ratio: 0.9 });
 });

@@ -104,6 +104,17 @@
     untrack(() => bringIntoView(row));
   });
 
+  // When there is less room, keep the line that matters in view, if it was.
+  let before = untrack(() => ({ height, tall }));
+  $effect(() => {
+    const now = { height, tall };
+    untrack(() => {
+      const row = chosen ?? (page.code.following ? layout.rowOf(at) : null);
+      if (row !== null && fits(row, before.height, before.tall)) bringIntoView(row);
+      before = now;
+    });
+  });
+
   // Move the list itself to where it should be.
   $effect(() => {
     // It has to be this long first.
@@ -124,7 +135,13 @@
     page.code = { ...page.code, first: layout.starts[Math.max(0, row)], above: 0 };
   }
 
-  const isInView = (row: number) => row * tall >= scrolled && (row + 1) * tall <= scrolled + height;
+  /** Whether a row can be seen, with the list and its rows this high. */
+  function fits(row: number, height: number, tall: number): boolean {
+    const top = Math.min(layout.rowOf(page.code.first) * tall + page.code.above, Math.max(0, layout.rows * tall - height));
+    return row * tall >= top && (row + 1) * tall <= top + height;
+  }
+
+  const isInView = (row: number) => fits(row, height, tall);
 
   /** If a row isn't in view, put it a third of the way down. */
   function bringIntoView(row: number) {
