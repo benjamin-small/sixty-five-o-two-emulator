@@ -297,6 +297,17 @@ impl Machine for C64 {
         matches!(address, 0..=1 | 0xA000..=0xBFFF | 0xD000..=0xFFFF)
     }
 
+    /// The line being drawn and the timers' counts change on their own. Writing
+    /// there sets which line to interrupt at, or what to count from.
+    fn shows_writes(&self, address: u16) -> bool {
+        let shows_something_else = match address {
+            0xD000..=0xD3FF => address & 0x3F == 0x12,
+            0xDC00..=0xDDFF => matches!(address & 0x0F, 0x4..=0x7),
+            _ => false,
+        };
+        !(shows_something_else && self.is_chip(address))
+    }
+
     fn peek(&self, address: u16) -> u8 {
         if address < 2 {
             return match address {

@@ -325,7 +325,7 @@ test("says why it stopped at a breakpoint, until it runs again", async () => {
   machine.c64.breakpoints = [0xc004];
   pass(0.1);
   expect(machine.running).toBe(false);
-  expect(machine.stop).toEqual({ reason: "breakpoint", address: 0xc004 });
+  expect(machine.stop).toMatchObject({ reason: "breakpoint", address: 0xc004, when: "run" });
   machine.resume();
   expect(machine.stop).toBeNull();
 });
@@ -333,50 +333,50 @@ test("says why it stopped at a breakpoint, until it runs again", async () => {
 test("watching a byte stops right after the instruction that changes it", async () => {
   await run(...COUNTER);
   const before = machine.c64.peek(0xfb);
-  machine.watches = [0xfb];
+  machine.addBreakpoint({ address: 0xfb, when: "changed" });
   for (const count of [1, 2, 3]) {
     machine.resume();
     pass(0.1);
     expect(machine.running).toBe(false);
     expect(machine.c64.nextInstruction()).toBe(0xc006);
     expect(machine.stop).toEqual({
-      reason: "watch", address: 0xc006, watched: 0xfb,
-      from: before + count - 1, to: before + count, by: 0xc004,
+      reason: "breakpoint", address: 0xc006, when: "changed",
+      hit: { breakpoint: 0, address: 0xfb, from: before + count - 1, to: before + count, by: 0xc004 },
     });
   }
 });
 
 test("watching keeps to the clock, and finds breakpoints too", async () => {
   await run(...COUNTER);
-  machine.watches = [0x02];
+  machine.addBreakpoint({ address: 0x02, when: "changed" });
   const before = machine.c64.cpu.cycles;
   pass(2);
   expect(Math.abs(machine.c64.cpu.cycles - before - 2 * REAL_TIME)).toBeLessThan(100);
   machine.c64.breakpoints = [0xc004];
   pass(0.1);
-  expect(machine.stop).toEqual({ reason: "breakpoint", address: 0xc004 });
+  expect(machine.stop).toMatchObject({ reason: "breakpoint", address: 0xc004, when: "run" });
 });
 
 test("watching works one cycle at a time", async () => {
   await run(...COUNTER);
-  machine.watches = [0xfb];
+  machine.addBreakpoint({ address: 0xfb, when: "changed" });
   machine.speed = 60;
   const before = machine.c64.cpu.cycles;
   pass(1);
   expect(machine.c64.cpu.cycles - before).toBe(60);
   machine.speed = 1000;
   pass(2);
-  expect(machine.stop).toMatchObject({ reason: "watch", by: 0xc004 });
+  expect(machine.stop).toMatchObject({ when: "changed", hit: { by: 0xc004 } });
 });
 
 test("a watched byte can change without an instruction", () => {
-  machine.watches = [0xd012]; // Which line the video chip is drawing
+  machine.addBreakpoint({ address: 0xd012, when: "changed" }); // Which line the video chip is drawing
   pass(0.1);
-  expect(machine.stop).toMatchObject({ reason: "watch", watched: 0xd012, by: null });
+  expect(machine.stop).toMatchObject({ when: "changed", hit: { address: 0xd012, by: "hardware" } });
 });
 
 test("your own change to a watched byte doesn't stop it", () => {
-  machine.watches = [0x02ff];
+  machine.addBreakpoint({ address: 0x02ff, when: "changed" });
   pass(0.1);
   machine.changeByte(0x02ff, 0x55);
   pass(0.1);
@@ -397,13 +397,11 @@ test("changes needn't pause it", () => {
 
 test("restarting keeps breakpoints and watches, but another program doesn't", async () => {
   machine.c64.breakpoints = [0x1234];
-  machine.watches = [0x0a];
+  machine.addBreakpoint({ address: 0x0a, when: "changed" });
   machine.restart();
-  expect([...machine.c64.breakpoints]).toEqual([0x1234]);
-  expect(machine.watches).toEqual([0x0a]);
+  expect(machine.breakpoints).toMatchObject([{ first: 0x1234, when: "run" }, { first: 0x0a, when: "changed" }]);
   await run(...COUNTER);
-  expect([...machine.c64.breakpoints]).toEqual([]);
-  expect(machine.watches).toEqual([]);
+  expect(machine.breakpoints).toEqual([]);
 });
 
 test("the reset button leads to the C64's prompt, ready for typing", () => {
@@ -429,22 +427,22 @@ test("stepping onto an instruction that locks up is noticed", async () => {
 
 test("a watched byte pauses it after the whole instruction, even one cycle at a time", async () => {
   await run(0x20, 0x00, 0xc0); // JSR to itself, which keeps pushing two bytes.
-  machine.watches = [0x0100 + machine.c64.cpu.sp];
+  machine.addBreakpoint({ address: 0x0100 + machine.c64.cpu.sp, when: "changed" });
   machine.speed = 60;
   pass(1);
   expect(machine.running).toBe(false);
   expect(machine.c64.nextInstruction()).toBe(0xc000);
-  expect(machine.stop).toMatchObject({ reason: "watch", by: 0xc000 });
+  expect(machine.stop).toMatchObject({ when: "changed", hit: { by: 0xc000 } });
 });
 
 test("doesn't blame an earlier write for what the video chip does", async () => {
   // SEI, then forever: STA $D012, and wait far less than a line; JMP.
   await run(0x78, 0x8d, 0x12, 0xd0, 0xea, 0xea, 0x4c, 0x01, 0xc0);
-  machine.watches = [0xd012];
+  machine.addBreakpoint({ address: 0xd012, when: "changed" });
   for (let stop = 0; stop < 100; stop++) {
     machine.resume();
     pass(0.05);
-    expect(machine.stop, `stop ${stop}`).toMatchObject({ reason: "watch", by: null });
+    expect(machine.stop, `stop ${stop}`).toMatchObject({ when: "changed", hit: { by: "hardware" } });
   }
 });
 
@@ -452,7 +450,96 @@ test("says when an interrupt changed a watched byte", async () => {
   await run(0xb8, 0x4c, 0x00, 0xc0); // CLV, forever. Nothing here writes.
   machine.c64.change({ cpu: { flags: { interrupt_disable: false } } });
   machine.c64.poke(0x0100 + machine.c64.cpu.sp, 0x00);
-  machine.watches = [0x0100 + machine.c64.cpu.sp];
+  machine.addBreakpoint({ address: 0x0100 + machine.c64.cpu.sp, when: "changed" });
   pass(0.1);
-  expect(machine.stop).toMatchObject({ reason: "watch", by: "interrupt" });
+  expect(machine.stop).toMatchObject({ when: "changed", hit: { by: "interrupt" } });
+});
+
+// JSR to C006; INX; JMP to the start. At C006: DEY; BNE to it; RTS.
+const CALLER = [0x20, 0x07, 0xc0, 0xe8, 0x4c, 0x00, 0xc0, 0x88, 0xd0, 0xfd, 0x60];
+
+/** Pause at an instruction. */
+function pauseAt(address: number) {
+  machine.runTo(address);
+  expect(machine.goal).toBeNull();
+  expect(machine.running).toBe(false);
+  expect(machine.c64.nextInstruction()).toBe(address);
+}
+
+test("steps over a routine, out of one, and to a line", async () => {
+  await run(...CALLER);
+  pauseAt(0xc000);
+  machine.stepOver();
+  expect(machine.c64.nextInstruction()).toBe(0xc003);
+  expect(machine.running).toBe(false);
+  expect(machine.stop).toBeNull();
+  pauseAt(0xc007);
+  expect(machine.stepOut()).toBe(true);
+  expect(machine.c64.nextInstruction()).toBe(0xc003);
+  // Over an instruction that calls nothing is the same as one instruction.
+  machine.stepOver();
+  expect(machine.c64.nextInstruction()).toBe(0xc004);
+});
+
+test("stepping out of what nothing called only pauses", async () => {
+  await run(...COUNTER);
+  const before = machine.c64.cpu.cycles;
+  expect(machine.stepOut()).toBe(false);
+  expect(machine.running).toBe(false);
+  expect(machine.c64.cpu.cycles).toBe(before);
+});
+
+test("a long step runs on at real speed, however slow the speed is, until it arrives", async () => {
+  await run(...COUNTER);
+  machine.speed = 1;
+  // Write to memory that is code: INC $FB; BNE to the INX; then NOP.
+  machine.c64.poke(0xfb, 0);
+  [0xd0, 0xf9, 0xea].forEach((byte, index) => machine.c64.poke(0xc006 + index, byte));
+  machine.runTo(0xc008); // 256 times around, which is over 300,000 cycles
+  expect(machine.running).toBe(true);
+  expect(machine.goal).toEqual({ kind: "address", address: 0xc008 });
+  pass(1);
+  expect(machine.running).toBe(false);
+  expect(machine.goal).toBeNull();
+  expect(machine.c64.nextInstruction()).toBe(0xc008);
+});
+
+test("Pause gives up on a long step, and so do Resume and another step", async () => {
+  await run(...COUNTER);
+  for (const giveUp of [() => machine.pause(), () => machine.resume(), () => machine.step("instruction")]) {
+    machine.runTo(0xc100);
+    expect(machine.goal).not.toBeNull();
+    giveUp();
+    expect(machine.goal).toBeNull();
+    expect(machine.c64.goal).toBeNull();
+  }
+});
+
+test("a breakpoint ends a step early, and says so", async () => {
+  await run(...CALLER);
+  pauseAt(0xc000);
+  machine.addBreakpoint({ address: 0xc00a });
+  machine.stepOver();
+  expect(machine.stop).toMatchObject({ reason: "breakpoint", address: 0xc00a });
+  expect(machine.c64.nextInstruction()).toBe(0xc00a);
+  pauseAt(0xc003);
+  machine.step("instruction", 5000);
+  expect(machine.c64.nextInstruction()).toBe(0xc00a);
+  expect(machine.breakpoints[0].hits).toBe(2);
+});
+
+test("a line's breakpoint goes on and off, and leaves others there alone", async () => {
+  await run(...CALLER);
+  machine.addBreakpoint({ address: 0xc003, when: "read" });
+  expect(machine.toggleBreakpoint(0xc003)).toBe(true);
+  expect(machine.running).toBe(true);
+  expect(machine.breakpoints).toMatchObject([{ when: "read" }, { when: "run" }]);
+  expect(machine.toggleBreakpoint(0xc003)).toBe(false);
+  expect(machine.breakpoints).toMatchObject([{ when: "read" }]);
+});
+
+test("adding one again replaces it", () => {
+  machine.addBreakpoint({ address: 0x0a, when: "changed" });
+  machine.addBreakpoint({ first: 0x0a, when: "changed", condition: "a = 5" });
+  expect(machine.breakpoints).toMatchObject([{ first: 0x0a, last: 0x0a, condition: { subject: "a", value: 5 } }]);
 });

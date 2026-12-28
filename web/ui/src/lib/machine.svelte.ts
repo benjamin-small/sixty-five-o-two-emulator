@@ -1,6 +1,9 @@
 import { untrack } from "svelte";
-import type { BusCycle, CpuState, FlagsState, Program, RomFiles, RunResult } from "emu6502-wasm";
+import type {
+  Breakpoint, BusCycle, CpuState, FlagsState, Goal, Hit, NewBreakpoint, Program, RomFiles, RunResult,
+} from "emu6502-wasm";
 import { C64, programs } from "emu6502-wasm";
+import { isAtLine, isSame, type When } from "./breakpoints";
 import { Clock } from "./clock";
 import { Glow } from "./glow";
 import { hex4 } from "./hex";
@@ -35,10 +38,11 @@ const LINE_CYCLES = 63;
 const STEP_FADE_MS = 80;
 /** With less motion asked for, how often the panels change. */
 const CALM_UPDATE_MS = 500;
-/** No instruction takes more cycles than this by itself. */
-const LONGEST_INSTRUCTION = 8;
-/** Enough cycles to find the last instruction in, even after a long wait. */
-const RECENT = 64;
+/**
+ * How much of a step over or out to run at once, in cycles. That is two
+ * pictures, which finishes most routines. The rest runs at real speed.
+ */
+const STEP_AT_ONCE = 2 * LINES * LINE_CYCLES;
 
 const NOT_PROGRAMS: Record<string, string> = {
   d64: "a disk image", g64: "a disk image", d71: "a disk image", d81: "a disk image",
@@ -63,17 +67,8 @@ export interface Look {
 
 /** Why the C64 paused by itself. */
 export type Stop =
-  | { reason: "breakpoint"; /** The instruction it is at. */ address: number }
-  | { reason: "jammed"; address: number }
-  | {
-      reason: "watch";
-      address: number;
-      watched: number;
-      from: number;
-      to: number;
-      /** The instruction that changed the byte, or null if a chip did. */
-      by: number | "interrupt" | null;
-    };
+  | { reason: "jammed"; /** The instruction it is at. */ address: number }
+  | { reason: "breakpoint"; address: number; /** What that waited for. */ when: When; hit: Hit };
 
 /** What to run, so that it can be started again with other ROMs. */
 interface Launch {
@@ -110,8 +105,8 @@ export class Machine {
   lockedUp = $state(false);
   /** Why it paused by itself, until it moves on. */
   stop: Stop | null = $state.raw(null);
-  /** Bytes to pause at a change of. Breakpoints are the C64's own. */
-  watches: number[] = $state.raw([]);
+  /** Where a step that is taking a while will end. It runs until then. */
+  goal: Goal | null = $state.raw(null);
   /** The share of the chosen speed this computer is managing. */
   actualSpeed = $state(1);
   /** The names of the ROM files people have supplied. */
@@ -143,8 +138,6 @@ export class Machine {
   #lost = 0;
   /** Cycles already run that aren't due yet. */
   #ahead = 0;
-  /** A watched byte that has changed, while its instruction finishes. */
-  #caught: Omit<Stop & { reason: "watch" }, "address"> | null = null;
   #measuredAt = 0;
 
   constructor(time: () => number = () => performance.now()) {
@@ -162,14 +155,19 @@ export class Machine {
     return this.c64.cyclesPerSecond;
   }
 
+  /** Clock cycles a second just now. A step doesn't dawdle, whatever is chosen. */
+  get #pace(): number {
+    return this.goal ? Math.max(this.speed, this.realTime) : this.speed;
+  }
+
   /** Whether the C64 is running as fast as a real one. */
   get atRealSpeed(): boolean {
-    return this.running && this.speed >= this.realTime;
+    return this.running && this.#pace >= this.realTime;
   }
 
   /** Whether people can follow single clock cycles. */
   get readable(): boolean {
-    return !this.running || this.speed <= READABLE;
+    return !this.running || this.#pace <= READABLE;
   }
 
   // What runs
@@ -254,7 +252,6 @@ export class Machine {
 
     if (this.c64) this.input.releaseAll();
     if (launch === this.#launch) c64.breakpoints = this.c64.breakpoints;
-    else this.watches = [];
     this.c64 = c64;
     this.#launch = launch;
     this.#roms = roms;
@@ -266,6 +263,7 @@ export class Machine {
     this.missing = [];
     this.lockedUp = false;
     this.stop = null;
+    this.goal = null;
     this.glow.clear();
     this.heat.clear();
     this.profile.clear();
@@ -281,6 +279,7 @@ export class Machine {
     this.setMode("keyboard");
     this.lockedUp = false;
     this.stop = null;
+    this.goal = null;
     this.#lookNow();
   }
 
@@ -292,36 +291,126 @@ export class Machine {
   // Running
 
   pause(): void {
-    this.running = false;
+    this.#halt();
     this.#lookNow();
   }
 
+  /** Stop running, and give up on a step that isn't finished. */
+  #halt(): void {
+    this.running = false;
+    this.goal = null;
+    this.c64.forgetGoal();
+  }
+
   resume(): void {
+    this.#halt();
     this.#clock.restart();
     this.#ahead = 0;
-    this.#caught = null;
     this.running = !this.lockedUp;
     if (this.running) this.stop = null;
   }
 
-  /** Pause, then run some cycles, instructions or frames. */
+  /**
+   * Pause, then run some cycles, instructions or frames. A breakpoint on the
+   * way ends it early.
+   */
   step(step: Step, count = 1): void {
-    this.running = false;
+    this.#halt();
     this.stop = null;
-    for (let done = 0; done < count && !this.lockedUp; done++) {
+    for (let done = 0; done < count && !this.lockedUp && !this.stop; done++) {
       if (step === "frame") {
         this.#stepFrame();
         continue;
       }
       const doing = this.#routine();
-      const { cycles, stop } = step === "cycle" ? this.c64.run(1) : this.c64.stepInstruction();
-      this.#credit(doing, cycles);
-      if (stop === "jammed") this.#stopFor({ reason: "jammed", address: this.c64.currentInstruction() });
+      const result = step === "cycle" ? this.c64.run(1) : this.c64.stepInstruction();
+      this.#credit(doing, result.cycles);
+      this.#checkStop(result);
     }
+    this.#showStep();
+  }
+
+  /** Pause, then run one instruction, or a whole routine if it calls one. */
+  stepOver(): void {
+    this.#travel((cycles) => this.c64.stepOver(cycles));
+  }
+
+  /**
+   * Pause, then run until the current routine returns. If nothing called it,
+   * returns false and only pauses.
+   */
+  stepOut(): boolean {
+    return this.#travel((cycles) => this.c64.stepOut(cycles));
+  }
+
+  /** Pause, then run until the instruction at an address is next. */
+  runTo(address: number): void {
+    this.#travel((cycles) => this.c64.runTo(address, cycles));
+  }
+
+  /** Set off, and if it takes long, leave the rest to `refresh`. */
+  #travel(start: (cycles: number) => RunResult | undefined): boolean {
+    this.#halt();
+    if (this.lockedUp) return true;
+    let doing = this.#routine();
+    let result = start(SAMPLE);
+    if (result) this.stop = null;
+    for (let left = STEP_AT_ONCE; result; result = this.c64.run(SAMPLE)) {
+      this.#credit(doing, result.cycles);
+      doing = this.#routine();
+      left -= result.cycles;
+      if (result.stop !== "cycles") {
+        this.#checkStop(result);
+        break;
+      }
+      if (left <= 0) {
+        this.goal = this.c64.goal;
+        this.#clock.restart();
+        this.#ahead = 0;
+        this.running = true;
+        break;
+      }
+    }
+    this.#showStep();
+    return result !== undefined;
+  }
+
+  #showStep(): void {
     this.#afterRunning();
     // Dim what came before, so that what this step touched stands out.
     for (const glow of [this.glow, this.heat]) glow.fade(STEP_FADE_MS);
     this.#lookNow();
+  }
+
+  // Reasons to pause
+
+  /** Every breakpoint, oldest first. To change one, set them all again. */
+  get breakpoints(): Breakpoint[] {
+    this.steady;
+    return this.c64.breakpoints;
+  }
+
+  set breakpoints(list: Iterable<NewBreakpoint | number>) {
+    this.c64.breakpoints = list;
+    this.steady++;
+  }
+
+  /** Add one. It replaces any for the same thing at the same place. */
+  addBreakpoint({ address, ...added }: NewBreakpoint): void {
+    const first = added.first ?? address!;
+    const it = { last: first, when: "run" as When, ...added, first };
+    const all = this.c64.breakpoints;
+    const at = all.findIndex((other) => isSame(other, it));
+    this.breakpoints = at < 0 ? [...all, it] : all.with(at, it as Breakpoint);
+  }
+
+  /** Add or remove the breakpoint at a line of code. Returns if it is there. */
+  toggleBreakpoint(address: number): boolean {
+    const all = this.c64.breakpoints;
+    const others = all.filter((it) => !isAtLine(it, address));
+    const adding = others.length === all.length;
+    this.breakpoints = adding ? [...all, address] : others;
+    return adding;
   }
 
   // Changing things
@@ -385,18 +474,16 @@ export class Machine {
     const started = this.#time();
     const wasRunning = this.running;
     if (wasRunning) {
-      let owed = this.#clock.advance(now, this.speed) - this.#ahead;
-      const watched = new Map(this.watches.map((address) => [address, this.c64.peek(address)]));
+      let owed = this.#clock.advance(now, this.#pace) - this.#ahead;
       while (owed > 0) {
         const most = Math.min(owed, SAMPLE);
-        const { cycles, stop } = watched.size > 0 ? this.#runWatching(watched, most) : this.c64.run(most);
+        const result = this.c64.run(most);
+        const { cycles } = result;
         owed -= cycles;
         this.#ran += cycles;
         this.#credit(this.#routine(), cycles);
         this.input.settle(this.c64.cpu.cycles);
-        if (stop === "jammed" || stop === "breakpoint") {
-          this.#stopFor({ reason: stop, address: this.c64.currentInstruction() });
-        }
+        this.#checkStop(result);
         if (!this.running) break;
         if (owed > 0 && this.#time() - started > LONGEST_WORK_MS) {
           this.#lost += owed;
@@ -418,57 +505,19 @@ export class Machine {
     this.#busy = this.#time() - started > BUSY_MS;
   }
 
-  #stopFor(stop: Stop): void {
-    this.running = false;
-    this.lockedUp = stop.reason === "jammed";
-    this.stop = stop;
-  }
-
-  /**
-   * Run for some cycles, pausing after the instruction that changes a watched
-   * byte. That means looking after every one, which is slower but still fast
-   * enough. It can run a little too long, as the last one may have to wait.
-   */
-  #runWatching(watched: Map<number, number>, most: number): Pick<RunResult, "cycles" | "stop"> {
-    const { c64 } = this;
-    const breakpoints = new Set(c64.breakpoints);
-    // Asked for once, as copying the processor's state every time is slow.
-    const started = c64.cpu.cycles;
-    let cycles = 0;
-    while (cycles < most) {
-      const before = started + cycles;
-      const result = most - cycles < LONGEST_INSTRUCTION ? c64.run(1) : c64.stepInstruction();
-      cycles += result.cycles;
-      for (const [address, from] of watched) {
-        const to = c64.peek(address);
-        if (to === from || this.#caught) continue;
-        this.#caught = { reason: "watch", watched: address, from, to, by: this.#whatChanged(address, before) };
-      }
-      if (this.#caught) {
-        const address = c64.nextInstruction();
-        if (address === undefined) continue; // Partway through it.
-        this.#stopFor({ ...this.#caught, address });
-        return { cycles, stop: "cycles" };
-      }
-      if (result.stop === "jammed" || result.stop === "breakpoint") return { cycles, stop: result.stop };
-      if (breakpoints.size > 0 && result.stop === "instruction" && breakpoints.has(c64.nextInstruction() ?? -1)) {
-        return { cycles, stop: "breakpoint" };
-      }
+  /** Pause if there was a reason to, and remember it. */
+  #checkStop({ stop, hit }: RunResult): void {
+    const address = this.c64.currentInstruction();
+    if (stop === "jammed") {
+      this.lockedUp = true;
+      this.stop = { reason: "jammed", address };
+    } else if (hit) {
+      this.stop = { reason: "breakpoint", address, when: this.c64.breakpoints[hit.breakpoint].when, hit };
+    } else if (stop !== "arrived") {
+      return;
     }
-    return { cycles, stop: "cycles" };
-  }
-
-  /** What has written to an address since a cycle, or null if nothing did. */
-  #whatChanged(address: number, since: number): number | "interrupt" | null {
-    // This shows the line being drawn. Writes to it are kept somewhere else.
-    if ((address & 0x3f) === 0x12 && this.#areaOf(address) === "Video chip") return null;
-    const recent = this.c64.recentCycles(RECENT);
-    const write = recent.findLastIndex((cycle) => cycle.is_write && cycle.address === address && cycle.cycle >= since);
-    if (write < 0) return null;
-    // An interrupt starts like an instruction, but doesn't run what it fetched.
-    const start = recent.slice(0, write).findLast((cycle) => cycle.stage === "FetchOpcode" && !cycle.stalled);
-    if (!start) return null;
-    return start.is_opcode_fetch ? start.address : "interrupt";
+    this.running = false;
+    this.goal = null;
   }
 
   #afterRunning(): void {
@@ -482,13 +531,16 @@ export class Machine {
     const { line, cycle } = this.c64.vic;
     let left = (LINES - line) * LINE_CYCLES - cycle;
     while (left > SAMPLE) {
-      const { cycles, stop } = this.c64.run(SAMPLE);
-      this.#credit(this.#routine(), cycles);
-      if (stop !== "cycles") return;
-      left -= cycles;
+      const result = this.c64.run(SAMPLE);
+      this.#credit(this.#routine(), result.cycles);
+      this.#checkStop(result);
+      if (this.stop) return;
+      left -= result.cycles;
     }
     const doing = this.#routine();
-    this.#credit(doing, this.c64.runFrame().cycles);
+    const result = this.c64.runFrame();
+    this.#credit(doing, result.cycles);
+    this.#checkStop(result);
   }
 
   /** The name of what is running now. */
@@ -546,7 +598,7 @@ export class Machine {
     for (const glow of [this.glow, this.heat]) {
       // With less motion asked for, show what was used since last time.
       if (this.calm) glow.clear();
-      else glow.fade(passed * Math.min(1, this.speed / SLOW));
+      else glow.fade(passed * Math.min(1, this.#pace / SLOW));
     }
   }
 

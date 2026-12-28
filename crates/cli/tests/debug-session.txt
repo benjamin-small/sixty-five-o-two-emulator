@@ -107,7 +107,7 @@ Will stop when $0002 is written if a = 55.
 > break 0002 if q = 1
 'q' is not a register, a flag or an address.
 > out
-A=D7 X=81 Y=08 SP=FF N--I--
+A=D7 X=81 Y=06 SP=FF N--I--
 FCFC  20 87 FF  JSR $FF87
 > calls
 Nothing called this.

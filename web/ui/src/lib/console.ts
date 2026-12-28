@@ -1,8 +1,11 @@
 import type { CommandCtx, CommandSpec, PosArg, Value } from "@benjamin-small/browser-terminal";
-import type { BusCycle, FlagsState, Line } from "emu6502-wasm";
+import type { Breakpoint, BusCycle, FlagsState, Line } from "emu6502-wasm";
+import {
+  describeCondition, describeGoal, describePlace, describeRange, promise, readCondition, readRange, WHENS, type When,
+} from "./breakpoints";
 import { hex2, hex4, parseHex } from "./hex";
 import { named } from "./listing";
-import type { Machine, RegisterName, Stop } from "./machine.svelte";
+import type { Machine, RegisterName } from "./machine.svelte";
 import { stackEntries } from "./stack";
 
 /** One of the console's commands. */
@@ -41,7 +44,13 @@ const FLAGS: Record<string, keyof FlagsState> = {
 const REGISTERS: RegisterName[] = ["a", "x", "y", "sp", "pc"];
 const LINES = ["irq", "nmi", "rdy"] as const;
 
+const NO_CALLER = "Nothing called this, so there is nothing to go back to.";
+
 const address: PosArg = { name: "address", shape: "str", desc: "A name, or hexadecimal without a $" };
+const range: PosArg = { ...address, desc: "A name, hexadecimal without a $, or the first and last of several: 0200-02ff" };
+const condition: PosArg = { name: "condition", shape: "str", desc: "if, then a check in quotes: if 'x = 5'" };
+/** What can happen to a byte. */
+const BYTE_WHENS: When[] = ["read", "written", "changed"];
 const count = (what: string): PosArg => ({ name: "count", shape: "str", desc: `How many ${what}, as an ordinary number` });
 
 /** The commands for looking into a machine and changing it. */
@@ -84,6 +93,28 @@ export function commands(machine: Machine): Command[] {
         return cycles.map(({ cycle, address, value, is_write, purpose }) => ({
           cycle, address: hex4(address), value: hex2(value), does: is_write ? "write" : "read", purpose,
         }));
+      },
+    },
+    {
+      name: "over", short: "o", summary: "Run one instruction, or a whole routine if it calls one",
+      run(_, { say }) {
+        machine.stepOver();
+        return arrived(machine, say);
+      },
+    },
+    {
+      name: "out", summary: "Run until this routine returns",
+      run(_, { say }) {
+        if (!machine.stepOut()) throw new Error(NO_CALLER);
+        return arrived(machine, say);
+      },
+    },
+    {
+      name: "until", short: "u", summary: "Run to an address",
+      required: [address], completes: "address",
+      run([to], { say }) {
+        machine.runTo(where(to));
+        return arrived(machine, say);
       },
     },
     {
@@ -152,6 +183,19 @@ export function commands(machine: Machine): Command[] {
       },
     },
     {
+      name: "calls", summary: "The calls that led here, latest first",
+      run(_, { say }) {
+        const { calls } = machine.c64;
+        if (calls.length === 0) say("Nothing called this.");
+        return calls.reverse().map(({ from, to, kind }) => ({
+          at: place(from),
+          code: named(machine.c64.disassemble(from, 1)[0], machine.names).text,
+          then: kind === "subroutine" || kind === "brk" ? "called" : `interrupted (${kind.toUpperCase()})`,
+          to: place(to),
+        }));
+      },
+    },
+    {
       name: "hot", summary: "Routines by their share of the time",
       run: () =>
         machine.profile
@@ -206,56 +250,96 @@ export function commands(machine: Machine): Command[] {
     // Stopping
     {
       name: "break", short: "b", summary: "Pause at an address, or list what will pause it",
-      optional: [address], completes: "address",
-      run([at], { say }) {
-        const { c64 } = machine;
-        if (at === undefined) {
-          const stops = [
-            ...[...c64.breakpoints].map((address) => ({
-              pauses: "at", address: hex4(address), name: machine.names.at(address),
-              now: named(c64.disassemble(address, 1)[0], machine.names).text,
-            })),
-            ...machine.watches.map((address) => ({
-              pauses: "when it changes", address: hex4(address), name: machine.names.at(address),
-              now: hex2(c64.peek(address)),
-            })),
-          ];
-          if (stops.length === 0) say("Nothing will pause it.");
-          return stops;
+      optional: [range, { name: "when", shape: "str", desc: "read, written or changed, for a byte. Otherwise, before it runs" }],
+      rest: condition, completes: "address",
+      run([at, ...rest], { say }) {
+        if (at !== undefined) {
+          const when = BYTE_WHENS.find((when) => when === rest[0]);
+          add(machine, at, when ?? "run", when ? rest.slice(1) : rest, say);
+          return [];
         }
-        const address = where(at);
-        c64.breakpoints = [...new Set([...c64.breakpoints, address])].sort((one, other) => one - other);
-        say(`Will pause at ${place(address)}.`);
-        return [];
+        const { c64, breakpoints, names } = machine;
+        if (breakpoints.length === 0) say("Nothing will pause it.");
+        return breakpoints.map((it) => ({
+          pauses: it.when === "run" ? "at" : WHENS[it.when],
+          address: it.first === it.last ? hex4(it.first) : describeRange(names, it),
+          name: names.at(it.first),
+          now: it.when === "run" ? named(c64.disassemble(it.first, 1)[0], names).text : hex2(c64.peek(it.first)),
+          only_if: it.condition ? describeCondition(names, it.condition) : "",
+          times: it.hits,
+          on: it.enabled ? "yes" : "no",
+        }));
       },
     },
     {
       name: "watch", summary: "Pause when a byte changes, and say what changed it",
-      required: [address], completes: "address",
+      required: [range], rest: condition, completes: "address",
+      run([at, ...rest], { say }) {
+        add(machine, at, "changed", rest, say);
+        return [];
+      },
+    },
+    {
+      name: "off", summary: "Stop pausing for an address, but keep it in the list",
+      required: [range], completes: "address",
       run([at], { say }) {
-        const address = where(at);
-        machine.watches = [...new Set([...machine.watches, address])].sort((one, other) => one - other);
-        say(`Will pause when ${place(address)} changes from ${hex2(machine.c64.peek(address))}.`);
+        const place = change(machine, at, (it) => ({ ...it, enabled: false }));
+        say(`Will no longer pause for ${place} until you turn it on.`);
+        return [];
+      },
+    },
+    {
+      name: "on", summary: "Pause again for an address that is off",
+      required: [range], completes: "address",
+      run([at], { say }) {
+        const place = change(machine, at, (it) => ({ ...it, enabled: true }));
+        say(`Will pause for ${place} again.`);
         return [];
       },
     },
     {
       name: "delete", summary: "Stop pausing for an address",
-      required: [address], completes: "address",
+      required: [range], completes: "address",
       run([at], { say }) {
-        const address = where(at);
-        const others = (addresses: Iterable<number>) => [...addresses].filter((other) => other !== address);
-        const { c64, watches } = machine;
-        if (!watches.includes(address) && !c64.breakpoints.includes(address)) {
-          throw new Error(`Nothing pauses at ${place(address)}. Type break to see what does.`);
-        }
-        c64.breakpoints = others(c64.breakpoints);
-        machine.watches = others(watches);
-        say(`Will no longer pause for ${place(address)}.`);
+        const place = change(machine, at, () => null);
+        say(`Will no longer pause for ${place}.`);
         return [];
       },
     },
   ];
+}
+
+/** Where a step ended, or what it is still waiting for. */
+function arrived(machine: Machine, say: Context["say"]): Value {
+  if (!machine.goal) return registers(machine);
+  say(`${describeGoal(machine, machine.goal)} Type pause to give up.`);
+  return [];
+}
+
+/** Add a breakpoint. The words after its address may be a condition. */
+function add(machine: Machine, at: string, when: When, words: string[], say: Context["say"]): void {
+  const [first, ...rest] = words;
+  if (first !== undefined && first !== "if") {
+    throw new Error(`'${first}' should be ${when === "run" ? "read, written, changed or " : ""}if. Type help break to see.`);
+  }
+  if (first === "if" && rest.length === 0) throw new Error("What should it check? Type if, then for example 'x = 5'.");
+  const place = readRange(machine.names, at);
+  const condition = first === "if" ? readCondition(machine, rest.join(" ")) : null;
+  machine.addBreakpoint({ ...place, when, condition });
+  const now = when === "changed" && place.first === place.last ? ` from ${hex2(machine.c64.peek(place.first))}` : "";
+  const only = condition ? `, if ${describeCondition(machine.names, condition)}` : "";
+  say(`${promise(machine, { ...place, when })}${now}${only}.`);
+}
+
+/** Change or remove every breakpoint at a place. Returns the place, in words. */
+function change(machine: Machine, at: string, act: (it: Breakpoint) => Breakpoint | null): string {
+  const { first, last } = readRange(machine.names, at);
+  const isHere = (it: Breakpoint) => it.first === first && it.last === last;
+  const place = first === last ? describePlace(machine, first) : describeRange(machine.names, { first, last });
+  const all = machine.breakpoints;
+  if (!all.some(isHere)) throw new Error(`Nothing pauses at ${place}. Type break to see what does.`);
+  machine.breakpoints = all.map((it) => (isHere(it) ? act(it) : it)).filter((it) => it !== null);
+  return place;
 }
 
 /** Everything browser-terminal needs from us, one call at a time. */
@@ -298,34 +382,10 @@ export function greeting(machine: Machine): string {
   ].join("\n");
 }
 
-/** Why the C64 paused by itself. */
-export function describeStop(machine: Machine, stop: Stop): string {
-  const { c64, names } = machine;
-  const code = (address: number) => named(c64.disassemble(address, 1)[0], names).text;
-  if (stop.reason === "breakpoint") return `Paused at ${describePlace(machine, stop.address)}: ${code(stop.address)}`;
-  if (stop.reason === "jammed") {
-    return `The processor locked up at ${describePlace(machine, stop.address)}. Use jump or reset to free it.`;
-  }
-  const what = `Paused: ${describePlace(machine, stop.watched)} changed from ${hex2(stop.from)} to ${hex2(stop.to)}`;
-  if (stop.by === "interrupt") return `${what} by an interrupt starting.`;
-  return stop.by === null
-    ? `${what} by itself, not by an instruction.`
-    : `${what} by ${code(stop.by)}, at ${describePlace(machine, stop.by)}.`;
-}
-
-/** `09AC (bank_pellets)`, or `09AF (in bank_pellets)` further on. */
-function describePlace({ names, c64 }: Machine, address: number): string {
-  const exact = names.at(address);
-  if (exact) return `${hex4(address)} (${exact})`;
-  const area = names.whereIs(address, c64.regions());
-  return area ? `${hex4(address)} (in ${area})` : hex4(address);
-}
-
 function findAddress(machine: Machine, text: string): number {
-  const found = machine.names.find(text) ?? parseHex(text, 4);
-  if (found !== null) return found;
-  const named = machine.names.all().length > 0;
-  throw new Error(`'${text}' is not ${named ? "a name or " : ""}a hexadecimal address from 0000 to FFFF.`);
+  const { first, last } = readRange(machine.names, text);
+  if (first !== last) throw new Error("That works for one address at a time.");
+  return first;
 }
 
 function readByte(text: string): number {

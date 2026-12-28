@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import type { Value } from "@benjamin-small/browser-terminal";
 import { programs } from "emu6502-wasm";
 import { beforeEach, expect, test } from "vitest";
-import { commands, complete, describeStop, greeting, register } from "../src/lib/console";
+import { describeStop } from "../src/lib/breakpoints";
+import { commands, complete, greeting, register } from "../src/lib/console";
+import { hex4 } from "../src/lib/hex";
 import { Machine } from "../src/lib/machine.svelte";
 
 type Row = Record<string, string | number>;
@@ -19,7 +21,8 @@ beforeEach(() => {
 
 /** Type a command and return its result. */
 async function type(line: string, aborted = false): Promise<Value> {
-  const [name, ...words] = line.split(" ");
+  // The console keeps quoted words together.
+  const [name, ...words] = (line.match(/'[^']*'|\S+/g) ?? []).map((word) => word.replaceAll("'", ""));
   const command = commands(machine).find((command) => command.name === name)!;
   return command.run(words, { say: (line) => said.push(line), signal: { aborted } });
 }
@@ -32,11 +35,11 @@ function untilPaused(seconds: number) {
 }
 const address = (name: string) => machine.names.find(name)!;
 
-test("has the seventeen commands agreed on", () => {
+test("has the commands agreed on", () => {
   expect(commands(machine).map(({ name }) => name)).toEqual([
-    "step", "tick", "continue", "pause", "jump", "reset",
-    "regs", "mem", "dis", "stack", "hot", "names",
-    "set", "poke", "break", "watch", "delete",
+    "step", "tick", "over", "out", "until", "continue", "pause", "jump", "reset",
+    "regs", "mem", "dis", "stack", "calls", "hot", "names",
+    "set", "poke", "break", "watch", "off", "on", "delete",
   ]);
 });
 
@@ -66,6 +69,9 @@ test("answers as `emu6502 debug` does", async () => {
     } else if (command === "stack") {
       const bytes = reply.map((line) => line.slice(6, 53).trim()).join(" ");
       expect((result as Row[]).map(({ value }) => value).join(" "), command).toBe(bytes);
+    } else if (command === "calls" && result.length > 0) {
+      const calls = (result as Row[]).map(({ at, code }) => [String(at).slice(0, 4), code]);
+      expect(reply.map((line) => [line.slice(0, 4), line.slice(16)]), command).toEqual(calls);
     } else if (command === "break" && result.length > 0) {
       const [{ address, now }] = result as Row[];
       expect(reply[0], command).toMatch(new RegExp(`^${address}.*${now}$`));
@@ -165,13 +171,78 @@ test("lists what will pause it, and forgets it again", async () => {
   await type("break bank_pellets");
   await type("watch lives");
   expect(await rows("break")).toEqual([
-    { pauses: "at", address: "09AC", name: "bank_pellets", now: "LDX cheeks" },
-    { pauses: "when it changes", address: "000A", name: "lives", now: "03" },
+    { pauses: "at", address: "09AC", name: "bank_pellets", now: "LDX cheeks", only_if: "", times: 0, on: "yes" },
+    { pauses: "when it changes", address: "000A", name: "lives", now: "03", only_if: "", times: 0, on: "yes" },
   ]);
   await type("delete lives");
   await type("delete bank_pellets");
   expect(await rows("break")).toEqual([]);
   await expect(type("delete lives")).rejects.toThrow("Nothing pauses at 000A (lives)");
+});
+
+test("pauses for a condition, with names in it", async () => {
+  await type("break lives written if 'lives < 3'");
+  expect(said.at(-1)).toBe("Will pause when 000A (lives) is written, if lives < 03.");
+  const code = address("bank_pellets");
+  for (const lives of [4, 1]) {
+    // At the start of a routine, put in STA lives.
+    [0xa9, lives, 0x85, address("lives")].forEach((byte, index) => machine.c64.poke(code + index, byte));
+    await type("jump bank_pellets");
+    await type("step 2");
+    expect(machine.stop !== null, `${lives} lives`).toBe(lives < 3);
+  }
+  expect(describeStop(machine, machine.stop!)).toBe(
+    "Paused: 000A (lives) was written with 01 by STA lives, at 09AE (in bank_pellets).",
+  );
+  expect(await rows("break")).toMatchObject([{ pauses: "when it is written", only_if: "lives < 03", times: 1 }]);
+});
+
+test("a breakpoint can be off for a while, or for several addresses", async () => {
+  await type("break bank_pellets");
+  await type("off bank_pellets");
+  expect(await rows("break")).toMatchObject([{ on: "no" }]);
+  untilPaused(3);
+  expect(machine.running).toBe(true);
+  await type("on bank_pellets");
+  untilPaused(20);
+  expect(machine.running).toBe(false);
+  await type("watch 0400-07e7");
+  expect(said.at(-1)).toBe("Will pause when 0400-07E7 changes.");
+  await type("delete 0400-07e7");
+  expect(await rows("break")).toHaveLength(1);
+});
+
+test("says what is wrong with a breakpoint, and adds nothing", async () => {
+  for (const [line, problem] of [
+    ["break lives sometimes", "'sometimes' should be read, written, changed or if"],
+    ["watch lives changed", "'changed' should be if"],
+    ["break lives if", "What should it check?"],
+    ["break lives if 'pizza = 1'", "'pizza' is not a register, a flag"],
+    ["break 0400-0300", "ends before it starts"],
+    ["off lives", "Nothing pauses at 000A (lives)"],
+  ]) await expect(type(line), line).rejects.toThrow(problem);
+  expect(machine.breakpoints).toEqual([]);
+});
+
+test("steps over, out and to a place, and says who called", async () => {
+  await type("until draw_column");
+  untilPaused(20);
+  expect(machine.c64.nextInstruction()).toBe(address("draw_column"));
+  const [caller] = await rows("calls");
+  expect(caller).toMatchObject({ code: "JSR draw_column", then: "called", to: `${hex4(address("draw_column"))} (draw_column)` });
+  const back = parseInt(String(caller.at), 16);
+  await type("out");
+  expect(machine.c64.nextInstruction()).toBe(back + 3);
+  await type(`jump ${back.toString(16)}`);
+  expect(await row("over")).toMatchObject({ pc: hex4(back + 3) });
+});
+
+test("a step that takes long says what it waits for", async () => {
+  machine.pause();
+  expect(await type("until 9999")).toEqual([]);
+  expect(said.at(-1)).toMatch(/^Running to 9999 .*Type pause to give up\.$/);
+  await type("pause");
+  expect(machine.goal).toBeNull();
 });
 
 test("lists the busiest routines, busiest first", async () => {
@@ -224,8 +295,8 @@ test("a locked up processor needs jump or reset", async () => {
 test("short names do the same", () => {
   const names: string[] = [];
   register({ registerCommand: ({ name }) => names.push(name) }, machine);
-  expect(names.filter((name) => name.length === 1).sort()).toEqual(["b", "c", "d", "j", "m", "r", "s", "t"]);
-  expect(names).toHaveLength(17 + 8);
+  expect(names.filter((name) => name.length === 1).sort()).toEqual(["b", "c", "d", "j", "m", "o", "r", "s", "t", "u"]);
+  expect(names).toHaveLength(23 + 10);
 });
 
 test("Tab offers what fits", () => {

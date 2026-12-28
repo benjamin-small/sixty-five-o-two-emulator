@@ -111,6 +111,15 @@ pub trait Machine {
         false
     }
 
+    /// Whether writing to an address can change what `peek` shows there. Not
+    /// for a chip's register that keeps what is written somewhere else, such
+    /// as a timer that shows its count. A debugger won't say that a write
+    /// changed one of those.
+    fn shows_writes(&self, address: u16) -> bool {
+        let _ = address;
+        true
+    }
+
     /// The machine's memory areas, in address order.
     fn regions(&self) -> &[Region];
     /// What the processor has been touching.

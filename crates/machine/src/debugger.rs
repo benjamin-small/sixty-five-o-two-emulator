@@ -398,11 +398,16 @@ impl Debugger {
     }
 
     /// If the next cycle writes to a byte somebody is watching, what is there.
-    fn value_before_a_write<M: Machine + ?Sized>(&self, machine: &M) -> u8 {
+    /// Also finds what has changed by itself so far, so that the write isn't
+    /// blamed for it.
+    fn value_before_a_write<M: Machine + ?Sized>(&mut self, machine: &M) -> u8 {
         if self.flagged.is_empty() {
             return 0;
         }
         let next = machine.cpu().next_access();
+        if next.write.is_some() {
+            self.note_changes(machine, false);
+        }
         let watched =
             self.has(next.address, When::Written) || self.has(next.address, When::Changed);
         if next.write.is_some() && watched {
@@ -446,13 +451,15 @@ impl Debugger {
         }
     }
 
-    /// Note which of the bytes that can change by themselves have.
-    fn note_changes<M: Machine + ?Sized>(&mut self, machine: &M, by_processor: bool) {
+    /// Note which of the bytes that can change by themselves have. `written` is
+    /// whether the processor has just written something, there or elsewhere.
+    fn note_changes<M: Machine + ?Sized>(&mut self, machine: &M, written: bool) {
         for (address, value) in &mut self.seen {
             let (address, from, to) = (*address, *value, machine.peek(*address));
             if from != to {
                 *value = to;
                 let touch = Touch { address, from, to };
+                let by_processor = written && machine.shows_writes(address);
                 self.touches.push((When::Changed, touch, by_processor));
             }
         }

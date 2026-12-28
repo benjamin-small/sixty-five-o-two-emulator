@@ -138,3 +138,29 @@ fn notices_the_video_chip_changing_its_own_line() {
     };
     assert_eq!(pause, expected);
 }
+
+#[test]
+fn a_write_is_not_blamed_for_what_a_chip_does() {
+    // Which line is being drawn, and what a timer has counted down to. Both
+    // keep what is written to them somewhere else.
+    for address in [0xD012u16, 0xDC05] {
+        let mut c64 = C64::new(open_roms());
+        let [low, high] = address.to_le_bytes();
+        // SEI, then forever: STA to it; NOP; NOP; JMP to the STA.
+        let program = [0x78, 0x8D, low, high, 0xEA, 0xEA, 0x4C, 0x01, 0xC0];
+        c64.load(0xC000, &program).unwrap();
+        let timer = &mut c64.cia1.timer_a;
+        (timer.control, timer.feeding) = (0x01, true);
+        c64.cpu.a = 2; // Four times around in every count of the high byte.
+        c64.cpu.jump_to(0xC000);
+        let mut debugger = Debugger::default();
+        debugger.add(Breakpoint::new(address, When::Changed));
+        for stop in 0..300 {
+            let (_, pause) = debugger.run(&mut c64, 10_000);
+            let Pause::Touched { by, .. } = pause else {
+                panic!("stop {stop} for {address:04X}: {pause:?}");
+            };
+            assert_eq!(by, Cause::Hardware, "stop {stop} for {address:04X}");
+        }
+    }
+}

@@ -68,6 +68,9 @@ impl Machine for Filmed {
     fn can_change_by_itself(&self, address: u16) -> bool {
         self.c64.can_change_by_itself(address)
     }
+    fn shows_writes(&self, address: u16) -> bool {
+        self.c64.shows_writes(address)
+    }
     fn regions(&self) -> &[Region] {
         self.c64.regions()
     }
