@@ -291,6 +291,36 @@ impl Machine for C64 {
         self.unsupported = Unsupported::default();
     }
 
+    /// The processor port and the chips can, and so can any address where a
+    /// ROM or the chips may be switched in or out.
+    fn can_change_by_itself(&self, address: u16) -> bool {
+        matches!(address, 0..=1 | 0xA000..=0xBFFF | 0xD000..=0xFFFF)
+    }
+
+    /// The line being drawn and the timers' counts change on their own. Writing
+    /// there sets which line to interrupt at, or what to count from.
+    fn shows_writes(&self, address: u16) -> bool {
+        let shows_something_else = match address {
+            0xD000..=0xD3FF => address & 0x3F == 0x12,
+            0xDC00..=0xDDFF => matches!(address & 0x0F, 0x4..=0x7),
+            _ => false,
+        };
+        !(shows_something_else && self.is_chip(address))
+    }
+
+    /// Reading a timer chip's interrupt register clears it. Its clock's hours
+    /// hold the time still for reading, and its tenths let it go again. Each
+    /// register shows in 16 places.
+    fn read_changes(&self, read: u16, shown: u16) -> bool {
+        let same_timer_chip = matches!(read, 0xDC00..=0xDDFF) && read & 0xFF00 == shown & 0xFF00;
+        same_timer_chip
+            && matches!(
+                (read & 0x0F, shown & 0x0F),
+                (0xD, 0xD) | (0x8 | 0xB, 0x8..=0xB)
+            )
+            && self.is_chip(read)
+    }
+
     fn peek(&self, address: u16) -> u8 {
         if address < 2 {
             return match address {

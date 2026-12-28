@@ -152,3 +152,19 @@ test.describe("typing at BASIC", () => {
     await expect(page.getByRole("application")).toBeInViewport({ ratio: 1 });
   });
 });
+
+test("a line of code can be chosen by touch, and pauses there", async ({ page }) => {
+  await open(page, "split");
+  const code = page.getByRole("region", { name: "Code", exact: true });
+  await page.getByRole("button", { name: "Pause", exact: true }).tap();
+  const line = code.getByRole("option").nth(5);
+  const address = await line.getAttribute("data-line");
+  await line.locator(".address").tap();
+  await expect(line).toHaveAttribute("aria-selected", "true");
+  const button = code.getByRole("button", { name: "Pause here" });
+  expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+  await button.tap();
+  await expect(code.locator(`[data-line="${address}"]`)).toContainText("Breakpoint");
+  await expect(page.getByRole("region", { name: "Breakpoints" }).getByRole("listitem")).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+});

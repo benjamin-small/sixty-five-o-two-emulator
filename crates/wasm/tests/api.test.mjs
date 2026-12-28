@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { C64, initSync, keyForCharacter, programs } from "../pkg/emu6502_wasm.js";
+import { C64, initSync, keyForCharacter, parseCondition, programs } from "../pkg/emu6502_wasm.js";
 
 const pkg = new URL("../pkg/", import.meta.url);
 initSync({ module: readFileSync(new URL("emu6502_wasm_bg.wasm", pkg)) });
@@ -183,9 +183,13 @@ test("stops at a breakpoint, before its first instruction", () => {
   const c64 = new C64();
   c64.loadProgram(game.prg);
   c64.breakpoints = new Uint16Array([address]);
-  assert.deepEqual([...c64.breakpoints], [address]);
+  assert.deepEqual(c64.breakpoints, [
+    { first: address, last: address, when: "run", condition: null, enabled: true, hits: 0 },
+  ]);
   const result = c64.run(1_000_000);
   assert.equal(result.stop, "breakpoint");
+  assert.deepEqual(result.hit, { breakpoint: 0, address, from: null, to: null, by: null });
+  assert.equal(c64.breakpoints[0].hits, 1);
   assert.ok(result.cycles < 1_000_000);
   assert.equal(c64.cpu.pc, address);
   assert.equal(c64.nextInstruction(), address);
@@ -200,6 +204,89 @@ test("steps by instruction and by frame", () => {
   assert.deepEqual(c64.runFrame(), { cycles: CYCLES_PER_FRAME, stop: "frame" });
   c64.breakpoints = new Uint16Array([0xc000]);
   assert.equal(c64.runFrame().stop, "breakpoint");
+});
+
+// $C000: INC $2000, JSR $C009, JMP $C000. At $C009: LDX $2000, RTS.
+const CALLING = [0xee, 0, 0x20, 0x20, 9, 0xc0, 0x4c, 0, 0xc0, 0xae, 0, 0x20, 0x60];
+
+test("pauses when a byte is read, written or changed", () => {
+  const c64 = running(...CALLING);
+  c64.poke(0x2000, 5);
+  c64.breakpoints = [{ address: 0x2000, when: "changed" }, { first: 0x1f00, last: 0x20ff, when: "read", enabled: false }];
+  assert.deepEqual(c64.run(100), {
+    cycles: 6, stop: "breakpoint", hit: { breakpoint: 0, address: 0x2000, from: 5, to: 6, by: 0xc000 },
+  });
+  c64.breakpoints = c64.breakpoints.map((it) => ({ ...it, enabled: !it.enabled }));
+  assert.deepEqual(c64.run(100).hit, { breakpoint: 1, address: 0x2000, from: 6, to: 6, by: 0xc009 });
+});
+
+test("pauses only if a condition holds", () => {
+  const c64 = running(...CALLING);
+  c64.breakpoints = [{ address: 0xc00c, condition: "x = a" }];
+  const condition = { subject: "x", comparison: "=", value: 10 };
+  assert.deepEqual(c64.breakpoints[0].condition, condition);
+  assert.equal(c64.run(10_000).stop, "breakpoint");
+  assert.equal(c64.cpu.x, 10);
+
+  assert.deepEqual(parseCondition("X = A"), condition);
+  const lives = { subject: 10, comparison: "<", value: 2 };
+  assert.deepEqual(parseCondition("lives < 2", [{ name: "lives", address: 10 }]), lives);
+  assert.throws(() => parseCondition("lives < 2"), /'lives' is not a register, a flag or an address/);
+});
+
+test("a breakpoint that makes no sense changes nothing", () => {
+  const c64 = running(...CALLING);
+  c64.breakpoints = [0xc000];
+  const before = c64.breakpoints;
+  for (const wrong of [
+    [70_000], [{ when: "run" }], [{ address: 1, when: "eaten" }], [{ address: 1, wen: "read" }],
+    [{ first: 5, last: 4 }], [{ address: 1, condition: "x" }], [0xc003, "c006"], 7,
+  ]) {
+    assert.throws(() => (c64.breakpoints = wrong), Error, JSON.stringify(wrong));
+    assert.deepEqual(c64.breakpoints, before);
+  }
+});
+
+test("steps over and out of routines, and lists the calls", () => {
+  const c64 = running(...CALLING);
+  assert.equal(c64.stepOut(100), undefined, "nothing called this");
+  assert.equal(c64.runTo(0xc003, 100).stop, "arrived");
+  assert.deepEqual(c64.stepOver(100), { cycles: 16, stop: "arrived" });
+  assert.equal(c64.nextInstruction(), 0xc006);
+
+  c64.runTo(0xc00c, 100);
+  assert.deepEqual(c64.calls, [{ from: 0xc003, to: 0xc009, sp: c64.calls[0].sp, kind: "subroutine" }]);
+  assert.equal(c64.stepOut(100).stop, "arrived");
+  assert.equal(c64.nextInstruction(), 0xc006);
+  assert.deepEqual(c64.calls, []);
+});
+
+test("a step that takes long can go on, or be given up", () => {
+  const c64 = running(...CALLING);
+  c64.runTo(0xc003, 100);
+  assert.equal(c64.stepOver(4).stop, "cycles");
+  assert.deepEqual(c64.goal, { kind: "over", address: 0xc006 });
+  assert.equal(c64.run(100).stop, "arrived");
+  assert.equal(c64.goal, null);
+
+  c64.runTo(0xd000, 4);
+  assert.deepEqual(c64.goal, { kind: "address", address: 0xd000 });
+  c64.forgetGoal();
+  assert.equal(c64.goal, null);
+  assert.deepEqual(c64.run(100), { cycles: 100, stop: "cycles" });
+});
+
+test("a copy has its own breakpoints and calls", () => {
+  const c64 = running(...CALLING);
+  c64.breakpoints = [0xc009];
+  c64.run(100);
+  const copy = c64.clone();
+  c64.breakpoints = [];
+  assert.equal(copy.breakpoints.length, 1);
+  assert.deepEqual(copy.calls, c64.calls);
+  copy.stepOut(100);
+  assert.equal(copy.nextInstruction(), 0xc006);
+  assert.equal(c64.calls.length, 1);
 });
 
 test("says when the processor has locked up", () => {

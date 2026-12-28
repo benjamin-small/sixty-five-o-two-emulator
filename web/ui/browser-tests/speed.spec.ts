@@ -39,6 +39,22 @@ test(`watching a byte keeps real speed on a computer ${SLOWDOWN} times slower`, 
   expect(Math.abs((await speed(page)) - 1)).toBeLessThan(0.02);
 });
 
+test(`a hundred breakpoints keep real speed on a computer ${SLOWDOWN} times slower`, async ({ page }) => {
+  await open(page, "inside");
+  await page.evaluate(() => {
+    const kinds = ["read", "written", "changed", "run"] as const;
+    // Variables and chips that are used all the time, so that it has to look
+    // closer, but a condition that is never true.
+    window.c64.breakpoints = Array.from({ length: 100 }, (_, index) => ({
+      address: index < 60 ? index + 2 : 0xd000 + index,
+      when: kinds[index % 4],
+      condition: "pc = 0",
+    }));
+  });
+  expect(Math.abs((await speed(page)) - 1)).toBeLessThan(0.02);
+  await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+});
+
 test("is moving within two seconds on a typical home connection", async ({ page }) => {
   const session = await page.context().newCDPSession(page);
   // 10 megabits a second, with a 40 ms round trip

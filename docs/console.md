@@ -107,7 +107,27 @@ In BASIC, `watch curlin` runs your own program a line at a time.
 [Its guide](basic.md) has more.
 
 Broke something? The page's **Restart** button starts the game afresh. It keeps
-your breakpoints and watches.
+your breakpoints.
+
+**Pause only sometimes.** A condition goes in quotes, because the console has its
+own use for `<`, `>` and `=`:
+
+```
+watch lives if 'lives < 2'
+```
+
+It compares a register, a flag or a byte with a hexadecimal number, using `=`,
+`<>`, `<` or `>`.
+
+**Go by routines.** Once paused, `over` runs a whole routine as one step, and
+`out` finishes the one you are in. `calls` shows how it got there:
+
+```
+calls
+```
+
+Breakpoints set here are in the **Breakpoints** list in Split and Inside, and the
+other way round. There you can also click beside a line of code.
 
 ## Commands
 
@@ -117,6 +137,9 @@ Several have a one-letter short form, shown in brackets.
 |---|---|
 | `step [count]` (`s`) | Pause, then run one instruction or several |
 | `tick [count]` (`t`) | Pause, then run one clock cycle or several, and list them |
+| `over` (`o`) | Pause, then run one instruction, or a whole routine if it calls one |
+| `out` | Pause, then run until the current routine returns |
+| `until <address>` (`u`) | Pause, then run to an address |
 | `continue` (`c`) | Carry on. You can keep typing while it runs |
 | `pause` | Pause |
 | `jump <address>` (`j`) | Carry on from another address |
@@ -125,12 +148,16 @@ Several have a one-letter short form, shown in brackets.
 | `mem <address> [count]` (`m`) | Memory, 64 bytes unless you say |
 | `dis [address] [count]` (`d`) | Assembly, 10 instructions unless you say |
 | `stack` | What is on the stack, last thing pushed first |
+| `calls` | The calls that led here, latest first |
 | `hot` | Routines by their share of the time |
 | `names [text]` | Routines and variables, or those with some text in their name |
 | `set <name> <value>` | Change `a`, `x`, `y`, `sp` or `pc`, or a flag: `n`, `v`, `d`, `i`, `z`, `c` |
 | `poke <address> <byte>...` | Change memory, one byte or several in a row |
-| `break [address]` (`b`) | Pause at an address, or list what will pause it |
-| `watch <address>` | Pause when a byte changes, and say what changed it |
+| `break` (`b`) | List what will pause it |
+| `break <address> [if '<condition>']` | Pause at an address |
+| `break <address> <read, written or changed> [if '<condition>']` | Pause when that happens to a byte |
+| `watch <address> [if '<condition>']` | Pause when a byte changes, and say what changed it |
+| `off <address>`, `on <address>` | Stop pausing for an address for now, and start again |
 | `delete <address>` | Stop pausing for an address |
 
 `help` lists these and the console's own commands, and `help watch` explains
@@ -138,6 +165,9 @@ one.
 
 - **Addresses and bytes** are hexadecimal, without a `$`: type `d020`, not
   `$d020`. To the console, `$` starts a variable. Counts are ordinary numbers.
+- **Several addresses in a row** work for breakpoints: `watch 0400-07e7` pauses
+  when anything on the screen changes.
+- **`step` and `tick` with a count** stop early at a breakpoint.
 - **Names** work wherever an address does, and Tab finishes them. Only the
   page's own programs have names; for others, use addresses.
 - **Results are tables**, so the console's filters work on them. For example,

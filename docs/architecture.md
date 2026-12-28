@@ -34,6 +34,19 @@ Every chip is a public field: `c64.vic`, `c64.cia1`, `c64.cia2`, `c64.port` for
 the memory banking, `c64.keyboard` and the two joysticks. `c64.unsupported`
 lists what a program used that isn't emulated yet.
 
+## The debugger
+
+`Debugger`, in `crates/machine`, runs any machine for you and pauses for a
+reason: at an instruction, when a byte is read, written or changed, or once a
+step is finished. The page, its console and `emu6502 debug` all use it, so they
+all pause by the same rules. The machine itself knows nothing about it.
+
+It keeps a list of the calls and interrupts that haven't returned yet. The stack
+can't provide that, as it holds bytes with no note of who put them there. It is
+how a step over a routine knows when that routine is done, even in BASIC, which
+leaves things on the stack for its caller. Run the machine in some other way,
+and the debugger doesn't hear of the calls made meanwhile.
+
 ## The web page
 
 `crates/wasm` turns the C64 into a JavaScript class. It copies each chip's state
@@ -55,9 +68,11 @@ refresh. Panels meant for reading change at most four times a second at full
 speed, and at once when paused.
 
 The console is a drawer under any view. Its commands, in `src/lib/console.ts`,
-are plain functions that use `Machine` as the panels do and return tables. To
-watch a byte, `Machine` compares it after every instruction, so that it can name
-the one that changed it. That is slower, but still faster than a real C64.
+are plain functions that use `Machine` as the panels do and return tables.
+
+A step over or out of a routine can take long, or never finish. `Machine` runs a
+little of it at once, which is enough for most. The rest runs as the page
+refreshes, so that the page never freezes and Pause always works.
 
 ## Rules
 

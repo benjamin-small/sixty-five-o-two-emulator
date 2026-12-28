@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { BrowserTerminal, ITheme } from "@benjamin-small/browser-terminal";
   import { untrack } from "svelte";
-  import { complete, describeStop, greeting, register, suggestions } from "../lib/console";
+  import { describeStop } from "../lib/breakpoints";
+  import { complete, greeting, register, suggestions } from "../lib/console";
   import type { Machine } from "../lib/machine.svelte";
 
   let { machine, open, onclose }: { machine: Machine; open: boolean; onclose: () => void } = $props();

@@ -13,6 +13,7 @@
   --ran: #2b7a4b;
   --read: #2b67ad;
   --written: #b5502f;
+  --stop: #c0342c;
   --dot: #d3c6b5;
   --bezel: #1c1a18;
   --shadow: 0 1px 2px rgb(60 40 20 / 0.07);
@@ -43,7 +44,8 @@
     --ran: #7fcb98;
     --read: #86b4f0;
     --written: #e39a74;
-  --dot: #343d4a;
+    --stop: #ef6a6a;
+    --dot: #343d4a;
     --bezel: #0b0d10;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
   }
@@ -136,6 +138,53 @@ button:hover,
 
 .heading p {
   color: var(--muted);
+}
+
+/* Buttons and boxes that fit on that line. */
+.small {
+  min-height: 1.875rem;
+  padding: 0 0.625rem;
+  border-radius: 7px;
+  font-size: var(--small);
+  white-space: nowrap;
+}
+
+.small:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.small[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+input.small,
+select.small {
+  min-width: 0;
+  height: 1.875rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+}
+
+input.small {
+  font-family: var(--mono);
+}
+
+input.small::placeholder {
+  color: var(--muted);
+  font-family: var(--sans);
+}
+
+/* Big enough for a finger. */
+@media (any-pointer: coarse) {
+  .small,
+  input.small,
+  select.small {
+    min-height: 2.5rem;
+  }
 }
 
 /*

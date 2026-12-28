@@ -21,8 +21,12 @@ cargo llvm-cov --workspace --summary-only
   tests are written by hand from published descriptions of the chip.
 - **Open state.** Registers, flags, memory and the instruction in progress are
   changed between cycles, and the program carries on from the change.
-- **The machine library.** Breakpoints, limits, activity counts, and replaying
-  from a saved machine.
+- **The machine library.** Limits, activity counts, and replaying from a saved
+  machine.
+- **The debugger.** Every reason to pause, conditions, and steps by routine, with
+  small programs that try to confuse it: routines that call themselves, drop
+  their return address, or are interrupted. It also steps over and out of
+  hundreds of calls each in both games and BASIC, and must not change what they do.
 - **The C64's memory, timers, keyboard, joysticks and start-up**, with small
   machine code programs and the bundled ROMs.
 - **The C64's picture, pixel by pixel.** Ten small programs in
@@ -53,7 +57,8 @@ tools in [`web/ui`](../web/ui/README.md):
   names and values refused, and the C64 surviving any number put into it.
 - **The page's logic**, without a browser: keeping time at any refresh rate,
   keys and touch, speeds, running programs, reading code back into
-  instructions with names, and changing registers and memory. Typing is tested
+  instructions with names, breakpoints and steps, and changing registers and
+  memory. Typing is tested
   against the real C64 prompt, including fast typing and a page that stalls.
 - **The console's commands**, without a browser. One session in
   `crates/cli/tests/debug-session.txt` is run through both `emu6502 debug` and
@@ -62,10 +67,11 @@ tools in [`web/ui`](../web/ui/README.md):
   simulated Android and iPhone screens. It opens on a moving game, starts one
   with Space or a touch, steps, takes your own files, and asks no other site
   for anything. Every view is checked for what it shows, changes made while
-  paused, use by keyboard alone, names for screen readers, reduced motion, and
+  paused, breakpoints and steps, use by keyboard alone, names for screen readers, reduced motion, and
   large areas flashing more than three times a second. Each must also keep
   within 2% of real speed for ten seconds with the browser slowed down four
-  times, and so must watching a byte from the console. The console is checked
+  times, and so must watching a byte from the console, and having a hundred
+  breakpoints. The console is checked
   for being downloaded only when opened, too. CI skips the slowing down, as its
   computers are slow enough.
 

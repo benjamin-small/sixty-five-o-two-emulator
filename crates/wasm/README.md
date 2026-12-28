@@ -48,15 +48,41 @@ processor would, side effects included.
 | `run(cycles)` | that many |
 | `stepInstruction()` | to the end of the instruction |
 | `runFrame()` | until the picture is finished |
+| `stepOver(cycles)` | one instruction, or a whole routine if it is a call |
+| `stepOut(cycles)` | until the current routine returns. `undefined` if nothing called it |
+| `runTo(address, cycles)` | until the instruction there is next |
 
-The last three return `{ cycles, stop }`. They stop early at an address in
-`breakpoints`, or if the processor locks up:
+All but `tick` return `{ cycles, stop }`. The last three run for at most that many
+cycles. If `stop` is then `"cycles"`, call `run` to go on, or `forgetGoal()` to
+give up. `goal` says what it is still heading for, and `calls` which calls led
+here.
+
+## Breakpoints
+
+Set `breakpoints` to a list of addresses, and running stops early before the
+instruction at one:
 
 ```js
 const { address } = programs()[0].labels.find((label) => label.name === "draw_column");
 c64.breakpoints = [address];
 c64.run(1_000_000).stop;                  // "breakpoint"
 ```
+
+Use an object to wait for something else, over several addresses, or under a
+condition:
+
+```js
+c64.breakpoints = [
+  { address: 0xd020, when: "written" },
+  { first: 0x0400, last: 0x07e7, when: "changed", condition: "x = 5" },
+];
+c64.run(1_000_000).hit;   // { breakpoint, address, from, to, by }
+```
+
+`by` is the address of the instruction that did it, `"interrupt"`, or
+`"hardware"` if a chip did. Reading `breakpoints` gives a copy, with how often
+each has stopped the C64 in `hits`. To change one, set the whole list again.
+`parseCondition(text, labels)` reads a condition with names in it.
 
 `pkg/emu6502_wasm.d.ts` describes everything, for TypeScript and for reading.
 

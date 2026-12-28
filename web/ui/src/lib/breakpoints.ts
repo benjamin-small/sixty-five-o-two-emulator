@@ -1,0 +1,114 @@
+import type { Breakpoint, Condition, Goal, NewBreakpoint } from "emu6502-wasm";
+import { parseCondition } from "emu6502-wasm";
+import { hex2, hex4, parseHex } from "./hex";
+import { named } from "./listing";
+import type { Machine, Stop } from "./machine.svelte";
+import type { Names } from "./names";
+
+export type When = Breakpoint["when"];
+
+/** What a breakpoint can wait for, in words that finish "Pause…". */
+export const WHENS: Record<When, string> = {
+  run: "before it runs",
+  read: "when it is read",
+  written: "when it is written",
+  changed: "when it changes",
+};
+
+export interface Range {
+  first: number;
+  last: number;
+}
+
+/** Whether two breakpoints wait for the same thing at the same place. */
+export const isSame = (one: Range & { when: When }, other: Range & { when: When }) =>
+  one.first === other.first && one.last === other.last && one.when === other.when;
+
+/** The breakpoint someone gets by clicking beside a line of code. */
+export const isAtLine = (it: Breakpoint, address: number) => isSame(it, { first: address, last: address, when: "run" });
+
+/** Read a name, an address, or the first and last of several: `0200-02FF`. */
+export function readRange(names: Names, text: string): Range {
+  const read = (part: string) => {
+    const found = names.find(part) ?? parseHex(part, 4);
+    if (found !== null) return found;
+    const kinds = names.all().length > 0 ? "a name or a" : "a";
+    throw new Error(`'${part.trim()}' is not ${kinds} hexadecimal address from 0000 to FFFF.`);
+  };
+  const [first, last = first, ...more] = text.split("-").map(read);
+  if (more.length > 0) throw new Error(`'${text}' has more than a first and a last address.`);
+  if (first > last) throw new Error(`${text} ends before it starts.`);
+  return { first, last };
+}
+
+/** The place a breakpoint watches: a name if it has one, or addresses. */
+export function describeRange(names: Names, { first, last }: Range): string {
+  return first === last ? names.at(first) || hex4(first) : `${hex4(first)}-${hex4(last)}`;
+}
+
+/** Read a condition such as `lives < 2`, where names work too. */
+export function readCondition({ names }: Machine, text: string): Condition {
+  try {
+    return parseCondition(text, names.labels());
+  } catch (error) {
+    // The library's messages are parts of sentences.
+    const { message } = error as Error;
+    throw new Error(`${message[0].toUpperCase()}${message.slice(1)}.`);
+  }
+}
+
+const FLAGS = ["n", "v", "d", "i", "z", "c"];
+
+/** `lives < 02`, with a name in place of an address where there is one. */
+export function describeCondition(names: Names, { subject, comparison, value }: Condition): string {
+  const what = typeof subject === "number" ? names.at(subject) || hex4(subject) : subject;
+  const digits = subject === "pc" || value > 0xff ? hex4(value) : hex2(value);
+  return `${what} ${comparison} ${FLAGS.includes(String(subject)) ? value : digits}`;
+}
+
+/** What a breakpoint waits for: `Before it runs, if x = 05`. */
+export function describeWhen(names: Names, { when, condition }: Breakpoint): string {
+  const words = WHENS[when][0].toUpperCase() + WHENS[when].slice(1);
+  return condition ? `${words}, if ${describeCondition(names, condition)}` : words;
+}
+
+/** What to say when someone adds one: `Will pause when 000A (lives) changes`. */
+export function promise(machine: Machine, it: NewBreakpoint & Range & { when: When }): string {
+  const place = it.first === it.last ? describePlace(machine, it.first) : describeRange(machine.names, it);
+  if (it.when === "run") return `Will pause at ${place}`;
+  return `Will pause when ${place} ${it.when === "changed" ? "changes" : `is ${it.when}`}`;
+}
+
+/** `09AC (bank_pellets)`, or `09AF (in bank_pellets)` further on. */
+export function describePlace({ names, c64 }: Machine, address: number): string {
+  const exact = names.at(address);
+  if (exact) return `${hex4(address)} (${exact})`;
+  const area = names.whereIs(address, c64.regions());
+  return area ? `${hex4(address)} (in ${area})` : hex4(address);
+}
+
+/** Why the C64 paused by itself. */
+export function describeStop(machine: Machine, stop: Stop): string {
+  const { c64, names } = machine;
+  const code = (address: number) => named(c64.disassemble(address, 1)[0], names).text;
+  if (stop.reason === "jammed") {
+    return `The processor locked up at ${describePlace(machine, stop.address)}. Use jump or reset to free it.`;
+  }
+  const { when, hit } = stop;
+  if (when === "run") return `Paused at ${describePlace(machine, stop.address)}: ${code(stop.address)}`;
+  const [from, to] = [hex2(hit.from!), hex2(hit.to!)];
+  const did = { read: `was read as ${to}`, written: `was written with ${to}`, changed: `changed from ${from} to ${to}` };
+  const what = `Paused: ${describePlace(machine, hit.address)} ${did[when]}`;
+  if (hit.by === "interrupt") return `${what} by an interrupt starting.`;
+  if (typeof hit.by !== "number") return `${what} by itself, not by an instruction.`;
+  return `${what} by ${code(hit.by)}, at ${describePlace(machine, hit.by)}.`;
+}
+
+/** What a step that is taking a while is waiting for. */
+export function describeGoal(machine: Machine, { kind, address }: Goal): string {
+  if (address === null) return "Finishing the step.";
+  const place = describePlace(machine, address);
+  if (kind === "over") return `Stepping over. It pauses when the routine returns to ${place}.`;
+  if (kind === "out") return `Stepping out. It pauses when this routine returns to ${place}.`;
+  return `Running to ${place}.`;
+}

@@ -30,6 +30,11 @@ export class Names {
     return this.#byName.get(name.trim().toLowerCase()) ?? null;
   }
 
+  /** Every name with its address, for reading conditions. */
+  labels(): Label[] {
+    return Array.from(this.#byAddress, ([address, name]) => ({ address, name }));
+  }
+
   /** Every name there is, lowest address first. */
   all(): string[] {
     return [...this.#byAddress.values()];

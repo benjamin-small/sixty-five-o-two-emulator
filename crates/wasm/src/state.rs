@@ -105,17 +105,17 @@ fn merge(target: &JsValue, changes: &JsValue, path: &str) -> Result<(), String> 
 }
 
 /// The names of an object's fields.
-fn keys(object: &JsValue) -> Array {
+pub fn keys(object: &JsValue) -> Array {
     let object: &Object = object.unchecked_ref();
     Object::keys(object).unchecked_into()
 }
 
-fn get(object: &JsValue, key: &JsValue) -> JsValue {
+pub fn get(object: &JsValue, key: &JsValue) -> JsValue {
     Reflect::get(object, key).unwrap_or(JsValue::UNDEFINED)
 }
 
 /// Whether a value is a set of named fields, rather than a list or a number.
-fn is_plain_object(value: &JsValue) -> bool {
+pub fn is_plain_object(value: &JsValue) -> bool {
     value.is_object() && !Array::is_array(value) && !js_sys::ArrayBuffer::is_view(value)
 }
 

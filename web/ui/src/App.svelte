@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import About from "./components/About.svelte";
+  import Breakpoints from "./components/Breakpoints.svelte";
   import Bus from "./components/Bus.svelte";
   import Bytes from "./components/Bytes.svelte";
   import Code from "./components/Code.svelte";
@@ -15,6 +16,7 @@
   import Routines from "./components/Routines.svelte";
   import Screen from "./components/Screen.svelte";
   import Stack from "./components/Stack.svelte";
+  import Tabs from "./components/Tabs.svelte";
   import type { Machine } from "./lib/machine.svelte";
   import type { Page } from "./lib/page.svelte";
   import { stacked, VIEWS, type Card, type PanelName, type ViewId } from "./lib/views";
@@ -118,8 +120,9 @@
   {#if name === "screen"}<Screen bind:this={screen} {machine} fit={wide} />
   {:else if name === "processor"}<Processor {machine} />
   {:else if name === "ribbon"}<MemoryRibbon {machine} />
-  {:else if name === "controls"}<Controls {machine} />
-  {:else if name === "code"}<Code {machine} />
+  {:else if name === "controls"}<Controls {machine} routines={page.view !== "play"} />
+  {:else if name === "code"}<Code {machine} {page} />
+  {:else if name === "breakpoints"}<Breakpoints {machine} {page} />
   {:else if name === "routines"}<Routines {machine} />
   {:else if name === "map"}<MemoryMap {machine} {page} />
   {:else if name === "bytes"}<Bytes {machine} {page} />
@@ -128,9 +131,13 @@
   {/if}
 {/snippet}
 
-{#snippet box({ panels, grow }: Card)}
-  <div class={["box", { deck: !panels.includes("screen"), grows: grow }]} style:--grow={grow}>
-    {#each panels as name (name)}{@render panel(name)}{/each}
+{#snippet box(card: Card)}
+  <div class={["box", { deck: !card.panels.includes("screen"), grows: card.grow }]} style:--grow={card.grow}>
+    {#if card.tabs}
+      <Tabs panels={card.panels} {panel} open={page.tab(card)} onopen={(name) => page.openTab(card, name)} />
+    {:else}
+      {#each card.panels as name (name)}{@render panel(name)}{/each}
+    {/if}
   </div>
 {/snippet}
 

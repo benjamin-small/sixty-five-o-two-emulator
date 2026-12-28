@@ -45,15 +45,38 @@
 //! assert_eq!(machine.cpu.x, 0);
 //! # Ok::<(), emu6502_machine::LoadError>(())
 //! ```
+//!
+//! Pause when something happens, and step around routines, with a
+//! [`Debugger`]:
+//!
+//! ```
+//! # use emu6502_machine::{FlatMachine, Machine};
+//! use emu6502_machine::{Breakpoint, Condition, Debugger, Pause, When};
+//!
+//! # let mut machine = FlatMachine::with_program(0x0600, &[0xA2, 0x03, 0xCA, 0xD0, 0xFD, 0x00])?;
+//! let mut debugger = Debugger::default();
+//! debugger.add(Breakpoint {
+//!     condition: Some(Condition::parse("x = 1", |_| None).unwrap()),
+//!     ..Breakpoint::new(0x0602, When::Run)
+//! });
+//! let (_, pause) = debugger.run(&mut machine, 1_000);
+//! assert_eq!(pause, Pause::Reached { breakpoint: 0, address: 0x0602 });
+//! assert_eq!(machine.cpu.x, 1);
+//! # Ok::<(), emu6502_machine::LoadError>(())
+//! ```
 #![no_std]
 
 extern crate alloc;
 
 mod activity;
+mod condition;
+mod debugger;
 mod flat;
 mod machine;
 
 pub use activity::Activity;
+pub use condition::{Comparison, Condition, ConditionError, Subject};
+pub use debugger::{Breakpoint, Call, CallKind, Cause, Debugger, Goal, Pause, Touch, When};
 pub use emu6502_cpu as cpu;
 pub use flat::FlatMachine;
 pub use machine::{LoadError, Machine, Region, Screen, Stop};

@@ -177,6 +177,92 @@ fn debug_runs_to_breakpoints() {
     assert!(output.contains("A=02 X=01"), "{output}");
 }
 
+/// JSR $0604, BRK. At $0604, INC $10, then JSR $060A, then RTS. At $060A, RTS.
+fn calling() -> String {
+    program(
+        "calling.bin",
+        &[
+            0x20, 0x04, 0x06, 0x00, 0xE6, 0x10, 0x20, 0x0A, 0x06, 0x60, 0x60,
+        ],
+    )
+}
+
+#[test]
+fn debug_stops_only_when_a_condition_holds() {
+    let output = debug(&fibonacci(), "break 0610 if x = 3\nbreak\ncontinue\nquit\n");
+    assert!(output.contains("Will stop at $0610 if x = 03."), "{output}");
+    assert!(output.contains("ADC $0201,X  if x = 03"), "{output}");
+    assert!(output.contains("Breakpoint.\nA=02 X=03"), "{output}");
+}
+
+#[test]
+fn debug_stops_when_a_byte_is_read_written_or_changed() {
+    let output = debug(
+        &calling(),
+        "break 10 read\ncontinue\njump 0600\ndelete 10\nwatch 000f-0011 if 10 = 2\ncontinue\n",
+    );
+    let read = "Breakpoint: $0010 was read as 00 by\n0604  E6 10     INC $10\n";
+    assert!(output.contains(read), "{output}");
+    assert!(output.contains("Will stop when $000F-$0011 changes if $0010 = 02."));
+    let changed = "Breakpoint: $0010 changed from 01 to 02 by\n0604  E6 10     INC $10\n";
+    assert!(output.contains(changed), "{output}");
+}
+
+#[test]
+fn debug_steps_over_and_out() {
+    let output = debug(&calling(), "over\nmem 10 1\njump 0600\nstep\nout\nout\n");
+    assert!(
+        output.contains("\n0603  00        BRK\n> 0010  01"),
+        "{output}"
+    );
+    assert!(output.contains("Nothing called this"), "{output}");
+    assert_eq!(output.matches("\n0603  00 ").count(), 2, "{output}");
+}
+
+#[test]
+fn debug_lists_the_calls_that_led_here() {
+    let output = debug(&calling(), "calls\nuntil 060a\ncalls\n");
+    assert!(output.contains("> Nothing called this.\n"), "{output}");
+    let calls = "> 0606  20 0A 06  JSR $060A\n0600  20 04 06  JSR $0604\n";
+    assert!(output.contains(calls), "{output}");
+}
+
+#[test]
+fn debug_can_turn_a_breakpoint_off_and_on() {
+    let output = debug(
+        &calling(),
+        "break 0609\noff 0609\nbreak\nuntil 0603\njump 0600\non 0609\nstep 9\n",
+    );
+    assert!(output.contains("RTS  (off)"), "{output}");
+    assert!(output.contains("\n0603  00 "), "{output}");
+    assert!(
+        output.contains("Breakpoint.\nA=00 X=00 Y=00 SP=FD"),
+        "{output}"
+    );
+}
+
+#[test]
+fn debug_explains_mistakes_with_breakpoints() {
+    let output = debug(
+        &calling(),
+        "break 0600 if q\nbreak 0600 if q = 1\nbreak 0600 maybe\nbreak 0700-0600\noff 0600\nwatch\nbreak\n",
+    );
+    for expected in [
+        "> A condition is a comparison, such as x = 5.\n",
+        "> 'q' is not a register, a flag or an address.\n",
+        "> 'maybe' should be read, written, changed or if.",
+        "> 0700-0600 ends before it starts.\n",
+        "> There is no breakpoint at $0600.\n",
+        "> That is not how watch works.",
+        "> No breakpoints.\n",
+    ] {
+        assert!(
+            output.contains(expected),
+            "missing {expected:?} in {output}"
+        );
+    }
+}
+
 #[test]
 fn debug_can_step_one_cycle_and_rewrite_code() {
     let output = debug(&fibonacci(), "tick\npoke 0601 7\ntick\ndis 0600 1\n");

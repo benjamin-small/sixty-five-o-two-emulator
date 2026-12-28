@@ -1,3 +1,4 @@
+import { Machine } from "../src/lib/machine.svelte";
 import { C64, programs } from "emu6502-wasm";
 import { beforeEach, expect, test } from "vitest";
 import { listing } from "../src/lib/listing";
@@ -75,4 +76,26 @@ test("reads a long routine right, wherever in it the processor is", () => {
     listing(c64, unnamed, at, 13, null).some(({ address }) => address >= start && address < end && !real.includes(address)),
   );
   expect(wrong.length / real.length).toBeLessThan(0.05);
+});
+
+test("whatever the height, no line before a routine starts partway through another", () => {
+  const machine = new Machine();
+  for (const program of programs().slice(0, 2)) {
+    machine.start(program);
+    const { c64, names } = machine;
+    const code = program.labels.filter(({ address }) => names.inProgram(address));
+    for (const [index, { address, name }] of code.entries()) {
+      if (index === 0) continue;
+      const before = code[index - 1].address;
+      for (let rows = 7; rows < 40; rows++) {
+        const lines = listing(c64, names, address, rows, null).map((line) => line.address);
+        // Once it is past a name, it has to have met it.
+        if (lines[0] <= before) expect(lines, `${name}, ${rows} rows`).toContain(before);
+        else if (address - before < 60) {
+          const right = c64.disassemble(before, 60).map((line) => line.address);
+          if (right.includes(address)) expect(right, `${name}, ${rows} rows`).toContain(lines[0]);
+        }
+      }
+    }
+  }
 });

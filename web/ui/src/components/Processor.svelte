@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import type { FlagsState } from "emu6502-wasm";
+  import { describeGoal, describeStop } from "../lib/breakpoints";
   import { hex2, hex4 } from "../lib/hex";
   import type { Machine, RegisterName } from "../lib/machine.svelte";
   import HexInput from "./HexInput.svelte";
@@ -39,6 +40,13 @@
     { id: "pc", name: "PC", value: hex4(cpu.pc), meaning: "Program counter: the address of the next program byte" },
   ]);
   const last = $derived(machine.look.last);
+  /** Why it paused by itself, or what a long step is waiting for. */
+  const why = $derived.by(() => {
+    const { stop, goal } = machine;
+    if (goal) return describeGoal(machine, goal);
+    // There is a notice about locking up.
+    return stop && stop.reason !== "jammed" ? describeStop(machine, stop) : "";
+  });
 </script>
 
 <div class="fitted">
@@ -84,7 +92,10 @@
   </p>
 
   <p class="cycle" data-testid="cycle">
-    {#if !machine.readable}
+    <span class="why" role="status">{why}</span>
+    {#if why}
+      <!-- That says enough. -->
+    {:else if !machine.readable}
       Pause or slow down to see what each clock cycle does. Click a value to change it.
     {:else if last}
       <span>Last cycle: {last.is_write ? "wrote" : "read"} <code>{hex2(last.value)}</code>
@@ -219,6 +230,16 @@
     min-height: 1.5em;
     color: var(--muted);
     font-size: var(--small);
+  }
+
+  .why {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  /* Still there, so that screen readers notice when it fills. */
+  .why:empty {
+    margin-right: -1.25rem;
   }
 
   .cycle code {

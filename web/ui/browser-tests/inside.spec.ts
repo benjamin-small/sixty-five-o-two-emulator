@@ -4,7 +4,7 @@ import { cycles, open, prg, variable, VIEWS } from "./helpers";
 const hex = (value: number, digits: number) => value.toString(16).toUpperCase().padStart(digits, "0");
 const register = (page: Page, name: string) => page.locator(`[data-register="${name}"]`);
 const byte = (page: Page, address: string) => page.locator(`[data-address="${address}"]`);
-const pause = (page: Page) => page.getByRole("button", { name: "Pause" }).click();
+const pause = (page: Page) => page.getByRole("button", { name: "Pause", exact: true }).click();
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 
 /** Step a cycle into the next instruction, once the video chip lets it start. */
@@ -32,7 +32,7 @@ test.describe("views", () => {
     }
     expect(await page.evaluate(() => (window as unknown as { first: unknown }).first === window.c64)).toBe(true);
     expect(await cycles(page)).toBeGreaterThan(marked);
-    await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   });
 
   test("switching while paused changes nothing, and still shows the picture and speed", async ({ page }) => {
@@ -62,7 +62,7 @@ test.describe("views", () => {
     await expect(page.getByRole("button", { name: /Now: ?Pellet Eater/ })).toBeVisible();
     await page.evaluate(() => (location.hash = "#view=split"));
     await expect(page.getByRole("region", { name: "Stack" })).toBeHidden();
-    await expect(page.getByRole("region", { name: "Busiest routines" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Breakpoints" })).toBeVisible();
   });
 
   test("all three fit a laptop without scrolling sideways, and Split and Inside fill it", async ({ page }) => {
@@ -81,6 +81,7 @@ test.describe("views", () => {
 test.describe("watching", () => {
   test("Split names the busiest routines, with their shares", async ({ page }) => {
     await open(page, "split");
+    await page.getByRole("tab", { name: "Busiest routines" }).click();
     const busiest = page.getByRole("region", { name: "Busiest routines" }).getByRole("listitem");
     await expect(busiest.first()).toContainText(/^\s*[a-z_]+.*\d+%\s*$/);
     await expect(busiest.filter({ hasText: "draw_column" })).toBeVisible();
