@@ -1,34 +1,37 @@
 <script lang="ts">
-  import type { Machine, Step } from "../lib/machine.svelte";
+  import type { Machine } from "../lib/machine.svelte";
+  import { act, ariaKey, keyFor, type Command } from "../lib/shortcuts";
   import { describeSpeed, positionOf, SLIDER_MAX, speedAt } from "../lib/speed";
 
   interface Props {
     machine: Machine;
     /** Whether to offer the steps that go by routines. */
     routines: boolean;
+    /** Show what the keys are. */
+    onkeys: () => void;
   }
 
-  let { machine, routines }: Props = $props();
+  let { machine, routines, onkeys }: Props = $props();
 
-  const step = (step: Step) => () => machine.step(step);
-  const STEPS: { name: string; meaning: string; go: () => void; byRoutine?: true }[] = [
-    { name: "Cycle", meaning: "One tick of the clock: one read or write", go: step("cycle") },
-    { name: "Instruction", meaning: "One instruction, 2 to 8 cycles", go: step("instruction") },
-    { name: "Over", meaning: "One instruction, or a whole routine if it calls one", go: () => machine.stepOver(), byRoutine: true },
-    { name: "Out", meaning: "Until this routine returns to what called it", go: out, byRoutine: true },
-    { name: "Frame", meaning: "Until the picture is finished", go: step("frame") },
+  const STEPS: { name: string; meaning: string; command: Command; byRoutine?: true }[] = [
+    { name: "Cycle", meaning: "One tick of the clock: one read or write", command: "cycle" },
+    { name: "Instruction", meaning: "One instruction, 2 to 8 cycles", command: "instruction" },
+    { name: "Over", meaning: "One instruction, or a whole routine if it calls one", command: "over", byRoutine: true },
+    { name: "Out", meaning: "Until this routine returns to what called it", command: "out", byRoutine: true },
+    { name: "Frame", meaning: "Until the picture is finished", command: "frame" },
   ];
-
-  function out() {
-    if (!machine.stepOut()) machine.problem = "Nothing called this code, so there is nowhere to step out to.";
-  }
 
   const speed = $derived(describeSpeed(machine.speed, machine.realTime));
 </script>
 
 <section aria-label="Speed and stepping">
   <div class="group">
-    <button class="run" onclick={() => (machine.running ? machine.pause() : machine.resume())} disabled={machine.lockedUp}>
+    <button
+      class="run"
+      title={keyFor("run")}
+      aria-keyshortcuts={ariaKey("run")}
+      onclick={() => act(machine, "run")}
+      disabled={machine.lockedUp}>
       {machine.running ? "Pause" : "Resume"}
     </button>
     <button onclick={() => machine.restart()}>Restart</button>
@@ -36,8 +39,8 @@
 
   <div class="group" role="group" aria-labelledby="step">
     <span id="step">Step</span>
-    {#each STEPS.filter(({ byRoutine }) => routines || !byRoutine) as { name, meaning, go } (name)}
-      <button title={meaning} onclick={go}>{name}</button>
+    {#each STEPS.filter(({ byRoutine }) => routines || !byRoutine) as { name, meaning, command } (name)}
+      <button title="{meaning} ({keyFor(command)})" aria-keyshortcuts={ariaKey(command)} onclick={() => act(machine, command)}>{name}</button>
     {/each}
   </div>
 
@@ -54,6 +57,8 @@
       aria-valuetext={speed}
     />
   </div>
+
+  <button class="keys" onclick={onkeys} aria-haspopup="dialog">Keys</button>
 </section>
 
 <style>
@@ -112,6 +117,13 @@
   output {
     font-variant-numeric: tabular-nums;
     text-align: right;
+  }
+
+  /* A phone or tablet has none, as a rule. */
+  @media (hover: none) and (pointer: coarse) {
+    .keys {
+      display: none;
+    }
   }
 
   @media (max-width: 30rem) {

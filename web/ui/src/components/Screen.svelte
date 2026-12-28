@@ -115,14 +115,25 @@
   }
 
   .frame {
+    /* The header and the controls */
+    --above: 9.75rem;
+    /* The most that shows all of it, over the console if that is open */
+    --whole: calc((100vh - var(--above) - var(--console)) * 384 / 272);
     position: relative;
-    /* As large as fits with the deck below it still in view. */
-    width: max(min(100%, 20rem), min(100%, (100vh - 25.1rem - var(--console)) * 384 / 272));
+    /* As large as fits with the controls above and the deck below still in view. */
+    width: max(min(100%, 20rem, var(--whole)), min(100%, (100vh - 26.1rem - var(--console)) * 384 / 272));
     margin: 0 auto;
     overflow: hidden;
     border-radius: var(--panel-radius);
     background: var(--bezel);
     line-height: 0;
+  }
+
+  /* Then the controls take two lines. */
+  @media (max-width: 58rem) {
+    .frame {
+      --above: 13rem;
+    }
   }
 
   .frame:focus {

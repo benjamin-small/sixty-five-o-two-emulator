@@ -78,6 +78,24 @@ Split and Inside SHALL offer to step back by one instruction while paused. The s
 - **WHEN** someone steps past the instruction they wanted to see, then steps back
 - **THEN** every panel and the screen show the machine before that instruction
 
+### Requirement: Keys for the debugger
+Pausing, resuming, and stepping over, in and out SHALL each have a key that works anywhere on the page, whatever has focus. None of them SHALL be a key that the C64 uses or that types a character. With the code focused, single letters SHALL do the same and more. Those that `emu6502 debug` has too SHALL mean the same there. The page SHALL list every key, and each button SHALL say its own.
+
+#### Scenario: In the middle of a game
+- **WHEN** someone playing Pellet Eater presses Ctrl and `\`
+- **THEN** the machine pauses, the screen keeps the focus, and the same key resumes the game
+
+#### Scenario: Typing a program
+- **WHEN** someone types a line of BASIC with a semicolon and the letters S, C and O
+- **THEN** the C64 gets all of it, and goes on running
+
+### Requirement: Controls at the top
+Every view SHALL have the controls for running and stepping above the screen, with both in view. On a phone they SHALL be under it, so that the game can be played without scrolling.
+
+#### Scenario: Changing views
+- **WHEN** someone goes from Play to Split
+- **THEN** the controls are across the top in both
+
 ### Requirement: Room for everything
 Every panel that Split and Inside have now SHALL still be there, in a tab if not in view. On a phone the panels SHALL stack, and everything SHALL work by touch.
 

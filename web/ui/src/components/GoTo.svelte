@@ -14,6 +14,11 @@
   const id = $props.id();
   let wanted = $state("");
   let lost = $state(false);
+  let box: HTMLInputElement;
+
+  export function focus() {
+    box.focus();
+  }
 
   function go() {
     const address = machine.names.find(wanted) ?? parseHex(wanted, 4);
@@ -32,6 +37,7 @@
 >
   <input
     class="small"
+    bind:this={box}
     list="{id}-names"
     bind:value={wanted}
     oninput={() => (lost = false)}

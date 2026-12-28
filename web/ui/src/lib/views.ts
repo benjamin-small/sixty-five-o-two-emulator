@@ -28,24 +28,26 @@ export interface View {
   name: string;
   /** From left to right, with their relative widths. On a phone they stack. */
   columns: { width: number; cards: Card[] }[];
-  /** Across the whole page, above the columns. */
+  /** Across the top. */
   bar: Card[];
 }
 
 export type ViewId = "play" | "split" | "inside";
 
 /**
- * A view as one column, for phones: the screen, its controls, the processor,
- * then the rest.
+ * A view as one column: the controls, the screen, the processor, then the rest.
+ * On a phone the screen comes first, so that the buttons for playing, which are
+ * under it, can still be reached.
  */
-export function stacked({ columns, bar }: View): Card[] {
+export function stacked({ columns, bar }: View, barFirst = false): Card[] {
   const isScreen = (card: Card) => card.panels.includes("screen");
   const isProcessor = (card: Card) => card.panels.includes("processor") && !isScreen(card);
   const beside = columns.filter(({ cards }) => !cards.some(isScreen)).flatMap(({ cards }) => cards);
   const around = columns.filter(({ cards }) => cards.some(isScreen)).flatMap(({ cards }) => cards);
   const all = [...beside, ...around];
   const rest = all.filter((card) => !isScreen(card) && !isProcessor(card));
-  return [...all.filter(isScreen), ...bar, ...all.filter(isProcessor), ...rest];
+  const screen = all.filter(isScreen);
+  return [...(barFirst ? [...bar, ...screen] : [...screen, ...bar]), ...all.filter(isProcessor), ...rest];
 }
 
 /**
@@ -56,9 +58,9 @@ export const VIEWS: Record<ViewId, View> = {
   play: {
     name: "Play",
     columns: [
-      { width: 1, cards: [{ panels: ["screen"] }, { panels: ["processor", "ribbon", "controls"] }] },
+      { width: 1, cards: [{ panels: ["screen"] }, { panels: ["processor", "ribbon"] }] },
     ],
-    bar: [],
+    bar: [{ panels: ["controls"] }],
   },
   split: {
     name: "Split",

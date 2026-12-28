@@ -34,6 +34,7 @@ pnpm test:browser   # the real page, in three browsers
 | `src/lib/machine.svelte.ts` | The running C64, and everything about how it runs. Start here. |
 | `src/lib/clock.ts` | How many cycles are due |
 | `src/lib/input.ts` | Keys and touches into a joystick and C64 keys |
+| `src/lib/shortcuts.ts` | The debugger's keys, and what each does. Add one here. |
 | `src/lib/touch-typing.ts` | What someone typed on a phone, from what its keyboard did to a text box |
 | `src/lib/views.ts` | Which panels each view has, and where. Add a view here. |
 | `src/lib/page.svelte.ts` | The view, and the bytes and line of code someone is looking at |
@@ -63,7 +64,8 @@ carries on from your change when you press Resume. By keyboard, Tab to the
 bytes, move with the arrow keys, and type the new value.
 
 To pause at a line, click beside it. By keyboard, Tab to the code, move with the
-arrow keys and press B. By touch, choose the line and press **Pause here**. The
+arrow keys and press B. **Keys** lists the rest, some of which work even while
+playing. By touch, choose the line and press **Pause here**. The
 code stays where you scrolled to until you press **Follow** or it pauses.
 **Breakpoints** lists them all, and adds ones that wait for a byte or a condition.
 
