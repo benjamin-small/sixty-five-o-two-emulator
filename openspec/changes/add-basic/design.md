@@ -78,10 +78,12 @@ consulting Commodore's code or disassemblies of it.
 |---|---|
 | Clock, cursor and status addresses; the timer behind `RND(0)` | They moved |
 | STOP key | The PET's system call jumped into BASIC; the C64's only answers yes or no |
-| `SYS` | It was in the PET's system software |
+| `SYS` | It was in the PET's system software. Ours uses 780 to 783 for the registers, as C64 programs expect |
 | `LOAD`, `SAVE`, `VERIFY`, `OPEN`, `CLOSE` | The same, and we have no drives. They keep their place in the language but report that they aren't available |
 | Finding the end of memory | The PET version writes to memory until it stops answering, which would overwrite BASIC itself |
 | STOP and RESTORE together, and `BRK` | The system software would switch to its own unfinished BASIC. Ours takes both over and returns to `READY.` with the program intact |
+| `VAL` | A number too big left a zero in memory after its text. That cut off a line of the program, or changed BASIC's first byte |
+| `WAIT` | STOP didn't get out of it, and a phone has no RESTORE |
 | `WAIT 6502,1` | See below |
 
 **Keep the hidden joke, but move it.** `WAIT 6502,1` writes `MICROSOFT!` at the top

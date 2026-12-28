@@ -22,6 +22,10 @@ trmpos = $D3                    ; The cursor's column
 cqhtim = $DC04                  ; A chip's two timers, each a word counting down
 
 ; C64: these are ours.
+sys_a = $030C                   ; SYS puts these in the registers, and then puts
+sys_x = $030D                   ; the registers here
+sys_y = $030E
+sys_flags = $030F
 usrpok = $0310                  ; A JMP to USR's routine. It was in page zero
 brk_vector = $0316              ; Where the KERNAL goes at a BRK
 nmi_vector = $0318              ; and when RESTORE is pressed

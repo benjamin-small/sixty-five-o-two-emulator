@@ -188,6 +188,80 @@ fn stops_and_continues() {
 }
 
 #[test]
+fn stop_gets_out_of_a_wait() {
+    let mut basic = Basic::with(&["10 b=b+1:wait 49152,1:print \"done\""]);
+    basic.type_line("run");
+    basic.frames(30);
+    basic.hold(&[Key::RunStop], 5);
+    basic.wait_until_ready();
+    let screen = basic.screen().join("\n");
+    assert!(screen.contains("\nBREAK IN  10"), "{screen}");
+
+    // CONT goes on waiting, and doesn't do what came before it again.
+    basic.type_line("cont");
+    basic.frames(30);
+    assert!(!basic.ready());
+    basic.c64.ram[49152] = 1;
+    basic.wait_until_ready();
+    assert!(basic.screen().contains(&"DONE".to_string()));
+    assert_eq!(basic.line("print b"), says(" 1"));
+}
+
+#[test]
+fn stop_gets_out_of_a_wait_typed_at_the_prompt() {
+    let mut basic = Basic::with(&["10 stop", "20 print \"on we go\""]);
+    basic.run();
+    basic.type_line("wait 49152,1");
+    basic.frames(30);
+    assert!(!basic.ready());
+    basic.hold(&[Key::RunStop], 5);
+    basic.wait_until_ready();
+    // The program that had stopped can still go on.
+    assert_eq!(basic.line("cont"), says("ON WE GO"));
+}
+
+#[test]
+fn a_number_too_big_for_val_damages_nothing() {
+    // The text ends just below BASIC's own code.
+    let mut basic = Basic::new();
+    let start = usize::from(basic.at("start"));
+    let before = basic.c64.ram[start..start + 3].to_vec();
+    let mistake = says("?OVERFLOW ERROR");
+    assert_eq!(basic.line("clr:print val(\"1e99\")"), mistake);
+    assert_eq!(basic.c64.ram[start..start + 3], before);
+    basic.line("a$=\"1e9\"+\"9\":b$=\"x\"+a$");
+    assert_eq!(basic.line("print val(a$)"), mistake);
+    assert_eq!(basic.line("print a$;b$"), says("1E99X1E99"));
+
+    // The text is in the program.
+    let mut basic = Basic::with(&["10 print val(\"1e99\"):print \"still here\""]);
+    assert_eq!(basic.run(), says("?OVERFLOW ERROR IN  10"));
+    let listed = says(" 10 PRINT VAL(\"1E99\"):PRINT \"STILL HERE\"");
+    assert_eq!(basic.line("list"), listed);
+    assert_eq!(basic.line("print val(\"12\")"), says(" 12"));
+}
+
+#[test]
+fn sys_passes_registers_both_ways() {
+    let mut basic = Basic::new();
+    // The KERNAL prints the character in A.
+    assert_eq!(basic.line("poke 780,65:sys 65490"), says("A"));
+
+    // INX, DEY, ASL A, RTS. Doubling 129 leaves 2 and a carry.
+    basic.c64.ram[0xC000..0xC004].copy_from_slice(&[0xE8, 0x88, 0x0A, 0x60]);
+    basic.line("poke 780,129:poke 781,7:poke 782,9:sys 49152");
+    assert_eq!(
+        basic.line("print peek(780);peek(781);peek(782);peek(783)and1"),
+        says(" 2  8  8  1")
+    );
+
+    // The carry goes in, too. ROL A, RTS.
+    basic.c64.ram[0xC000..0xC002].copy_from_slice(&[0x2A, 0x60]);
+    basic.line("poke 780,4:poke 783,1:sys 49152");
+    assert_eq!(basic.line("print peek(780)"), says(" 9"));
+}
+
+#[test]
 fn stop_and_restore_come_back_here() {
     let mut basic = Basic::with(&["10 a=a+1:goto 10"]);
     basic.type_line("run");
@@ -258,7 +332,12 @@ fn has_a_clock() {
         "30 print ti$;ti",
     ]);
     let start = basic.c64.cpu.cycles;
-    assert_eq!(basic.run(), says("000001 60"));
+    // A sixtieth of a second can go by between reading TI$ and reading TI.
+    let shown = basic.run();
+    assert!(
+        shown == says("000001 60") || shown == says("000001 61"),
+        "{shown:?}"
+    );
     let seconds = (basic.c64.cpu.cycles - start) as f64 / 985_248.0;
     assert!((2.0..6.0).contains(&seconds), "{seconds}");
 }

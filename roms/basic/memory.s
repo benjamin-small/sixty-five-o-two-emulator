@@ -45,9 +45,14 @@ fnwait: jsr getnum
         beq zstord
         jsr combyt              ; GET MASK2.
 stordo: stx eormsk
-        ldy #0
-waiter: lda (poker),y
+waiter: ldy #0
+        lda (poker),y
         eor eormsk
         and andmsk
-        beq waiter
+        bne zerrts
+; C64: STOP gets out of this too. Before, only STOP with RESTORE did, and phones
+; have no RESTORE.
+        jsr cqstop
+        bne waiter
+        jmp stop_waiting
 zerrts: rts                     ; GOT A NONZERO.

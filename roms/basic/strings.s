@@ -536,14 +536,14 @@ val:    jsr len1                ; DO SETUP. SET RESULT=NUMERIC.
 val2:   stx index2+1
         ldy #0
         lda (index2),y          ; PRESERVE CHARACTER.
-        pha
+        sta val_saved           ; C64: was on the stack, and lost if FIN gave up
+        sec
+        ror val_open
         lda #0                  ; SET A TERMINATOR.
         sta (index2),y
         jsr chrgot              ; GET CHARACTER PNT'D TO AND SET FLAGS.
         jsr fin
-        pla                     ; GET PRES'D CHARACTER.
-        ldy #0
-        sta (index2),y          ; STUFF IT BACK.
+        jsr end_val             ; STUFF IT BACK.
 st2txt: ldxy strng2
         stxy txtptr
 valrts: rts                     ; ALL DONE WITH STRINGS.

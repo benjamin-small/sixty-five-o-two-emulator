@@ -46,6 +46,10 @@ The STOP key SHALL stop a running program, and `CONT` SHALL carry on from there.
 - **WHEN** someone presses STOP in a running program, then types `CONT`
 - **THEN** it stops with the line number, then continues where it was
 
+#### Scenario: Stopping a wait
+- **WHEN** someone presses STOP while `WAIT` is waiting, then types `CONT`
+- **THEN** it stops with the line number, then goes on waiting
+
 #### Scenario: STOP and RESTORE
 - **WHEN** someone presses STOP and RESTORE together, then types `PRINT 2+2`
 - **THEN** it answers ` 4`, and `LIST` still shows the program
@@ -63,3 +67,14 @@ No BASIC statement other than `POKE` and `SYS`, which change whatever they are t
 #### Scenario: The hidden joke
 - **WHEN** someone types `WAIT 6502,1`
 - **THEN** `MICROSOFT!` appears at the top of the screen, and BASIC still works
+
+#### Scenario: A number too big for VAL
+- **WHEN** someone runs `VAL("1E99")`, from a program or the prompt
+- **THEN** it says `?OVERFLOW ERROR`, and BASIC's code, the program and the text are unchanged
+
+### Requirement: Machine code with registers
+`SYS` SHALL start machine code with A, X, Y and the flags from addresses 780 to 783, and SHALL store what they are afterwards in the same places.
+
+#### Scenario: Printing through the KERNAL
+- **WHEN** someone types `POKE 780,65:SYS 65490`
+- **THEN** it prints `A`

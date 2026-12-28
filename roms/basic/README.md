@@ -58,10 +58,11 @@ It was written for the PET. Each change has a comment starting `C64:`.
 | `system.inc` | The C64's addresses for the clock, the cursor, input and output |
 | `zero_page.inc` | Starts at `$06`, which puts most things where C64 programs expect them. The jump for `USR` moved to `$0310` |
 | `main.s` | A load address, and a jump to the start-up code |
-| `words.s`, `print.s`, `input.s`, `c64.s` | `LOAD`, `SAVE`, `VERIFY`, `OPEN` and `CLOSE` say there are no drives. So does using a file. `SYS`, which was in the PET's ROMs, is ours |
+| `words.s`, `print.s`, `input.s`, `c64.s` | `LOAD`, `SAVE`, `VERIFY`, `OPEN` and `CLOSE` say there are no drives. So does using a file. `SYS`, which was in the PET's ROMs, is ours. It takes A, X, Y and the flags from 780 to 783, and leaves them there |
+| `strings.s`, `ready.s` | `VAL` puts a zero after its text for a moment. If the number was too big, it stayed there and cut off the program's line |
 | `statements.s` | STOP. The C64 only says whether the key is down |
 | `ready.s`, `statements.s` | The π key, which our system software gives another number |
-| `memory.s` | `PEEK` can look at BASIC itself. The original hid it |
+| `memory.s` | `PEEK` can look at BASIC itself. The original hid it. STOP gets out of `WAIT` |
 | `functions.s` | `RND(0)` reads the C64's timers |
 | `arithmetic.s` | `WAIT 6502,1` is a joke that Microsoft hid in the code. It wrote on the PET's screen, which is where BASIC is on this C64, so it now writes on the C64's |
 | `begin.s` | It is told how much memory there is. The original tried each byte, which would have overwritten BASIC |

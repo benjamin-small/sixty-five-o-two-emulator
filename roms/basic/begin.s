@@ -49,6 +49,7 @@ movchg: lda initat-1,x
         pha                     ; PUT ZERO AT THE END OF THE STACK
                                 ; SO FNDFOR WILL STOP
         sta cntwfl              ; BE TALKATIVE.
+        sta val_open            ; C64: ours
         inx                     ; MAKE [X]=1
         stx buf-3               ; SET PRE-BUF BYTES NON-ZERO FOR CHEAD
         stx buf-4

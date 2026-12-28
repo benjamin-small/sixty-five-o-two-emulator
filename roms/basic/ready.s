@@ -3,7 +3,8 @@
 ; ----------------------------------------------------------------------
 
 omerr:  ldx #ERROM
-error:  lsr cntwfl              ; FORCE OUTPUT.
+error:  jsr end_val             ; C64: ours
+        lsr cntwfl              ; FORCE OUTPUT.
         lda channl              ; CLOSE NON-TERMINAL CHANNEL.
         beq errcrd
         jsr cqcchn              ; CLOSE IT.

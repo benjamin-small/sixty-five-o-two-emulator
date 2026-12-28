@@ -5,10 +5,54 @@
 ; On the PET, most of these were in its own ROMs. They are written for this
 ; project, from descriptions of what the KERNAL's routines do.
 
-; SYS runs machine code at an address, until its RTS.
+; SYS runs machine code at an address, until its RTS. As on other C64s, POKE can
+; choose what is in the registers first, and PEEK can see what was left in them.
 sys:    jsr frmnum              ; Work out the address
         jsr getadr              ; and put it in poker
-        jmp (poker)             ; Its RTS goes back to NEWSTT, as ours would
+        jsr @run
+        php
+        sta sys_a
+        stx sys_x
+        sty sys_y
+        pla
+        sta sys_flags
+        rts
+@run:   lda sys_flags
+        pha
+        lda sys_a
+        ldx sys_x
+        ldy sys_y
+        plp
+        jmp (poker)             ; Its RTS goes back to where @run was called
+
+; Someone pressed STOP during WAIT. OLDTXT is still where the statement starts, so
+; CONT begins the wait again.
+stop_waiting:
+        sec                     ; Print BREAK
+        ldx curlin+1
+        inx
+        beq :+                  ; Typed at the prompt, so there is no line
+        jmp stpend
+:       jmp diris
+
+; VAL puts a zero after its text while it reads the number. This puts back what was
+; there. It is also called at every error, as a number that is too big never gets
+; back to VAL. X is kept, as it says which error.
+end_val:
+        bit val_open
+        bpl :+
+        ldy #0
+        lda val_saved
+        sta (index2),y
+        sty val_open
+:       rts
+
+.segment "BSS"
+val_open:
+        .res 1                  ; Its top bit is on while VAL's zero is there
+val_saved:
+        .res 1                  ; What the zero replaced
+.segment "CODE"
 
 ; There are no drives, so LOAD, SAVE, VERIFY, OPEN and CLOSE all end up here. So
 ; does anything that uses a file, since none can be open.
@@ -55,6 +99,7 @@ restore_pressed:
 ; too. The KERNAL would go to the BASIC in ROM, which isn't this one.
 warm_start:
         cld
+        jsr end_val
         jsr reset_vectors
         jsr take_vectors
         jsr reset_chips
