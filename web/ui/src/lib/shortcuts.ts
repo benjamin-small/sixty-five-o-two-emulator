@@ -40,10 +40,14 @@ type KeyPress = Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "shiftKey" | "a
 /** Where the keys are on a US keyboard, for those that lack them. */
 const PLACES: Record<string, string> = { Backslash: "\\", Quote: "'", Semicolon: ";" };
 
+/** What Shift makes of the semicolon key: here, and on French keyboards. */
+const SHIFTED_SEMICOLON = [":", "."];
+
 /** What a key press anywhere on the page asks for. */
 export function commandFor(event: KeyPress): Command | null {
   if (!event.ctrlKey || event.altKey || event.metaKey) return null;
   let key: string | undefined = event.key;
+  if (event.shiftKey && SHIFTED_SEMICOLON.includes(key)) key = ";";
   // By place, unless that is a plain letter, as the browser may use it.
   if (!Object.values(PLACES).includes(key)) key = /^[a-z0-9]$/i.test(key) ? undefined : PLACES[event.code];
   return find("anywhere", `Ctrl+${event.shiftKey ? "Shift+" : ""}${key}`);

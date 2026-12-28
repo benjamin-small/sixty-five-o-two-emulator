@@ -45,6 +45,20 @@ for (const view of VIEWS) {
   });
 }
 
+for (const [width, height] of [[1280, 600], [1280, 720], [800, 640]]) {
+  test(`play: the console leaves the whole screen in view at ${width} by ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    await page.getByRole("button", { name: "Console" }).click();
+    const console = page.getByRole("region", { name: "Console" });
+    await expect(console).toBeVisible();
+    const [screen, drawer] = [(await page.getByRole("application").boundingBox())!, (await console.boundingBox())!];
+    expect(screen.y).toBeGreaterThanOrEqual(0);
+    expect(screen.y + screen.height).toBeLessThanOrEqual(drawer.y);
+    expect(screen.width).toBeGreaterThan(150);
+  });
+}
+
 test("Ctrl and a key steps over a routine and out of one", async ({ page }) => {
   await open(page, "split");
   await pauseIn(page, "draw_column");

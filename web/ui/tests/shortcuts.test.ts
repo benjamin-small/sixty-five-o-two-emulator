@@ -35,6 +35,18 @@ test("other keyboard layouts have them where the key is, or by place", () => {
   expect(commandFor(ctrl("#", "Backslash"))).toBe("run");
 });
 
+test("stepping out works on layouts where Shift makes something else of the semicolon", () => {
+  const shift = { shiftKey: true };
+  // French and Belgian
+  expect(commandFor(ctrl(".", "Comma", shift))).toBe("out");
+  // Dvorak
+  expect(commandFor(ctrl(":", "KeyZ", shift))).toBe("out");
+  // The US key beside it, and letters, stay the browser's.
+  expect(commandFor(ctrl(">", "Period", shift))).toBeNull();
+  expect(commandFor(ctrl("S", "Semicolon", shift))).toBeNull();
+  expect(commandFor(ctrl(".", "Period"))).toBeNull();
+});
+
 test("the C64 has no use for any that work anywhere", () => {
   const input = new Input({ joystick() {}, press() {}, release() {} });
   for (const mode of ["joystick", "keyboard"] as const) {
