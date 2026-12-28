@@ -46,9 +46,12 @@
     focus();
   }
 
+  /** What last pressed on the screen. Safari doesn't say so with the click. */
+  let pressedWith = "";
+
   /** On a touch screen, touching the C64's brings up a keyboard. */
-  function touched(event: MouseEvent) {
-    if ("pointerType" in event && event.pointerType === "touch") typing?.show();
+  function clicked() {
+    if (pressedWith === "touch") typing?.show();
   }
 
   const controls = $derived(
@@ -68,7 +71,8 @@
     role="application"
     aria-label="C64 screen: {machine.title}"
     aria-describedby="controls"
-    onclick={touched}
+    onpointerdown={(event) => (pressedWith = event.pointerType)}
+    onclick={clicked}
     onkeydown={keyDown}
     onkeyup={(event) => machine.input.keyUp(event, machine.c64.cpu.cycles)}
     onfocus={() => (focused = true)}
