@@ -54,6 +54,10 @@ test("the guide's bug can be found and fixed as it says", async ({ page }) => {
   await expect(page.locator('[data-register="A"]')).toHaveText("01");
   await press("Instruction");
   await expect(next).toContainText("plant_turnip");
+  await press("Back");
+  await expect(next).toContainText("BEQ set_spot");
+  await press("Instruction");
+  await expect(next).toContainText("plant_turnip");
 
   // Where should it have gone?
   await code.locator('[data-line="5018"]').click();

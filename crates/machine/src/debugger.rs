@@ -210,6 +210,15 @@ pub struct Debugger {
     touches: Vec<(When, Touch, bool)>,
 }
 
+/// What a debugger knows about how the machine got to where it is. It takes
+/// this from what ran, so going back has to bring it along.
+#[derive(Debug, Clone)]
+pub(crate) struct Trail {
+    pub(crate) calls: Vec<Call>,
+    doing: Doing,
+    left_at: (u64, u8),
+}
+
 /// The instruction in progress, from when it began.
 #[derive(Debug, Clone, Copy, Default)]
 struct Doing {
@@ -365,6 +374,23 @@ impl Debugger {
             back: call.returns_to(),
             returned: false,
         })
+    }
+
+    pub(crate) fn trail(&self) -> Trail {
+        Trail {
+            calls: self.calls.clone(),
+            doing: self.doing,
+            left_at: self.left_at,
+        }
+    }
+
+    /// Carry on from another moment, giving up on any step.
+    pub(crate) fn follow(&mut self, trail: Trail) {
+        self.calls = trail.calls;
+        self.doing = trail.doing;
+        self.left_at = trail.left_at;
+        self.touches.clear();
+        self.goal = None;
     }
 
     /// Get ready to run a machine that may have been changed since last time.

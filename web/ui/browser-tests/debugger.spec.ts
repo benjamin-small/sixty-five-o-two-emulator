@@ -172,6 +172,48 @@ test("over, out and run to here", async ({ page }) => {
   await expect(why(page)).toHaveText("");
 });
 
+for (const view of ["split", "inside"] as const) {
+  test(`${view}: Back shows how things were, in every panel and on the screen`, async ({ page }) => {
+    await open(page, view);
+    await pauseIn(page, "draw_column");
+    const shown = async () => [
+      // The code scrolls only when it has to, so other lines may be in view.
+      ...(await page.locator('section:not([aria-label="Code"])').allInnerTexts()),
+      await code(page).locator("[aria-current]").innerText(),
+      ...(await page.getByRole("tabpanel").allInnerTexts()),
+      await page.evaluate(() => document.querySelector<HTMLCanvasElement>("[role=application] canvas, canvas")!.toDataURL()),
+    ];
+    for (let step = 0; step < 6; step++) await press(page, "Instruction");
+    const before = await shown();
+    const at = await cycles(page);
+    for (let step = 0; step < 3; step++) await press(page, "Instruction");
+    expect(await shown()).not.toEqual(before);
+    for (let step = 0; step < 3; step++) await press(page, "Back");
+    expect(await cycles(page)).toBe(at);
+    // Except for the breakpoints, which keep their counts, all of it is back.
+    expect(await shown()).toEqual(before);
+    await press(page, "Resume");
+    await paused(page);
+    expect(await cycles(page)).toBeGreaterThan(at);
+  });
+}
+
+test("Back says when there is nothing further back, and works again after a step", async ({ page }) => {
+  await open(page, "split");
+  await press(page, "Pause");
+  const back = page.getByRole("button", { name: "Back", exact: true });
+  await expect(back).toHaveAttribute("aria-disabled", "false");
+  await page.evaluate(() => { window.c64.back(10_000_000); });
+  await expect(back).toHaveAttribute("aria-disabled", "true");
+  await expect(back).toHaveAttribute("title", /nothing further back/);
+  const at = await cycles(page);
+  await back.click({ force: true }); // Playwright waits for it to be available.
+  await expect(page.getByRole("alert")).toContainText("nothing further back");
+  expect(await cycles(page)).toBe(at);
+  await press(page, "Instruction");
+  await expect(back).toHaveAttribute("aria-disabled", "false");
+});
+
 test("breakpoints from the console are in the list, and tabs work by keyboard", async ({ page }) => {
   await open(page, "split");
   await page.evaluate(() => (window.c64.breakpoints = [{ address: 0x0400, last: 0x07e7, when: "read", condition: "x = 5", enabled: false }]));

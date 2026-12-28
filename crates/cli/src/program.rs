@@ -13,8 +13,8 @@ use crate::{MachineArgs, MachineKind, ProgramArgs, RomArgs};
 const DEFAULT_LOAD_ADDRESS: u16 = 0x0600;
 
 /// A machine with a program ready to run, whichever kind it is.
-pub struct Target {
-    pub machine: Box<dyn Machine>,
+pub struct Target<M: ?Sized = dyn Machine> {
+    pub machine: Box<M>,
     /// Whether the machine can interrupt the program by itself. If it can, an
     /// instruction that jumps to itself is waiting rather than stuck.
     pub interrupts: bool,
@@ -23,17 +23,48 @@ pub struct Target {
 /// Start the machine the user chose and load a program into it.
 pub fn start(program: &ProgramArgs, args: &MachineArgs) -> Result<Target, Box<dyn Error>> {
     Ok(match args.machine {
-        MachineKind::Flat if args.roms.any() => {
-            return Err("ROM files are only for the C64. Add --machine c64".into());
+        MachineKind::Flat => {
+            let Target {
+                machine,
+                interrupts,
+            } = start_flat(program, args)?;
+            Target {
+                machine,
+                interrupts,
+            }
         }
-        MachineKind::Flat => Target {
-            machine: Box::new(load(program)?.machine),
-            interrupts: false,
-        },
-        MachineKind::C64 => Target {
-            machine: Box::new(load_c64(program, &args.roms)?),
-            interrupts: true,
-        },
+        MachineKind::C64 => {
+            let Target {
+                machine,
+                interrupts,
+            } = start_c64(program, args)?;
+            Target {
+                machine,
+                interrupts,
+            }
+        }
+    })
+}
+
+/// Start the flat machine with a program in it.
+pub fn start_flat(
+    program: &ProgramArgs,
+    args: &MachineArgs,
+) -> Result<Target<FlatMachine>, Box<dyn Error>> {
+    if args.roms.any() {
+        return Err("ROM files are only for the C64. Add --machine c64".into());
+    }
+    Ok(Target {
+        machine: Box::new(load(program)?.machine),
+        interrupts: false,
+    })
+}
+
+/// Start a C64 with a program in it.
+pub fn start_c64(program: &ProgramArgs, args: &MachineArgs) -> Result<Target<C64>, Box<dyn Error>> {
+    Ok(Target {
+        machine: Box::new(load_c64(program, &args.roms)?),
+        interrupts: true,
     })
 }
 

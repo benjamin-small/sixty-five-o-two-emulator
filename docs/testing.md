@@ -27,6 +27,10 @@ cargo llvm-cov --workspace --summary-only
   small programs that try to confuse it: routines that call themselves, drop
   their return address, or are interrupted. It also steps over and out of
   hundreds of calls each in both games and BASIC, and must not change what they do.
+- **Going back.** Both games and BASIC run on for 40,000 instructions with keys going
+  down and up, then go back past all of it. At every place compared, the whole
+  machine and the calls must be exactly as they were. Small programs cover changes
+  from outside, limits, lock-ups and stopping partway through an instruction.
 - **Telling code from data.** Both games and BASIC are compared, byte by byte, with
   what the assembler knows. At least 99% of the code must be found, and at most 1%
   of the data mistaken for code.

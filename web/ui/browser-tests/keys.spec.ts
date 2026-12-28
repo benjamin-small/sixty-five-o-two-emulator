@@ -29,6 +29,8 @@ for (const view of VIEWS) {
     const step = (await cycles(page)) - before;
     expect(step).toBeGreaterThan(1);
     expect(step).toBeLessThan(60); // The video chip can hold the processor up.
+    await page.keyboard.press("Control+Comma");
+    expect(await cycles(page)).toBe(before);
     await expect(page.getByRole("application")).toBeFocused();
     await page.keyboard.press("Control+Backslash");
     await running(page);
@@ -86,7 +88,11 @@ test("letters work in the code, and only there", async ({ page }) => {
   await page.keyboard.press("t");
   expect(await cycles(page)).toBe(before + 1);
   await page.keyboard.press("s");
-  expect(await cycles(page)).toBeGreaterThan(before + 1);
+  const after = await cycles(page);
+  expect(after).toBeGreaterThan(before + 1);
+  await page.keyboard.press("s");
+  await page.keyboard.press("Shift+S");
+  expect(await cycles(page)).toBe(after);
 
   // Go to a line by name, then on with the keys: pause there, and run to it.
   await page.keyboard.press("g");

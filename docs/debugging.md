@@ -74,6 +74,10 @@ pulled for long enough, then calls `take_turnip`. Nothing wrong there. Press
    on". It's off, so the processor carries on into the next routine,
    `plant_turnip`.
 
+Gone too far? Press **Back** to undo the last instruction. Everything is as it
+was before it, down to the picture. Press it now, and you are at `BEQ set_spot`
+again. Then press **Instruction** to go on.
+
 That's odd. Taking a turnip has led to planting one. And `plant_turnip` looks for
 an empty spot, finds none, and gives up. That's why nothing changes.
 
@@ -112,6 +116,9 @@ with a note that the branch after it is always taken.
 - **Pause only sometimes.** In **Breakpoints**, a condition such as `a = 1` or
   `lives < 2` goes in "Only if". You can also wait for a byte to be read or
   written, and clear a tick to switch a breakpoint off for now.
+- **Back** goes further the more you press it: to where the page opened, or about
+  two minutes ago. Each key you press in a game uses up some of that. When you go
+  on from an earlier moment, what came after it is forgotten.
 - **Over** runs a whole routine as one step. **Run to here** goes to the line you
   chose. **Cycle** and **Frame** are the shortest and the longest steps.
 - **Code** covers all of memory, from 0000 to FFFF. What isn't code is shown as
@@ -134,10 +141,11 @@ These work anywhere on the page, even in the middle of a game:
 | Ctrl+\ | Pause or resume |
 | Ctrl+' | Step over |
 | Ctrl+; | Step one instruction, into routines too |
+| Ctrl+, | Step back one instruction |
 | Ctrl+Shift+; | Step out |
 
 Click the code or Tab to it, and letters work too, most of them the ones that
-[`emu6502 debug`](cli.md) has: **C** pauses or resumes, **S** steps, **O** steps over,
+[`emu6502 debug`](cli.md) has: **C** pauses or resumes, **S** steps, **Shift+S** steps back, **O** steps over,
 **Shift+O** steps out, **T** is one clock cycle and **F** finishes the picture.
 **B** adds a breakpoint or removes it, **U** runs to the chosen line, and **G**
 goes to a name or address.

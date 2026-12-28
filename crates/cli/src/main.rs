@@ -66,6 +66,10 @@ enum Command {
         program: ProgramArgs,
         #[command(flatten)]
         machine: MachineArgs,
+        /// How many copies of the machine to keep for going back. It makes one
+        /// for each second of a C64's time. With 0, there is no going back
+        #[arg(long, value_name = "COUNT", default_value_t = 120)]
+        copies: usize,
     },
     /// Run a C64 program and show its screen, as text or a picture
     Screen {
@@ -181,9 +185,22 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
         Command::Disasm { program, json } => {
             run::disasm(&program::load(&program)?, json, &mut out)?;
         }
-        Command::Debug { program, machine } => {
-            let target = program::start(&program, &machine)?;
-            debug::Debugger::new(target).run(io::stdin().lock(), &mut out)?;
+        Command::Debug {
+            program,
+            machine,
+            copies,
+        } => {
+            let input = io::stdin().lock();
+            match machine.machine {
+                MachineKind::Flat => {
+                    let target = program::start_flat(&program, &machine)?;
+                    debug::Debugger::new(target, copies).run(input, &mut out)?;
+                }
+                MachineKind::C64 => {
+                    let target = program::start_c64(&program, &machine)?;
+                    debug::Debugger::new(target, copies).run(input, &mut out)?;
+                }
+            }
         }
         Command::Screen {
             program,

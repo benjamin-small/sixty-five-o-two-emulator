@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { C64, initSync, keyForCharacter, palette, parseCondition, programs } from "../pkg/emu6502_wasm.js";
 
 const pkg = new URL("../pkg/", import.meta.url);
-initSync({ module: readFileSync(new URL("emu6502_wasm_bg.wasm", pkg)) });
+const { memory } = initSync({ module: readFileSync(new URL("emu6502_wasm_bg.wasm", pkg)) });
 
 const NO_ROMS = { kernal: null, basic: null, characters: null };
 const CYCLES_PER_FRAME = 63 * 312;
@@ -287,6 +287,133 @@ test("a copy has its own breakpoints and calls", () => {
   copy.stepOut(100);
   assert.equal(copy.nextInstruction(), 0xc006);
   assert.equal(c64.calls.length, 1);
+});
+
+/** All of it but the counts, which going back leaves alone. */
+const moment = (c64) => {
+  const { activity, ...rest } = everything(c64);
+  return { ...rest, recent: activity.recent, calls: c64.calls };
+};
+
+test("goes back one instruction at a time, and several at once", () => {
+  const c64 = running(...CALLING);
+  assert.equal(c64.canGoBack, false);
+  assert.equal(c64.back(), 0);
+  const moments = [moment(c64)];
+  for (let step = 0; step < 20; step++) {
+    assert.equal(c64.canGoBack, step > 0);
+    c64.stepInstruction();
+    moments.push(moment(c64));
+  }
+  const reads = c64.reads();
+  assert.equal(c64.back(), 1);
+  assert.deepEqual(moment(c64), moments[19]);
+  assert.equal(c64.back(9), 9);
+  assert.deepEqual(moment(c64), moments[10]);
+  assert.deepEqual(c64.reads(), reads);
+  c64.stepInstruction();
+  assert.deepEqual(moment(c64), moments[11]);
+  assert.equal(c64.back(1000), 11);
+  assert.deepEqual(moment(c64), moments[0]);
+  assert.equal(c64.canGoBack, false);
+});
+
+test("goes back past keys and changes, however they were made", () => {
+  const c64 = running(...CALLING);
+  for (const touch of [
+    () => c64.press("A"),
+    () => c64.release("A"),
+    () => c64.change({ joystick2: { fire: true } }),
+    () => c64.poke(0x2000, 7),
+    () => c64.busWrite(0xd020, 2),
+    () => c64.writeRam(0x2001, new Uint8Array([1, 2])),
+    () => c64.jumpTo(0xc000),
+    () => c64.busRead(0xdc0d),
+    () => c64.releaseAllKeys(),
+    () => c64.reset(),
+  ]) {
+    c64.stepInstruction();
+    const before = moment(c64);
+    c64.stepInstruction();
+    touch();
+    const after = moment(c64);
+    c64.stepInstruction();
+    c64.stepInstruction();
+    const end = moment(c64);
+    assert.equal(c64.back(2), 2);
+    assert.deepEqual(moment(c64), after, String(touch));
+    assert.equal(c64.back(), 1);
+    assert.deepEqual(moment(c64), before, String(touch));
+    c64.stepInstruction();
+    touch();
+    c64.stepInstruction();
+    c64.stepInstruction();
+    assert.deepEqual(moment(c64), end, String(touch));
+  }
+});
+
+test("shows the picture of the moment it went back to", () => {
+  const c64 = new C64();
+  c64.loadProgram(programs()[0].prg);
+  c64.run(1_500_000);
+  c64.runFrame();
+  c64.stepInstruction();
+  const [live, whole] = [c64.livePicture(), c64.wholePicture()];
+  for (let step = 0; step < 3; step++) c64.stepInstruction();
+  assert.equal(c64.back(3), 3);
+  assert.deepEqual(c64.livePicture(), live);
+  assert.deepEqual(c64.wholePicture(), whole);
+  // Without a whole picture on the way there, it is the picture as it is.
+  c64.press("A");
+  c64.run(100);
+  c64.back();
+  assert.deepEqual(c64.wholePicture(), c64.livePicture());
+});
+
+test("keeps as many copies as asked, or none", () => {
+  const c64 = running(...CALLING);
+  assert.equal(c64.mostCopies, 120);
+  assert.equal(c64.cyclesPerCopy, c64.cyclesPerSecond);
+  c64.mostCopies = 3;
+  c64.cyclesPerCopy = 1000;
+  c64.run(10_000);
+  const { copies } = c64;
+  assert.equal(copies.length, 3);
+  assert.equal(copies[2] - copies[1], 1000);
+  c64.mostCopies = 0;
+  assert.equal(c64.canGoBack, false);
+  c64.run(5000);
+  assert.equal(c64.back(), 0);
+  assert.equal(c64.copies.length, 0);
+});
+
+test("copies stay within their limit of memory", () => {
+  const c64 = running(...CALLING);
+  c64.cyclesPerCopy = 5000;
+  const before = memory.buffer.byteLength;
+  c64.run(200 * 5000);
+  const full = memory.buffer.byteLength;
+  assert.equal(c64.copies.length, 120);
+  assert.ok(full - before < 30_000_000, `${full - before} bytes`);
+  for (let key = 0; key < 500; key++) {
+    if (key % 2) c64.release("A");
+    else c64.press("A");
+    c64.run(100);
+  }
+  assert.equal(c64.copies.length, 120);
+  assert.equal(memory.buffer.byteLength, full);
+});
+
+test("starting something new forgets the past, and so does a copy", () => {
+  const c64 = running(...CALLING);
+  c64.run(100);
+  const copy = c64.clone();
+  assert.equal(copy.canGoBack, false);
+  copy.stepInstruction();
+  copy.stepInstruction();
+  assert.ok(copy.back(100) <= 2);
+  c64.loadProgram(programs()[0].prg);
+  assert.equal(c64.canGoBack, false);
 });
 
 test("tells code from data, and learns from what runs", () => {

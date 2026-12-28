@@ -184,12 +184,33 @@ export class Input {
 
   /** Let go of everything now, and forget what was waiting. */
   releaseAll(): void {
+    this.#forget();
+    this.#holding.clear();
+    for (const target of [...this.#holds.keys()]) this.#drop(target);
+  }
+
+  /**
+   * The C64 has gone back to an earlier time, and to the keys it had then. This
+   * leaves those alone, and remembers only what people still hold.
+   */
+  goBack(cycles: number): void {
+    this.#forget();
+    for (const [target, hold] of this.#holds) {
+      if (hold.by.size === 0) this.#holds.delete(target);
+      else hold.since = cycles;
+    }
+  }
+
+  /** Press what people hold on a C64 that has nothing pressed. */
+  pressAgain(): void {
+    for (const target of this.#holds.keys()) this.#apply(target, true);
+  }
+
+  #forget(): void {
     this.#waiting = [];
     this.#typedAt = -Infinity;
     this.#shiftWentDown = -Infinity;
     this.#cameUp.clear();
-    this.#holding.clear();
-    for (const target of [...this.#holds.keys()]) this.#drop(target);
   }
 
   #targets(event: KeyPress): Target[] {

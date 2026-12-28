@@ -120,6 +120,17 @@ export function commands(machine: Machine): Command[] {
       },
     },
     {
+      name: "back", summary: "Go back one instruction or several",
+      optional: [count("instructions")],
+      run([text], { say }) {
+        const wanted = readCount(text, 1);
+        const went = machine.back(wanted);
+        if (went === 0 && wanted > 0) throw new Error("There is nothing further back.");
+        if (went < wanted) say(`Went back ${went}, which is as far as it goes.`);
+        return registers(machine);
+      },
+    },
+    {
       name: "continue", short: "c", summary: "Carry on. The prompt comes straight back",
       run(_, { say }) {
         if (machine.lockedUp) throw new Error("The processor has locked up. Use jump or reset to free it.");

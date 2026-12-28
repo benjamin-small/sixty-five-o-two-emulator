@@ -101,6 +101,12 @@ one step, `out` to finish the one you are in, and `until <address>` to run to a
 place. `calls` shows which calls led to where you are. `step` and `tick` with a
 count stop early at a breakpoint.
 
+`back` undoes the last instruction, and `back 100` the last hundred. Everything is as
+it was then, changes of your own included. It works by keeping copies of the machine,
+one for each second of a C64's time and one after each change you make. `--copies`
+says how many to keep, 120 unless you say, at up to 0.2 MB each. With `--copies 0`
+there is no going back.
+
 It also reads commands from a pipe. The web page has the same commands and a few
 more in its [console](console.md).
 

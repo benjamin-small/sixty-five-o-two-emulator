@@ -67,6 +67,7 @@ To pause at a line, click beside it. By keyboard, Tab to the code, move with the
 arrow keys and press B. **Keys** lists the rest, some of which work even while
 playing. By touch, choose the line and press **Pause here**. The
 code stays where you scrolled to until you press **Follow** or it pauses.
+**Back** goes to before the last instruction, as often as you like.
 **Breakpoints** lists them all, and adds ones that wait for a byte or a condition.
 
 [Finding a bug on the page](../../docs/debugging.md) goes through one from start to

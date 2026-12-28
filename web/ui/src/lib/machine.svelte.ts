@@ -113,6 +113,8 @@ export class Machine {
   romNames: Partial<Record<RomName, string>> = $state.raw({});
   /** The C64 can't start with some of those yet, so it isn't using them. */
   romsWaiting = $state(false);
+  /** Whether there is an earlier moment to step back to. */
+  canGoBack = $state(true);
   /** Update panels gently, for people who ask for less motion. */
   calm = $state(false);
 
@@ -139,6 +141,8 @@ export class Machine {
   /** Cycles already run that aren't due yet. */
   #ahead = 0;
   #measuredAt = 0;
+  /** It went back, so the keys that are down are the ones from then. */
+  #hasOldKeys = false;
 
   constructor(time: () => number = () => performance.now()) {
     this.#time = time;
@@ -258,6 +262,9 @@ export class Machine {
 
     if (this.c64) this.input.releaseAll();
     if (launch === this.#launch) c64.breakpoints = this.c64.breakpoints;
+    // The browser may keep the old one for a while, and these are large.
+    if (this.c64) this.c64.mostCopies = 0;
+    this.#hasOldKeys = false;
     this.c64 = c64;
     this.#launch = launch;
     this.#roms = roms;
@@ -313,7 +320,14 @@ export class Machine {
     this.#clock.restart();
     this.#ahead = 0;
     this.running = !this.lockedUp;
-    if (this.running) this.stop = null;
+    if (!this.running) return;
+    this.stop = null;
+    if (this.#hasOldKeys) {
+      this.c64.releaseAllKeys();
+      this.c64.change({ joystick2: { up: false, down: false, left: false, right: false, fire: false } });
+      this.input.pressAgain();
+      this.#hasOldKeys = false;
+    }
   }
 
   /**
@@ -334,6 +348,37 @@ export class Machine {
       this.#checkStop(result);
     }
     this.#showStep();
+  }
+
+  /**
+   * Pause, then go back an instruction or several, to exactly how things were.
+   * Returns how many, which is 0 if there is nothing further back.
+   */
+  back(count = 1): number {
+    this.#halt();
+    const went = this.c64.back(count);
+    if (went > 0) {
+      this.stop = null;
+      this.lockedUp = false;
+      this.input.goBack(this.c64.cpu.cycles);
+      this.#hasOldKeys = true;
+      this.#afterRunning();
+      this.#glowAgain();
+    }
+    this.#lookNow();
+    return went;
+  }
+
+  /** Light what ran just before now, the last instruction brightest. */
+  #glowAgain(): void {
+    const recent = this.c64.recentCycles(256);
+    const last = recent.findLastIndex(({ is_opcode_fetch }) => is_opcode_fetch);
+    for (const glow of [this.glow, this.heat]) {
+      glow.clear();
+      glow.light(countsOf(recent.slice(0, last)));
+      glow.fade(STEP_FADE_MS);
+      glow.light(countsOf(recent.slice(last)));
+    }
   }
 
   /** Pause, then run one instruction, or a whole routine if it calls one. */
@@ -592,6 +637,7 @@ export class Machine {
       where: this.names.whereIs(at, c64.regions()),
       last: c64.recentCycles(1)[0],
     };
+    this.canGoBack = this.running || c64.canGoBack;
     if (this.running) this.#fade(now - this.#lookedAt);
     const counts = { fetches: c64.fetches(), reads: c64.reads(), writes: c64.writes() };
     for (const glow of [this.glow, this.heat]) glow.light(counts);
@@ -615,4 +661,14 @@ export class Machine {
   #paint(panels: boolean): void {
     for (const painter of this.#painters) painter(panels);
   }
+}
+
+/** How often some bus cycles used each address, as the C64 counts them. */
+function countsOf(cycles: BusCycle[]) {
+  const none = () => new Uint32Array(0x10000);
+  const counts = { fetches: none(), reads: none(), writes: none() };
+  for (const { address, is_write, is_opcode_fetch, stalled } of cycles) {
+    if (!stalled) counts[is_write ? "writes" : is_opcode_fetch ? "fetches" : "reads"][address]++;
+  }
+  return counts;
 }

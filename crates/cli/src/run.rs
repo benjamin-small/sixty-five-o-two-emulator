@@ -58,7 +58,7 @@ pub fn step_until(machine: &mut dyn Machine, end: u64) {
 /// Whether the instruction that just ran from `previous` jumped to itself and
 /// will do so forever. Reaching the same address twice isn't enough: an RTS
 /// can return to itself and go somewhere else the next time.
-pub fn is_endless_loop(target: &Target, previous: Option<u16>) -> bool {
+pub fn is_endless_loop<M: Machine + ?Sized>(target: &Target<M>, previous: Option<u16>) -> bool {
     let machine = &target.machine;
     machine.cpu().next_instruction().is_some_and(|pc| {
         let opcode = machine.disassemble(pc).opcode;
