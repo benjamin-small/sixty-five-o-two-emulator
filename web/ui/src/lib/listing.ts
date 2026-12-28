@@ -28,12 +28,17 @@ export function listing(
   const has = (lines: Line[]) => lines.some(({ address }) => address === at);
   let lines = previous === null ? [] : c64.disassemble(previous, rows);
   if (!has(lines)) lines = c64.disassemble(startBefore(c64, names, at, Math.floor(rows / 2)), rows);
-  return lines.map(({ address, bytes, text }) => ({
+  return lines.map((line) => named(line, names));
+}
+
+/** An instruction with its label, and names in place of addresses. */
+export function named({ address, bytes, text }: Line, names: Names): ListingLine {
+  return {
     address,
     label: names.at(address),
     bytes,
     text: names.inProgram(address) ? withNames(text, names) : text,
-  }));
+  };
 }
 
 /**

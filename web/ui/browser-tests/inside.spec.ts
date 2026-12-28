@@ -306,7 +306,7 @@ test.describe("for everyone", () => {
       const controls = await page.evaluate(() => {
         const all = [...document.querySelectorAll<HTMLElement>("button, input, a, summary, [tabindex='0']")];
         return all
-          .filter((control) => control.checkVisibility() && control.tabIndex >= 0)
+          .filter((control) => control.checkVisibility({ visibilityProperty: true }) && control.tabIndex >= 0)
           .map((control) => {
             const labels = (control as HTMLInputElement).labels;
             const name = control.getAttribute("aria-label") ?? control.textContent;

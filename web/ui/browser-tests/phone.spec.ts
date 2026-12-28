@@ -57,3 +57,19 @@ test("a screen reader can press the buttons, which only sends a click", async ({
   const LEFT = 3;
   await expect.poll(() => variable(page, "heading")).toBe(LEFT);
 });
+
+test("the console fits, with tables that don't wrap", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Console" }).click();
+  const shown = page.locator(".xterm-rows");
+  await expect(shown).toContainText("Try:");
+  await page.keyboard.type("hot | head 5");
+  await page.keyboard.press("Enter");
+  await expect(shown).toContainText("percent");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const top = (name: string) => page.getByRole("button", { name, exact: true }).evaluate((button) => button.getBoundingClientRect().top);
+  // The header is two lines: what runs and About, then the views and this.
+  expect(await top("About")).toBeLessThan(await top("Console"));
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("region", { name: "Console" })).toBeHidden();
+});

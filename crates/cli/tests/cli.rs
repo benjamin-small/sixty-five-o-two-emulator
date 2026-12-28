@@ -406,3 +406,52 @@ fn trace_leaves_out_instructions_an_interrupt_put_off() {
     assert_eq!(ours.len(), once.len());
     assert!(ours.len() >= 10_000);
 }
+
+/// The web page's console has the same commands, and its tests read the same
+/// session, so that what people learn in one works in the other.
+#[test]
+fn debug_answers_as_in_the_session_shared_with_the_web_page() {
+    let session = include_str!("debug-session.txt").replace('\r', "");
+    let commands: Vec<&str> = session
+        .lines()
+        .filter_map(|line| line.strip_prefix("> "))
+        .collect();
+    let output = emu6502(
+        &["debug", &fibonacci(), "--machine", "c64"],
+        &(commands.join("\n") + "\n"),
+    );
+    let output = String::from_utf8(output.stdout).unwrap();
+    let replies = output.split("\n> ").skip(1);
+    let answers: String = commands
+        .iter()
+        .zip(replies)
+        .map(|(command, reply)| format!("> {command}\n{reply}\n"))
+        .collect();
+    assert_eq!(answers, session);
+}
+
+#[test]
+fn debug_continues_from_a_breakpoint_while_the_video_chip_has_the_bus() {
+    // $C000: INC $FB; BIT $FB; JMP $C000. That takes 11 cycles, which don't
+    // divide a line of the screen, so stops land on every part of one.
+    let file = std::env::temp_dir().join(format!("emu6502-{}-bus.prg", std::process::id()));
+    std::fs::write(
+        &file,
+        [0x00, 0xC0, 0xE6, 0xFB, 0x24, 0xFB, 0x4C, 0x00, 0xC0],
+    )
+    .unwrap();
+    let commands = "poke fb 0\nbreak c000\n".to_owned() + &"continue\n".repeat(3000) + "mem fb 1\n";
+    let output = emu6502(
+        &["debug", file.to_str().unwrap(), "--machine", "c64"],
+        &commands,
+    );
+    std::fs::remove_file(&file).unwrap();
+    let output = String::from_utf8(output.stdout).unwrap();
+    // 3000 is $0BB8. The first stop comes after one time round, as it starts
+    // there.
+    assert!(
+        output.contains("\n> 00FB  B8 "),
+        "{}",
+        &output[output.len() - 200..]
+    );
+}

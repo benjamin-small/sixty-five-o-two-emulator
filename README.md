@@ -79,6 +79,8 @@ let border = &mut c64.vic.registers[0x20]; // change a chip directly
 From JavaScript, [`crates/wasm`](crates/wasm) gives the same access. On the web
 page, the running machine is called `c64` in the browser's developer console,
 and the Inside view shows and changes registers and memory without any code.
+The page also has [a console of its own](docs/console.md), where you can type
+`poke lives 9` in the middle of a game.
 
 ## How it fits together
 

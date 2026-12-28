@@ -101,7 +101,42 @@ it is opened, turns off its file storage and gives it our commands.
 in the other. In the page they also return structured values, so results can be
 filtered and sorted, and they accept a routine's or variable's name wherever an
 address goes. Addresses are typed `d020`, not `$D020`, because the console reads
-`$` as the start of a variable. The command says so if someone tries it.
+`$` as the start of a variable. It rejects `$d020` itself, before a command could
+explain, so the console says how to type addresses when it opens.
+
+| Command | What it does | In `debug` |
+|---|---|---|
+| `step [count]`, `s` | Pause and run instructions | yes |
+| `tick [count]`, `t` | Pause and run clock cycles, listing each | yes |
+| `continue`, `c` | Carry on | yes |
+| `pause` | Pause | no |
+| `jump <address>`, `j` | Carry on from another address | yes |
+| `reset` | Press the C64's reset button, which leads to its prompt | yes |
+| `regs`, `r` | Registers, flags and the next instruction | yes |
+| `mem <address> [count]`, `m` | Memory | yes |
+| `dis [address] [count]`, `d` | Assembly, from the next instruction if no address is given | yes |
+| `stack` | What is on the stack | yes |
+| `hot` | Routines by their share of the time | no |
+| `names [text]` | Routines and variables with their addresses | no |
+| `set <name> <value>` | Change a register or flag | yes |
+| `poke <address> <byte>...` | Change memory | yes |
+| `break [address]`, `b` | Pause at an address, or list what will pause it | yes |
+| `watch <address>` | Pause when a byte changes | no |
+| `delete <address>` | Stop pausing for it | yes |
+
+Tab completes commands and names. `help` is the console's own. There are no
+commands for what the page has buttons for: speed, views, opening files and
+starting the game again.
+
+**Where the console differs from `debug`.** `continue` returns at once, so people
+can look around and change things as the game plays. When it pauses for `break`
+or `watch`, a line above the prompt says why. Changing something doesn't pause
+the game, unlike a change in a panel, so `poke lives 9` works in the middle of a
+chase.
+
+**`watch` runs one instruction at a time** and compares the byte after each, using
+the public API. On a fast Mac, outside a browser, that is about 11 times as fast
+as a C64. The slowed-down speed test has to cover it too.
 
 **Look.** One sans-serif typeface, with a monospaced one for numbers, from fonts
 already on the computer. Warm neutrals in light mode, slate in dark mode,

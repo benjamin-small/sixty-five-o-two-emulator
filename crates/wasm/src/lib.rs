@@ -173,7 +173,9 @@ impl JsC64 {
             if done(&self.c64, stalled) {
                 break;
             }
-            if has_breakpoints && self.at_breakpoint() {
+            // A paused processor hasn't arrived anywhere. It is still where it
+            // was, perhaps at the breakpoint we are moving on from.
+            if has_breakpoints && !stalled && self.at_breakpoint() {
                 stop = "breakpoint";
                 break;
             }

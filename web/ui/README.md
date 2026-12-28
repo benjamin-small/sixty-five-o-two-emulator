@@ -36,6 +36,7 @@ pnpm test:browser   # the real page, in three browsers
 | `src/lib/input.ts` | Keys and touches into a joystick and C64 keys |
 | `src/lib/views.ts` | Which panels each view has, and where. Add a view here. |
 | `src/lib/page.svelte.ts` | The view and the bytes someone is looking at |
+| `src/lib/console.ts` | The console's commands. Add one here. |
 | `src/lib/names.ts` | Addresses into routine names, and back |
 | `src/lib/listing.ts` | The code around the current instruction |
 | `src/lib/profile.ts` | Which routines are busiest |
@@ -60,6 +61,14 @@ bytes, move with the arrow keys, and type the new value.
 To add a panel, write a component that takes `machine`, add its name to
 `PanelName`, place it in a view, and draw it in `App.svelte`. If it shows a lot
 to read, have it follow `machine.steady`, which changes at a readable pace.
+
+## The console
+
+[The console's guide](../../docs/console.md) covers using it. Each command is one
+entry in `commands` in `src/lib/console.ts`. If `emu6502 debug` has it too, add
+it to `crates/cli/tests/debug-session.txt`, which both are tested against.
+
+It is a separate download, fetched when someone first opens it.
 
 In the browser's developer console, `c64` is the running machine. Try
 `c64.busWrite(0xD020, 2)` for a red border, or see

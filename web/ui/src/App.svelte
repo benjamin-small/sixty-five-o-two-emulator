@@ -5,6 +5,7 @@
   import Bus from "./components/Bus.svelte";
   import Bytes from "./components/Bytes.svelte";
   import Code from "./components/Code.svelte";
+  import Console from "./components/Console.svelte";
   import Controls from "./components/Controls.svelte";
   import MemoryMap from "./components/MemoryMap.svelte";
   import MemoryRibbon from "./components/MemoryRibbon.svelte";
@@ -27,6 +28,8 @@
   const wide = $derived(roomy.current && page.view !== "play");
   let picker: Picker;
   let about: About;
+  let consoleButton: HTMLButtonElement;
+  let consoleOpen = $state(false);
   let dropping = $state(false);
 
   $effect(() => {
@@ -46,6 +49,16 @@
   });
 
   onMount(() => screen.focus());
+
+  function closeConsole() {
+    consoleOpen = false;
+    consoleButton.focus();
+  }
+
+  // The screen and the notices make room for the console.
+  $effect(() => {
+    document.documentElement.classList.toggle("console-open", consoleOpen);
+  });
 
   // Keep the address in step, so that it can be shared or reloaded.
   $effect(() => {
@@ -93,6 +106,11 @@
       <button aria-pressed={page.view === id} onclick={() => (page.view = id as ViewId)}>{name}</button>
     {/each}
   </div>
+  <button
+    class="toggle"
+    bind:this={consoleButton}
+    aria-expanded={consoleOpen}
+    onclick={() => (consoleOpen = !consoleOpen)}>Console</button>
   <button class="about" onclick={() => about.open()} aria-haspopup="dialog">About</button>
 </header>
 
@@ -131,6 +149,7 @@
   {/if}
 </main>
 
+<Console {machine} open={consoleOpen} onclose={closeConsole} />
 <Notices {machine} />
 <Picker bind:this={picker} {machine} onstart={() => screen.focus()} />
 <About bind:this={about} />
@@ -178,6 +197,10 @@
     border-color: var(--line);
   }
 
+  .toggle[aria-expanded="true"] {
+    background: var(--sunken);
+  }
+
   .views button[aria-pressed="true"] {
     border-color: var(--line);
     background: var(--surface);
@@ -195,10 +218,15 @@
       margin-left: auto;
     }
 
+    /* A second line for these two. */
     .views {
       order: 1;
-      flex-basis: 100%;
+      flex: 1 1 60%;
       margin: 0;
+    }
+
+    .toggle {
+      order: 2;
     }
 
     .views button {

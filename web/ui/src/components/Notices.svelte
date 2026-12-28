@@ -47,7 +47,7 @@
   .notices {
     position: fixed;
     z-index: 1;
-    inset: auto 1rem 1rem;
+    inset: auto 1rem calc(var(--console) + 1rem);
     display: grid;
     justify-items: center;
     pointer-events: none;

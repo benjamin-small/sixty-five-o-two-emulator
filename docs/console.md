@@ -1,0 +1,114 @@
+# The console
+
+The web page has a console for looking inside the C64 while it runs, and for
+changing it. Press **Console** at the top of
+[the page](https://benjamin-small.github.io/sixty-five-o-two-emulator/), in any
+view. It is
+[browser-terminal](https://www.npmjs.com/package/@benjamin-small/browser-terminal)
+with commands for the C64 added.
+
+Escape closes it. Everything is still there when you open it again.
+
+## Try it on Pellet Eater
+
+Start a game first: click the screen and press Space.
+
+**Give yourself nine lives.** `lives` is the name the game's source gives to a
+byte of memory. The game doesn't even pause.
+
+```
+poke lives 9
+```
+
+**Make the owls harmless.** `check_caught` is the routine that sees whether an
+owl has you. `60` is the instruction RTS, "return", so now it returns before
+looking. Put back `a5` to undo it.
+
+```
+poke check_caught 60
+```
+
+**Stop when something happens.** `bank_pellets` runs when the hamster reaches
+its nest. This pauses the game there:
+
+```
+❯ break bank_pellets
+Will pause at 09AC (bank_pellets).
+Paused at 09AC (bank_pellets): LDX cheeks
+```
+
+Now look around. `stack` shows how it got there, `dis` shows what comes next,
+and `step` runs one instruction. When you have seen enough:
+
+```
+delete bank_pellets
+continue
+```
+
+**Find out what changes something.** Which code fills the hamster's cheeks?
+
+```
+❯ watch cheeks
+Will pause when 000F (cheeks) changes from 02.
+Paused: 000F (cheeks) changed from 02 to 03 by INC cheeks, at 0FC3 (in arrive).
+```
+
+So it is a routine called `arrive`. You can read it in
+[the game's source](../roms/pellet-eater).
+
+**See where the time goes.**
+
+```
+❯ hot | head 5
+┌────────────────┬─────────┐
+│ routine        │ percent │
+├────────────────┼─────────┤
+│ draw_column    │    22.8 │
+│ show_actors    │    18.8 │
+│ copy_behind    │    16.9 │
+│ wait_for_frame │    16.5 │
+│ copy_character │    11.8 │
+└────────────────┴─────────┘
+```
+
+Broke something? The page's **Restart** button starts the game afresh. It keeps
+your breakpoints and watches.
+
+## Commands
+
+Several have a one-letter short form, shown in brackets.
+
+| Command | What it does |
+|---|---|
+| `step [count]` (`s`) | Pause, then run one instruction or several |
+| `tick [count]` (`t`) | Pause, then run one clock cycle or several, and list them |
+| `continue` (`c`) | Carry on. You can keep typing while it runs |
+| `pause` | Pause |
+| `jump <address>` (`j`) | Carry on from another address |
+| `reset` | Press the C64's reset button, which leads to its prompt |
+| `regs` (`r`) | Registers, flags and the next instruction |
+| `mem <address> [count]` (`m`) | Memory, 64 bytes unless you say |
+| `dis [address] [count]` (`d`) | Assembly, 10 instructions unless you say |
+| `stack` | What is on the stack, last thing pushed first |
+| `hot` | Routines by their share of the time |
+| `names [text]` | Routines and variables, or those with some text in their name |
+| `set <name> <value>` | Change `a`, `x`, `y`, `sp` or `pc`, or a flag: `n`, `v`, `d`, `i`, `z`, `c` |
+| `poke <address> <byte>...` | Change memory, one byte or several in a row |
+| `break [address]` (`b`) | Pause at an address, or list what will pause it |
+| `watch <address>` | Pause when a byte changes, and say what changed it |
+| `delete <address>` | Stop pausing for an address |
+
+`help` lists these and the console's own commands, and `help watch` explains
+one.
+
+- **Addresses and bytes** are hexadecimal, without a `$`: type `d020`, not
+  `$d020`. To the console, `$` starts a variable. Counts are ordinary numbers.
+- **Names** work wherever an address does, and Tab finishes them. Only the
+  page's own programs have names; for others, use addresses.
+- **Results are tables**, so the console's filters work on them. For example,
+  `names | filter {|n| $n.kind == 'variable'}` lists only the variables.
+- **Changes don't pause the game.** Changing a value in one of the page's panels
+  does.
+
+The [command line tool](cli.md#debug) has most of the same commands in
+`emu6502 debug`, and they mean the same there.
