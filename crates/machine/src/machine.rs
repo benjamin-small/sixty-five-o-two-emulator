@@ -103,6 +103,14 @@ pub trait Machine {
     /// Write as the processor would, side effects included.
     fn bus_write(&mut self, address: u16, value: u8);
 
+    /// Whether what `peek` shows at an address can change without the processor
+    /// writing to that very address: a chip's register, or memory that can be
+    /// switched for other memory. A debugger has to keep looking at those.
+    fn can_change_by_itself(&self, address: u16) -> bool {
+        let _ = address;
+        false
+    }
+
     /// The machine's memory areas, in address order.
     fn regions(&self) -> &[Region];
     /// What the processor has been touching.
@@ -194,6 +202,20 @@ pub trait Machine {
         });
         let finished = self.screen()?.frame != frame;
         Some(if finished { Stop::FrameDone } else { stop })
+    }
+
+    /// Where the instruction in progress began, or the one about to begin. The
+    /// program counter has already moved on partway through one.
+    ///
+    /// It is found in the recent cycles, so it needs activity recording on.
+    fn current_instruction(&self) -> u16 {
+        let cpu = self.cpu();
+        if cpu.is_between_instructions() || cpu.current.servicing.is_some() {
+            return cpu.pc;
+        }
+        let mut recent = self.activity().recent.iter().rev();
+        let fetch = recent.find(|cycle| cycle.is_opcode_fetch);
+        fetch.map_or(cpu.pc, |cycle| cycle.address)
     }
 
     /// The instruction at an address, ready to print.

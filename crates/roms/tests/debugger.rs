@@ -1,0 +1,140 @@
+//! The debugger, on real programs.
+
+use emu6502_c64::machine::{Breakpoint, CallKind, Cause, Debugger, Goal, Pause, Touch, When};
+use emu6502_c64::{Key, Machine, C64};
+use emu6502_roms::{open_roms, Program, MICROSOFT_BASIC, PELLET_EATER, TURNIP_PATROL};
+
+/// Longer than any routine here takes, other than those that never return.
+const PLENTY: u64 = 1_000_000;
+
+/// A program that is busy, with a debugger that saw it get there.
+fn busy(program: &Program) -> (C64, Debugger) {
+    let mut c64 = C64::new(open_roms());
+    let mut debugger = Debugger::default();
+    c64.load_program(program.prg).unwrap();
+    debugger.run(&mut c64, 2_000_000);
+    if program.id == "basic" {
+        for key in [Key::R, Key::U, Key::N, Key::Return] {
+            c64.keyboard.press(key);
+            debugger.run(&mut c64, 80_000);
+            c64.keyboard.release(key);
+            debugger.run(&mut c64, 80_000);
+        }
+    }
+    (c64, debugger)
+}
+
+struct Score {
+    calls: usize,
+    over: usize,
+    out: usize,
+}
+
+/// Step over and out of many calls, on copies, and count how many end just
+/// after the call.
+fn score(program: &Program) -> Score {
+    let (mut c64, mut debugger) = busy(program);
+    c64.activity.enabled = false;
+    let mut score = Score {
+        calls: 0,
+        over: 0,
+        out: 0,
+    };
+    let mut passed = 0;
+    while score.calls < 400 {
+        debugger.goal = Some(Goal::Instruction);
+        debugger.run(&mut c64, 256);
+        for call in &debugger.calls {
+            let is_call = c64.peek(call.from) == 0x20;
+            assert!(is_call || call.kind != CallKind::Subroutine, "{call:?}");
+        }
+        let Some(at) = c64.cpu.next_instruction() else {
+            continue;
+        };
+        if c64.peek(at) != 0x20 {
+            continue;
+        }
+        // A number that has nothing to do with how often the programs loop.
+        passed += 1;
+        if passed % 137 != 0 {
+            continue;
+        }
+        score.calls += 1;
+        let after = Some(at + 3);
+
+        let (mut copy, mut stepping) = (c64.clone(), debugger.clone());
+        let (_, pause) = stepping.step_over(&mut copy, PLENTY);
+        score.over += usize::from(pause == Pause::Arrived && copy.cpu.next_instruction() == after);
+
+        let (mut copy, mut stepping) = (c64.clone(), debugger.clone());
+        stepping.run_to(&mut copy, c64.disassemble(at).operand, PLENTY);
+        let (_, pause) = stepping.step_out(&mut copy, PLENTY).unwrap();
+        score.out += usize::from(pause == Pause::Arrived && copy.cpu.next_instruction() == after);
+    }
+    score
+}
+
+#[test]
+fn steps_over_and_out_in_the_games() {
+    for program in [&PELLET_EATER, &TURNIP_PATROL] {
+        let Score { calls, over, out } = score(program);
+        assert_eq!((over, out), (calls, calls), "{}", program.id);
+    }
+}
+
+#[test]
+fn steps_over_and_out_in_basic() {
+    let Score { calls, over, out } = score(&MICROSOFT_BASIC);
+    assert_eq!(over, calls);
+    // A few of its routines drop their return address and go elsewhere.
+    assert!(out * 100 >= calls * 97, "{out} of {calls}");
+}
+
+#[test]
+fn a_debugger_changes_nothing_about_a_game() {
+    let (mut watched, mut debugger) = busy(&TURNIP_PATROL);
+    let mut plain = watched.clone();
+    // Every sprite and character on the screen, and all the chips.
+    debugger.add(Breakpoint {
+        last: 0xD02E,
+        ..Breakpoint::new(0xD000, When::Changed)
+    });
+    let end = plain.cpu.cycles + 100_000;
+    while watched.cpu.cycles < end {
+        let left = end - watched.cpu.cycles;
+        debugger.run(&mut watched, left);
+    }
+    plain.run_cycles(100_000);
+    assert_eq!(plain, watched);
+}
+
+#[test]
+fn says_what_pulled_up_a_turnip() {
+    let (mut c64, mut debugger) = busy(&TURNIP_PATROL);
+    let at = |name: &str| TURNIP_PATROL.address_of(name).unwrap();
+    debugger.add(Breakpoint::new(at("take_turnip"), When::Run));
+    let (_, pause) = debugger.run(&mut c64, 60_000_000);
+    assert!(matches!(pause, Pause::Reached { .. }));
+    let callers: Vec<u16> = debugger.calls.iter().map(|call| call.to).collect();
+    let expected = ["run_mode", "move_raiders", "move_raider", "take_turnip"].map(at);
+    assert_eq!(callers, expected);
+}
+
+#[test]
+fn notices_the_video_chip_changing_its_own_line() {
+    let (mut c64, mut debugger) = busy(&PELLET_EATER);
+    debugger.add(Breakpoint::new(0xD012, When::Changed));
+    let line = c64.peek(0xD012);
+    let (_, pause) = debugger.run(&mut c64, 1_000);
+    let touch = Touch {
+        address: 0xD012,
+        from: line,
+        to: line.wrapping_add(1),
+    };
+    let expected = Pause::Touched {
+        breakpoint: 0,
+        touch,
+        by: Cause::Hardware,
+    };
+    assert_eq!(pause, expected);
+}

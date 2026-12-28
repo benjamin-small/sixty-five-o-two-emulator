@@ -291,6 +291,12 @@ impl Machine for C64 {
         self.unsupported = Unsupported::default();
     }
 
+    /// The processor port and the chips can, and so can any address where a
+    /// ROM or the chips may be switched in or out.
+    fn can_change_by_itself(&self, address: u16) -> bool {
+        matches!(address, 0..=1 | 0xA000..=0xBFFF | 0xD000..=0xFFFF)
+    }
+
     fn peek(&self, address: u16) -> u8 {
         if address < 2 {
             return match address {
