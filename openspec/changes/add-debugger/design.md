@@ -104,10 +104,18 @@ off, and pausing turns it on again.
 **Clicking the space beside a line adds a breakpoint.** That space is too small for a
 finger, and doesn't exist for a keyboard, so lines can also be chosen, with a button above
 for "Pause here" and "Run to here". With the code list focused, the arrow keys move, B
-adds a breakpoint and Enter follows a jump. Shortcuts work only there, so that they never
-take a key from the game or a screen reader.
+adds a breakpoint and Enter follows a jump.
 
-**No F5, F10 or F11.** Browsers and macOS use them, and F1 to F7 are C64 keys.
+**The keys work in the middle of a game.** Ctrl with `\`, `'` and `;` pauses, steps over
+and steps in, and with Shift and `;` steps out. The C64 ignores Ctrl, so they take nothing
+from the game, and they are the ones Chrome's own debugger has besides its F keys. Single
+letters work only with the code list focused, so that they never take a key from the game
+or a screen reader. Those that `emu6502 debug` has too mean the same there.
+
+**No F5, F10 or F11.** Browsers and macOS use them, and F1 to F8 are C64 keys.
+
+**The controls are at the top of every view**, so they stay put when the view changes. On
+a phone they stay under the screen, or the buttons for playing would be out of reach.
 
 **Inside becomes three columns.** Code is the widest and full height. The middle is where
 the processor is: registers, how it got here, and breakpoints. The right has a small

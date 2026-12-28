@@ -35,8 +35,13 @@ Each step starts with a failing test.
 - [ ] 3.3 The same in the command line, the JavaScript API, the console and the page
 - [ ] 3.4 The slowed-down speed test passes while copies are kept, and memory stays within the limit
 
-## 4. Check each one
+## 4. A pull request of its own: keys, and the controls at the top
 
-- [ ] 4.1 Run the validation commands in `AGENTS.md`
-- [ ] 4.2 Look at both views in every browser, at phone size, and with a screen reader's names
-- [ ] 4.3 A person has found something out with it
+- [x] 4.1 Keys that work anywhere, letters that work in the code, and a list of them
+- [x] 4.2 The controls at the top of every view, but under the screen on a phone
+
+## 5. Check each one
+
+- [ ] 5.1 Run the validation commands in `AGENTS.md`
+- [ ] 5.2 Look at both views in every browser, at phone size, and with a screen reader's names
+- [ ] 5.3 A person has found something out with it

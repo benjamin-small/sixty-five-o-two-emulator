@@ -6,6 +6,7 @@
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
   import { rowHeight } from "../lib/rows";
+  import { act, letterFor } from "../lib/shortcuts";
   import GoTo from "./GoTo.svelte";
 
   let { machine, page }: { machine: Machine; page: Page } = $props();
@@ -13,6 +14,7 @@
   const FEWEST = 10;
   const id = $props.id();
   let list: HTMLDivElement;
+  let goTo: GoTo;
   let height = $state(FEWEST * rowHeight());
   /** Whether a mouse is over the list. It stays still then, to be clicked. */
   let pointing = $state(false);
@@ -153,6 +155,12 @@
     said = machine.toggleBreakpoint(address) ? `Will pause at ${place}.` : `Will no longer pause at ${place}.`;
   }
 
+  /** Go somewhere, and on with the keys from there. */
+  function goToPlace(address: number) {
+    page.goToCode(address);
+    list.focus({ preventScroll: true });
+  }
+
   /** Go to the address that the chosen line names. */
   function followJump() {
     if (chosen === null) return;
@@ -184,11 +192,15 @@
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const steps: Record<string, number> = { ArrowUp: -1, ArrowDown: 1, PageUp: -down, PageDown: down };
     const now = layout.rowOf(at);
-    if (event.key in steps) choose(chosen !== null ? chosen + steps[event.key] : isInView(now) ? now : first);
+    const command = letterFor(event);
+    if (command) act(machine, command, event.repeat);
+    else if (event.key in steps) choose(chosen !== null ? chosen + steps[event.key] : isInView(now) ? now : first);
     else if (event.key === "Home") choose(0);
     else if (event.key === "End") choose(layout.rows - 1);
     else if (event.key === "Enter") followJump();
     else if (event.key.toLowerCase() === "b" && subject !== null) toggle(subject);
+    else if (event.key.toLowerCase() === "u" && chosen !== null && !machine.lockedUp) machine.runTo(subject!);
+    else if (event.key.toLowerCase() === "g") goTo.focus();
     else if (event.key === "Escape") page.follow();
     else return;
     event.preventDefault();
@@ -198,7 +210,7 @@
 <section class="panel" aria-label="Code">
   <div class="heading">
     <h2>Code</h2>
-    <GoTo {machine} label="Go to a line, by name or address" onplace={(address) => page.goToCode(address)} />
+    <GoTo bind:this={goTo} {machine} label="Go to a line, by name or address" onplace={goToPlace} />
     <button class="small arrow" aria-label="Back to where you were" title="Back to where you were"
       disabled={!page.canGoBack} onclick={() => page.goBack()}>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M13 8H3m4-4L3 8l4 4" /></svg>
@@ -236,7 +248,7 @@
     {onscroll}
     role="listbox"
     tabindex="0"
-    aria-label="All of memory as code. Arrow keys choose a line, Enter goes to the address it names, B makes it pause there."
+    aria-label="All of memory as code. Arrow keys choose a line, Enter goes to the address it names, B makes it pause there. The Keys button lists more."
     aria-activedescendant={rows.some(({ row }) => row === chosen) ? `${id}-${chosen}` : undefined}
     onclick={click}
     onkeydown={keyDown}

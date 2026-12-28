@@ -18,15 +18,23 @@ test("Inside shows everything there is to see", () => {
   }
 });
 
+test("the controls are across the top of every view", () => {
+  for (const view of Object.values(VIEWS)) {
+    expect(view.bar.flatMap((card) => card.panels)).toEqual(["controls"]);
+    expect(stacked(view, true)[0].panels).toEqual(["controls"]);
+    expect(stacked(view, true)[1].panels).toEqual(["screen"]);
+  }
+});
+
 test("stacked on a phone, the screen comes first and its controls next", () => {
   for (const id of Object.keys(VIEWS) as (keyof typeof VIEWS)[]) {
     const order = stacked(VIEWS[id]).flatMap((card) => card.panels);
     expect(order[0]).toBe("screen");
     expect([...order].sort()).toEqual(panels(id).sort());
   }
-  for (const id of ["split", "inside"] as const) {
+  for (const id of Object.keys(VIEWS) as (keyof typeof VIEWS)[]) {
     expect(stacked(VIEWS[id])[1].panels).toEqual(["controls"]);
-    expect(stacked(VIEWS[id])[2].panels).toEqual(["processor"]);
+    expect(stacked(VIEWS[id])[2].panels).toContain("processor");
   }
 });
 

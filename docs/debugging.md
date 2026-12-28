@@ -125,9 +125,26 @@ with a note that the branch after it is always taken.
   is being drawn, how fast a timer runs, and what may interrupt the processor.
 - **Busiest** shows which routines take the time.
 
-By keyboard, Tab to the code. The arrow keys, Page Up, Page Down, Home and End
-move, B adds a breakpoint or removes it, Enter goes where an instruction points,
-and Escape follows the processor again.
+## Keys
+
+These work anywhere on the page, even in the middle of a game:
+
+| Key | What it does |
+|---|---|
+| Ctrl+\ | Pause or resume |
+| Ctrl+' | Step over |
+| Ctrl+; | Step one instruction, into routines too |
+| Ctrl+Shift+; | Step out |
+
+Click the code or Tab to it, and letters work too, most of them the ones that
+[`emu6502 debug`](cli.md) has: **C** pauses or resumes, **S** steps, **O** steps over,
+**Shift+O** steps out, **T** is one clock cycle and **F** finishes the picture.
+**B** adds a breakpoint or removes it, **U** runs to the chosen line, and **G**
+goes to a name or address.
+
+The arrow keys, Page Up, Page Down, Home and End choose a line, Enter goes where
+it points, and Escape follows the processor again. The **Keys** button lists them
+all.
 
 The page's [console](console.md) has the same breakpoints and steps as commands,
 and so does [`emu6502 debug`](cli.md) in a terminal.

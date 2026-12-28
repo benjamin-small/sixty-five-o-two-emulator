@@ -1,0 +1,85 @@
+import type { Machine } from "./machine.svelte";
+
+/** What the buttons for running and stepping do. */
+export type Command = "run" | "over" | "instruction" | "out" | "cycle" | "frame";
+
+export interface Shortcut {
+  does: string;
+  command?: Command;
+  /** The key that works anywhere on the page, as people read it. */
+  anywhere?: string;
+  /** The key that works while the code has focus. */
+  inCode?: string;
+}
+
+/**
+ * Every key for the debugger, in the order the page lists them.
+ *
+ * Those that work anywhere have Ctrl, which the C64 ignores, so they work in
+ * the middle of a game. They are the ones Chrome's own debugger has besides the
+ * F keys, which browsers, macOS and the C64 already use. The letters work only
+ * in the code. Those that `emu6502 debug` has too mean the same there.
+ */
+export const SHORTCUTS: Shortcut[] = [
+  { does: "Pause or resume", command: "run", anywhere: "Ctrl+\\", inCode: "C" },
+  { does: "Step over: one instruction, or a whole routine", command: "over", anywhere: "Ctrl+'", inCode: "O" },
+  { does: "Step one instruction, into routines too", command: "instruction", anywhere: "Ctrl+;", inCode: "S" },
+  { does: "Step out of this routine", command: "out", anywhere: "Ctrl+Shift+;", inCode: "Shift+O" },
+  { does: "Step one clock cycle", command: "cycle", inCode: "T" },
+  { does: "Step to the end of the picture", command: "frame", inCode: "F" },
+  { does: "Add or remove a breakpoint", inCode: "B" },
+  { does: "Run to the chosen line", inCode: "U" },
+  { does: "Go to a name or address", inCode: "G" },
+  { does: "Choose a line", inCode: "Arrow keys" },
+  { does: "Go where the chosen line points", inCode: "Enter" },
+  { does: "Follow the processor again", inCode: "Escape" },
+];
+
+type KeyPress = Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "shiftKey" | "altKey" | "metaKey">;
+
+/** Where the keys are on a US keyboard, for those that lack them. */
+const PLACES: Record<string, string> = { Backslash: "\\", Quote: "'", Semicolon: ";" };
+
+/** What a key press anywhere on the page asks for. */
+export function commandFor(event: KeyPress): Command | null {
+  if (!event.ctrlKey || event.altKey || event.metaKey) return null;
+  let key: string | undefined = event.key;
+  // By place, unless that is a plain letter, as the browser may use it.
+  if (!Object.values(PLACES).includes(key)) key = /^[a-z0-9]$/i.test(key) ? undefined : PLACES[event.code];
+  return find("anywhere", `Ctrl+${event.shiftKey ? "Shift+" : ""}${key}`);
+}
+
+/** What a key press in the code asks of the processor. */
+export function letterFor(event: KeyPress): Command | null {
+  if (event.ctrlKey || event.altKey || event.metaKey) return null;
+  return find("inCode", `${event.shiftKey ? "Shift+" : ""}${event.key.toUpperCase()}`);
+}
+
+function find(kind: "anywhere" | "inCode", keys: string): Command | null {
+  return SHORTCUTS.find((it) => it[kind] === keys)?.command ?? null;
+}
+
+/** The key that does this anywhere, or else in the code. */
+export function keyFor(command: Command): string {
+  const { anywhere, inCode } = SHORTCUTS.find((it) => it.command === command)!;
+  return anywhere ?? `${inCode} in the code`;
+}
+
+/** The same key as assistive software wants it. */
+export function ariaKey(command: Command): string | undefined {
+  return SHORTCUTS.find((it) => it.command === command)!.anywhere?.replace("Ctrl", "Control");
+}
+
+/** Do what a button does. `held` is for when a key that is held down repeats. */
+export function act(machine: Machine, command: Command, held = false): void {
+  // Holding a key steps on and on, but doesn't pause a machine that is running
+  // or a step that isn't finished.
+  if (held && (command === "run" || machine.running)) return;
+  if (command === "run") {
+    if (machine.running) machine.pause();
+    else if (!machine.lockedUp) machine.resume();
+  } else if (command === "over") machine.stepOver();
+  else if (command === "out") {
+    if (!machine.stepOut()) machine.problem = "Nothing called this code, so there is nowhere to step out to.";
+  } else machine.step(command);
+}

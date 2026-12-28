@@ -9,6 +9,7 @@
   import Code from "./components/Code.svelte";
   import Console from "./components/Console.svelte";
   import Controls from "./components/Controls.svelte";
+  import Keys from "./components/Keys.svelte";
   import MemoryMap from "./components/MemoryMap.svelte";
   import MemoryRibbon from "./components/MemoryRibbon.svelte";
   import Notices from "./components/Notices.svelte";
@@ -22,6 +23,7 @@
   import Variables from "./components/Variables.svelte";
   import type { Machine } from "./lib/machine.svelte";
   import type { Page } from "./lib/page.svelte";
+  import { act, commandFor } from "./lib/shortcuts";
   import { stacked, VIEWS, type Card, type PanelName, type ViewId } from "./lib/views";
 
   let { machine, page }: { machine: Machine; page: Page } = $props();
@@ -31,8 +33,11 @@
   /** Whether there is room for columns. Otherwise everything stacks. */
   const roomy = new MediaQuery("(min-width: 64rem)");
   const wide = $derived(roomy.current && page.view !== "play");
+  /** Whether the controls fit above the screen, with the screen still in view. */
+  const barFits = new MediaQuery("(min-width: 40rem) and (min-height: 30rem)");
   let picker: Picker;
   let about: About;
+  let keys: Keys;
   let consoleButton: HTMLButtonElement;
   let consoleOpen = $state(false);
   let dropping = $state(false);
@@ -70,6 +75,15 @@
     if (location.hash !== page.address) history.replaceState(null, "", page.address);
   });
 
+  // Before the C64's screen or the console sees it.
+  function keyDown(event: KeyboardEvent) {
+    const command = commandFor(event);
+    if (!command || document.querySelector("dialog[open]")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    act(machine, command, event.repeat);
+  }
+
   function dragOver(event: DragEvent) {
     if (!event.dataTransfer?.types.includes("Files")) return;
     event.preventDefault();
@@ -90,6 +104,7 @@
 
 <svelte:window
   onhashchange={() => page.open(location.hash)}
+  onkeydowncapture={keyDown}
   ondragover={dragOver}
   ondragleave={(event) => {
     if (!event.relatedTarget) dropping = false;
@@ -123,7 +138,7 @@
   {#if name === "screen"}<Screen bind:this={screen} {machine} fit={wide} />
   {:else if name === "processor"}<Processor {machine} />
   {:else if name === "ribbon"}<MemoryRibbon {machine} />
-  {:else if name === "controls"}<Controls {machine} routines={page.view !== "play"} />
+  {:else if name === "controls"}<Controls {machine} routines={page.view !== "play"} onkeys={() => keys.open()} />
   {:else if name === "code"}<Code {machine} {page} />
   {:else if name === "breakpoints"}<Breakpoints {machine} {page} />
   {:else if name === "routines"}<Routines {machine} />
@@ -158,7 +173,7 @@
       {/each}
     </div>
   {:else}
-    {#each stacked(view) as card (card.panels.join())}{@render box(card)}{/each}
+    {#each stacked(view, barFits.current) as card (card.panels.join())}{@render box(card)}{/each}
   {/if}
 </main>
 
@@ -166,6 +181,7 @@
 <Notices {machine} />
 <Picker bind:this={picker} {machine} onstart={() => screen.focus()} />
 <About bind:this={about} />
+<Keys bind:this={keys} />
 
 {#if dropping}
   <div class="drop">Drop a .prg file to run it</div>

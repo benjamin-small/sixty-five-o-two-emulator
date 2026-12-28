@@ -1,0 +1,69 @@
+<script lang="ts">
+  import { SHORTCUTS } from "../lib/shortcuts";
+  import Dialog from "./Dialog.svelte";
+
+  let dialog: Dialog;
+
+  export function open() {
+    dialog.open();
+  }
+</script>
+
+{#snippet keys(text: string)}
+  {#each text.split("+") as key, index (index)}{#if index > 0}+{/if}<kbd>{key}</kbd>{/each}
+{/snippet}
+
+<Dialog bind:this={dialog} title="Debugger keys">
+  <p>The ones with Ctrl work anywhere, even in the middle of a game. The others work once you click the code or Tab to it.</p>
+  <table>
+    <thead>
+      <tr><th scope="col">What it does</th><th scope="col">Anywhere</th><th scope="col">In the code</th></tr>
+    </thead>
+    <tbody>
+      {#each SHORTCUTS as { does, anywhere, inCode } (does)}
+        <tr>
+          <th scope="row">{does}</th>
+          <td>{#if anywhere}{@render keys(anywhere)}{/if}</td>
+          <td>{#if inCode}{@render keys(inCode)}{/if}</td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+</Dialog>
+
+<style>
+  table {
+    border-collapse: collapse;
+  }
+
+  th,
+  td {
+    padding: 0.375rem 0.75rem 0.375rem 0;
+    border-top: 1px solid var(--line);
+    font-weight: inherit;
+    text-align: left;
+    vertical-align: baseline;
+  }
+
+  td {
+    white-space: nowrap;
+  }
+
+  thead th {
+    border: 0;
+    color: var(--muted);
+    font-size: var(--small);
+  }
+
+  kbd {
+    display: inline-block;
+    min-width: 1.5rem;
+    padding: 0 0.375rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--sunken);
+    font: inherit;
+    font-size: var(--small);
+    text-align: center;
+  }
+</style>
