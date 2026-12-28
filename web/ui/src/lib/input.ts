@@ -21,7 +21,15 @@ export interface Controls {
  * C64 programs look at the keys once a frame at best, so a quick tap would
  * often be missed. Each one is held for at least this long.
  */
-const SHORTEST_PRESS = 3 * 63 * 312;
+const FRAME = 63 * 312;
+const SHORTEST_PRESS = 3 * FRAME;
+/**
+ * How long a change needs before the next key goes down, so the C64 has read
+ * all its keys since. It reads them a column at a time, a little more often
+ * than once a frame.
+ */
+const SHORTEST_GAP = 2 * FRAME;
+const SHIFT: Target = "key LeftShift";
 
 const JOYSTICK: Record<string, Way> = {
   ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
@@ -53,9 +61,21 @@ interface Hold {
   since: number;
 }
 
+/** A press of a browser key that types something, waiting for its turn. */
+interface Press {
+  by: string;
+  targets: Target[];
+  /** Whether the browser key is up again already. */
+  over: boolean;
+}
+
 /**
  * Turns the browser's keys and the touch buttons into a joystick and C64 keys.
  * Times are the C64's clock cycles, so this works at any speed.
+ *
+ * Only one C64 key is down at a time, along with shift if it needs it, as the
+ * C64 misses keys that are down together. They can arrive together when someone
+ * types fast or the page stalls, so each waits its turn.
  */
 export class Input {
   #mode: Mode = "joystick";
@@ -63,6 +83,12 @@ export class Input {
   /** What each browser key is holding. It may have changed name since. */
   #holding = new Map<string, Target[]>();
   #controls: Controls;
+  #waiting: Press[] = [];
+  /** When the last key went down. */
+  #typedAt = -Infinity;
+  #shiftWentDown = -Infinity;
+  /** When each key last came up. */
+  #cameUp = new Map<Target, number>();
 
   constructor(controls: Controls) {
     this.#controls = controls;
@@ -83,7 +109,13 @@ export class Input {
     if (event.ctrlKey || event.metaKey || event.altKey) return false;
     const targets = this.#targets(event);
     if (targets.length === 0) return false;
-    if (!event.repeat) this.#hold(event.code, targets, cycles);
+    if (event.repeat) return true;
+    if (targets[0].startsWith("joystick ")) {
+      this.#hold(event.code, targets, cycles);
+    } else {
+      this.#waiting.push({ by: event.code, targets, over: false });
+      this.settle(cycles);
+    }
     return true;
   }
 
@@ -100,25 +132,37 @@ export class Input {
     this.#let(`touch ${way}`, cycles);
   }
 
-  /** Let go of whatever has been held long enough. Call this regularly. */
+  /**
+   * Let go of whatever has been held long enough, and press the next key that
+   * is waiting. Call this regularly.
+   */
   settle(cycles: number): void {
     for (const [target, hold] of this.#holds) {
-      if (hold.by.size === 0 && cycles >= hold.since + SHORTEST_PRESS) this.#drop(target);
+      if (hold.by.size > 0 || cycles < hold.since + SHORTEST_PRESS) continue;
+      this.#lift(target, cycles);
     }
+    this.#pressNext(cycles);
   }
 
-  /** Let go of the keys now, but not the touch buttons. */
+  /** Let go of the keys, but not the touch buttons. What was typed still arrives. */
   releaseKeys(): void {
+    for (const press of this.#waiting) press.over = true;
     for (const [by, targets] of this.#holding) {
       if (by.startsWith("touch ")) continue;
       this.#holding.delete(by);
       for (const target of targets) this.#holds.get(target)?.by.delete(by);
     }
-    for (const [target, hold] of this.#holds) if (hold.by.size === 0) this.#drop(target);
+    for (const [target, hold] of this.#holds) {
+      if (hold.by.size === 0 && target.startsWith("joystick ")) this.#drop(target);
+    }
   }
 
-  /** Let go of everything now. */
+  /** Let go of everything now, and forget what was waiting. */
   releaseAll(): void {
+    this.#waiting = [];
+    this.#typedAt = -Infinity;
+    this.#shiftWentDown = -Infinity;
+    this.#cameUp.clear();
     this.#holding.clear();
     for (const target of [...this.#holds.keys()]) this.#drop(target);
   }
@@ -132,6 +176,30 @@ export class Input {
     const typed = [...event.key].length === 1 ? keyForCharacter(event.key) : undefined;
     if (!typed) return [];
     return typed.shift ? ["key LeftShift", `key ${typed.key}`] : [`key ${typed.key}`];
+  }
+
+  #pressNext(cycles: number): void {
+    const next = this.#waiting[0];
+    if (!next || cycles < this.#typedAt + SHORTEST_PRESS) return;
+    // The last key comes up, even if it is still held. Shift can stay down.
+    const key = next.targets.at(-1)!;
+    for (const target of [...this.#holds.keys()]) {
+      const stays = target !== key && next.targets.includes(target);
+      if (target.startsWith("key ") && !stays) this.#lift(target, cycles);
+    }
+    // Shift changes first, or the C64 could see this key with the last one's.
+    if (next.targets.includes(SHIFT) && !this.#holds.has(SHIFT)) {
+      this.#holds.set(SHIFT, { by: new Set([next.by]), since: cycles });
+      this.#apply(SHIFT, true);
+      this.#shiftWentDown = cycles;
+    }
+    const cameUp = (target: Target) => this.#cameUp.get(target) ?? -Infinity;
+    if (cycles < Math.max(cameUp(key), cameUp(SHIFT), this.#shiftWentDown) + SHORTEST_GAP) return;
+
+    this.#waiting.shift();
+    this.#typedAt = cycles;
+    this.#hold(next.by, next.targets, cycles);
+    if (next.over) this.#let(next.by, cycles);
   }
 
   #hold(by: string, targets: Target[], cycles: number): void {
@@ -154,9 +222,15 @@ export class Input {
   }
 
   #let(by: string, cycles: number): void {
+    for (const press of this.#waiting) if (press.by === by) press.over = true;
     for (const target of this.#holding.get(by) ?? []) this.#holds.get(target)?.by.delete(by);
     this.#holding.delete(by);
     this.settle(cycles);
+  }
+
+  #lift(target: Target, cycles: number): void {
+    this.#drop(target);
+    this.#cameUp.set(target, cycles);
   }
 
   #drop(target: Target): void {

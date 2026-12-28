@@ -10,11 +10,9 @@ test("opens on a moving game with nothing to click", async ({ page }) => {
   const canvas = page.locator("canvas").first();
   const before = await canvas.screenshot();
   const registers = page.locator("[data-register]");
-  const seen = new Set<string>();
-  for (let i = 0; i < 10; i++) seen.add((await registers.allTextContents()).join(" "));
-  await page.waitForTimeout(500);
-  expect((await canvas.screenshot()).equals(before)).toBe(false);
-  expect(seen.size).toBeGreaterThan(1);
+  const first = await registers.allTextContents();
+  await expect.poll(() => registers.allTextContents()).not.toEqual(first);
+  await expect.poll(async () => (await canvas.screenshot()).equals(before)).toBe(false);
   expect(errors).toEqual([]);
 });
 
@@ -120,10 +118,26 @@ test("the prompt takes typing", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: /Choose what runs/ }).click();
   await page.getByRole("button", { name: /C64 prompt/ }).click();
+  const shown = () => page.evaluate(() => window.c64.text().join("\n"));
+  await expect.poll(shown).toContain("READY.");
   await page.keyboard.type('PRINT "HI"', { delay: 120 });
-  await expect
-    .poll(() => page.evaluate(() => window.c64.text().join("\n")))
-    .toContain('PRINT "HI"');
+  await expect.poll(shown).toContain('PRINT "HI"');
+});
+
+test("typing isn't lost when the page stalls, or keys come all at once", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: /Choose what runs/ }).click();
+  await page.getByRole("button", { name: /C64 prompt/ }).click();
+  const shown = () => page.evaluate(() => window.c64.text().join("\n"));
+  await expect.poll(shown).toContain("READY.");
+  await page.evaluate(() => {
+    setInterval(() => {
+      const until = performance.now() + 200;
+      while (performance.now() < until);
+    }, 500);
+  });
+  await page.keyboard.type('PRINT "HELLO"');
+  await expect.poll(shown).toContain('PRINT "HELLO"');
 });
 
 test("own ROMs can be used and put back", async ({ page }) => {

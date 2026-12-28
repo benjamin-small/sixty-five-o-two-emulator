@@ -45,7 +45,8 @@ tools in [`web/ui`](../web/ui/README.md):
   names and values refused, and the C64 surviving any number put into it.
 - **The page's logic**, without a browser: keeping time at any refresh rate,
   keys and touch, speeds, running programs, reading code back into
-  instructions with names, and changing registers and memory.
+  instructions with names, and changing registers and memory. Typing is tested
+  against the real C64 prompt, including fast typing and a page that stalls.
 - **The page itself**, in Chromium, Firefox and Safari's engine, WebKit. It opens
   on a moving game, starts one with Space or a touch, steps, takes your own
   files, and asks no other site for anything. Every view is checked for what it

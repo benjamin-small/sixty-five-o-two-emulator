@@ -82,6 +82,10 @@ People SHALL be able to choose a bundled program, start the C64 at its prompt, o
 ### Requirement: Usable by keyboard, touch and with less motion
 Every control SHALL work by keyboard and have a name for screen readers. The game SHALL receive keys only while its screen has focus, and Tab SHALL always move on. On a touch screen, the game SHALL have on-screen controls. When the system asks for reduced motion, panels SHALL update at most twice a second without fading. No large area SHALL flash more than three times a second.
 
+#### Scenario: Typing while the page is busy
+- **WHEN** someone types a line at the C64 prompt and the page stalls partway, or they type faster than a C64 can read
+- **THEN** every character arrives, in order
+
 #### Scenario: Leaving the game by keyboard
 - **WHEN** the screen has focus and someone presses Tab
 - **THEN** focus moves to the next control and further keys don't reach the game
