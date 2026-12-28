@@ -1,838 +1,838 @@
-0006 charac
-0007 endchr
-0008 count
-0009 dimflg
-000A valtyp
-000B intflg
-000C dores
-000D subflg
-000E inpflg
-000F tansgn
-0010 cntwfl
-0011 channl
-0012 linwid
-0013 ncmwid
-0014 linnum
-0016 temppt
-0017 lastpt
-0019 tempst
-0022 index1
-0024 index2
-0026 resho
-0027 resmoh
-0028 resmo
-0029 reslo
-002B txttab
-002D vartab
-002F arytab
-0031 strend
-0033 fretop
-0035 frespc
-0037 memsiz
-0039 curlin
-003B oldlin
-003D oldtxt
-003F datlin
-0041 datptr
-0043 inpptr
-0045 varnam
-0047 varpnt
-0049 forpnt
-004B opptr
-004D opmask
-004E defpnt
-0050 dscpnt
-0053 four6
-0054 jmper
-0057 tempf1
-0058 highds
-005A hightr
-005C tempf2
-005D lowds
-005F lowtr
-0061 fac
-0061 facexp
-0062 facho
-0063 facmoh
-0064 facmo
-0065 faclo
-0066 facsgn
-0067 sgnflg
-0068 bits
-0069 argexp
-006A argho
-006B argmoh
-006C argmo
-006D arglo
-006E argsgn
-006F arisgn
-0070 facov
-0071 fbufpt
-0073 chrget
-0079 chrgot
-0080 qnum
-008A chrrts
-008B rndx
-7C00 start
-7C03 stmdsp
-7C49 fundsp
-7C4F usrloc
-7C5D cosfix
-7C5F sinfix
-7C61 tanfix
-7C63 atnfix
-7C77 optab
-7C8C negtab
-7C8F nottab
-7C92 ptdorl
-7C95 reslst
-7D95 errtab
-7E8E err
-7E95 intxt
-7E9A reddy
-7EA5 brktxt
-7EAD fndfor
-7EB2 ffloop
-7EC7 cmpfor
-7ED3 addfrs
-7EDA ffrts
-7EDB bltu
-7EE2 bltuc
-7EFF blt1
-7F0B bltlp
-7F0F moren1
-7F16 decblt
-7F1E getstk
-7F2B reason
-7F35 trymor
-7F39 reasav
-7F44 reasto
-7F57 rearts
-7F58 omerr
-7F5A error
-7F6A errcrd
-7F70 geterr
-7F7D typerr
-7F84 errfin
-7F8F ready
-7F98 main
-7FB1 main1
-7FEC qdect1
-7FF4 mloop
-8002 nodel
-801D nodelc
-8037 stolop
-803F fini
-8048 lnkprg
-8051 chead
-8059 czloop
-8074 lnkrts
-8075 inlin
-8077 inlinc
-807E goodch
-8084 finin1
-8087 inchr
-809A incrts
-809B crunch
-80A1 kloop
-80B3 cmpspc
-80C9 kloop1
-80D1 mustcr
-80DB reser
-80DC respul
-80DD rescon
-80EC getbpt
-80EE stuffh
-8101 colis
-8103 nodatt
-810A str1
-8113 strng
-811A nthis
-811E nthis1
-812E crdone
-8137 listrt
-8138 fndlin
-813C fndlnc
-8153 fndlo1
-815C affrts
-8165 flinrt
-8166 flnrts
-8167 scrath
-8169 scrtch
-817E runc
-8183 clear
-8185 clearc
-819C fload
-819F stkini
-81B2 stkrts
-81B3 stxtpt
-81C1 list
-81C9 golst
-81E0 lstend
-81EE list4
-820B tstdun
-820D typlin
-8214 prit4
-8218 ploop
-8225 ploop1
-8239 grody
-823C qplop
-8256 resrch
-8259 rescr1
-8261 prit3
-826C for
-827D notol
-82B5 ldfone
-82C9 oneon
-82D5 nxtcon
-82D8 newstt
-82E7 dircon
-830A gone
-8313 gone3
-8315 gone2
-832A glet
-832D morsts
-8331 snerr1
-8334 snerrx
-8343 restor
-834D resfin
-8351 iscrts
-8352 iscntc
-8356 stop
-8358 end
-8359 stopc
-8368 stpend
-8370 diris
-8372 endcon
-837F gordy
-8382 cont
-839B contrt
-839C run
-83A7 gosub
-83BB runc2
-83C4 goto
-83DB luk4it
-83DF lukall
-83E2 qfound
-83F0 gorts
-83F1 return
-8402 userr
-8407 snerr2
-840A retu1
-8417 data
-841A addon
-8424 remrts
-8425 datan
-8428 remn
-8430 exchqt
-8438 remer
-8447 if
-8456 okgoto
-845A rem
-845F docond
-8467 doco
-846A ongoto
-8472 snerr3
-8476 onglop
-847E onglp1
-8489 ongrts
-848A linget
-8490 morlin
-84BE nxtlgc
-84C4 let
-84E0 copnum
-84E1 qintgr
-84F5 copflt
-84F8 copstr
-84F9 inpcom
-850C timelp
-8526 noml6
-8536 timest
-853F timnum
-8546 fcerr2
-8549 gotnum
-854E getspt
-855F qvaria
-856D dntcpy
-8574 copy
-858A copyzc
-85A2 printn
-85A8 cmd
-85B2 saveit
-85BC strdon
-85BF newchr
-85C2 print
-85C4 printc
-85E4 linchk
-85EC fininl
-85F9 crdo
-85F9 gocr
-8603 crfin
-8605 prtrts
-8606 comprt
-8608 morcom
-8609 morco1
-8613 taber
-8623 aspac
-8624 xspac
-8625 xspac2
-8628 notabr
-862E xspac1
-8633 strout
-8636 strprt
-863D strpr2
-8650 outspc
-8657 crtskp
-865A outqst
-865C outdo
-8660 outloc
-8663 outrts
-8665 getrts
-8666 trmnok
-8670 getdtl
-8674 stcurl
-8678 snerr4
-867B trmno1
-8684 doagin
-8694 get
-86AB gettty
-86BE inputn
-86CE iodone
-86D0 iorele
-86D8 input
-86E9 notqti
-86F1 getagn
-8704 bufful
-8711 qinlin
-871B ginlin
-871E read
-8725 inpcon
-8727 inpco1
-872D inloop
-8759 qdata
-8762 getnth
-8765 datbk
-8769 datbk1
-877D setqut
-8789 resetc
-878A nowget
-8795 nowge1
-87A1 numins
-87A9 strdn2
-87B5 trmok
-87D0 datlop
-87E9 nowlin
-87F6 varend
-8801 vary0
-8812 inprts
-8813 exignt
-8824 tryagn
-8837 next
-883D getfor
-8840 stxfor
-884B errgo5
-884D havfor
-888D newsgo
-8890 loopdn
-88A2 frmnum
-88A5 chknum
-88A7 chkstr
-88A8 chkval
-88AE chkok
-88AF docstr
-88B1 chkerr
-88B3 errgo4
-88B6 frmevl
-88BC frmev1
-88C1 lpoper
-88D0 tstop
-88D3 loprel
-88EF endrel
-8908 qprec
-8911 doprec
-8912 negprc
-891F finrel
-8929 finre2
-8931 qprec1
-8938 dopre1
-8948 snerr5
-894B pushf1
-8950 pushf
-895B forpsh
-8970 qop
-8973 qopgo
-8975 qchnum
-897C unpstk
-897E pulstk
-8998 qoprts
-899A unprts
-899B eval
-899F eval0
-89A4 eval1
-89A7 eval2
-89BA pival
-89BF qdot
-89CF strtxt
-89D8 strtx2
-89DE eval3
-89E6 notop
-89F5 eval4
-8A03 parchk
-8A09 chkcls
-8A0C chkopn
-8A0F chkcom
-8A11 synchr
-8A17 chrgo5
-8A1A snerr
-8A1F domin
-8A21 gonprc
-8A26 isvar
-8A29 isvret
-8A59 strrts
-8A5A gooo
-8A6B gooooo
-8A80 gettim
-8A8C qstatv
-8A99 gomovf
-8AA0 isfun
-8ACA oknorm
-8ACF fingo
-8ADF orop
-8AE2 andop
-8B0F dorel
-8B27 strcmp
-8B4F stasgn
-8B54 nxtcmp
-8B5A qcomp
-8B5F getcmp
-8B6B docmp
-8B74 goflot
-8B77 dim3
-8B7A dim
-8B7B dim1
-8B7E dimcon
-8B84 ptrget
-8B89 ptrgt1
-8B8B ptrgt2
-8B95 interr
-8B98 ptrgt3
-8BA8 issec
-8BA9 eatem
-8BB3 nosec
-8BBD notstr
-8BCD turnon
-8BD4 strnam
-8BEA stxfnd
-8BEC lopfnd
-8BF6 lopfn
-8C04 notit
-8C0E isletc
-8C17 islrts
-8C18 notfns
-8C1E ldzr
-8C23 notevl
-8C33 gobadv
-8C36 qstavr
-8C3E varok
-8C54 noteve
-8C80 finptr
-8C8A finnow
-8C8F fmaptr
-8C9B jsrgm
-8CA0 n32768
-8CA4 intidx
-8CAA posint
-8CB1 ayint
-8CBE nonono
-8CC0 qintgo
-8CC3 isary
-8CCD indlop
-8D0E lopfda
-8D1A lopfdv
-8D29 nmary1
-8D37 bserr
-8D3A fcerr
-8D3C errgo3
-8D3F gotary
-8D53 notfdd
-8D67 notflt
-8D70 stomlt
-8D79 loppta
-8D89 notdim
-8DAC grease
-8DBB zerita
-8DC0 deccur
-8DDD getdef
-8DE5 inlpnm
-8DFB bserr7
-8DFE omerr1
-8E01 inlpn2
-8E02 inlpn1
-8E13 addind
-8E24 notfl1
-8E2A stoml1
-8E3E dimrts
-8E3F umult
-8E48 umultd
-8E52 umultc
-8E6B umlcnt
-8E6F umlrts
-8E70 fre
-8E77 nofref
-8E84 givayf
-8E91 pos
-8E93 sngflt
-8E97 errdir
-8E9F errguf
-8EA1 errgo1
-8EA4 def
-8ED2 getfnm
-8EE5 fndoer
-8F09 defstf
-8F40 deffin
-8F55 defrts
-8F56 str
-8F60 timstr
-8F66 strini
-8F6E strspa
-8F78 strlit
-8F7E strlt2
-8F88 strget
-8F95 strfin
-8F99 strfi1
-8F9A strfi2
-8FA6 strst2
-8FB0 strcp
-8FBB putnew
-8FC3 errgo2
-8FC6 putnw1
-8FE5 getspa
-8FE7 tryag2
-8FF2 tryag3
-8FFC strfre
-9007 garbag
-9017 garba2
-901B fndvar
-9035 tvar
-903E svars
-904A svar
-9052 svargo
-9057 aryvar
-905F aryva2
-9063 aryva3
-906E aryvgo
-909F aryget
-90A1 arystr
-90A9 gogo
-90AE dvars
-90B8 dvar
-90CD dvar2
-90D7 dvar3
-90E7 dvarts
-90F2 grbrts
-90F7 grbpas
-912E cat
-914E sizeok
-916B movins
-9179 movstr
-917D movdo
-9181 movlp
-9186 qmove
-918A mvdone
-9193 mvstrt
-9194 frestr
-9197 frefac
-919B fretmp
-91C6 frepla
-91C7 fretrt
-91CC fretms
-91DC frerts
-91DD chr
-91EE rlzret
-91F1 left
-91F7 rleft
-91FD rleft1
-91FE rleft2
-91FF rleft3
-9216 pulmor
-921D right
-9228 mid
-9239 mid2
-9252 pream
-926D len
-9273 len1
-927C asc
-9289 gofuc
-928C gtbytc
-928F getbyt
-9292 conint
-929B chrgo2
-929E val
-92BE val2
-92D8 st2txt
-92E0 valrts
-92E1 getnum
-92E7 combyt
-92ED getadr
-9303 peek
-930E getcon
-931A poke
-9323 fnwait
-9332 stordo
-9334 waiter
-9346 zerrts
-9347 faddh
-934E fsub
-9351 fsubt
-9360 zstord
-937E mrchkr
-9380 mrchr
-938C pkinc
-9394 fadd5
-9399 fadd
-939C faddt
-93A9 faddc
-93C5 fadda
-93C9 fadd1
-93D5 fadd4
-93D9 fadd3
-93E1 subit
-9404 fadflt
-9409 normal
-940D norm3
-9429 zerofc
-942B zerof1
-942D zeroml
-9430 fadd2
-944F norm2
-945B norm1
-9468 squeez
-946A rndshf
-9478 rndrts
-9479 negfac
-947F negfch
-94A1 incfac
-94AF incfrt
-94B0 overr
-94B5 mulshf
-94B7 shftr2
-94CB shiftr
-94D8 shftr3
-94DE shftr4
-94E2 rolshf
-94E9 shftr7
-94EC shftrt
-94EE fone
-94F3 logcn2
-9508 sqrhlf
-950D sqrtwo
-9512 neghlf
-9517 log2
-951C log
-9523 logerr
-9526 log1
-9556 mulln2
-955A fmult
-955D fmultt
-958B mltply
-9590 mltpl1
-9593 mltpl2
-95AF mltpl3
-95BD multrt
-95BE conupk
-95E9 muldiv
-95EB mldexp
-95F6 tryoff
-9606 mldvex
-960C zeremv
-9611 goover
-9614 mul10
-961F finml6
-962A mul10r
-962B tenzc
-9630 div10
-9639 fdivf
-9641 fdiv
-9644 fdivt
-965B divide
-9671 savquo
-967E qshft
-9681 shfarg
-968F divsub
-96AC ld100
-96B0 divnrm
-96BC dv0err
-96C1 movfr
-96D4 movfm
-96F9 mov2f
-96FC mov1f
-96FE movml
-9702 movvf
-9706 movmf
-972E movfa
-9730 movfa1
-9734 movfal
-973E movaf
-9741 movef
-9743 movafl
-974C movrts
-974D round
-9755 incrnd
-975D sign
-9761 fcsign
-9763 fcomps
-976A signrt
-976B sgn
-976E float
-9776 floats
-977B floatc
-9781 floatb
-978A abs
-978D fcomp
-978F fcompn
-979F foutcp
-97C4 fcompc
-97CA fcompd
-97CD qint
-97E1 qishft
-97EC qintrt
-97ED qint1
-97FE int
-981B clrfac
-9824 intrts
-9825 fin
-9829 finzlp
-9838 qplus
-983C finc
-983F findgq
-9841 fin1
-9860 finec1
-9862 finec
-9865 fnedg1
-9867 finec2
-9873 findp
-9879 fine
-987B fine1
-9884 findiv
-988D finmul
-9894 finqng
-9899 negxqs
-989C findig
-98A3 findg1
-98B0 finlog
-98C3 finedg
-98D2 mlex10
-98E0 mlexmi
-98E5 nz0999
-98EA nz9999
-98EF nzmil
-98F4 inprt
-98FF linprt
-990C strou2
-990F fout
-9911 foutc
-9919 fout1
-9932 fout37
-993B fout7
-993D fout4
-9948 fout3
-9953 fout38
-995A fout9
-9961 fout5
-9964 bigges
-9979 foutpi
-997A fout6
-9985 fout39
-9996 fout16
-9998 fout8
-999A foutim
-999C fout2
-99C0 fout41
-99C2 fout40
-99C9 foutyp
-99E4 stxbuf
-99E8 foutcm
-99F6 fouldy
-99F8 fout11
-9A05 fout12
-9A15 fout14
-9A21 fout15
-9A36 fout19
-9A39 fout17
-9A3E fout20
-9A42 fpwrrt
-9A43 fhalf
-9A45 zero
-9A48 foutbl
-9A6C fdcend
-9A84 sqr
-9A84 timend
-9A8E fpwrt
-9A97 fpwrt1
-9AB1 fpwr1
-9AC7 negop
-9AD1 negrts
-9AD2 logeb2
-9AD7 expcon
-9B00 exp
-9B10 stold
-9B1B gomldv
-9B1E exp1
-9B2E swaplp
-9B53 polyx
-9B69 poly
-9B6D poly1
-9B7C poly3
-9B80 poly2
-9B8D poly4
-9B9C randrt
-9B9D rmulzc
-9BA1 raddzc
-9BA5 rnd
-9BC3 qsetnr
-9BD8 rnd1
-9BE8 strnex
-9BFB gmovmf
-9BFE cos
-9C05 sin
-9C37 sin1
-9C3A sin2
-9C47 sin3
-9C4B gpolyx
-9C4E tan
-9C73 gfdiv
-9C76 cosc
-9C7A pi2
-9C7F twopi
-9C84 fr4
-9C89 sincon
-9CB2 atn
-9CBA atn1
-9CC8 atn2
-9CDB atn3
-9CE1 atn4
-9CE2 atncon
-9D1F initat
-9D25 chzgot
-9D36 chzrts
-9D3C init
-9D5A movchg
-9D82 usedef
-9D8A ttyw
-9D99 qroom
-9DCE words
-9DDB sys
-9E04 stop_waiting
-9E10 end_val
-9E20 no_drives
-9E6A open_input
-9E70 open_output
-9E76 restore_pressed
-9E86 warm_start
-9EA9 take_vectors
-9EBE load_example
-9EDB example
-9EFB hello
-9F56 advice
-9FA5 val_open
-9FA6 val_saved
+0006 charac 1
+0007 endchr 1
+0008 count 1
+0009 dimflg 1
+000A valtyp 1
+000B intflg 1
+000C dores 1
+000D subflg 1
+000E inpflg 1
+000F tansgn 1
+0010 cntwfl 1
+0011 channl 1
+0012 linwid 1
+0013 ncmwid 1
+0014 linnum 2
+0016 temppt 1
+0017 lastpt 2
+0019 tempst 9
+0022 index1 2
+0024 index2 2
+0026 resho 1
+0027 resmoh 1
+0028 resmo 1
+0029 reslo 2
+002B txttab 2
+002D vartab 2
+002F arytab 2
+0031 strend 2
+0033 fretop 2
+0035 frespc 2
+0037 memsiz 2
+0039 curlin 2
+003B oldlin 2
+003D oldtxt 2
+003F datlin 2
+0041 datptr 2
+0043 inpptr 2
+0045 varnam 2
+0047 varpnt 2
+0049 forpnt 2
+004B opptr 2
+004D opmask 1
+004E defpnt 2
+0050 dscpnt 3
+0053 four6 1
+0054 jmper 3
+0057 tempf1 1
+0058 highds 2
+005A hightr 2
+005C tempf2 1
+005D lowds 2
+005F lowtr 2
+0061 fac 1
+0061 facexp 1
+0062 facho 1
+0063 facmoh 1
+0064 facmo 1
+0065 faclo 1
+0066 facsgn 1
+0067 sgnflg 1
+0068 bits 1
+0069 argexp 1
+006A argho 1
+006B argmoh 1
+006C argmo 1
+006D arglo 1
+006E argsgn 1
+006F arisgn 1
+0070 facov 1
+0071 fbufpt 2
+0073 chrget 6
+0079 chrgot 7
+0080 qnum 10
+008A chrrts 1
+008B rndx 5
+7C00 start code
+7C03 stmdsp 70
+7C49 fundsp 6
+7C4F usrloc 14
+7C5D cosfix 2
+7C5F sinfix 2
+7C61 tanfix 2
+7C63 atnfix 20
+7C77 optab 21
+7C8C negtab 3
+7C8F nottab 3
+7C92 ptdorl 3
+7C95 reslst 256
+7D95 errtab 249
+7E8E err 7
+7E95 intxt 5
+7E9A reddy 11
+7EA5 brktxt 8
+7EAD fndfor code
+7EB2 ffloop code
+7EC7 cmpfor code
+7ED3 addfrs code
+7EDA ffrts code
+7EDB bltu code
+7EE2 bltuc code
+7EFF blt1 code
+7F0B bltlp code
+7F0F moren1 code
+7F16 decblt code
+7F1E getstk code
+7F2B reason code
+7F35 trymor code
+7F39 reasav code
+7F44 reasto code
+7F57 rearts code
+7F58 omerr code
+7F5A error code
+7F6A errcrd code
+7F70 geterr code
+7F7D typerr code
+7F84 errfin code
+7F8F ready code
+7F98 main code
+7FB1 main1 code
+7FEC qdect1 code
+7FF4 mloop code
+8002 nodel code
+801D nodelc code
+8037 stolop code
+803F fini code
+8048 lnkprg code
+8051 chead code
+8059 czloop code
+8074 lnkrts code
+8075 inlin code
+8077 inlinc code
+807E goodch code
+8084 finin1 code
+8087 inchr code
+809A incrts code
+809B crunch code
+80A1 kloop code
+80B3 cmpspc code
+80C9 kloop1 code
+80D1 mustcr code
+80DB reser code
+80DC respul code
+80DD rescon code
+80EC getbpt code
+80EE stuffh code
+8101 colis code
+8103 nodatt code
+810A str1 code
+8113 strng code
+811A nthis code
+811E nthis1 code
+812E crdone code
+8137 listrt code
+8138 fndlin code
+813C fndlnc code
+8153 fndlo1 code
+815C affrts code
+8165 flinrt code
+8166 flnrts code
+8167 scrath code
+8169 scrtch code
+817E runc code
+8183 clear code
+8185 clearc code
+819C fload code
+819F stkini code
+81B2 stkrts code
+81B3 stxtpt code
+81C1 list code
+81C9 golst code
+81E0 lstend code
+81EE list4 code
+820B tstdun code
+820D typlin code
+8214 prit4 code
+8218 ploop code
+8225 ploop1 code
+8239 grody code
+823C qplop code
+8256 resrch code
+8259 rescr1 code
+8261 prit3 code
+826C for code
+827D notol code
+82B5 ldfone code
+82C9 oneon code
+82D5 nxtcon code
+82D8 newstt code
+82E7 dircon code
+830A gone code
+8313 gone3 code
+8315 gone2 code
+832A glet code
+832D morsts code
+8331 snerr1 code
+8334 snerrx code
+8343 restor code
+834D resfin code
+8351 iscrts code
+8352 iscntc code
+8356 stop code
+8358 end code
+8359 stopc code
+8368 stpend code
+8370 diris code
+8372 endcon code
+837F gordy code
+8382 cont code
+839B contrt code
+839C run code
+83A7 gosub code
+83BB runc2 code
+83C4 goto code
+83DB luk4it code
+83DF lukall code
+83E2 qfound code
+83F0 gorts code
+83F1 return code
+8402 userr code
+8407 snerr2 code
+840A retu1 code
+8417 data code
+841A addon code
+8424 remrts code
+8425 datan code
+8428 remn code
+8430 exchqt code
+8438 remer code
+8447 if code
+8456 okgoto code
+845A rem code
+845F docond code
+8467 doco code
+846A ongoto code
+8472 snerr3 code
+8476 onglop code
+847E onglp1 code
+8489 ongrts code
+848A linget code
+8490 morlin code
+84BE nxtlgc code
+84C4 let code
+84E0 copnum code
+84E1 qintgr code
+84F5 copflt code
+84F8 copstr code
+84F9 inpcom code
+850C timelp code
+8526 noml6 code
+8536 timest code
+853F timnum code
+8546 fcerr2 code
+8549 gotnum code
+854E getspt code
+855F qvaria code
+856D dntcpy code
+8574 copy code
+858A copyzc code
+85A2 printn code
+85A8 cmd code
+85B2 saveit code
+85BC strdon code
+85BF newchr code
+85C2 print code
+85C4 printc code
+85E4 linchk code
+85EC fininl code
+85F9 crdo code
+85F9 gocr code
+8603 crfin code
+8605 prtrts code
+8606 comprt code
+8608 morcom code
+8609 morco1 code
+8613 taber code
+8623 aspac code
+8624 xspac code
+8625 xspac2 code
+8628 notabr code
+862E xspac1 code
+8633 strout code
+8636 strprt code
+863D strpr2 code
+8650 outspc code
+8657 crtskp code
+865A outqst code
+865C outdo code
+8660 outloc code
+8663 outrts code
+8665 getrts code
+8666 trmnok code
+8670 getdtl code
+8674 stcurl code
+8678 snerr4 code
+867B trmno1 code
+8684 doagin code
+8694 get code
+86AB gettty code
+86BE inputn code
+86CE iodone code
+86D0 iorele code
+86D8 input code
+86E9 notqti code
+86F1 getagn code
+8704 bufful code
+8711 qinlin code
+871B ginlin code
+871E read code
+8725 inpcon code
+8727 inpco1 code
+872D inloop code
+8759 qdata code
+8762 getnth code
+8765 datbk code
+8769 datbk1 code
+877D setqut code
+8789 resetc code
+878A nowget code
+8795 nowge1 code
+87A1 numins code
+87A9 strdn2 code
+87B5 trmok code
+87D0 datlop code
+87E9 nowlin code
+87F6 varend code
+8801 vary0 code
+8812 inprts code
+8813 exignt 17
+8824 tryagn 19
+8837 next code
+883D getfor code
+8840 stxfor code
+884B errgo5 code
+884D havfor code
+888D newsgo code
+8890 loopdn code
+88A2 frmnum code
+88A5 chknum code
+88A7 chkstr code
+88A8 chkval code
+88AE chkok code
+88AF docstr code
+88B1 chkerr code
+88B3 errgo4 code
+88B6 frmevl code
+88BC frmev1 code
+88C1 lpoper code
+88D0 tstop code
+88D3 loprel code
+88EF endrel code
+8908 qprec code
+8911 doprec code
+8912 negprc code
+891F finrel code
+8929 finre2 code
+8931 qprec1 code
+8938 dopre1 code
+8948 snerr5 code
+894B pushf1 code
+8950 pushf code
+895B forpsh code
+8970 qop code
+8973 qopgo code
+8975 qchnum code
+897C unpstk code
+897E pulstk code
+8998 qoprts code
+899A unprts code
+899B eval code
+899F eval0 code
+89A4 eval1 code
+89A7 eval2 code
+89BA pival 5
+89BF qdot code
+89CF strtxt code
+89D8 strtx2 code
+89DE eval3 code
+89E6 notop code
+89F5 eval4 code
+8A03 parchk code
+8A09 chkcls code
+8A0C chkopn code
+8A0F chkcom code
+8A11 synchr code
+8A17 chrgo5 code
+8A1A snerr code
+8A1F domin code
+8A21 gonprc code
+8A26 isvar code
+8A29 isvret code
+8A59 strrts code
+8A5A gooo code
+8A6B gooooo code
+8A80 gettim code
+8A8C qstatv code
+8A99 gomovf code
+8AA0 isfun code
+8ACA oknorm code
+8ACF fingo code
+8ADF orop code
+8AE2 andop code
+8B0F dorel code
+8B27 strcmp code
+8B4F stasgn code
+8B54 nxtcmp code
+8B5A qcomp code
+8B5F getcmp code
+8B6B docmp code
+8B74 goflot code
+8B77 dim3 code
+8B7A dim code
+8B7B dim1 code
+8B7E dimcon code
+8B84 ptrget code
+8B89 ptrgt1 code
+8B8B ptrgt2 code
+8B95 interr code
+8B98 ptrgt3 code
+8BA8 issec code
+8BA9 eatem code
+8BB3 nosec code
+8BBD notstr code
+8BCD turnon code
+8BD4 strnam code
+8BEA stxfnd code
+8BEC lopfnd code
+8BF6 lopfn code
+8C04 notit code
+8C0E isletc code
+8C17 islrts code
+8C18 notfns code
+8C1E ldzr code
+8C23 notevl code
+8C33 gobadv code
+8C36 qstavr code
+8C3E varok code
+8C54 noteve code
+8C80 finptr code
+8C8A finnow code
+8C8F fmaptr code
+8C9B jsrgm code
+8CA0 n32768 4
+8CA4 intidx code
+8CAA posint code
+8CB1 ayint code
+8CBE nonono code
+8CC0 qintgo code
+8CC3 isary code
+8CCD indlop code
+8D0E lopfda code
+8D1A lopfdv code
+8D29 nmary1 code
+8D37 bserr code
+8D3A fcerr code
+8D3C errgo3 code
+8D3F gotary code
+8D53 notfdd code
+8D67 notflt code
+8D70 stomlt code
+8D79 loppta code
+8D89 notdim code
+8DAC grease code
+8DBB zerita code
+8DC0 deccur code
+8DDD getdef code
+8DE5 inlpnm code
+8DFB bserr7 code
+8DFE omerr1 code
+8E01 inlpn2 code
+8E02 inlpn1 code
+8E13 addind code
+8E24 notfl1 code
+8E2A stoml1 code
+8E3E dimrts code
+8E3F umult code
+8E48 umultd code
+8E52 umultc code
+8E6B umlcnt code
+8E6F umlrts code
+8E70 fre code
+8E77 nofref code
+8E84 givayf code
+8E91 pos code
+8E93 sngflt code
+8E97 errdir code
+8E9F errguf code
+8EA1 errgo1 code
+8EA4 def code
+8ED2 getfnm code
+8EE5 fndoer code
+8F09 defstf code
+8F40 deffin code
+8F55 defrts code
+8F56 str code
+8F60 timstr code
+8F66 strini code
+8F6E strspa code
+8F78 strlit code
+8F7E strlt2 code
+8F88 strget code
+8F95 strfin code
+8F99 strfi1 code
+8F9A strfi2 code
+8FA6 strst2 code
+8FB0 strcp code
+8FBB putnew code
+8FC3 errgo2 code
+8FC6 putnw1 code
+8FE5 getspa code
+8FE7 tryag2 code
+8FF2 tryag3 code
+8FFC strfre code
+9007 garbag code
+9017 garba2 code
+901B fndvar code
+9035 tvar code
+903E svars code
+904A svar code
+9052 svargo code
+9057 aryvar code
+905F aryva2 code
+9063 aryva3 code
+906E aryvgo code
+909F aryget code
+90A1 arystr code
+90A9 gogo code
+90AE dvars code
+90B8 dvar code
+90CD dvar2 code
+90D7 dvar3 code
+90E7 dvarts code
+90F2 grbrts code
+90F7 grbpas code
+912E cat code
+914E sizeok code
+916B movins code
+9179 movstr code
+917D movdo code
+9181 movlp code
+9186 qmove code
+918A mvdone code
+9193 mvstrt code
+9194 frestr code
+9197 frefac code
+919B fretmp code
+91C6 frepla code
+91C7 fretrt code
+91CC fretms code
+91DC frerts code
+91DD chr code
+91EE rlzret code
+91F1 left code
+91F7 rleft code
+91FD rleft1 code
+91FE rleft2 code
+91FF rleft3 code
+9216 pulmor code
+921D right code
+9228 mid code
+9239 mid2 code
+9252 pream code
+926D len code
+9273 len1 code
+927C asc code
+9289 gofuc code
+928C gtbytc code
+928F getbyt code
+9292 conint code
+929B chrgo2 code
+929E val code
+92BE val2 code
+92D8 st2txt code
+92E0 valrts code
+92E1 getnum code
+92E7 combyt code
+92ED getadr code
+9303 peek code
+930E getcon code
+931A poke code
+9323 fnwait code
+9332 stordo code
+9334 waiter code
+9346 zerrts code
+9347 faddh code
+934E fsub code
+9351 fsubt code
+9360 zstord code
+937E mrchkr code
+9380 mrchr code
+938C pkinc code
+9394 fadd5 code
+9399 fadd code
+939C faddt code
+93A9 faddc code
+93C5 fadda code
+93C9 fadd1 code
+93D5 fadd4 code
+93D9 fadd3 code
+93E1 subit code
+9404 fadflt code
+9409 normal code
+940D norm3 code
+9429 zerofc code
+942B zerof1 code
+942D zeroml code
+9430 fadd2 code
+944F norm2 code
+945B norm1 code
+9468 squeez code
+946A rndshf code
+9478 rndrts code
+9479 negfac code
+947F negfch code
+94A1 incfac code
+94AF incfrt code
+94B0 overr code
+94B5 mulshf code
+94B7 shftr2 code
+94CB shiftr code
+94D8 shftr3 code
+94DE shftr4 code
+94E2 rolshf code
+94E9 shftr7 code
+94EC shftrt code
+94EE fone 5
+94F3 logcn2 21
+9508 sqrhlf 5
+950D sqrtwo 5
+9512 neghlf 5
+9517 log2 5
+951C log code
+9523 logerr code
+9526 log1 code
+9556 mulln2 code
+955A fmult code
+955D fmultt code
+958B mltply code
+9590 mltpl1 code
+9593 mltpl2 code
+95AF mltpl3 code
+95BD multrt code
+95BE conupk code
+95E9 muldiv code
+95EB mldexp code
+95F6 tryoff code
+9606 mldvex code
+960C zeremv code
+9611 goover code
+9614 mul10 code
+961F finml6 code
+962A mul10r code
+962B tenzc 5
+9630 div10 code
+9639 fdivf code
+9641 fdiv code
+9644 fdivt code
+965B divide code
+9671 savquo code
+967E qshft code
+9681 shfarg code
+968F divsub code
+96AC ld100 code
+96B0 divnrm code
+96BC dv0err code
+96C1 movfr code
+96D4 movfm code
+96F9 mov2f code
+96FC mov1f code
+96FE movml code
+9702 movvf code
+9706 movmf code
+972E movfa code
+9730 movfa1 code
+9734 movfal code
+973E movaf code
+9741 movef code
+9743 movafl code
+974C movrts code
+974D round code
+9755 incrnd code
+975D sign code
+9761 fcsign code
+9763 fcomps code
+976A signrt code
+976B sgn code
+976E float code
+9776 floats code
+977B floatc code
+9781 floatb code
+978A abs code
+978D fcomp code
+978F fcompn code
+979F foutcp code
+97C4 fcompc code
+97CA fcompd code
+97CD qint code
+97E1 qishft code
+97EC qintrt code
+97ED qint1 code
+97FE int code
+981B clrfac code
+9824 intrts code
+9825 fin code
+9829 finzlp code
+9838 qplus code
+983C finc code
+983F findgq code
+9841 fin1 code
+9860 finec1 code
+9862 finec code
+9865 fnedg1 code
+9867 finec2 code
+9873 findp code
+9879 fine code
+987B fine1 code
+9884 findiv code
+988D finmul code
+9894 finqng code
+9899 negxqs code
+989C findig code
+98A3 findg1 code
+98B0 finlog code
+98C3 finedg code
+98D2 mlex10 code
+98E0 mlexmi code
+98E5 nz0999 5
+98EA nz9999 5
+98EF nzmil 5
+98F4 inprt code
+98FF linprt code
+990C strou2 code
+990F fout code
+9911 foutc code
+9919 fout1 code
+9932 fout37 code
+993B fout7 code
+993D fout4 code
+9948 fout3 code
+9953 fout38 code
+995A fout9 code
+9961 fout5 code
+9964 bigges code
+9979 foutpi code
+997A fout6 code
+9985 fout39 code
+9996 fout16 code
+9998 fout8 code
+999A foutim code
+999C fout2 code
+99C0 fout41 code
+99C2 fout40 code
+99C9 foutyp code
+99E4 stxbuf code
+99E8 foutcm code
+99F6 fouldy code
+99F8 fout11 code
+9A05 fout12 code
+9A15 fout14 code
+9A21 fout15 code
+9A36 fout19 code
+9A39 fout17 code
+9A3E fout20 code
+9A42 fpwrrt code
+9A43 fhalf 2
+9A45 zero 3
+9A48 foutbl 36
+9A6C fdcend 24
+9A84 sqr code
+9A84 timend code
+9A8E fpwrt code
+9A97 fpwrt1 code
+9AB1 fpwr1 code
+9AC7 negop code
+9AD1 negrts code
+9AD2 logeb2 5
+9AD7 expcon 41
+9B00 exp code
+9B10 stold code
+9B1B gomldv code
+9B1E exp1 code
+9B2E swaplp code
+9B53 polyx code
+9B69 poly code
+9B6D poly1 code
+9B7C poly3 code
+9B80 poly2 code
+9B8D poly4 code
+9B9C randrt code
+9B9D rmulzc 4
+9BA1 raddzc 4
+9BA5 rnd code
+9BC3 qsetnr code
+9BD8 rnd1 code
+9BE8 strnex code
+9BFB gmovmf code
+9BFE cos code
+9C05 sin code
+9C37 sin1 code
+9C3A sin2 code
+9C47 sin3 code
+9C4B gpolyx code
+9C4E tan code
+9C73 gfdiv code
+9C76 cosc code
+9C7A pi2 5
+9C7F twopi 5
+9C84 fr4 5
+9C89 sincon 41
+9CB2 atn code
+9CBA atn1 code
+9CC8 atn2 code
+9CDB atn3 code
+9CE1 atn4 code
+9CE2 atncon 61
+9D1F initat code
+9D25 chzgot code
+9D36 chzrts code
+9D3C init code
+9D5A movchg code
+9D82 usedef code
+9D8A ttyw code
+9D99 qroom code
+9DCE words 13
+9DDB sys code
+9E04 stop_waiting code
+9E10 end_val code
+9E20 no_drives code
+9E6A open_input code
+9E70 open_output code
+9E76 restore_pressed code
+9E86 warm_start code
+9EA9 take_vectors code
+9EBE load_example code
+9EDB example 32
+9EFB hello 91
+9F56 advice 79
+9FA5 val_open 1
+9FA6 val_saved 1

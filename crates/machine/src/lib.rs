@@ -69,12 +69,14 @@
 extern crate alloc;
 
 mod activity;
+mod code;
 mod condition;
 mod debugger;
 mod flat;
 mod machine;
 
 pub use activity::Activity;
+pub use code::{ByteKind, CodeMap};
 pub use condition::{Comparison, Condition, ConditionError, Subject};
 pub use debugger::{Breakpoint, Call, CallKind, Cause, Debugger, Goal, Pause, Touch, When};
 pub use emu6502_cpu as cpu;

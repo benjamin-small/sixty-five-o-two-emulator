@@ -1,19 +1,32 @@
 import type { Label, Region } from "emu6502-wasm";
 
+/** Without its size, no variable is thought to be longer than this. */
+const MOST_BYTES = 0x100;
+
+export interface Variable {
+  address: number;
+  name: string;
+  size: number;
+}
+
 /** Puts names to addresses, for one program. */
 export class Names {
-  /** Labels inside the program, lowest address first. The rest are variables. */
+  /** Labels inside the program, lowest address first. */
   #routines: Label[];
+  #variables: Label[];
+  #labels: Label[];
   #byAddress = new Map<number, string>();
   #byName = new Map<string, number>();
   #start: number;
   #end: number;
 
   /** Labels come lowest address first. The program is a whole `.prg` file. */
-  constructor(labels: Label[], prg: Uint8Array) {
-    this.#start = prg[0] | (prg[1] << 8);
-    this.#end = this.#start + prg.length - 2;
+  constructor(labels: Label[], readonly program: Uint8Array) {
+    this.#labels = labels;
+    this.#start = program[0] | (program[1] << 8);
+    this.#end = this.#start + program.length - 2;
     this.#routines = labels.filter((label) => this.inProgram(label.address));
+    this.#variables = labels.filter((label) => !this.inProgram(label.address));
     for (const { address, name } of labels) {
       this.#byAddress.set(address, name);
       this.#byName.set(name.toLowerCase(), address);
@@ -30,14 +43,29 @@ export class Names {
     return this.#byName.get(name.trim().toLowerCase()) ?? null;
   }
 
-  /** Every name with its address, for reading conditions. */
+  /** Every name with its address, lowest first. */
   labels(): Label[] {
-    return Array.from(this.#byAddress, ([address, name]) => ({ address, name }));
+    return this.#labels;
   }
 
   /** Every name there is, lowest address first. */
   all(): string[] {
-    return [...this.#byAddress.values()];
+    return this.#labels.map(({ name }) => name);
+  }
+
+  /** What the program keeps outside itself, lowest address first. */
+  variables(): Variable[] {
+    return this.#variables.map(({ address, name }) => ({ address, name, size: this.sizeOf(address) }));
+  }
+
+  /** How many bytes something has. If nobody said, those up to the next name. */
+  sizeOf(address: number): number {
+    const label = this.#labels.find((it) => it.address === address);
+    if (!label) return 1;
+    if (label.size !== undefined) return label.size;
+    const next = this.#labels.find((other) => other.address > address)?.address ?? Infinity;
+    // If that is far off, this is the last of a group, and there is no telling.
+    return next - address <= MOST_BYTES ? next - address : 1;
   }
 
   /** The routine an address is in, or else the area of memory. */

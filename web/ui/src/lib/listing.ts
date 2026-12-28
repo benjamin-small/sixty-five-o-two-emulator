@@ -3,32 +3,98 @@ import type { Names } from "./names";
 
 export interface ListingLine {
   address: number;
-  /** The routine that starts here, or nothing. */
+  /** What starts here, or nothing. */
   label: string;
   bytes: Uint8Array;
   /** The instruction, with names in place of addresses where there are any. */
   text: string;
 }
 
-const LONGEST_INSTRUCTION = 3;
-/** How many extra bytes to read first, to fall into step. */
-const RUN_UP = 24;
+/** A line of the code panel: an instruction, or up to eight bytes of data. */
+export interface Row extends ListingLine {
+  /** For data, `text` is its characters. */
+  isCode: boolean;
+  /** The address the instruction names, if it does. */
+  target: number | null;
+}
+
+/** What `findCode` calls the first byte of an instruction, and data. */
+const START = 1;
+export const DATA = 0;
+
+const ALL = 0x10000;
+/** How many bytes of data go on a row. */
+const ACROSS = 8;
+const PAGE = 0x100;
+
+/** Where each row of the code panel begins, for all of memory. */
+export class Layout {
+  /** The first address of each row. */
+  readonly starts: Uint16Array;
+
+  constructor(readonly kinds: Uint8Array, readonly names: Names) {
+    const starts = new Uint16Array(ALL);
+    let rows = 0;
+    for (let address = 0; address < ALL; ) {
+      starts[rows++] = address;
+      if (kinds[address] === START) {
+        do address++;
+        while (address < ALL && kinds[address] !== START && kinds[address] !== DATA);
+        continue;
+      }
+      // A name starts a new row, so that it can stand beside its bytes. So does
+      // a multiple of $100, to get back to round numbers.
+      const end = Math.min(address + ACROSS, address - (address % PAGE) + PAGE);
+      do address++;
+      while (address < end && kinds[address] !== START && !names.at(address));
+    }
+    this.starts = starts.slice(0, rows);
+  }
+
+  get rows(): number {
+    return this.starts.length;
+  }
+
+  /** The row an address is on. */
+  rowOf(address: number): number {
+    let [low, high] = [0, this.rows];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (this.starts[middle] <= address) low = middle + 1;
+      else high = middle;
+    }
+    return low - 1;
+  }
+
+  read(c64: C64, row: number): Row {
+    const address = this.starts[row];
+    if (this.kinds[address] === START) {
+      const line = c64.disassemble(address, 1)[0];
+      return { ...named(line, this.names), isCode: true, target: targetOf(line) };
+    }
+    const next = row + 1 < this.rows ? this.starts[row + 1] : ALL;
+    const bytes = c64.peekRange(address, next - address);
+    const text = Array.from(bytes, character).join("");
+    return { address, label: this.names.at(address), bytes, text, isCode: false, target: null };
+  }
+}
+
+/** Lay out memory as it is now. The same as `last`, if nothing has moved. */
+export function layOut(c64: C64, names: Names, last?: Layout): Layout {
+  const kinds = c64.findCode();
+  const same = last?.names === names && last.kinds.every((kind, address) => kind === kinds[address]);
+  return same ? last! : new Layout(kinds, names);
+}
 
 /**
- * The instructions around one address. Keeps starting at `previous`, if given,
- * for as long as the address is still in view, so the list doesn't jump about.
+ * A byte as a character. The C64 has two ways to number letters, one for
+ * printing and one for the screen, and memory doesn't say which it uses. They
+ * hardly overlap, so show both.
  */
-export function listing(
-  c64: C64,
-  names: Names,
-  at: number,
-  rows: number,
-  previous: number | null,
-): ListingLine[] {
-  const has = (lines: Line[]) => lines.some(({ address }) => address === at);
-  let lines = previous === null ? [] : c64.disassemble(previous, rows);
-  if (!has(lines)) lines = c64.disassemble(startBefore(c64, names, at, Math.floor(rows / 2)), rows);
-  return lines.map((line) => named(line, names));
+export function character(byte: number): string {
+  const LETTERS = 26;
+  if (byte >= 1 && byte <= LETTERS) return String.fromCharCode(0x40 + byte);
+  return byte >= 0x20 && byte < 0x7f ? String.fromCharCode(byte) : "·";
 }
 
 /** An instruction with its label, and names in place of addresses. */
@@ -41,47 +107,15 @@ export function named({ address, bytes, text }: Line, names: Names): ListingLine
   };
 }
 
-/**
- * Where to start so that `at` comes a few lines down. Instructions vary in
- * length and can only be read forwards, so a wrong start reads nonsense. The
- * start of a routine is always right. Failing that, reading from too early
- * usually falls into step before long, and nonsense tends to look like
- * undocumented instructions, so take the reading with the fewest.
- */
-function startBefore(c64: C64, names: Names, at: number, lines: number): number {
-  const furthest = Math.max(0, at - lines * LONGEST_INSTRUCTION);
-  const read = (start: number) => {
-    const all = c64.disassemble(start, at - start + 1);
-    const found = all.findIndex(({ address }) => address === at);
-    return found < 0 ? null : all.slice(0, found + 1);
-  };
+/** An address in an instruction. Plain numbers, `#$8D`, aren't one. */
+const ADDRESS = /(?<!#)\$([0-9A-F]+)/;
 
-  const firstOf = (all: Line[]) => all[Math.max(0, all.length - 1 - lines)].address;
-
-  // From the routine that holds the first line wanted, or a later one if data
-  // sits between them.
-  const routines = [names.routineStart(furthest)];
-  for (let address = furthest + 1; address <= at; address++) if (names.at(address)) routines.push(address);
-  const starts = routines.filter((start) => start !== null);
-  for (const [index, start] of starts.entries()) {
-    const found = read(start);
-    if (!found) continue;
-    // Running through the middle of a later label means this went wrong.
-    const met = (label: number) => found.some(({ address }) => address === label);
-    if (starts.slice(index).every(met)) return firstOf(found);
-  }
-
-  const strange = (all: Line[]) => all.slice(-lines - 1).filter(({ undocumented }) => undocumented).length;
-  let best = [c64.disassemble(at, 1)[0]];
-  for (let start = Math.max(0, furthest - RUN_UP); start < at; start++) {
-    const found = read(start);
-    if (found && (best.length === 1 || strange(found) < strange(best))) best = found;
-  }
-  return firstOf(best);
+function targetOf({ text }: Line): number | null {
+  const digits = ADDRESS.exec(text)?.[1];
+  return digits === undefined ? null : parseInt(digits, 16);
 }
 
-/** `JSR $148D` as `JSR copy_behind`. Leaves plain numbers, `#$8D`, alone. */
+/** `JSR $148D` as `JSR copy_behind`. */
 function withNames(text: string, names: Names): string {
-  if (text.startsWith(".")) return text;
-  return text.replace(/(?<!#)\$([0-9A-F]+)/, (digits, hex) => names.at(parseInt(hex, 16)) || digits);
+  return text.replace(ADDRESS, (digits, hex) => names.at(parseInt(hex, 16)) || digits);
 }

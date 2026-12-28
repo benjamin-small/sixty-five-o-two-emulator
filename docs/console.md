@@ -128,6 +128,7 @@ calls
 
 Breakpoints set here are in the **Breakpoints** list in Split and Inside, and the
 other way round. There you can also click beside a line of code.
+[Finding a bug on the page](debugging.md) shows how.
 
 ## Commands
 

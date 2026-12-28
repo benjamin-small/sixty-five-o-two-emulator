@@ -3,7 +3,7 @@ import type {
   Breakpoint, BusCycle, CpuState, FlagsState, Goal, Hit, NewBreakpoint, Program, RomFiles, RunResult,
 } from "emu6502-wasm";
 import { C64, programs } from "emu6502-wasm";
-import { isAtLine, isSame, type When } from "./breakpoints";
+import { isSame, type Range, type When } from "./breakpoints";
 import { Clock } from "./clock";
 import { Glow } from "./glow";
 import { hex4 } from "./hex";
@@ -248,6 +248,12 @@ export class Machine {
     const c64 = new C64(roms);
     if (launch.prg) c64.loadProgram(launch.prg);
     else c64.waitForPrompt();
+    // Outside the program, code may be put where a variable was.
+    const names = new Names(launch.program?.labels ?? [], launch.prg ?? new Uint8Array(2));
+    const inProgram = names.labels().filter(({ address }) => names.inProgram(address));
+    const marked = (as: boolean) => inProgram.filter(({ code }) => code === as).map(({ address }) => address);
+    c64.knownCode = [...c64.knownCode, ...marked(true)];
+    c64.knownData = marked(false);
     if (launch.program) c64.run(HEAD_START_SECONDS * c64.cyclesPerSecond);
 
     if (this.c64) this.input.releaseAll();
@@ -255,7 +261,7 @@ export class Machine {
     this.c64 = c64;
     this.#launch = launch;
     this.#roms = roms;
-    this.names = new Names(launch.program?.labels ?? [], launch.prg ?? new Uint8Array(2));
+    this.names = names;
     this.program = launch.program;
     this.title = launch.title;
     this.setMode(launch.mode);
@@ -404,12 +410,16 @@ export class Machine {
     this.breakpoints = at < 0 ? [...all, it] : all.with(at, it as Breakpoint);
   }
 
-  /** Add or remove the breakpoint at a line of code. Returns if it is there. */
-  toggleBreakpoint(address: number): boolean {
+  /**
+   * Add or remove a breakpoint: the one at a line of code, if all it gets is an
+   * address. Returns whether it is there now.
+   */
+  toggleBreakpoint(place: number | (Range & { when: When })): boolean {
+    const it = typeof place === "number" ? { first: place, last: place, when: "run" as When } : place;
     const all = this.c64.breakpoints;
-    const others = all.filter((it) => !isAtLine(it, address));
+    const others = all.filter((other) => !isSame(other, it));
     const adding = others.length === all.length;
-    this.breakpoints = adding ? [...all, address] : others;
+    this.breakpoints = adding ? [...all, it] : others;
     return adding;
   }
 

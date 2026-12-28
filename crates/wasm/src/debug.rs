@@ -65,6 +65,9 @@ impl Machine for Filmed {
     fn bus_write(&mut self, address: u16, value: u8) {
         self.c64.bus_write(address, value);
     }
+    fn code_hints(&self) -> Vec<u16> {
+        self.c64.code_hints()
+    }
     fn can_change_by_itself(&self, address: u16) -> bool {
         self.c64.can_change_by_itself(address)
     }
@@ -292,6 +295,15 @@ fn breakpoint_from_js(item: &JsValue) -> Result<Breakpoint, String> {
         enabled,
         hits,
     })
+}
+
+pub fn addresses_from_js(list: &JsValue) -> Result<Vec<u16>, String> {
+    let wrong = "expected a list of addresses from 0 to 65535";
+    let items = js_sys::try_iter(list).ok().flatten().ok_or(wrong)?;
+    items
+        .map(|item| serde_wasm_bindgen::from_value(item.ok()?).ok())
+        .collect::<Option<_>>()
+        .ok_or_else(|| wrong.into())
 }
 
 #[derive(Serialize, Deserialize)]

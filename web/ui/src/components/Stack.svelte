@@ -1,17 +1,16 @@
 <script lang="ts">
   import { hex2, hex4 } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
-  import { rowsIn } from "../lib/rows";
+  import type { Page } from "../lib/page.svelte";
   import { stackEntries } from "../lib/stack";
 
-  let { machine }: { machine: Machine } = $props();
+  let { machine, page }: { machine: Machine; page: Page } = $props();
 
-  const FEWEST = 5;
-  let height = $state(0);
+  const ALL = 0x100;
 
   const entries = $derived.by(() => {
     machine.steady;
-    return stackEntries(machine.c64, machine.names, rowsIn(height, FEWEST));
+    return stackEntries(machine.c64, machine.names, ALL);
   });
   const size = $derived.by(() => {
     machine.steady;
@@ -24,15 +23,18 @@
     <h2>Stack</h2>
     <p>{size} {size === 1 ? "byte" : "bytes"}, latest first</p>
   </div>
-  <ol class="rows" style:--rows={FEWEST} bind:clientHeight={height}>
-    {#each entries as { address, value, returnsTo } (address)}
+  <ol class="scrolls">
+    {#each entries as { address, value, returnsTo, isFlags } (address)}
       <li>
         <span class="address">{hex4(address)}</span>
         <span>{hex2(value)}</span>
         {#if returnsTo}
-          <span class="note" title="JSR left these two bytes, so that RTS can go back to {hex4(returnsTo.address)}">
-            back to {returnsTo.where || hex4(returnsTo.address)}
-          </span>
+          <button title="A call left these two bytes, to go back to. Show it in the code"
+            onclick={() => page.goToCode(returnsTo.address)}>
+            back to {returnsTo.where || hex4(returnsTo.address)} at {hex4(returnsTo.address)}
+          </button>
+        {:else if isFlags}
+          <span class="note">the flags from before the interrupt</span>
         {/if}
       </li>
     {:else}
@@ -55,6 +57,23 @@
     font-family: var(--mono);
     line-height: var(--row);
     white-space: nowrap;
+  }
+
+  button {
+    justify-content: start;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--line);
+    text-underline-offset: 0.2em;
+  }
+
+  button:hover {
+    background: none;
+    text-decoration-color: var(--accent);
   }
 
   .address,

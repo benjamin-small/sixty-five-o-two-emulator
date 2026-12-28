@@ -45,18 +45,19 @@
 <style>
   .tabs {
     display: flex;
-    gap: 0.25rem;
-    padding: 0.5rem 0.625rem 0;
+    flex-wrap: wrap;
+    padding: 0.5rem 0.5rem 0;
   }
 
   button {
     min-height: 1.875rem;
-    padding: 0 0.625rem;
+    padding: 0 0.4375rem;
     border-color: transparent;
     border-radius: 7px;
     background: none;
     color: var(--muted);
     font-size: var(--small);
+    white-space: nowrap;
   }
 
   button[aria-selected="true"] {

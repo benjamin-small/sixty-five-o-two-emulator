@@ -39,8 +39,10 @@ pnpm test:browser   # the real page, in three browsers
 | `src/lib/page.svelte.ts` | The view, and the bytes and line of code someone is looking at |
 | `src/lib/breakpoints.ts` | Breakpoints, and why it paused, in words |
 | `src/lib/console.ts` | The console's commands. Add one here. |
-| `src/lib/names.ts` | Addresses into routine names, and back |
-| `src/lib/listing.ts` | The code around the current instruction |
+| `src/lib/names.ts` | Addresses into names, and back, and the variables |
+| `src/lib/listing.ts` | All of memory as lines of code and rows of data |
+| `src/lib/trail.ts` | The calls that led here, and the latest instructions |
+| `src/lib/chips.ts` | What the chips are doing, in words |
 | `src/lib/profile.ts` | Which routines are busiest |
 | `src/lib/stack.ts` | What is on the stack |
 | `src/lib/glow.ts` | What lights up in the memory strip and map |
@@ -62,13 +64,15 @@ bytes, move with the arrow keys, and type the new value.
 
 To pause at a line, click beside it. By keyboard, Tab to the code, move with the
 arrow keys and press B. By touch, choose the line and press **Pause here**. The
-code stays at the line you chose until you press **Follow** or it pauses. The
-**Breakpoints** tab lists them all, and adds ones that wait for a byte or a
-condition.
+code stays where you scrolled to until you press **Follow** or it pauses.
+**Breakpoints** lists them all, and adds ones that wait for a byte or a condition.
+
+[Finding a bug on the page](../../docs/debugging.md) goes through one from start to
+finish. `browser-tests/guide.spec.ts` does what it says, so change both together.
 
 To add a panel, write a component that takes `machine`, add its name to
-`PanelName`, place it in a view, and draw it in `App.svelte`. A card with `tabs` shows one of its panels at a time;
-give each a name in `TABS`. If it shows a lot
+`PanelName`, place it in a view, and draw it in `App.svelte`. A card with `tabs`
+shows one of its panels at a time; give each a name in `TABS`. If it shows a lot
 to read, have it follow `machine.steady`, which changes at a readable pace.
 
 ## The console

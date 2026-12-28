@@ -9,7 +9,7 @@ test("fits a phone, and a game can be started and played by touch", async ({ pag
   expect(screen.x + screen.width).toBeLessThanOrEqual(375);
 
   // The game and its controls are on screen together, without scrolling.
-  const fire = page.getByRole("button", { name: "Fire" });
+  const fire = page.getByRole("button", { name: "Fire", exact: true });
   await expect(fire).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("button", { name: "Down" })).toBeInViewport({ ratio: 1 });
 
@@ -25,7 +25,7 @@ test("fits a phone, and a game can be started and played by touch", async ({ pag
 test("Turnip Patrol can be played by touch, ducking included", async ({ page }) => {
   await page.goto("./#program=turnip-patrol");
   await page.getByRole("application").waitFor();
-  await page.getByRole("button", { name: "Fire" }).tap();
+  await page.getByRole("button", { name: "Fire", exact: true }).tap();
   await playBegins(page, "turnip-patrol");
   const down = (await page.getByRole("button", { name: "Down" }).boundingBox())!;
   await page.mouse.move(down.x + down.width / 2, down.y + down.height / 2);
@@ -39,7 +39,7 @@ for (const view of ["split", "inside"] as const) {
   test(`${view} stacks its panels under a playable screen`, async ({ page }) => {
     await open(page, view);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
-    await expect(page.getByRole("button", { name: "Fire" })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "Fire", exact: true })).toBeInViewport({ ratio: 1 });
     const tops = await page.evaluate(() =>
       ["Screen", "Speed and stepping", "Processor", "Code", "Bytes"].map(
         (name) => document.querySelector(`section[aria-label="${name}"]`)!.getBoundingClientRect().top,
@@ -56,7 +56,7 @@ test("a phone on its side has the controls beside the screen", async ({ page }) 
   for (const part of [
     page.getByRole("application"),
     page.getByRole("button", { name: "Down" }),
-    page.getByRole("button", { name: "Fire" }),
+    page.getByRole("button", { name: "Fire", exact: true }),
   ]) {
     await expect(part).toBeInViewport({ ratio: 1 });
   }
@@ -64,7 +64,7 @@ test("a phone on its side has the controls beside the screen", async ({ page }) 
 
 test("a screen reader can press the buttons, which only sends a click", async ({ page }) => {
   await open(page);
-  await page.getByRole("button", { name: "Fire" }).dispatchEvent("click");
+  await page.getByRole("button", { name: "Fire", exact: true }).dispatchEvent("click");
   await playBegins(page);
   await page.getByRole("button", { name: "Left" }).dispatchEvent("click");
   const LEFT = 3;
@@ -91,7 +91,7 @@ test.describe("typing at BASIC", () => {
   test("touching the screen brings up the keyboard, and what is typed arrives", async ({ page }) => {
     await openBasic(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
-    await expect(page.getByRole("button", { name: "Fire" })).toBeHidden();
+    await expect(page.getByRole("button", { name: "Fire", exact: true })).toBeHidden();
     await page.getByRole("application").tap();
     await expect(page.getByRole("textbox", { name: "Type on the C64" })).toBeFocused();
     await page.keyboard.type("PRINT 2+3");
@@ -138,7 +138,7 @@ test.describe("typing at BASIC", () => {
   test("the joystick can be chosen instead", async ({ page }) => {
     await openBasic(page);
     await page.getByRole("radio", { name: "Joystick" }).tap();
-    await expect(page.getByRole("button", { name: "Fire" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Fire", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Run/Stop" })).toBeHidden();
   });
 
@@ -166,5 +166,30 @@ test("a line of code can be chosen by touch, and pauses there", async ({ page })
   await button.tap();
   await expect(code.locator(`[data-line="${address}"]`)).toContainText("Breakpoint");
   await expect(page.getByRole("region", { name: "Breakpoints" }).getByRole("listitem")).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+});
+
+test("a variable can be changed by touch, and a jump followed", async ({ page }) => {
+  await open(page, "inside");
+  const variables = page.getByRole("region", { name: "Variables" });
+  await variables.getByRole("searchbox").fill("lives");
+  const value = variables.getByRole("button", { name: /^lives, 000A, is/ });
+  expect((await value.boundingBox())!.height).toBeGreaterThanOrEqual(36);
+  await value.tap();
+  await page.keyboard.type("07");
+  await page.keyboard.press("Enter");
+  expect(await variable(page, "lives")).toBe(7);
+
+  const code = page.getByRole("region", { name: "Code", exact: true });
+  await code.getByLabel("Go to a line").fill("start");
+  await code.getByRole("button", { name: "Go", exact: true }).tap();
+  const jump = code.getByRole("option").filter({ hasText: "JSR" }).first();
+  await jump.locator(".address").tap();
+  const chosen = code.locator('[aria-selected="true"]');
+  const name = await chosen.locator(".names").textContent();
+  await chosen.locator(".names").tap();
+  await expect(chosen.locator(".label")).toHaveText(name!);
+  await code.getByRole("button", { name: "Back to where you were" }).tap();
+  await expect(chosen).toContainText(`JSR ${name}`);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });

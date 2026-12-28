@@ -1,0 +1,72 @@
+// Follows docs/debugging.md step by step. If this fails, change that too.
+import { expect, test } from "@playwright/test";
+
+test("the guide's bug can be found and fixed as it says", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("./#view=inside&program=turnip-patrol");
+  await page.getByRole("application").waitFor();
+  const code = page.getByRole("region", { name: "Code", exact: true });
+  const chosen = code.locator('[aria-selected="true"]');
+  const next = code.locator('[aria-current="true"]');
+  const trail = page.getByRole("region", { name: "How it got here" });
+  const variables = page.getByRole("region", { name: "Variables" });
+  const bytes = page.getByRole("region", { name: "Bytes" });
+  const press = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  const paused = () => expect(page.getByRole("button", { name: "Resume" })).toBeVisible({ timeout: 60_000 });
+  const patch = () => page.evaluate(() => Array.from(window.c64.peekRange(0x60f8, 8)));
+  const change = async (address: string, value: string) => {
+    await bytes.getByLabel("Go to a byte").fill(address);
+    await page.keyboard.press("Enter");
+    await page.locator(`[data-address="${address}"]`).click();
+    await page.keyboard.type(value);
+    await page.keyboard.press("Enter");
+  };
+
+  // Put the bug in
+  await change("1399", "01");
+  await press("Resume");
+
+  // Is the patch what it seems?
+  await variables.getByRole("searchbox").fill("patch");
+  const row = variables.getByRole("listitem").filter({ has: page.getByRole("button", { name: "patch", exact: true }) });
+  await expect(row).toContainText("60F8");
+  await row.getByRole("button", { name: "patch", exact: true }).click();
+  await expect(bytes.locator('[data-address="60F8"]')).toHaveAttribute("aria-selected", "true");
+
+  // Pause where a turnip should go
+  await code.getByLabel("Go to a line").fill("take_turnip");
+  await page.keyboard.press("Enter");
+  await expect(chosen).toContainText("LDA #$01");
+  await chosen.locator(".gutter").click();
+  await paused();
+  expect(await patch()).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+  await expect(page.getByRole("region", { name: "Processor" })).toContainText("Paused at 1398 (take_turnip): LDA #$01");
+
+  // Who called this?
+  await expect(trail).toContainText(/pull\s*called take_turnip at 1153/);
+  await trail.getByRole("button", { name: /^pull/ }).click();
+  await expect(chosen).toContainText("JSR take_turnip");
+  await code.getByRole("button", { name: "Follow" }).click();
+
+  // Step
+  await press("Instruction");
+  await expect(next).toContainText("BEQ set_spot");
+  await expect(page.locator('[data-register="A"]')).toHaveText("01");
+  await press("Instruction");
+  await expect(next).toContainText("plant_turnip");
+
+  // Where should it have gone?
+  await code.locator('[data-line="5018"]').click();
+  await code.locator('[data-line="5018"] .names').click();
+  await expect(chosen).toContainText("STA patch,Y");
+  await press("Out");
+  await expect(next).toContainText("1156");
+  expect(await patch()).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+
+  // Fix it
+  await change("1399", "00");
+  await press("Resume");
+  await paused();
+  await press("Out");
+  expect((await patch()).filter((it) => it === 0)).toHaveLength(1);
+});

@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 
 use emu6502_cpu::{Interrupt, Mnemonic, Stage};
 
-use crate::{Condition, Machine};
+use crate::{CodeMap, Condition, Machine};
 
 /// What has to happen at an address for a breakpoint to pause the machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -175,6 +175,10 @@ pub enum Pause {
     },
 }
 
+/// The stack has room for this many return addresses. When a program makes more
+/// calls than that, it has written over the oldest ones.
+const MOST_CALLS: usize = 128;
+
 /// Runs a machine, pausing for breakpoints and at the end of steps, and keeps
 /// a record of the calls that led to where it is.
 ///
@@ -184,10 +188,14 @@ pub enum Pause {
 pub struct Debugger {
     /// The reasons to pause.
     pub breakpoints: Vec<Breakpoint>,
-    /// The calls and interrupts that haven't returned, latest last.
+    /// The calls and interrupts that haven't returned, latest last. Only as
+    /// many as the stack has room for.
     pub calls: Vec<Call>,
     /// Where a step in progress ends. Set it to `None` to give up on one.
     pub goal: Option<Goal>,
+    /// Which bytes are instructions. It notes what runs, and
+    /// [`CodeMap::find`] works out the rest.
+    pub code: CodeMap,
 
     /// For each address, a bit for each [`When`] some breakpoint has there.
     flags: Vec<u8>,
@@ -269,6 +277,9 @@ impl Debugger {
             let next = cpu.next_instruction();
             let mut arrived = false;
             if ended {
+                if self.doing.servicing.is_none() {
+                    self.code.ran[self.doing.at as usize] = Some(cpu.current.opcode.byte);
+                }
                 self.note_changes(machine, false, None);
                 let returned = self.note_calls(machine);
                 arrived = self.has_arrived(next, returned);
@@ -529,6 +540,12 @@ impl Debugger {
             (None, Mnemonic::RTS | Mnemonic::RTI) => return self.calls.len() < calls,
             _ => return false,
         };
+        if self.calls.len() >= MOST_CALLS {
+            self.calls.remove(0);
+            if let Some(Goal::Over { depth, .. } | Goal::Out { depth, .. }) = &mut self.goal {
+                *depth = depth.saturating_sub(1);
+            }
+        }
         self.calls.push(Call {
             from: at,
             to: cpu.pc,

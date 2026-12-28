@@ -173,6 +173,11 @@ input.small {
   font-family: var(--mono);
 }
 
+/* The arrow for suggestions takes room that the words need. */
+input.small::-webkit-calendar-picker-indicator {
+  display: none !important;
+}
+
 input.small::placeholder {
   color: var(--muted);
   font-family: var(--sans);
@@ -205,6 +210,21 @@ input.small::placeholder {
   min-height: calc(var(--rows) * var(--row));
   overflow: hidden;
   font-size: var(--small);
+}
+
+/* A list that can be longer than its panel. */
+.scrolls {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  max-height: 24rem;
+  font-size: var(--small);
+}
+
+/* Where the page fills the window, its panel says how high it is. */
+.wide .scrolls {
+  flex-basis: 0;
+  min-height: calc(3 * var(--row));
+  max-height: none;
 }
 
 .starting {

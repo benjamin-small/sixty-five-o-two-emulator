@@ -2,6 +2,7 @@
 
 use alloc::boxed::Box;
 use alloc::vec;
+use alloc::vec::Vec;
 
 use emu6502_machine::cpu::{Bus, BusCycle, Cpu};
 use emu6502_machine::{Activity, Machine, Region, Screen};
@@ -289,6 +290,22 @@ impl Machine for C64 {
         self.cia1 = Cia::default();
         self.cia2 = Cia::default();
         self.unsupported = Unsupported::default();
+    }
+
+    /// The system also sends interrupts and much of its own work through
+    /// addresses in RAM, and has a list of jumps for programs to call.
+    fn code_hints(&self) -> Vec<u16> {
+        const VECTORS: [u16; 3] = [0xFFFA, 0xFFFC, 0xFFFE];
+        const JMP: u8 = 0x4C;
+        const JMP_INDIRECT: u8 = 0x6C;
+        let mut hints: Vec<u16> = VECTORS
+            .into_iter()
+            .chain((0x0314..0x0334).step_by(2))
+            .map(|at| u16::from_le_bytes([self.peek(at), self.peek(at + 1)]))
+            .collect();
+        let jumps = (0xFF81..=0xFFF3).step_by(3);
+        hints.extend(jumps.filter(|&at| matches!(self.peek(at), JMP | JMP_INDIRECT)));
+        hints
     }
 
     /// The processor port and the chips can, and so can any address where a

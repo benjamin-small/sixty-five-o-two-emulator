@@ -19,8 +19,8 @@ mod state;
 mod types;
 
 use debug::{Filmed, RunResult};
-use emu6502_c64::machine::cpu::NextAccess;
-use emu6502_c64::machine::{Condition, Debugger, Goal};
+use emu6502_c64::machine::cpu::{Instruction, NextAccess};
+use emu6502_c64::machine::{ByteKind, CodeMap, Condition, Debugger, Goal};
 use emu6502_c64::{Key, Machine, Roms, C64, CYCLES_PER_SECOND, HEIGHT, PALETTE, WIDTH};
 use emu6502_roms::{open_roms, Controls, PROGRAMS};
 use js_sys::{Reflect, Uint8Array};
@@ -85,7 +85,10 @@ impl JsC64 {
         if self.it.c64.roms.kernal.is_some() {
             self.wait_for_prompt();
         }
-        self.it.c64.load_program(prg).map_err(error)
+        let start = self.it.c64.load_program(prg).map_err(error)?;
+        self.debugger.code = CodeMap::default();
+        self.debugger.code.known.push(start);
+        Ok(start)
     }
 
     /// Run until the C64 has started up and shows `READY.`, for at most 10
@@ -225,6 +228,80 @@ impl JsC64 {
         #[wasm_bindgen(unchecked_param_type = "Call[]")] list: JsValue,
     ) -> Result<(), JsError> {
         self.debugger.calls = debug::calls_from_js(list).map_err(error)?;
+        Ok(())
+    }
+
+    /// Work out which bytes are instructions, by following the program from
+    /// `knownCode`, `ranCode` and where interrupts go. For each address: 0 for
+    /// data, 1 where an instruction starts, and 2 for the rest of one.
+    #[wasm_bindgen(js_name = findCode)]
+    pub fn find_code(&mut self) -> Vec<u8> {
+        self.debugger.code.find(&self.it);
+        let number = |kind: &ByteKind| match kind {
+            ByteKind::Data => 0,
+            ByteKind::Start => 1,
+            ByteKind::Rest => 2,
+        };
+        self.debugger.code.bytes.iter().map(number).collect()
+    }
+
+    /// Addresses you know to be code, such as a program's routines. Loading a
+    /// program sets this to where it starts.
+    #[wasm_bindgen(getter, js_name = knownCode)]
+    pub fn known_code(&self) -> Vec<u16> {
+        self.debugger.code.known.clone()
+    }
+
+    #[wasm_bindgen(setter, js_name = knownCode)]
+    #[allow(missing_docs)]
+    pub fn set_known_code(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Iterable<number>")] list: JsValue,
+    ) -> Result<(), JsError> {
+        self.debugger.code.known = debug::addresses_from_js(&list).map_err(error)?;
+        Ok(())
+    }
+
+    /// Addresses you know to be data, such as a program's tables. They keep
+    /// `findCode` from running on past a branch that is always taken. Loading a
+    /// program empties it.
+    #[wasm_bindgen(getter, js_name = knownData)]
+    pub fn known_data(&self) -> Vec<u16> {
+        self.debugger.code.known_data.clone()
+    }
+
+    #[wasm_bindgen(setter, js_name = knownData)]
+    #[allow(missing_docs)]
+    pub fn set_known_data(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Iterable<number>")] list: JsValue,
+    ) -> Result<(), JsError> {
+        self.debugger.code.known_data = debug::addresses_from_js(&list).map_err(error)?;
+        Ok(())
+    }
+
+    /// Addresses where an instruction has run and is still there. Loading a
+    /// program empties it.
+    #[wasm_bindgen(getter, js_name = ranCode)]
+    pub fn ran_code(&self) -> Vec<u16> {
+        let ran = &self.debugger.code.ran;
+        (0..=0xFFFF)
+            .filter(|&at| ran[at as usize] == Some(self.it.c64.peek(at)))
+            .collect()
+    }
+
+    #[wasm_bindgen(setter, js_name = ranCode)]
+    #[allow(missing_docs)]
+    pub fn set_ran_code(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Iterable<number>")] list: JsValue,
+    ) -> Result<(), JsError> {
+        let list = debug::addresses_from_js(&list).map_err(error)?;
+        let ran = &mut self.debugger.code.ran;
+        ran.fill(None);
+        for at in list {
+            ran[at as usize] = Some(self.it.c64.peek(at));
+        }
         Ok(())
     }
 
@@ -441,26 +518,24 @@ impl JsC64 {
     /// Read `count` instructions starting at an address.
     #[wasm_bindgen(unchecked_return_type = "Line[]")]
     pub fn disassemble(&self, address: u16, count: u32) -> JsValue {
-        #[derive(Serialize)]
-        struct Line {
-            address: u16,
-            #[serde(with = "serde_bytes")]
-            bytes: Vec<u8>,
-            text: String,
-            undocumented: bool,
-        }
         let mut next = address;
         let lines = (0..count.min(0x10000)).map(|_| {
             let instruction = self.it.c64.disassemble(next);
             next = instruction.next_address();
-            Line {
-                address: instruction.address,
-                bytes: instruction.bytes().collect(),
-                text: instruction.to_string(),
-                undocumented: instruction.opcode.undocumented,
-            }
+            Line::from(instruction)
         });
         to_js(&lines.collect::<Vec<_>>())
+    }
+
+    /// The latest instructions that finished, last one last. They are as they
+    /// were when they ran, even if memory has changed since.
+    ///
+    /// They are found in the recent cycles, so this needs activity recording
+    /// on, and goes back no further than those do.
+    #[wasm_bindgen(js_name = recentInstructions, unchecked_return_type = "Line[]")]
+    pub fn recent_instructions(&self, count: usize) -> JsValue {
+        let recent = self.it.c64.recent_instructions(count);
+        to_js(&recent.into_iter().map(Line::from).collect::<Vec<_>>())
     }
 
     /// How often each address was read, not counting the start of
@@ -622,6 +697,27 @@ pub fn parse_condition(
     Ok(debug::condition_to_js(condition))
 }
 
+/// An instruction, ready to print.
+#[derive(Serialize)]
+struct Line {
+    address: u16,
+    #[serde(with = "serde_bytes")]
+    bytes: Vec<u8>,
+    text: String,
+    undocumented: bool,
+}
+
+impl From<Instruction> for Line {
+    fn from(instruction: Instruction) -> Self {
+        Self {
+            address: instruction.address,
+            bytes: instruction.bytes().collect(),
+            text: instruction.to_string(),
+            undocumented: instruction.opcode.undocumented,
+        }
+    }
+}
+
 /// The bundled programs, ready to load.
 #[wasm_bindgen(unchecked_return_type = "Program[]")]
 pub fn programs() -> JsValue {
@@ -629,6 +725,9 @@ pub fn programs() -> JsValue {
     struct Label {
         address: u16,
         name: &'static str,
+        code: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        size: Option<u16>,
     }
     #[derive(Serialize)]
     struct Program {
@@ -641,15 +740,21 @@ pub fn programs() -> JsValue {
         suggestions: &'static [&'static str],
         controls: &'static str,
     }
+    let labels = |program: &emu6502_roms::Program| {
+        let labels = program.names().map(|(address, name, size)| Label {
+            address,
+            name,
+            code: size.is_none(),
+            size,
+        });
+        labels.collect()
+    };
     let programs = PROGRAMS.iter().map(|program| Program {
         id: program.id,
         name: program.name,
         description: program.description,
         prg: program.prg,
-        labels: program
-            .labels()
-            .map(|(address, name)| Label { address, name })
-            .collect(),
+        labels: labels(program),
         suggestions: program.suggestions,
         controls: match program.controls {
             Controls::Joystick => "joystick",
@@ -657,6 +762,12 @@ pub fn programs() -> JsValue {
         },
     });
     to_js(&programs.collect::<Vec<_>>())
+}
+
+/// The red, green and blue of the C64's 16 colors, by their numbers.
+#[wasm_bindgen(unchecked_return_type = "[number, number, number][]")]
+pub fn palette() -> JsValue {
+    to_js(&PALETTE)
 }
 
 /// The bundled ROMs, with the caller's in place of some.

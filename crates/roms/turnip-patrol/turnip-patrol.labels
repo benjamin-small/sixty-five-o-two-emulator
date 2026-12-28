@@ -1,251 +1,251 @@
-0002 turns
-0004 seed
-0006 mode
-0007 pause
-0008 demo
-0009 level
-000A score
-000D stick
-000E fire_before
-000F mole_x
-0010 facing
-0011 running
-0012 ducking
-0013 dizzy
-0014 reload
-0015 aliens
-0016 row_x
-001A row_top
-001E row_stale
-0022 row_sank
-0026 row_moved
-002A row_color
-002E next_row
-002F fleet_way
-0030 fleet_turn
-0031 fleet_part
-0032 flap
-0033 fleet_text
-0035 fleet_speed
-0036 raid_wait
-0037 slime_wait
-0038 raider_speed
-0039 next_raid
-003A next_slime
-003B raider_state
-003D raider_kind
-003F raider_x
-0041 raider_y
-0043 raider_part
-0045 raider_middle
-0047 raider_spot
-0049 raider_time
-004B thing_kind
-0052 thing_x
-0059 thing_y
-0060 thing_time
-0067 tumble_way
-0069 puff_alien
-006B puff_time
-006D index
-006E temp
-006F code
-0070 grow
-0071 last
-0072 columns_left
-0073 rows_left
-0074 rows_high
-0075 offset
-0076 height
-0077 shape
-0078 fine
-0079 tile
-007A busy
-007B from
-007D to
-007F cell
-0081 under
-0083 strip
-0085 picture
-0087 buffer
-0088 hidden
-0089 tile_count
-008A tiles_end
-0810 start
-082E turn
-084C take_over
-0875 ignore
-0876 clear_variables
-0890 wait_for_frame
-0898 random
-08A9 start_demo
-08AD start_game
-08AF new_game
-08D6 next_level
-08E8 pause_in_mode
-08ED start_if_asked
-0904 run_mode
-0931 play
-093D check_end
-0980 wipe
-0990 start_level
-09D9 place_fleet
-09F1 first_top
-09F5 first_x
-09F9 arrive
-0A14 arrival
-0A18 add_score
-0A2D level_fleet_speed
-0A35 level_raid_wait
-0A3D level_slime_wait
-0A45 level_raider_speed
-0A4D fleet_shapes
-0B0D fleet_shape_place_low
-0B13 fleet_shape_place_high
-0B19 read_controls
-0B4E key_column
-0B52 key_row
-0B56 key_meaning
-0B5A move_mole
-0BC6 move_fleet
-0BE3 move_row
-0C23 choose_way
-0C69 show_fleet
-0C85 show_shapes
-0CAA show_colors
-0CBF color_row
-0CD9 draw_fleet
-0CE8 draw_row
-0E07 fill_row
-0E43 map_alien
-0E6F pop_alien
-0E9C remove_alien
-0EB0 unmap_alien
-0ED2 clear_puffs
-0EEE empty_fleet
-0F19 pick_alien
-0F2B find_alien
-0F4D alien_at
-0F8C fleet_color
-0F90 fleet_tile
-0F94 shape_image
-0F98 fleet_shape_low
-0F9C map_row
-0FA0 map_place
-0FC0 map_low
-0FD0 map_high
-0FE0 column_x
-0FE8 column_at
-1048 launch_raider
-10A1 pick_turnip
-10C3 move_raiders
-10D0 move_raider
-10EF dive
-114B pull
-115F climb
-117C pop_raider
-1197 raider_points
-119B swing
-11C3 move_things
-11D4 move_thing
-11E8 remove_thing
-11ED move_pea
-1241 alien_points
-1245 drop_slime
-1281 move_slime
-12A4 touching_mole
-12AF drop_turnip
-12CD move_turnip
-1333 draw_scenery
-136F row_colors
-1388 fill_patch
-1398 take_turnip
-139C grow_turnip
-139C plant_turnip
-13A9 set_spot
-13B2 draw_patch
-13EA spot_x
-13F2 think_if_demo
-13F7 think
-1457 go_to
-146A push
-146F shoot
-1473 dodge
-1493 ahead
-1496 prepare_graphics
-14FB make_solid_table
-1520 shift_pictures
-159D prepare_interrupt
-15B5 soil_colors
-15D0 show_screen
-15F0 screen_setting
-15F2 draw_screen
-1612 list_start
-1614 erase_things
-1638 draw_mole
-176A put_tile
-1788 choose_mole_image
-17B4 find_picture
-17D0 draw_raiders
-17E1 draw_raider
-185B choose_raider_image
-1881 find_cell
-1893 draw_column
-1969 draw_over
-19F1 copy_behind
-1A97 draw_things
-1AA8 draw_thing
-1BDF thing_height
-1BE4 thing_shape
-1BE9 row_low
-1C02 row_high
-1C1B shift_offset
-1C1F image_low
-1C38 image_high
-1C51 small_low
-1C5F small_high
-1C6D spare_code
-1C71 spare_low
-1C75 spare_high
-1C79 mole_spare
-1C7B mole_spare_low
-1C7D mole_spare_high
-1C7F thing_spare_code
-1C8D thing_spare_low
-1C9B thing_spare_high
-1CA9 draw_status_line
-1CB8 status_text
-1CE0 show_score
-1CEF write_score
-1D0D show_level
-1D1D level_digits
-1D2D say_ready
-1D4A say_nothing
-1D50 say_stolen
-1D56 say_caught
-1D5C say_squashed
-1D62 say_cleared
-1D66 say_in_game
-1D6B say_game_over
-1D85 say_on_both
-1D88 copy_message
-1D94 say
-1DBD no_text
-1DBE demo_text
-1DE2 ready_text
-1E01 stolen_text
-1E14 caught_text
-1E1F squashed_text
-1E29 cleared_text
-1E38 over_text
-1E5B characters
-225B small_shapes
-22CB pictures
-6000 alive
-6020 column_count
-6028 fleet_map
-60F8 patch
-6100 spot_stale
-6108 tile_low
-6154 tile_high
-61A0 tile_under
+0002 turns 2
+0004 seed 2
+0006 mode 1
+0007 pause 1
+0008 demo 1
+0009 level 1
+000A score 3
+000D stick 1
+000E fire_before 1
+000F mole_x 1
+0010 facing 1
+0011 running 1
+0012 ducking 1
+0013 dizzy 1
+0014 reload 1
+0015 aliens 1
+0016 row_x 4
+001A row_top 4
+001E row_stale 4
+0022 row_sank 4
+0026 row_moved 4
+002A row_color 4
+002E next_row 1
+002F fleet_way 1
+0030 fleet_turn 1
+0031 fleet_part 1
+0032 flap 1
+0033 fleet_text 2
+0035 fleet_speed 1
+0036 raid_wait 1
+0037 slime_wait 1
+0038 raider_speed 1
+0039 next_raid 1
+003A next_slime 1
+003B raider_state 2
+003D raider_kind 2
+003F raider_x 2
+0041 raider_y 2
+0043 raider_part 2
+0045 raider_middle 2
+0047 raider_spot 2
+0049 raider_time 2
+004B thing_kind 7
+0052 thing_x 7
+0059 thing_y 7
+0060 thing_time 7
+0067 tumble_way 2
+0069 puff_alien 2
+006B puff_time 2
+006D index 1
+006E temp 1
+006F code 1
+0070 grow 1
+0071 last 1
+0072 columns_left 1
+0073 rows_left 1
+0074 rows_high 1
+0075 offset 1
+0076 height 1
+0077 shape 1
+0078 fine 1
+0079 tile 1
+007A busy 1
+007B from 2
+007D to 2
+007F cell 2
+0081 under 2
+0083 strip 2
+0085 picture 2
+0087 buffer 1
+0088 hidden 1
+0089 tile_count 1
+008A tiles_end 2
+0810 start code
+082E turn code
+084C take_over code
+0875 ignore code
+0876 clear_variables code
+0890 wait_for_frame code
+0898 random code
+08A9 start_demo code
+08AD start_game code
+08AF new_game code
+08D6 next_level code
+08E8 pause_in_mode code
+08ED start_if_asked code
+0904 run_mode code
+0931 play code
+093D check_end code
+0980 wipe code
+0990 start_level code
+09D9 place_fleet code
+09F1 first_top 4
+09F5 first_x 4
+09F9 arrive code
+0A14 arrival 4
+0A18 add_score code
+0A2D level_fleet_speed 8
+0A35 level_raid_wait 8
+0A3D level_slime_wait 8
+0A45 level_raider_speed 8
+0A4D fleet_shapes 192
+0B0D fleet_shape_place_low 6
+0B13 fleet_shape_place_high 6
+0B19 read_controls code
+0B4E key_column 4
+0B52 key_row 4
+0B56 key_meaning 4
+0B5A move_mole code
+0BC6 move_fleet code
+0BE3 move_row code
+0C23 choose_way code
+0C69 show_fleet code
+0C85 show_shapes code
+0CAA show_colors code
+0CBF color_row code
+0CD9 draw_fleet code
+0CE8 draw_row code
+0E07 fill_row code
+0E43 map_alien code
+0E6F pop_alien code
+0E9C remove_alien code
+0EB0 unmap_alien code
+0ED2 clear_puffs code
+0EEE empty_fleet code
+0F19 pick_alien code
+0F2B find_alien code
+0F4D alien_at code
+0F8C fleet_color 4
+0F90 fleet_tile 4
+0F94 shape_image 4
+0F98 fleet_shape_low 4
+0F9C map_row 4
+0FA0 map_place 32
+0FC0 map_low 16
+0FD0 map_high 16
+0FE0 column_x 8
+0FE8 column_at 96
+1048 launch_raider code
+10A1 pick_turnip code
+10C3 move_raiders code
+10D0 move_raider code
+10EF dive code
+114B pull code
+115F climb code
+117C pop_raider code
+1197 raider_points 4
+119B swing 40
+11C3 move_things code
+11D4 move_thing code
+11E8 remove_thing code
+11ED move_pea code
+1241 alien_points 4
+1245 drop_slime code
+1281 move_slime code
+12A4 touching_mole code
+12AF drop_turnip code
+12CD move_turnip code
+1333 draw_scenery code
+136F row_colors 25
+1388 fill_patch code
+1398 take_turnip code
+139C grow_turnip code
+139C plant_turnip code
+13A9 set_spot code
+13B2 draw_patch code
+13EA spot_x 8
+13F2 think_if_demo code
+13F7 think code
+1457 go_to code
+146A push code
+146F shoot code
+1473 dodge code
+1493 ahead 3
+1496 prepare_graphics code
+14FB make_solid_table code
+1520 shift_pictures code
+159D prepare_interrupt code
+15B5 soil_colors code
+15D0 show_screen code
+15F0 screen_setting 2
+15F2 draw_screen code
+1612 list_start 2
+1614 erase_things code
+1638 draw_mole code
+176A put_tile code
+1788 choose_mole_image code
+17B4 find_picture code
+17D0 draw_raiders code
+17E1 draw_raider code
+185B choose_raider_image code
+1881 find_cell code
+1893 draw_column code
+1969 draw_over code
+19F1 copy_behind code
+1A97 draw_things code
+1AA8 draw_thing code
+1BDF thing_height 5
+1BE4 thing_shape 5
+1BE9 row_low 25
+1C02 row_high 25
+1C1B shift_offset 4
+1C1F image_low 25
+1C38 image_high 25
+1C51 small_low 14
+1C5F small_high 14
+1C6D spare_code 4
+1C71 spare_low 4
+1C75 spare_high 4
+1C79 mole_spare 2
+1C7B mole_spare_low 2
+1C7D mole_spare_high 2
+1C7F thing_spare_code 14
+1C8D thing_spare_low 14
+1C9B thing_spare_high 14
+1CA9 draw_status_line code
+1CB8 status_text 40
+1CE0 show_score code
+1CEF write_score code
+1D0D show_level code
+1D1D level_digits code
+1D2D say_ready code
+1D4A say_nothing code
+1D50 say_stolen code
+1D56 say_caught code
+1D5C say_squashed code
+1D62 say_cleared code
+1D66 say_in_game code
+1D6B say_game_over code
+1D85 say_on_both code
+1D88 copy_message code
+1D94 say code
+1DBD no_text 1
+1DBE demo_text 36
+1DE2 ready_text 31
+1E01 stolen_text 19
+1E14 caught_text 11
+1E1F squashed_text 10
+1E29 cleared_text 15
+1E38 over_text 35
+1E5B characters 1024
+225B small_shapes 112
+22CB pictures 800
+6000 alive 32
+6020 column_count 8
+6028 fleet_map 208
+60F8 patch 8
+6100 spot_stale 8
+6108 tile_low 76
+6154 tile_high 76
+61A0 tile_under 76

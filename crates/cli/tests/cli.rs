@@ -3,6 +3,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::Value;
 
@@ -43,9 +44,12 @@ fn fibonacci() -> String {
     path.to_str().unwrap().into()
 }
 
-/// Write a raw program to a file of its own.
+/// Write a raw program to a file of its own. Tests run at the same time, so
+/// two that want the same name get a file each.
 fn program(name: &str, bytes: &[u8]) -> String {
-    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    static WRITTEN: AtomicUsize = AtomicUsize::new(0);
+    let number = WRITTEN.fetch_add(1, Ordering::Relaxed);
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{number}-{name}"));
     std::fs::write(&path, bytes).unwrap();
     path.to_str().unwrap().into()
 }

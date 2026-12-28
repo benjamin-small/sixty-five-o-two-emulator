@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { C64, initSync, keyForCharacter, parseCondition, programs } from "../pkg/emu6502_wasm.js";
+import { C64, initSync, keyForCharacter, palette, parseCondition, programs } from "../pkg/emu6502_wasm.js";
 
 const pkg = new URL("../pkg/", import.meta.url);
 initSync({ module: readFileSync(new URL("emu6502_wasm_bg.wasm", pkg)) });
@@ -289,6 +289,44 @@ test("a copy has its own breakpoints and calls", () => {
   assert.equal(c64.calls.length, 1);
 });
 
+test("tells code from data, and learns from what runs", () => {
+  // JSR C009; JMP (C007); C006: data; C007: an address; C009: RTS; C00A: INX; JMP to the start.
+  const c64 = running(0x20, 0x09, 0xc0, 0x6c, 0x07, 0xc0, 0xff, 0x0a, 0xc0, 0x60, 0xe8, 0x4c, 0x00, 0xc0);
+  assert.deepEqual([...c64.knownCode], [0xc000]);
+  const found = () => [...c64.findCode().slice(0xc000, 0xc00e)];
+  assert.deepEqual(found(), [1, 2, 2, 1, 2, 2, 0, 0, 0, 1, 0, 0, 0, 0]);
+  assert.equal(c64.findCode().length, 0x10000);
+  c64.run(200);
+  assert.deepEqual(found(), [1, 2, 2, 1, 2, 2, 0, 0, 0, 1, 1, 1, 2, 2]);
+  assert.deepEqual([...c64.ranCode], [0xc000, 0xc003, 0xc009, 0xc00a, 0xc00b]);
+
+  c64.jumpTo(0xc000);
+  c64.knownCode = [0xc000];
+  c64.ranCode = [];
+  assert.deepEqual(found(), [1, 2, 2, 1, 2, 2, 0, 0, 0, 1, 0, 0, 0, 0]);
+  c64.knownCode = new Set([0xc00a]);
+  c64.ranCode = [0xc006];
+  assert.deepEqual(found().slice(6), [1, 2, 2, 1, 1, 1, 2, 2]);
+  c64.ranCode = [];
+  c64.knownData = [0xc00b];
+  assert.deepEqual([...c64.knownData], [0xc00b]);
+  assert.deepEqual(found().slice(9), [1, 1, 0, 0, 0]);
+  assert.throws(() => (c64.knownCode = [0x10000]), /addresses from 0 to 65535/);
+  assert.throws(() => (c64.ranCode = 5), /list of addresses/);
+  assert.deepEqual([...c64.knownCode], [0xc00a]);
+});
+
+test("gives the C64's colors", () => {
+  assert.equal(palette().length, 16);
+  assert.deepEqual([...palette()[1]], [255, 255, 255]);
+});
+
+test("says which of a program's names are code", () => {
+  const [game] = programs();
+  const isCode = (name) => game.labels.find((label) => label.name === name).code;
+  assert.deepEqual(["draw_column", "lives", "pictures"].map(isCode), [true, false, false]);
+});
+
 test("says when the processor has locked up", () => {
   const c64 = running(0x02);
   assert.equal(c64.run(100).stop, "jammed");
@@ -500,4 +538,24 @@ test("moves on from a breakpoint even while the video chip has the bus", () => {
     assert.equal(c64.run(CYCLES_PER_FRAME).stop, "breakpoint");
     assert.equal(c64.peek(0xfb), (before + 1) & 0xff, `stop ${stop}`);
   }
+});
+
+test("lists the latest instructions as they were when they ran", () => {
+  const c64 = new C64({ kernal: null, basic: null, characters: null });
+  // LDA #$01, INX
+  c64.writeRam(0xc000, new Uint8Array([0xa9, 0x01, 0xe8]));
+  c64.jumpTo(0xc000);
+  c64.stepInstruction();
+  c64.stepInstruction();
+  c64.poke(0xc001, 0x02);
+  const ran = c64.recentInstructions(2);
+  assert.deepEqual(ran.map(({ address, text }) => [address, text]), [[0xc000, "LDA #$01"], [0xc002, "INX"]]);
+  assert.equal(c64.recentInstructions(1)[0].text, "INX");
+});
+
+test("says how many bytes a program's variables have", () => {
+  const { labels } = programs()[1];
+  const find = (wanted) => labels.find(({ name }) => name === wanted);
+  assert.equal(find("patch").size, 8);
+  assert.equal(find("take_turnip").size, undefined);
 });

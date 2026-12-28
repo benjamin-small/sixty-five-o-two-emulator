@@ -15,7 +15,7 @@ approved before they are built.
 | 4 | Our own alien shooter, Turnip Patrol, and BASIC. Then the public beta | Built: Turnip Patrol needs people to play it, and [BASIC](basic.md) people to type at it on phones |
 | 5 | Fuller C64: sprites, bitmap graphics, scrolling, sound | Planned |
 | 6 | Interactive play in a terminal; Mac and Windows window apps | Planned |
-| – | A full debugger in Split and Inside | Breakpoints and steps by routine are built. Next: reading all of memory as code, then stepping backwards |
+| – | A full debugger in Split and Inside | Breakpoints, steps by routine, all of memory as code, and variables by name are built. Next: stepping backwards |
 
 Later: guided lessons, an assembler in the page, disk
 images, and other 6502 machines.
