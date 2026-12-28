@@ -308,6 +308,19 @@ impl Machine for C64 {
         !(shows_something_else && self.is_chip(address))
     }
 
+    /// Reading a timer chip's interrupt register clears it. Its clock's hours
+    /// hold the time still for reading, and its tenths let it go again. Each
+    /// register shows in 16 places.
+    fn read_changes(&self, read: u16, shown: u16) -> bool {
+        let same_timer_chip = matches!(read, 0xDC00..=0xDDFF) && read & 0xFF00 == shown & 0xFF00;
+        same_timer_chip
+            && matches!(
+                (read & 0x0F, shown & 0x0F),
+                (0xD, 0xD) | (0x8 | 0xB, 0x8..=0xB)
+            )
+            && self.is_chip(read)
+    }
+
     fn peek(&self, address: u16) -> u8 {
         if address < 2 {
             return match address {

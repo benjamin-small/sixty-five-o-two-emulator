@@ -133,7 +133,7 @@
       onclick={() => toggle(subject!)}>Pause here</button>
     <button
       class="small"
-      title="Run until the chosen line is next, then pause"
+      title="Run until the chosen line is next, then pause. From that line, it goes once around to it."
       disabled={page.line === null || machine.lockedUp}
       onclick={() => machine.runTo(page.line!)}>Run to here</button>
   </div>

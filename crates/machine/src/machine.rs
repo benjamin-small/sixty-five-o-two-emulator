@@ -120,6 +120,14 @@ pub trait Machine {
         true
     }
 
+    /// Whether the processor reading one address can change what `peek` shows
+    /// at another, or at the same one. Some chips' registers are cleared by
+    /// being read. A debugger needs this to say which instruction did it.
+    fn read_changes(&self, read: u16, shown: u16) -> bool {
+        let _ = (read, shown);
+        false
+    }
+
     /// The machine's memory areas, in address order.
     fn regions(&self) -> &[Region];
     /// What the processor has been touching.

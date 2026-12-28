@@ -196,8 +196,8 @@ pub struct Debugger {
     /// Watched bytes that can change by themselves, and their last values.
     seen: Vec<(u16, u8)>,
     doing: Doing,
-    /// The cycle count when it last stopped running.
-    left_at: u64,
+    /// The cycle count and stack pointer when it last stopped running.
+    left_at: (u64, u8),
     /// What the instruction in progress has done to flagged bytes.
     touches: Vec<(When, Touch, bool)>,
 }
@@ -243,7 +243,8 @@ impl Debugger {
     pub fn run<M: Machine + ?Sized>(&mut self, machine: &mut M, max_cycles: u64) -> (u64, Pause) {
         self.prepare(machine);
         let result = self.run_prepared(machine, max_cycles);
-        self.left_at = machine.cpu().cycles;
+        let cpu = machine.cpu();
+        self.left_at = (cpu.cycles, cpu.sp);
         result
     }
 
@@ -268,7 +269,7 @@ impl Debugger {
             let next = cpu.next_instruction();
             let mut arrived = false;
             if ended {
-                self.note_changes(machine, false);
+                self.note_changes(machine, false, None);
                 let returned = self.note_calls(machine);
                 arrived = self.has_arrived(next, returned);
             }
@@ -290,7 +291,7 @@ impl Debugger {
         }
         // What changes from here on until the next call isn't the machine's
         // doing, so look now.
-        self.note_changes(machine, false);
+        self.note_changes(machine, false, None);
         (max_cycles, Pause::CycleLimit)
     }
 
@@ -319,7 +320,8 @@ impl Debugger {
         Some(self.run(machine, max_cycles))
     }
 
-    /// Run until the instruction at an address is about to.
+    /// Run until the instruction at an address is about to. If it already is,
+    /// that is the next time it is, such as once around a loop.
     ///
     /// If that takes more than `max_cycles`, call [`run`](Self::run) to go on.
     pub fn run_to<M: Machine + ?Sized>(
@@ -382,13 +384,18 @@ impl Debugger {
         for (address, value) in &mut self.seen {
             *value = machine.peek(*address);
         }
+        let cpu = machine.cpu();
+        let (left_at, left_sp) = self.left_at;
+        if left_sp != cpu.sp {
+            // Moved by hand, so all we can say is which calls it is now past.
+            self.drop_calls_below(cpu.sp);
+        }
         // Partway through one, it is the one we know, unless someone else has
         // run the machine since.
-        let cpu = machine.cpu();
         if cpu.is_between_instructions() {
             self.touches.clear();
             self.doing = Doing::now(machine);
-        } else if self.left_at != cpu.cycles {
+        } else if left_at != cpu.cycles {
             self.doing = Doing::now(machine);
         }
     }
@@ -405,8 +412,8 @@ impl Debugger {
             return 0;
         }
         let next = machine.cpu().next_access();
-        if next.write.is_some() {
-            self.note_changes(machine, false);
+        if next.write.is_some() || self.is_changed_by_reading(machine, next.address) {
+            self.note_changes(machine, false, None);
         }
         let watched =
             self.has(next.address, When::Written) || self.has(next.address, When::Changed);
@@ -439,27 +446,42 @@ impl Debugger {
                     None => self.note(When::Written, address, before, to, true),
                 }
             }
-            self.note_changes(machine, true);
+            self.note_changes(machine, true, None);
             if self.has(address, When::Changed) && !machine.can_change_by_itself(address) {
                 let to = machine.peek(address);
                 if to != before {
                     self.note(When::Changed, address, before, to, true);
                 }
             }
-        } else if is_used(done.stage) && self.has(address, When::Read) {
-            self.note(When::Read, address, done.value, done.value, true);
+        } else {
+            if self.is_changed_by_reading(machine, address) {
+                self.note_changes(machine, false, Some(address));
+            }
+            if is_used(done.stage) && self.has(address, When::Read) {
+                self.note(When::Read, address, done.value, done.value, true);
+            }
         }
     }
 
+    /// Whether the processor reading an address can change a byte somebody is
+    /// watching.
+    fn is_changed_by_reading<M: Machine + ?Sized>(&self, machine: &M, read: u16) -> bool {
+        self.seen
+            .iter()
+            .any(|&(address, _)| machine.read_changes(read, address))
+    }
+
     /// Note which of the bytes that can change by themselves have. `written` is
-    /// whether the processor has just written something, there or elsewhere.
-    fn note_changes<M: Machine + ?Sized>(&mut self, machine: &M, written: bool) {
+    /// whether the processor has just written something, there or elsewhere, and
+    /// `read` is what it has just read, if that can change things.
+    fn note_changes<M: Machine + ?Sized>(&mut self, machine: &M, written: bool, read: Option<u16>) {
         for (address, value) in &mut self.seen {
             let (address, from, to) = (*address, *value, machine.peek(*address));
             if from != to {
                 *value = to;
                 let touch = Touch { address, from, to };
-                let by_processor = written && machine.shows_writes(address);
+                let by_processor = written && machine.shows_writes(address)
+                    || read.is_some_and(|read| machine.read_changes(read, address));
                 self.touches.push((When::Changed, touch, by_processor));
             }
         }
@@ -478,8 +500,22 @@ impl Debugger {
             at, sp, servicing, ..
         } = self.doing;
         let calls = self.calls.len();
-        while self.calls.last().is_some_and(|call| cpu.sp >= call.sp) {
-            self.calls.pop();
+        match cpu.current.opcode.mnemonic {
+            _ if servicing.is_some() => {}
+            Mnemonic::PLA | Mnemonic::PLP | Mnemonic::RTS | Mnemonic::RTI => {
+                // Which calls it went past, counting up from where it was, as
+                // the stack can wrap around.
+                let up = cpu.sp.wrapping_sub(sp);
+                while self
+                    .calls
+                    .last()
+                    .is_some_and(|call| call.sp.wrapping_sub(sp) <= up)
+                {
+                    self.calls.pop();
+                }
+            }
+            Mnemonic::TXS | Mnemonic::TAS | Mnemonic::LAS => self.drop_calls_below(cpu.sp),
+            _ => {}
         }
         let kind = match (servicing, cpu.current.opcode.mnemonic) {
             (Some(Interrupt::Reset), _) => {
@@ -500,6 +536,13 @@ impl Debugger {
             kind,
         });
         false
+    }
+
+    /// Forget the calls whose return addresses are below the stack pointer.
+    fn drop_calls_below(&mut self, sp: u8) {
+        while self.calls.last().is_some_and(|call| sp >= call.sp) {
+            self.calls.pop();
+        }
     }
 
     /// Whether the goal has been reached, now that an instruction has ended.

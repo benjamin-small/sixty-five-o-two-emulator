@@ -69,6 +69,7 @@ export function commands(machine: Machine): Command[] {
         while (left > 0 && !machine.lockedUp && !signal.aborted) {
           const now = Math.min(left, STEPS_AT_ONCE);
           machine.step("instruction", now);
+          if (machine.stop) break;
           left -= now;
           if (left > 0) await new Promise((next) => setTimeout(next));
         }
@@ -87,8 +88,9 @@ export function commands(machine: Machine): Command[] {
           const now = Math.min(left, CYCLES_REMEMBERED);
           machine.step("cycle", now);
           left -= now;
-          // Fewer than asked for, if it locked up.
+          // Fewer than asked for, if something stopped it.
           cycles.push(...machine.c64.recentCycles(machine.c64.cpu.cycles - before));
+          if (machine.stop) break;
         }
         return cycles.map(({ cycle, address, value, is_write, purpose }) => ({
           cycle, address: hex4(address), value: hex2(value), does: is_write ? "write" : "read", purpose,
@@ -110,7 +112,7 @@ export function commands(machine: Machine): Command[] {
       },
     },
     {
-      name: "until", short: "u", summary: "Run to an address",
+      name: "until", short: "u", summary: "Run to an address, or once around to it from there",
       required: [address], completes: "address",
       run([to], { say }) {
         machine.runTo(where(to));

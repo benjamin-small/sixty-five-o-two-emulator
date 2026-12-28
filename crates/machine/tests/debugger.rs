@@ -521,3 +521,55 @@ fn a_debugger_changes_nothing_about_how_a_program_runs() {
     plain.run_until(PLENTY, |_| false);
     assert_eq!(plain, watched);
 }
+
+#[test]
+fn running_to_where_it_already_is_goes_once_around() {
+    let mut machine = at(0x0600, &COUNTING);
+    let mut debugger = Debugger::default();
+    run_to(&mut debugger, &mut machine, 0x0602);
+    for x in 1..4 {
+        run_to(&mut debugger, &mut machine, 0x0602);
+        assert_eq!(machine.cpu.x, x);
+    }
+}
+
+#[test]
+fn a_call_is_kept_when_the_stack_wraps_around() {
+    let mut program = [0xEA; 0x20];
+    program[..3].copy_from_slice(&[0x20, 0x10, 0x06]); // $0600 JSR $0610
+    program[0x10..0x16].copy_from_slice(&[
+        0xEA, // $0610 NOP
+        0x48, // $0611 PHA
+        0x68, // $0612 PLA
+        0xEA, // $0613 NOP
+        0x60, // $0614 RTS
+        0xEA,
+    ]);
+    // Each puts the wrap in a different place: in the call, in the push, or
+    // not at all.
+    for sp in [0x00, 0x01, 0x02, 0x03, 0xFF] {
+        let mut machine = at(0x0600, &program);
+        machine.cpu.sp = sp;
+        let mut debugger = Debugger::default();
+        for address in [0x0610, 0x0611, 0x0612, 0x0613, 0x0614] {
+            run_to(&mut debugger, &mut machine, address);
+            assert_eq!(debugger.calls.len(), 1, "SP={sp:02X} at {address:04X}");
+        }
+        let (_, pause) = debugger.step_out(&mut machine, PLENTY).unwrap();
+        assert_eq!(pause, Pause::Arrived);
+        assert_eq!((machine.cpu.pc, machine.cpu.sp), (0x0603, sp));
+        assert!(debugger.calls.is_empty(), "SP={sp:02X}");
+    }
+}
+
+#[test]
+fn moving_the_stack_pointer_yourself_drops_the_calls_it_passes() {
+    // JSR $0603; $0603: NOP, then JMP to it.
+    let mut machine = at(0x0600, &[0x20, 0x03, 0x06, 0xEA, 0x4C, 0x03, 0x06]);
+    let mut debugger = Debugger::default();
+    run_to(&mut debugger, &mut machine, 0x0603);
+    assert_eq!(debugger.calls.len(), 1);
+    machine.cpu.sp = 0xFF;
+    debugger.run(&mut machine, 10);
+    assert!(debugger.calls.is_empty());
+}

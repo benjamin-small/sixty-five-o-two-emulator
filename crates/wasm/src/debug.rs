@@ -71,6 +71,9 @@ impl Machine for Filmed {
     fn shows_writes(&self, address: u16) -> bool {
         self.c64.shows_writes(address)
     }
+    fn read_changes(&self, read: u16, shown: u16) -> bool {
+        self.c64.read_changes(read, shown)
+    }
     fn regions(&self) -> &[Region] {
         self.c64.regions()
     }

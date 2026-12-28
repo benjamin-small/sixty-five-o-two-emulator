@@ -15,7 +15,7 @@ Moving:
   tick [count]          run one clock cycle, or several   (t)
   over                  run one instruction, or a whole routine if it calls one (o)
   out                   run until this routine returns
-  until <address>       run to an address                 (u)
+  until <address>       run to an address, or once around (u)
   continue              run to a breakpoint               (c)
   jump <address>        continue from another address     (j)
   reset                 press the reset button

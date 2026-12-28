@@ -164,3 +164,32 @@ fn a_write_is_not_blamed_for_what_a_chip_does() {
         }
     }
 }
+
+#[test]
+fn a_read_that_clears_the_interrupt_register_is_named() {
+    // Reading it anywhere clears it, and it shows in several places.
+    for (read, watched) in [(0xDC0Du16, 0xDC0Du16), (0xDC0D, 0xDC1D), (0xDC3D, 0xDC0D)] {
+        let mut c64 = C64::new(open_roms());
+        let [low, high] = read.to_le_bytes();
+        // SEI, then forever: LDA from it; NOP; NOP; JMP to the LDA.
+        let program = [0x78, 0xAD, low, high, 0xEA, 0xEA, 0x4C, 0x01, 0xC0];
+        c64.load(0xC000, &program).unwrap();
+        c64.cpu.jump_to(0xC000);
+        let timer = &mut c64.cia1.timer_a;
+        (timer.latch, timer.control, timer.feeding) = (1000, 0x01, true);
+        let mut debugger = Debugger::default();
+        debugger.add(Breakpoint::new(watched, When::Changed));
+        for stop in 0..20 {
+            let (_, pause) = debugger.run(&mut c64, 100_000);
+            let Pause::Touched { by, touch, .. } = pause else {
+                panic!("stop {stop} for {watched:04X}: {pause:?}");
+            };
+            let expected = if touch.to == 0 {
+                Cause::Instruction(0xC001)
+            } else {
+                Cause::Hardware
+            };
+            assert_eq!(by, expected, "stop {stop} for {watched:04X}: {touch:?}");
+        }
+    }
+}

@@ -323,3 +323,15 @@ test("the greeting only suggests what works here", async () => {
     for (const suggestion of suggestions) expect(greeting(machine)).not.toContain(suggestion);
   }
 });
+
+test("a count ends at the first breakpoint, however much of it is left", async () => {
+  await machine.openFile(new File([readFileSync("../../examples/fibonacci.prg")], "fibonacci.prg"));
+  machine.pause();
+  await type("break 0616");
+  for (const [times, line] of ["step 20000", "tick 1000"].entries()) {
+    await type(line);
+    expect(machine.stop, line).toMatchObject({ reason: "breakpoint" });
+    expect(machine.c64.cpu.pc, line).toBe(0x0616);
+    expect(machine.breakpoints[0].hits, line).toBe(times + 1);
+  }
+});
