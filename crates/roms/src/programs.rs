@@ -16,6 +16,9 @@ pub struct Program {
     /// The names of its routines and variables, one to a line, each after its
     /// address in hexadecimal. Easier to use through [`Program::labels`].
     pub label_file: &'static str,
+    /// A few debugger commands worth trying while it runs, for the web page's
+    /// console. They use the program's own names, as in `break some_routine`.
+    pub suggestions: &'static [&'static str],
 }
 
 impl Program {
@@ -49,6 +52,7 @@ pub const PELLET_EATER: Program = Program {
     description: "Gather pellets into your cheeks and get them home before the owls get you.",
     prg: include_bytes!("../pellet-eater/pellet-eater.prg"),
     label_file: include_str!("../pellet-eater/pellet-eater.labels"),
+    suggestions: &["poke lives 9", "break bank_pellets"],
 };
 
 /// Turnip Patrol, our own alien shooter. Its source is in `roms/turnip-patrol`.
@@ -58,6 +62,7 @@ pub const TURNIP_PATROL: Program = Program {
     description: "Aliens are after your turnips. Shoot the thieves, and catch what they drop.",
     prg: include_bytes!("../turnip-patrol/turnip-patrol.prg"),
     label_file: include_str!("../turnip-patrol/turnip-patrol.labels"),
+    suggestions: &["poke fleet_speed ff", "break take_turnip"],
 };
 
 /// Every bundled program.

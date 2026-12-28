@@ -591,6 +591,7 @@ pub fn programs() -> JsValue {
         #[serde(with = "serde_bytes")]
         prg: &'static [u8],
         labels: Vec<Label>,
+        suggestions: &'static [&'static str],
     }
     let programs = PROGRAMS.iter().map(|program| Program {
         id: program.id,
@@ -601,6 +602,7 @@ pub fn programs() -> JsValue {
             .labels()
             .map(|(address, name)| Label { address, name })
             .collect(),
+        suggestions: program.suggestions,
     });
     to_js(&programs.collect::<Vec<_>>())
 }

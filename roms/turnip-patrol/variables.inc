@@ -139,7 +139,6 @@ temp:           .res 1
 code:           .res 1
 grow:           .res 1
 last:           .res 1
-limit:          .res 1
 columns_left:   .res 1
 rows_left:      .res 1
 rows_high:      .res 1

@@ -12,7 +12,7 @@ approved before they are built.
 | 1 | Cycle-accurate CPU, disassembler, flat-RAM machine, command line tool | Done |
 | 2 | Playable C64 core: character graphics, keyboard and joystick, timers, and our own maze game, Pellet Eater | Built; needs people to play it |
 | 3 | Web page with three switchable views (Play, Split, Inside), Pellet Eater, and loading your own file | Built, with a [console](console.md) |
-| 4 | Our own alien shooter, and BASIC. Then the public beta | Planned |
+| 4 | Our own alien shooter, Turnip Patrol, and BASIC. Then the public beta | Turnip Patrol built, and needs people to play it; BASIC planned |
 | 5 | Fuller C64: sprites, bitmap graphics, scrolling, sound | Planned |
 | 6 | Interactive play in a terminal; Mac and Windows window apps | Planned |
 

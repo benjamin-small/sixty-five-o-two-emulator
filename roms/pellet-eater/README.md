@@ -20,7 +20,7 @@ also runs on a PAL C64 and in other emulators.
 
 ## Reading the source
 
-It is about 2,600 lines of 6502 assembly, a quarter of them pictures. If you are new
+It is about 2,500 lines of 6502 assembly, a fifth of them pictures. If you are new
 to assembly, this order works well:
 
 | File | What to look for |
@@ -34,6 +34,9 @@ to assembly, this order works well:
 | `maze.s` | Turning a map made of text into walls and paths |
 | `draw.s` | Smooth movement with nothing but characters |
 | `art.s`, `status.s` | Pictures and text |
+
+It shares a few pieces with [Turnip Patrol](../turnip-patrol), such as start-up,
+random numbers and the letters. They are in [`roms/shared`](../shared).
 
 A few 6502 habits to know:
 

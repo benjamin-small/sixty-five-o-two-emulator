@@ -44,11 +44,15 @@ Aliens SHALL leave the fleet to steal turnips, at most two at a time. A raider t
 - **THEN** no turnip is lost
 
 ### Requirement: Rescuing turnips
-A turnip SHALL fall when the raider carrying it is shot. If the mole touches it, it SHALL return to an empty place in the patch and score. Otherwise it SHALL be lost when it lands.
+A turnip SHALL fall when the raider carrying it is shot, drifting to one side. If the mole touches it, it SHALL return to an empty place in the patch and score. Otherwise it SHALL be lost when it lands.
 
 #### Scenario: Caught
 - **WHEN** a falling turnip meets the mole
 - **THEN** the patch has that turnip again and the score rises
+
+#### Scenario: Shot from right below
+- **WHEN** a raider is shot from below, and the mole then stays where it is
+- **THEN** a turnip falling from high up lands to one side of it
 
 #### Scenario: Dropped
 - **WHEN** a falling turnip lands without meeting the mole

@@ -236,8 +236,19 @@ test("Tab offers what fits", () => {
   expect(complete(machine, "hot", 0)).toEqual([]);
 });
 
-test("the greeting only suggests what works here", () => {
+test("the greeting only suggests what works here", async () => {
   expect(greeting(machine)).toContain("poke lives 9");
+  for (const program of programs()) {
+    machine.start(program);
+    expect(program.suggestions.length).toBeGreaterThan(0);
+    for (const suggestion of program.suggestions) {
+      expect(greeting(machine)).toContain(suggestion);
+      await type(suggestion); // It throws if it doesn't work
+    }
+  }
   machine.startAtPrompt();
-  expect(greeting(machine)).not.toContain("lives");
+  expect(greeting(machine)).toContain("mem d020");
+  for (const { suggestions } of programs()) {
+    for (const suggestion of suggestions) expect(greeting(machine)).not.toContain(suggestion);
+  }
 });

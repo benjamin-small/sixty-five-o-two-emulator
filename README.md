@@ -13,8 +13,9 @@ until you are watching the processor think, one clock cycle at a time.
 
 ![Pellet Eater, a maze game about a hamster and three owls](crates/roms/tests/pellet-eater.png)
 
-That is Pellet Eater, our own C64 game. Its
-[source](roms/pellet-eater) is written to be read.
+That is Pellet Eater, our own C64 game. The page also has Turnip Patrol, in which
+a mole defends its turnips from aliens. The source of
+[both](roms) is written to be read.
 
 **Status: early.** The processor works and matches the real chip on every
 clock cycle of 2.5 million public test cases. The Commodore 64 starts up, draws

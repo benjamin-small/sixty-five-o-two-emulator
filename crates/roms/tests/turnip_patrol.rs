@@ -737,12 +737,12 @@ fn nothing_leaves_a_trail() {
             }
         }
         let mut moving = 0;
-        for at in 40..21 * 40 {
+        for (at, &tile) in expected.iter().enumerate().skip(40) {
             let shown = game.c64.ram[screen + at];
             if shown >= FIRST_SPARE {
                 moving += 1;
             } else {
-                assert_eq!(shown, expected[at], "turn {turn}, tile {at}");
+                assert_eq!(shown, tile, "turn {turn}, tile {at}");
             }
         }
         assert!(moving <= 6 + 2 * 9 + 7 * 2, "turn {turn}: {moving}");

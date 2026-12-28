@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Assemble the video test programs and take their pictures in VICE, and one of
-# Pellet Eater's demo after a minute. Run this after changing the game, or
-# changing or adding a program in crates/c64/tests/video. Needs Docker.
+# each game's demo after a minute. Run this after changing a game, or changing
+# or adding a program in crates/c64/tests/video. Needs Docker.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -50,14 +50,15 @@ video_test() {
   picture "$name" "$video"
 }
 
-# Take a picture of a game after a number of turns of its main loop.
+# Take a picture of a game after a number of turns of its main loop. That has to
+# start by calling wait_for_frame and then the routine named here.
 game() {
-  local name="$1" turns="$2" folder="$3"
+  local name="$1" show="$2" turns="$3" folder="$4"
   address() { awk -v name="$1" '$2 == name { print "$" $1 }' "$games/$name/$name.labels"; }
   mkdir "$work/$name"
   cp "$games/$name/$name.prg" "$work/$name/game.prg"
   ca65 scripts/vice/stop-game.s --bin-include-dir "$work/$name" -o "$work/$name.o" -D "TURNS=$turns" \
-    -D "TURN=$(address turn)" -D "SHOW=$(address show_actors)"
+    -D "TURN=$(address turn)" -D "SHOW=$(address "$show")"
   ld65 -C "$video/link.cfg" "$work/$name.o" -o "$work/$name.prg"
   picture "$name" "$folder"
 }
@@ -67,5 +68,6 @@ export video roms games work
 # Four at a time. xargs fails if any of them does.
 {
   basename -s .s "$video"/*.s | sed 's/^/video_test /'
-  echo "game pellet-eater 3000 crates/roms/tests"
+  echo "game pellet-eater show_actors 3000 crates/roms/tests"
+  echo "game turnip-patrol show_screen 3000 crates/roms/tests"
 } | xargs -P 4 -I '{}' bash -euo pipefail -c '{}'

@@ -286,11 +286,9 @@ export function complete(machine: Machine, command: string, wordsBefore: number)
 
 /** What to say when the console opens. */
 export function greeting(machine: Machine): string {
-  const examples = machine.program
-    ? "poke lives 9       hot | head 5       break bank_pellets"
-    : "regs       mem d020 1       hot | head 5";
+  const examples = machine.program?.suggestions ?? ["regs", "mem d020 1"];
   return [
-    `This is the C64 on the page. Try: ${examples}`,
+    `This is the C64 on the page. Try: ${[...examples, "hot | head 5"].join("       ")}`,
     "Addresses are hexadecimal, without a $: d020, not $d020. Tab finishes names. Type help for more, or Escape to leave.",
   ].join("\n");
 }
