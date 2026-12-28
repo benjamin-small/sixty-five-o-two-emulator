@@ -104,15 +104,31 @@ test("Tab finishes a name, and Escape leaves", async ({ page }) => {
   await openConsole(page);
   await page.keyboard.type("break bank");
   await page.keyboard.press("Tab");
-  await expect(shown(page)).toContainText("break bank_pellets");
+  // The greeting has these words too, but not after a prompt.
+  await expect(shown(page)).toContainText("❯ break bank_pellets");
+  const before = await shown(page).innerText();
   await page.keyboard.press("Escape");
   await expect(console(page)).toBeHidden();
   await expect(page.getByRole("button", { name: "Console" })).toBeFocused();
   // It is all still there the next time.
   await page.keyboard.press("Enter");
-  await expect(shown(page)).toContainText("break bank_pellets");
+  await expect(console(page)).toBeVisible();
+  await page.waitForTimeout(300); // Time for it to refit its text, if it were to.
+  expect(await shown(page).innerText()).toBe(before);
   await page.keyboard.press("Enter");
   await expect(shown(page)).toContainText("Will pause at 09AC (bank_pellets)");
+});
+
+test("comes back after its own hide command", async ({ page }) => {
+  await open(page);
+  await openConsole(page);
+  await type(page, "mux hide");
+  await expect(shown(page)).toBeHidden();
+  await console(page).getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Console" }).click();
+  await expect(shown(page)).toBeVisible();
+  await type(page, "names lives");
+  await expect(shown(page)).toContainText("000A");
 });
 
 test("typing in it doesn't reach the game", async ({ page }) => {

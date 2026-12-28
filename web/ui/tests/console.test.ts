@@ -74,6 +74,12 @@ test("answers as `emu6502 debug` does", async () => {
       // `tick` there also shows the registers.
       const expected = command.startsWith("tick") ? reply.slice(0, -1).map((line) => line.slice(10)) : reply;
       expect(lines, command).toEqual(expected);
+      if (command.startsWith("tick")) {
+        // The C64 on the page has been running for longer.
+        const [first] = result as Row[];
+        const cycles = reply.slice(0, -1).map((line) => Number(line.slice(0, 8)) - Number(reply[0].slice(0, 8)));
+        expect((result as Row[]).map(({ cycle }) => Number(cycle) - Number(first.cycle))).toEqual(cycles);
+      }
     } else {
       const [found] = reply[0].match(/(?<=\$)[0-9A-F]{4}/) ?? ["Nothing"];
       expect(said.at(-1), command).toContain(found);
@@ -109,6 +115,19 @@ test("stepping, ticking and pausing leave it paused", async () => {
     await type(line);
     expect(machine.running, line).toBe(false);
   }
+});
+
+test("ticks carry on counting, and only redraw the page once", async () => {
+  machine.pause();
+  let draws = 0;
+  machine.onPaint(() => draws++);
+  draws = 0;
+  const first = await rows("tick 600");
+  expect(draws).toBeLessThan(10);
+  const second = await rows("tick 2");
+  const cycles = [...first, ...second].map(({ cycle }) => cycle as number);
+  expect(cycles).toEqual(Array.from({ length: 602 }, (_, index) => cycles[0] + index));
+  expect(machine.c64.cpu.cycles).toBe(cycles[601] + 1);
 });
 
 test("a long run of steps can be interrupted", async () => {

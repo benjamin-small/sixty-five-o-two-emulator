@@ -1,5 +1,5 @@
 import type { CommandCtx, CommandSpec, PosArg, Value } from "@benjamin-small/browser-terminal";
-import type { FlagsState, Line } from "emu6502-wasm";
+import type { BusCycle, FlagsState, Line } from "emu6502-wasm";
 import { hex2, hex4, parseHex } from "./hex";
 import { named } from "./listing";
 import type { Machine, RegisterName, Stop } from "./machine.svelte";
@@ -30,6 +30,8 @@ const ALL = 0x10000;
 const ROW = 16;
 /** Longer lists than this would be slow to print and no use to read. */
 const LONGEST_LIST = 1000;
+/** How many bus cycles the C64 can look back on. */
+const CYCLES_REMEMBERED = 256;
 /** How many steps to take before letting the page catch up. */
 const STEPS_AT_ONCE = 5000;
 
@@ -68,19 +70,20 @@ export function commands(machine: Machine): Command[] {
       name: "tick", short: "t", summary: "Pause, then run one clock cycle or several, and list them",
       optional: [count("cycles")],
       run(words) {
-        const cycles = readLength(words[0], 1);
-        const before = machine.c64.cpu.cycles;
-        const rows: Value[] = [];
+        let left = readLength(words[0], 1);
+        const cycles: BusCycle[] = [];
         machine.pause();
-        for (let done = 0; done < cycles && !machine.lockedUp; done++) {
-          machine.step("cycle");
-          const { cycle, address, value, is_write, purpose } = machine.c64.recentCycles(1)[0];
-          rows.push({
-            cycle: cycle - before, address: hex4(address), value: hex2(value),
-            does: is_write ? "write" : "read", purpose,
-          });
+        while (left > 0 && !machine.lockedUp) {
+          const before = machine.c64.cpu.cycles;
+          const now = Math.min(left, CYCLES_REMEMBERED);
+          machine.step("cycle", now);
+          left -= now;
+          // Fewer than asked for, if it locked up.
+          cycles.push(...machine.c64.recentCycles(machine.c64.cpu.cycles - before));
         }
-        return rows;
+        return cycles.map(({ cycle, address, value, is_write, purpose }) => ({
+          cycle, address: hex4(address), value: hex2(value), does: is_write ? "write" : "read", purpose,
+        }));
       },
     },
     {
@@ -301,6 +304,7 @@ export function describeStop(machine: Machine, stop: Stop): string {
     return `The processor locked up at ${describePlace(machine, stop.address)}. Use jump or reset to free it.`;
   }
   const what = `Paused: ${describePlace(machine, stop.watched)} changed from ${hex2(stop.from)} to ${hex2(stop.to)}`;
+  if (stop.by === "interrupt") return `${what} by an interrupt starting.`;
   return stop.by === null
     ? `${what} by itself, not by an instruction.`
     : `${what} by ${code(stop.by)}, at ${describePlace(machine, stop.by)}.`;

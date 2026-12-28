@@ -63,7 +63,10 @@
     if (!open) return;
     loading ??= load();
     // It may have been closed again before it was ready.
-    if (terminal) terminal.focus();
+    if (terminal) {
+      terminal.show(); // It has a command of its own for hiding.
+      terminal.focus();
+    }
   });
 
   $effect(() => {
@@ -93,7 +96,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section aria-label="Console" hidden={!open} onkeydowncapture={keyDown}>
+<section aria-label="Console" class={{ closed: !open }} onkeydowncapture={keyDown}>
   <div class="bar">
     <h2>Console</h2>
     <button onclick={onclose}>Close</button>
@@ -114,13 +117,18 @@
     display: flex;
     flex: none;
     flex-direction: column;
-    height: var(--console);
+    height: var(--console-height);
     border-top: 1px solid var(--line);
     background: var(--surface);
   }
 
-  section[hidden] {
-    display: none;
+  /* Out of sight, but the same size, as the terminal refits its text to any
+     other and would lose some of it. */
+  .closed {
+    position: fixed;
+    right: 0;
+    left: 0;
+    visibility: hidden;
   }
 
   .bar {

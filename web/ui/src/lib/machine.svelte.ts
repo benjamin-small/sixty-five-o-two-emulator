@@ -71,8 +71,8 @@ export type Stop =
       watched: number;
       from: number;
       to: number;
-      /** The instruction that changed the byte, or null if the hardware did. */
-      by: number | null;
+      /** The instruction that changed the byte, or null if a chip did. */
+      by: number | "interrupt" | null;
     };
 
 /** What to run, so that it can be started again with other ROMs. */
@@ -143,6 +143,8 @@ export class Machine {
   #lost = 0;
   /** Cycles already run that aren't due yet. */
   #ahead = 0;
+  /** A watched byte that has changed, while its instruction finishes. */
+  #caught: Omit<Stop & { reason: "watch" }, "address"> | null = null;
   #measuredAt = 0;
 
   constructor(time: () => number = () => performance.now()) {
@@ -297,6 +299,7 @@ export class Machine {
   resume(): void {
     this.#clock.restart();
     this.#ahead = 0;
+    this.#caught = null;
     this.running = !this.lockedUp;
     if (this.running) this.stop = null;
   }
@@ -345,10 +348,14 @@ export class Machine {
     this.c64.poke(address, value);
     this.#showChange();
     if (this.c64.peek(address) === value) return "";
-    const area = this.c64.regions().find(({ start, end }) => start <= address && address <= end)?.name;
+    const area = this.#areaOf(address);
     return area?.endsWith("ROM")
       ? `${hex4(address)} shows the ${area}, which can't change. The RAM underneath now has your value.`
       : `${hex4(address)} belongs to the ${area?.toLowerCase()}, which doesn't read back what is put there.`;
+  }
+
+  #areaOf(address: number): string | undefined {
+    return this.c64.regions().find(({ start, end }) => start <= address && address <= end)?.name;
   }
 
   /** While running, the next refresh shows it. */
@@ -418,22 +425,29 @@ export class Machine {
   }
 
   /**
-   * Run for some cycles, pausing as soon as a watched byte changes. That means
-   * looking after every instruction, which is slower but still fast enough. It
-   * can run a little too long, as the last instruction may have to wait.
+   * Run for some cycles, pausing after the instruction that changes a watched
+   * byte. That means looking after every one, which is slower but still fast
+   * enough. It can run a little too long, as the last one may have to wait.
    */
   #runWatching(watched: Map<number, number>, most: number): Pick<RunResult, "cycles" | "stop"> {
     const { c64 } = this;
     const breakpoints = new Set(c64.breakpoints);
+    // Asked for once, as copying the processor's state every time is slow.
+    const started = c64.cpu.cycles;
     let cycles = 0;
     while (cycles < most) {
+      const before = started + cycles;
       const result = most - cycles < LONGEST_INSTRUCTION ? c64.run(1) : c64.stepInstruction();
       cycles += result.cycles;
       for (const [address, from] of watched) {
         const to = c64.peek(address);
-        if (to === from) continue;
-        const by = this.#whatChanged(address);
-        this.#stopFor({ reason: "watch", address: c64.currentInstruction(), watched: address, from, to, by });
+        if (to === from || this.#caught) continue;
+        this.#caught = { reason: "watch", watched: address, from, to, by: this.#whatChanged(address, before) };
+      }
+      if (this.#caught) {
+        const address = c64.nextInstruction();
+        if (address === undefined) continue; // Partway through it.
+        this.#stopFor({ ...this.#caught, address });
         return { cycles, stop: "cycles" };
       }
       if (result.stop === "jammed" || result.stop === "breakpoint") return { cycles, stop: result.stop };
@@ -444,12 +458,17 @@ export class Machine {
     return { cycles, stop: "cycles" };
   }
 
-  /** The instruction that has just written to an address, if one did. */
-  #whatChanged(address: number): number | null {
+  /** What has written to an address since a cycle, or null if nothing did. */
+  #whatChanged(address: number, since: number): number | "interrupt" | null {
+    // This shows the line being drawn. Writes to it are kept somewhere else.
+    if ((address & 0x3f) === 0x12 && this.#areaOf(address) === "Video chip") return null;
     const recent = this.c64.recentCycles(RECENT);
-    const write = recent.findLastIndex((cycle) => cycle.is_write && cycle.address === address);
-    const start = recent.slice(0, Math.max(0, write)).findLast((cycle) => cycle.is_opcode_fetch && !cycle.stalled);
-    return start?.address ?? null;
+    const write = recent.findLastIndex((cycle) => cycle.is_write && cycle.address === address && cycle.cycle >= since);
+    if (write < 0) return null;
+    // An interrupt starts like an instruction, but doesn't run what it fetched.
+    const start = recent.slice(0, write).findLast((cycle) => cycle.stage === "FetchOpcode" && !cycle.stalled);
+    if (!start) return null;
+    return start.is_opcode_fetch ? start.address : "interrupt";
   }
 
   #afterRunning(): void {

@@ -414,3 +414,33 @@ test("stepping onto an instruction that locks up is noticed", async () => {
   expect(machine.lockedUp).toBe(true);
   expect(machine.stop?.reason).toBe("jammed");
 });
+
+test("a watched byte pauses it after the whole instruction, even one cycle at a time", async () => {
+  await run(0x20, 0x00, 0xc0); // JSR to itself, which keeps pushing two bytes.
+  machine.watches = [0x0100 + machine.c64.cpu.sp];
+  machine.speed = 60;
+  pass(1);
+  expect(machine.running).toBe(false);
+  expect(machine.c64.nextInstruction()).toBe(0xc000);
+  expect(machine.stop).toMatchObject({ reason: "watch", by: 0xc000 });
+});
+
+test("doesn't blame an earlier write for what the video chip does", async () => {
+  // SEI, then forever: STA $D012, and wait far less than a line; JMP.
+  await run(0x78, 0x8d, 0x12, 0xd0, 0xea, 0xea, 0x4c, 0x01, 0xc0);
+  machine.watches = [0xd012];
+  for (let stop = 0; stop < 100; stop++) {
+    machine.resume();
+    pass(0.05);
+    expect(machine.stop, `stop ${stop}`).toMatchObject({ reason: "watch", by: null });
+  }
+});
+
+test("says when an interrupt changed a watched byte", async () => {
+  await run(0xb8, 0x4c, 0x00, 0xc0); // CLV, forever. Nothing here writes.
+  machine.c64.change({ cpu: { flags: { interrupt_disable: false } } });
+  machine.c64.poke(0x0100 + machine.c64.cpu.sp, 0x00);
+  machine.watches = [0x0100 + machine.c64.cpu.sp];
+  pass(0.1);
+  expect(machine.stop).toMatchObject({ reason: "watch", by: "interrupt" });
+});
