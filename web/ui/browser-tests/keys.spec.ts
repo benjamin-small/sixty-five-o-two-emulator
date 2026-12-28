@@ -22,6 +22,8 @@ for (const view of VIEWS) {
     await expect(page.getByRole("application")).toBeFocused();
     await page.keyboard.press("Control+Backslash");
     await paused(page);
+    // It can pause partway through an instruction, so finish that one first.
+    await page.keyboard.press("Control+Semicolon");
     const before = await cycles(page);
     await page.keyboard.press("Control+Semicolon");
     const step = (await cycles(page)) - before;
