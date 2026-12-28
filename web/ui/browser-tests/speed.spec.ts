@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { open, VIEWS } from "./helpers";
 
 const REAL_TIME = 985_248;
@@ -6,8 +6,8 @@ const REAL_TIME = 985_248;
 // The computers that run CI are slow enough already.
 const SLOWDOWN = process.env.CI ? 1 : 4;
 
-for (const view of VIEWS) test(`${view} keeps real speed for ten seconds on a computer ${SLOWDOWN} times slower`, async ({ page }) => {
-  await open(page, view);
+/** The C64's speed over ten seconds, where 1 is a real one's. */
+async function speed(page: Page): Promise<number> {
   const session = await page.context().newCDPSession(page);
   await session.send("Emulation.setCPUThrottlingRate", { rate: SLOWDOWN });
   await page.waitForTimeout(500);
@@ -20,7 +20,23 @@ for (const view of VIEWS) test(`${view} keeps real speed for ten seconds on a co
     while (now - from < 10_000) now = await refresh();
     return { cycles: window.c64.cpu.cycles - before, seconds: (now - from) / 1000 };
   });
-  expect(Math.abs(cycles / (seconds * REAL_TIME) - 1)).toBeLessThan(0.02);
+  return cycles / (seconds * REAL_TIME);
+}
+
+for (const view of VIEWS) test(`${view} keeps real speed for ten seconds on a computer ${SLOWDOWN} times slower`, async ({ page }) => {
+  await open(page, view);
+  expect(Math.abs((await speed(page)) - 1)).toBeLessThan(0.02);
+});
+
+test(`watching a byte keeps real speed on a computer ${SLOWDOWN} times slower`, async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Console" }).click();
+  await expect(page.locator(".xterm-rows")).toContainText("Try:");
+  // Nothing uses this byte, so nothing stops it.
+  await page.keyboard.type("watch 02ff");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".xterm-rows")).toContainText("Will pause when 02FF");
+  expect(Math.abs((await speed(page)) - 1)).toBeLessThan(0.02);
 });
 
 test("is moving within two seconds on a typical home connection", async ({ page }) => {

@@ -11,7 +11,7 @@ approved before they are built.
 | 0 | Public repository with specs, docs and CI | Done |
 | 1 | Cycle-accurate CPU, disassembler, flat-RAM machine, command line tool | Done |
 | 2 | Playable C64 core: character graphics, keyboard and joystick, timers, and our own maze game, Pellet Eater | Built; needs people to play it |
-| 3 | Web page with three switchable views (Play, Split, Inside), Pellet Eater, and loading your own file | All three views built; a console next |
+| 3 | Web page with three switchable views (Play, Split, Inside), Pellet Eater, and loading your own file | Built, with a [console](console.md) |
 | 4 | Our own alien shooter, and BASIC. Then the public beta | Planned |
 | 5 | Fuller C64: sprites, bitmap graphics, scrolling, sound | Planned |
 | 6 | Interactive play in a terminal; Mac and Windows window apps | Planned |

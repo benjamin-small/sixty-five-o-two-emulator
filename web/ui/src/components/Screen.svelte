@@ -101,7 +101,7 @@
   .frame {
     position: relative;
     /* As large as fits with the deck below it still in view. */
-    width: max(min(100%, 20rem), min(100%, (100vh - 25.1rem) * 384 / 272));
+    width: max(min(100%, 20rem), min(100%, (100vh - 25.1rem - var(--console)) * 384 / 272));
     margin: 0 auto;
     overflow: hidden;
     border-radius: var(--panel-radius);

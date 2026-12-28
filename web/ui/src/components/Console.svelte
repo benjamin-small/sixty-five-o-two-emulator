@@ -1,0 +1,160 @@
+<script lang="ts">
+  import type { BrowserTerminal, ITheme } from "@benjamin-small/browser-terminal";
+  import { untrack } from "svelte";
+  import { complete, describeStop, greeting, register } from "../lib/console";
+  import type { Machine } from "../lib/machine.svelte";
+
+  let { machine, open, onclose }: { machine: Machine; open: boolean; onclose: () => void } = $props();
+
+  let place: HTMLDivElement;
+  let terminal: BrowserTerminal | null = $state.raw(null);
+  let loading: Promise<void> | null = null;
+  let problem = $state("");
+
+  /** Small enough on a phone for most tables to fit. */
+  const FONT_SIZE = { usual: 14, phone: 11 };
+
+  /** The page's own colors, as the terminal wants them. */
+  function theme(): ITheme {
+    const style = getComputedStyle(document.documentElement);
+    const color = (name: string) => style.getPropertyValue(name).trim();
+    const [text, muted, ran, read, written] = ["--text", "--muted", "--ran", "--read", "--written"].map(color);
+    return {
+      background: color("--surface"),
+      foreground: text,
+      cursor: color("--accent"),
+      cursorAccent: color("--surface"),
+      selectionBackground: color("--dot"),
+      black: text, brightBlack: muted, white: text, brightWhite: text,
+      red: written, brightRed: written, yellow: written, brightYellow: written,
+      green: ran, brightGreen: ran,
+      blue: read, brightBlue: read, cyan: read, brightCyan: read, magenta: read, brightMagenta: read,
+    };
+  }
+
+  /** Download the console, the first time someone wants it. */
+  async function load() {
+    problem = "";
+    try {
+      const [{ BrowserTerminal }] = await Promise.all([
+        import("@benjamin-small/browser-terminal"),
+        import("@xterm/xterm/css/xterm.css"),
+      ]);
+      const style = getComputedStyle(document.documentElement);
+      const phone = matchMedia("(max-width: 40rem)").matches;
+      const created = await BrowserTerminal.create({
+        mount: place,
+        filesystem: false, // Nothing here needs files, so ask for no storage.
+        terminal: { theme: theme(), fontFamily: style.getPropertyValue("--mono").trim(), fontSize: phone ? FONT_SIZE.phone : FONT_SIZE.usual },
+      });
+      register(created, machine);
+      created.addCompletionProvider(({ command, argumentIndex }) =>
+        complete(machine, command, argumentIndex).map((value) => ({ value })),
+      );
+      created.print(greeting(machine));
+      terminal = created;
+    } catch (error) {
+      problem = `The console couldn't start. Check your connection, then close this and open it again. (${error instanceof Error ? error.message : error})`;
+      loading = null;
+    }
+  }
+
+  $effect(() => {
+    if (!open) return;
+    loading ??= load();
+    // It may have been closed again before it was ready.
+    if (terminal) terminal.focus();
+  });
+
+  $effect(() => {
+    if (!terminal) return;
+    const { stop } = machine;
+    if (stop) untrack(() => terminal!.print(describeStop(machine, stop)));
+  });
+
+  $effect(() => {
+    if (!terminal) return;
+    const dark = matchMedia("(prefers-color-scheme: dark)");
+    const follow = () => terminal!.setTheme(theme());
+    dark.addEventListener("change", follow);
+    return () => dark.removeEventListener("change", follow);
+  });
+
+  $effect(() => () => terminal?.dispose());
+
+  // Before the terminal sees it. Tab finishes words in there, so there has to
+  // be another way out by keyboard.
+  function keyDown(event: KeyboardEvent) {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    onclose();
+  }
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<section aria-label="Console" hidden={!open} onkeydowncapture={keyDown}>
+  <div class="bar">
+    <h2>Console</h2>
+    <button onclick={onclose}>Close</button>
+  </div>
+  {#if problem}
+    <p class="note" role="alert">{problem}</p>
+  {:else if !terminal}
+    <p class="note" role="status">Getting the console…</p>
+  {/if}
+  <div class="terminal" bind:this={place}></div>
+</section>
+
+<style>
+  section {
+    position: sticky;
+    z-index: 1;
+    bottom: 0;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    height: var(--console);
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  section[hidden] {
+    display: none;
+  }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.375rem 1rem 0.375rem 1.25rem;
+  }
+
+  h2 {
+    font-size: var(--small);
+  }
+
+  button {
+    min-height: 2rem;
+    padding-block: 0.125rem;
+    font-size: var(--small);
+  }
+
+  .note {
+    padding: 0 1.25rem;
+    color: var(--muted);
+  }
+
+  .terminal {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    margin: 0 0.5rem 0.5rem 1.25rem;
+    overflow: hidden;
+  }
+
+  /* The console frames its panes. That only helps once there are two. */
+  .terminal :global([data-active]:only-child) {
+    outline: none !important;
+  }
+</style>

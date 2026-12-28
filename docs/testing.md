@@ -47,13 +47,17 @@ tools in [`web/ui`](../web/ui/README.md):
   keys and touch, speeds, running programs, reading code back into
   instructions with names, and changing registers and memory. Typing is tested
   against the real C64 prompt, including fast typing and a page that stalls.
+- **The console's commands**, without a browser. One session in
+  `crates/cli/tests/debug-session.txt` is run through both `emu6502 debug` and
+  the console, and both must give the answers in it.
 - **The page itself**, in Chromium, Firefox and Safari's engine, WebKit. It opens
   on a moving game, starts one with Space or a touch, steps, takes your own
   files, and asks no other site for anything. Every view is checked for what it
   shows, changes made while paused, use by keyboard alone, names for screen
   readers, reduced motion, and large areas flashing more than three times a
   second. Each must also keep within 2% of real speed for ten seconds with the
-  browser slowed down four times. CI skips the slowing down, as its computers
+  browser slowed down four times, and so must watching a byte from the console.
+  The console is checked for being downloaded only when opened, too. CI skips the slowing down, as its computers
   are slow enough.
 
 A real phone, and whether the page is pleasant to use, need a person.

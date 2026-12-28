@@ -395,3 +395,18 @@ test("no single edit can crash the machine", () => {
   }
   assert.ok(tried > 200, `${tried} edits tried`);
 });
+
+test("moves on from a breakpoint even while the video chip has the bus", () => {
+  // $C000: INC $FB; JMP $C000. With the screen on, some stops land on a line
+  // where the video chip pauses the processor.
+  const c64 = new C64();
+  c64.waitForPrompt();
+  c64.loadProgram(new Uint8Array([0x00, 0xc0, 0xe6, 0xfb, 0x4c, 0x00, 0xc0]));
+  c64.breakpoints = [0xc000];
+  c64.run(1000);
+  for (let stop = 0; stop < 5000; stop++) {
+    const before = c64.peek(0xfb);
+    assert.equal(c64.run(CYCLES_PER_FRAME).stop, "breakpoint");
+    assert.equal(c64.peek(0xfb), (before + 1) & 0xff, `stop ${stop}`);
+  }
+});

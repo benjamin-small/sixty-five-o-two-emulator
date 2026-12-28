@@ -298,3 +298,119 @@ test("stepping a frame still stops at a breakpoint", () => {
   machine.step("frame");
   expect(machine.c64.nextInstruction()).toBe(address);
 });
+
+/** Run someone's own program, given as bytes for $C000. */
+async function run(...bytes: number[]) {
+  await machine.openFile(new File([new Uint8Array([0x00, 0xc0, ...bytes])], "own.prg"));
+  machine.refresh(now); // Time counts from here.
+}
+
+// SEI, then forever: INX; BNE to the INX; INC $FB; JMP to the INX.
+const COUNTER = [0x78, 0xe8, 0xd0, 0xfd, 0xe6, 0xfb, 0x4c, 0x01, 0xc0];
+
+test("says why it stopped at a breakpoint, until it runs again", async () => {
+  await run(...COUNTER);
+  machine.c64.breakpoints = [0xc004];
+  pass(0.1);
+  expect(machine.running).toBe(false);
+  expect(machine.stop).toEqual({ reason: "breakpoint", address: 0xc004 });
+  machine.resume();
+  expect(machine.stop).toBeNull();
+});
+
+test("watching a byte stops right after the instruction that changes it", async () => {
+  await run(...COUNTER);
+  const before = machine.c64.peek(0xfb);
+  machine.watches = [0xfb];
+  for (const count of [1, 2, 3]) {
+    machine.resume();
+    pass(0.1);
+    expect(machine.running).toBe(false);
+    expect(machine.c64.nextInstruction()).toBe(0xc006);
+    expect(machine.stop).toEqual({
+      reason: "watch", address: 0xc006, watched: 0xfb,
+      from: before + count - 1, to: before + count, by: 0xc004,
+    });
+  }
+});
+
+test("watching keeps to the clock, and finds breakpoints too", async () => {
+  await run(...COUNTER);
+  machine.watches = [0x02];
+  const before = machine.c64.cpu.cycles;
+  pass(2);
+  expect(Math.abs(machine.c64.cpu.cycles - before - 2 * REAL_TIME)).toBeLessThan(100);
+  machine.c64.breakpoints = [0xc004];
+  pass(0.1);
+  expect(machine.stop).toEqual({ reason: "breakpoint", address: 0xc004 });
+});
+
+test("watching works one cycle at a time", async () => {
+  await run(...COUNTER);
+  machine.watches = [0xfb];
+  machine.speed = 60;
+  const before = machine.c64.cpu.cycles;
+  pass(1);
+  expect(machine.c64.cpu.cycles - before).toBe(60);
+  machine.speed = 1000;
+  pass(2);
+  expect(machine.stop).toMatchObject({ reason: "watch", by: 0xc004 });
+});
+
+test("a watched byte can change without an instruction", () => {
+  machine.watches = [0xd012]; // Which line the video chip is drawing
+  pass(0.1);
+  expect(machine.stop).toMatchObject({ reason: "watch", watched: 0xd012, by: null });
+});
+
+test("your own change to a watched byte doesn't stop it", () => {
+  machine.watches = [0x02ff];
+  pass(0.1);
+  machine.changeByte(0x02ff, 0x55);
+  pass(0.1);
+  expect(machine.running).toBe(true);
+});
+
+test("changes needn't pause it", () => {
+  machine.changeByte(0x02ff, 0x55);
+  machine.changeRegister("y", 0x12);
+  machine.changeFlag("decimal", false);
+  expect(machine.running).toBe(true);
+  expect(machine.c64.peek(0x02ff)).toBe(0x55);
+  expect(machine.c64.cpu.y).toBe(0x12);
+  machine.pause();
+  machine.changeRegister("a", 0x34);
+  expect(machine.look.cpu.a).toBe(0x34);
+});
+
+test("restarting keeps breakpoints and watches, but another program doesn't", async () => {
+  machine.c64.breakpoints = [0x1234];
+  machine.watches = [0x0a];
+  machine.restart();
+  expect([...machine.c64.breakpoints]).toEqual([0x1234]);
+  expect(machine.watches).toEqual([0x0a]);
+  await run(...COUNTER);
+  expect([...machine.c64.breakpoints]).toEqual([]);
+  expect(machine.watches).toEqual([]);
+});
+
+test("the reset button leads to the C64's prompt, ready for typing", () => {
+  machine.pressReset();
+  expect(machine.mode).toBe("keyboard");
+  pass(2);
+  expect(machine.c64.text().join("\n")).toContain("READY.");
+});
+
+test("several steps at once", () => {
+  machine.step("cycle", 5);
+  const before = machine.c64.cpu.cycles;
+  machine.step("cycle", 100);
+  expect(machine.c64.cpu.cycles).toBe(before + 100);
+});
+
+test("stepping onto an instruction that locks up is noticed", async () => {
+  await run(0xea, 0x02);
+  machine.step("instruction", 5);
+  expect(machine.lockedUp).toBe(true);
+  expect(machine.stop?.reason).toBe("jammed");
+});

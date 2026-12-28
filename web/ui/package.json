@@ -18,9 +18,11 @@
     "emu6502-wasm": "link:../../crates/wasm/pkg"
   },
   "devDependencies": {
+    "@benjamin-small/browser-terminal": "0.6.1",
     "@playwright/test": "1.63.0",
     "@sveltejs/vite-plugin-svelte": "7.4.0",
     "@types/node": "^26.6.12",
+    "@xterm/xterm": "6.0.0",
     "svelte": "5.63.0",
     "svelte-check": "^4.8.2",
     "typescript": "^6.0.3",

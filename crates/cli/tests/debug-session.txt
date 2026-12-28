@@ -1,0 +1,100 @@
+> regs
+A=00 X=00 Y=08 SP=F9 ----Z-
+0600  A9 00     LDA #$00
+> dis
+0600  A9 00     LDA #$00
+0602  8D 00 02  STA $0200
+0605  A9 01     LDA #$01
+0607  8D 01 02  STA $0201
+060A  A2 00     LDX #$00
+060C  18        CLC
+060D  BD 00 02  LDA $0200,X
+0610  7D 01 02  ADC $0201,X
+0613  9D 02 02  STA $0202,X
+0616  E8        INX
+> step 3
+A=01 X=00 Y=08 SP=F9 ------
+0607  8D 01 02  STA $0201
+> tick 6
+       8  0607 = 8D  read   fetch opcode
+       9  0608 = 01  read   read address low byte
+      10  0609 = 02  read   read address high byte
+      11  0201 = 01  write  write to memory
+      12  060A = A2  read   fetch opcode
+      13  060B = 00  read   read value
+A=01 X=00 Y=08 SP=F9 ----Z-
+> step
+A=01 X=00 Y=08 SP=F9 ----Z-
+060D  BD 00 02  LDA $0200,X
+> mem 0600 20
+0600  A9 00 8D 00 02 A9 01 8D 01 02 A2 00 18 BD 00 02  ................
+0610  7D 01 02 9D                                      }...
+> mem 0200 2
+0200  00 01                                            ..
+> step 4
+A=01 X=01 Y=08 SP=F9 ------
+0617  E0 0C     CPX #$0C
+> set a ff
+A=FF X=01 Y=08 SP=F9 ------
+0617  E0 0C     CPX #$0C
+> set c 1
+A=FF X=01 Y=08 SP=F9 -----C
+0617  E0 0C     CPX #$0C
+> set d 1
+A=FF X=01 Y=08 SP=F9 --D--C
+0617  E0 0C     CPX #$0C
+> set q 1
+There is no register or flag called 'q'.
+> set a 100
+'100' is not a hexadecimal byte from 00 to FF
+> set z 2
+z can only be 0 or 1.
+> set pc 0610
+A=FF X=01 Y=08 SP=F9 --D--C
+0610  7D 01 02  ADC $0201,X
+> poke c000 1 2 ab
+C000  01 02 AB                                         ...
+> poke d020 2
+D020  F2                                               .
+> mem d020 1
+D020  F2                                               .
+> mem fffe 4
+FFFE  53 EA 2F 37                                      S./7
+> break 0616
+Will stop at $0616.
+> break
+0616  E8        INX
+> continue
+Breakpoint.
+A=67 X=01 Y=08 SP=F9 --D--C
+0616  E8        INX
+> continue
+Breakpoint.
+A=68 X=02 Y=08 SP=F9 --D---
+0616  E8        INX
+> regs
+A=68 X=02 Y=08 SP=F9 --D---
+0616  E8        INX
+> step 200
+A=F3 X=30 Y=06 SP=F1 ---I--
+FC00  10 F8     BPL $FBFA
+> stack
+01F2  6F FE 08 0C 18 3B 1D 06 8B F6 00 08 15 AC        o....;........
+> jump 0600
+A=F3 X=30 Y=06 SP=F1 ---I--
+0600  A9 00     LDA #$00
+> step 2
+A=00 X=30 Y=06 SP=F1 ---IZ-
+0605  A9 01     LDA #$01
+> delete 0616
+Will no longer stop at $0616.
+> break
+No breakpoints.
+> reset
+A=00 X=30 Y=06 SP=EE ---IZ-
+FCE2  78        SEI
+> step 20
+A=00 X=2F Y=06 SP=FD ---I--
+FDA9  86 00     STX $00
+> stack
+01FE  FB FC                                            ..

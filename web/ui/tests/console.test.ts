@@ -1,0 +1,224 @@
+import { readFileSync } from "node:fs";
+import type { Value } from "@benjamin-small/browser-terminal";
+import { programs } from "emu6502-wasm";
+import { beforeEach, expect, test } from "vitest";
+import { commands, complete, describeStop, greeting, register } from "../src/lib/console";
+import { Machine } from "../src/lib/machine.svelte";
+
+type Row = Record<string, string | number>;
+let machine: Machine;
+let now: number;
+let said: string[];
+
+beforeEach(() => {
+  now = 0;
+  machine = new Machine(() => 0);
+  machine.refresh(now);
+  said = [];
+});
+
+/** Type a command and return its result. */
+async function type(line: string, aborted = false): Promise<Value> {
+  const [name, ...words] = line.split(" ");
+  const command = commands(machine).find((command) => command.name === name)!;
+  return command.run(words, { say: (line) => said.push(line), signal: { aborted } });
+}
+const rows = async (line: string) => (await type(line)) as Row[];
+const row = async (line: string) => (await type(line)) as Row;
+
+/** Let the page run until the C64 pauses. */
+function untilPaused(seconds: number) {
+  for (let i = 0; i < seconds * 60 && machine.running; i++) machine.refresh((now += 1000 / 60));
+}
+const address = (name: string) => machine.names.find(name)!;
+
+test("has the seventeen commands agreed on", () => {
+  expect(commands(machine).map(({ name }) => name)).toEqual([
+    "step", "tick", "continue", "pause", "jump", "reset",
+    "regs", "mem", "dis", "stack", "hot", "names",
+    "set", "poke", "break", "watch", "delete",
+  ]);
+});
+
+test("answers as `emu6502 debug` does", async () => {
+  await machine.openFile(new File([readFileSync("../../examples/fibonacci.prg")], "fibonacci.prg"));
+  machine.pause();
+  const session = readFileSync("../../crates/cli/tests/debug-session.txt", "utf8").replaceAll("\r", "");
+  for (const part of session.split(/^> /m).slice(1)) {
+    const [command, ...reply] = part.trimEnd().split("\n");
+    let result: Value;
+    try {
+      result = await type(command);
+    } catch (error) {
+      expect((error as Error).message.replace(/\.$/, ""), command).toBe(reply[0].replace(/\.$/, ""));
+      continue;
+    }
+    if (command === "continue") {
+      untilPaused(1);
+      expect(describeStop(machine, machine.stop!)).toContain("Paused at");
+      result = await type("regs");
+      reply.shift(); // "Breakpoint."
+    }
+    if (!Array.isArray(result)) {
+      const { a, x, y, sp, flags, next } = result as Row;
+      expect(`A=${a} X=${x} Y=${y} SP=${sp} ${flags}`, command).toBe(reply[0]);
+      expect(reply[1], command).toContain(next);
+    } else if (command === "stack") {
+      const bytes = reply.map((line) => line.slice(6, 53).trim()).join(" ");
+      expect((result as Row[]).map(({ value }) => value).join(" "), command).toBe(bytes);
+    } else if (command === "break" && result.length > 0) {
+      const [{ address, now }] = result as Row[];
+      expect(reply[0], command).toMatch(new RegExp(`^${address}.*${now}$`));
+    } else if (result.length > 0) {
+      const lines = (result as Row[]).map(asLine);
+      // `tick` there also shows the registers.
+      const expected = command.startsWith("tick") ? reply.slice(0, -1).map((line) => line.slice(10)) : reply;
+      expect(lines, command).toEqual(expected);
+    } else {
+      const [found] = reply[0].match(/(?<=\$)[0-9A-F]{4}/) ?? ["Nothing"];
+      expect(said.at(-1), command).toContain(found);
+    }
+  }
+});
+
+/** A row of a table, laid out as the command line tool would. */
+function asLine(row: Row): string {
+  const star = (code: string) => (code.startsWith("*") ? code : ` ${code}`);
+  if ("purpose" in row) return `${row.address} = ${row.value}  ${String(row.does).padEnd(5)}  ${row.purpose}`;
+  if ("code" in row) return `${row.address}  ${String(row.bytes).padEnd(8)} ${star(String(row.code))}`;
+  return `${row.address}  ${String(row.bytes).padEnd(47)}  ${row.text}`;
+}
+
+test("takes a name wherever an address goes", async () => {
+  await type("poke lives 9");
+  expect(await rows("mem lives 1")).toEqual([{ address: "000A", bytes: "09", text: "." }]);
+  expect((await rows("dis bank_pellets 1"))[0]).toMatchObject({ label: "bank_pellets", code: "LDX cheeks" });
+  expect(await row("jump BANK_PELLETS")).toMatchObject({ pc: "09AC", next: "LDX cheeks", where: "bank_pellets" });
+});
+
+test("changing something leaves the game running", async () => {
+  for (const line of ["poke lives 9", "set d 0", "set y 5", "break bank_pellets", "watch lives", "regs", "hot"]) {
+    await type(line);
+    expect(machine.running, line).toBe(true);
+  }
+});
+
+test("stepping, ticking and pausing leave it paused", async () => {
+  for (const line of ["step", "tick", "pause"]) {
+    machine.resume();
+    await type(line);
+    expect(machine.running, line).toBe(false);
+  }
+});
+
+test("a long run of steps can be interrupted", async () => {
+  const before = machine.c64.cpu.cycles;
+  await type("step 100000000", true);
+  expect(machine.c64.cpu.cycles).toBe(before);
+  await type("step 12000");
+  expect(machine.c64.cpu.cycles - before).toBeGreaterThan(24_000);
+});
+
+test("stops at a routine, and says so", async () => {
+  await type("break bank_pellets");
+  untilPaused(20);
+  expect(machine.running).toBe(false);
+  expect(describeStop(machine, machine.stop!)).toBe("Paused at 09AC (bank_pellets): LDX cheeks");
+});
+
+test("says what changed a watched byte", async () => {
+  await type("watch cheeks");
+  untilPaused(20);
+  expect(describeStop(machine, machine.stop!)).toMatch(
+    /^Paused: 000F \(cheeks\) changed from 00 to 01 by \w+ cheeks, at [0-9A-F]{4} \(in \w+\)\.$/,
+  );
+  await type("delete cheeks");
+  await type("watch d012");
+  machine.resume();
+  untilPaused(1);
+  expect(describeStop(machine, machine.stop!)).toMatch(/^Paused: D012 .* by itself, not by an instruction\.$/);
+});
+
+test("lists what will pause it, and forgets it again", async () => {
+  await type("break");
+  expect(said.at(-1)).toBe("Nothing will pause it.");
+  await type("break bank_pellets");
+  await type("break bank_pellets");
+  await type("watch lives");
+  expect(await rows("break")).toEqual([
+    { pauses: "at", address: "09AC", name: "bank_pellets", now: "LDX cheeks" },
+    { pauses: "when it changes", address: "000A", name: "lives", now: "03" },
+  ]);
+  await type("delete lives");
+  await type("delete bank_pellets");
+  expect(await rows("break")).toEqual([]);
+  await expect(type("delete lives")).rejects.toThrow("Nothing pauses at 000A (lives)");
+});
+
+test("lists the busiest routines, busiest first", async () => {
+  for (let i = 0; i < 60; i++) machine.refresh((now += 1000 / 60));
+  const busiest = await rows("hot");
+  const percents = busiest.map(({ percent }) => percent as number);
+  expect(percents).toEqual([...percents].sort((one, other) => other - one));
+  expect(percents.reduce((sum, percent) => sum + percent)).toBeCloseTo(100, 0);
+});
+
+test("finds names by part of them", async () => {
+  expect(await rows("names bank")).toEqual([
+    { name: "unbanked", address: "000E", kind: "variable" },
+    { name: "bank_pellets", address: "09AC", kind: "program" },
+  ]);
+  machine.startAtPrompt();
+  expect(await rows("names")).toEqual([]);
+  expect(said.at(-1)).toContain("Only the page's own programs");
+});
+
+test("explains a change that can't be seen, and mistakes", async () => {
+  machine.startAtPrompt();
+  await type("poke e000 1 2");
+  expect(said.at(-1)).toContain("which can't change");
+  machine.start(programs()[0]);
+  const before = machine.c64.peek(address("lives"));
+  for (const [line, problem] of [
+    ["mem pizza", "'pizza' is not a name or a hexadecimal address"],
+    ["mem 10000", "'10000' is not"],
+    ["poke lives 4 zz", "'zz' is not a hexadecimal byte"],
+    ["poke ffff 1 2", "past the end of memory"],
+    ["step lots", "'lots' is not a count"],
+    ["dis lives 5000", "5000 is too many to list"],
+    ["set irq 2", "irq can only be 0 or 1"],
+  ]) await expect(type(line), line).rejects.toThrow(problem);
+  expect(machine.c64.peek(address("lives"))).toBe(before);
+});
+
+test("a locked up processor needs jump or reset", async () => {
+  await machine.openFile(new File([new Uint8Array([0x00, 0xc0, 0x02])], "jam.prg"));
+  machine.refresh(now);
+  untilPaused(1);
+  expect(describeStop(machine, machine.stop!)).toContain("locked up at C000");
+  await expect(type("continue")).rejects.toThrow("locked up");
+  await type("reset");
+  await type("continue");
+  expect(machine.running).toBe(true);
+});
+
+test("short names do the same", () => {
+  const names: string[] = [];
+  register({ registerCommand: ({ name }) => names.push(name) }, machine);
+  expect(names.filter((name) => name.length === 1).sort()).toEqual(["b", "c", "d", "j", "m", "r", "s", "t"]);
+  expect(names).toHaveLength(17 + 8);
+});
+
+test("Tab offers what fits", () => {
+  expect(complete(machine, "break", 0)).toContain("bank_pellets");
+  expect(complete(machine, "b", 0)).toContain("bank_pellets");
+  expect(complete(machine, "set", 0)).toContain("pc");
+  expect(complete(machine, "mem", 1)).toEqual([]);
+  expect(complete(machine, "hot", 0)).toEqual([]);
+});
+
+test("the greeting only suggests what works here", () => {
+  expect(greeting(machine)).toContain("poke lives 9");
+  machine.startAtPrompt();
+  expect(greeting(machine)).not.toContain("lives");
+});

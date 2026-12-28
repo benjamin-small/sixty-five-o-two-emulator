@@ -83,7 +83,8 @@ the result:
 > mem 0200 14
 ```
 
-It also reads commands from a pipe.
+It also reads commands from a pipe. The web page has the same commands and a few
+more in its [console](console.md).
 
 On the C64, the chips set `irq`, `nmi` and `rdy` on every cycle, so changing
 those by hand has no lasting effect there.

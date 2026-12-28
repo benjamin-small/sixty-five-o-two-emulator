@@ -54,6 +54,11 @@ touches the C64. Things that move, such as the memory map, redraw on every
 refresh. Panels meant for reading change at most four times a second at full
 speed, and at once when paused.
 
+The console is a drawer under any view. Its commands, in `src/lib/console.ts`,
+are plain functions that use `Machine` as the panels do and return tables. To
+watch a byte, `Machine` compares it after every instruction, so that it can name
+the one that changed it. That is slower, but still faster than a real C64.
+
 ## Rules
 
 **Open to apps.** Everything inside is readable and changeable between clock

@@ -40,8 +40,8 @@ Each of the three parts is a pull request.
 
 ## 5. Console (third pull request)
 
-- [ ] 5.1 Agree the final list of commands
-- [ ] 5.2 Load the console when first opened, matching the page's colors
-- [ ] 5.3 Commands, names in place of addresses, completion, and structured results
-- [ ] 5.4 Shared list of commands and results, tested against both `emu6502 debug` and the console
-- [ ] 5.5 Guide to the console with examples from Pellet Eater
+- [x] 5.1 Agree the final list of commands
+- [x] 5.2 Load the console when first opened, matching the page's colors
+- [x] 5.3 Commands, names in place of addresses, completion, and structured results
+- [x] 5.4 Shared list of commands and results, tested against both `emu6502 debug` and the console
+- [x] 5.5 Guide to the console with examples from Pellet Eater
