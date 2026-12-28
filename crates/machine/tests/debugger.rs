@@ -573,3 +573,13 @@ fn moving_the_stack_pointer_yourself_drops_the_calls_it_passes() {
     debugger.run(&mut machine, 10);
     assert!(debugger.calls.is_empty());
 }
+
+#[test]
+fn a_program_that_calls_forever_does_not_fill_the_list_forever() {
+    // $0600: JSR to itself. The stack has room for 128 return addresses.
+    let mut machine = at(0x0600, &[0x20, 0x00, 0x06]);
+    let mut debugger = Debugger::default();
+    debugger.run(&mut machine, PLENTY);
+    assert_eq!(debugger.calls.len(), 128);
+    assert!(debugger.calls.iter().all(|call| call.from == 0x0600));
+}
