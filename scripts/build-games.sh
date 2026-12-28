@@ -11,10 +11,10 @@ if ! command -v ca65 >/dev/null; then
 fi
 
 work="$(mktemp -d)"
-for name in pellet-eater; do
+for name in pellet-eater turnip-patrol; do
   source="roms/$name"
   out="crates/roms/$name"
-  ca65 -g -I "$source" "$source/main.s" -o "$work/$name.o"
+  ca65 -g -I "$source" -I roms/shared "$source/main.s" -o "$work/$name.o"
   ld65 -C "$source/game.cfg" "$work/$name.o" -o "$work/$name.prg" -Ln "$work/$name.vice"
   # The linker writes "al 000810 .start". Keep the routines and variables,
   # whose names are in lower case, as "0810 start".

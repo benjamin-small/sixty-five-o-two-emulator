@@ -41,6 +41,7 @@ test("starts up to the prompt with the bundled ROMs", () => {
 test("lists the bundled programs with their labels, and runs one", () => {
   const game = programs().find((program) => program.id === "pellet-eater");
   assert.equal(game.name, "Pellet Eater");
+  assert.ok(game.suggestions.includes("poke lives 9"));
   const lives = game.labels.find((label) => label.name === "lives").address;
 
   const c64 = new C64();

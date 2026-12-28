@@ -71,6 +71,38 @@ So it is a routine called `arrive`. You can read it in
 └────────────────┴─────────┘
 ```
 
+## Try it on Turnip Patrol
+
+Choose it with the button at the top of the page that names what is running.
+
+**Hurry the fleet.** `fleet_speed` is how often it moves, up to `ff`. The next
+fleet sets it again.
+
+```
+poke fleet_speed ff
+```
+
+**Never a dull moment.** `raid_wait` is how long the aliens wait between raids.
+This makes it a fiftieth of a second:
+
+```
+poke raid_wait 1
+```
+
+**Catch a thief.** This pauses the game as a turnip comes out of the ground:
+
+```
+❯ break take_turnip
+Will pause at 1398 (take_turnip).
+Paused at 1398 (take_turnip): LDA #$00
+```
+
+**See an interrupt.** The sky and the soil have different colors because the video
+chip interrupts the processor as the beam reaches the soil. `break soil_colors`
+pauses there, and `stack` shows what the processor was in the middle of.
+
+[The game's guide](../roms/turnip-patrol) explains how it draws so much at once.
+
 Broke something? The page's **Restart** button starts the game afresh. It keeps
 your breakpoints and watches.
 

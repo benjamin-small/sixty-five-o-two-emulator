@@ -1,11 +1,11 @@
 //! What a program picker or a debugger needs to know about bundled programs.
 
 use emu6502_c64::{Roms, C64};
-use emu6502_roms::{PELLET_EATER, PROGRAMS};
+use emu6502_roms::{PELLET_EATER, PROGRAMS, TURNIP_PATROL};
 
 #[test]
 fn every_program_can_be_shown_and_loaded() {
-    assert!(PROGRAMS.contains(&PELLET_EATER));
+    assert_eq!(PROGRAMS, [PELLET_EATER, TURNIP_PATROL]);
     for program in PROGRAMS {
         assert!(!program.name.is_empty() && !program.description.is_empty());
         assert!(program
@@ -13,6 +13,18 @@ fn every_program_can_be_shown_and_loaded() {
             .chars()
             .all(|c| c.is_ascii_lowercase() || c == '-'));
         C64::new(Roms::default()).load_program(program.prg).unwrap();
+    }
+}
+
+/// They are only useful if they work, and each is about something in its game.
+#[test]
+fn suggestions_use_the_programs_own_names() {
+    for program in PROGRAMS {
+        assert!(program.suggestions.len() >= 2, "{}", program.name);
+        for suggestion in program.suggestions {
+            let name = suggestion.split(' ').nth(1).unwrap();
+            assert!(program.address_of(name).is_some(), "{suggestion}");
+        }
     }
 }
 

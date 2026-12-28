@@ -22,6 +22,19 @@ test("fits a phone, and a game can be started and played by touch", async ({ pag
   await expect.poll(() => variable(page, "heading")).toBe(LEFT);
 });
 
+test("Turnip Patrol can be played by touch, ducking included", async ({ page }) => {
+  await page.goto("./#program=turnip-patrol");
+  await page.getByRole("application").waitFor();
+  await page.getByRole("button", { name: "Fire" }).tap();
+  await playBegins(page, "turnip-patrol");
+  const down = (await page.getByRole("button", { name: "Down" }).boundingBox())!;
+  await page.mouse.move(down.x + down.width / 2, down.y + down.height / 2);
+  await page.mouse.down();
+  await expect.poll(() => variable(page, "ducking", "turnip-patrol")).not.toBe(0);
+  await page.mouse.up();
+  await expect.poll(() => variable(page, "ducking", "turnip-patrol")).toBe(0);
+});
+
 for (const view of ["split", "inside"] as const) {
   test(`${view} stacks its panels under a playable screen`, async ({ page }) => {
     await open(page, view);

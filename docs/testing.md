@@ -36,6 +36,9 @@ cargo llvm-cov --workspace --summary-only
   each owl's habits, levels, and that it keeps up with the screen. A minute of
   its demo must also end on exactly the picture VICE shows. CI checks that the
   bundled file matches its source. Whether it is fun needs a person.
+- **Turnip Patrol's rules**, the same way. It is also checked for finishing every
+  turn within one frame, over ten minutes of play and with as much on the screen
+  as there can be, and for never drawing where the beam could show it half done.
 - **The command line tool**, by running the real program.
 
 The JavaScript API and the web page have tests of their own, which need the
@@ -64,7 +67,7 @@ A real phone, and whether the page is pleasant to use, need a person.
 
 To add or change a video test program, edit its source and run
 `./scripts/vice/make-references.sh`. It needs Docker, and runs VICE and an
-assembler in a container. Do the same after changing how Pellet Eater plays.
+assembler in a container. Do the same after changing how a game plays.
 Now and then VICE runs one of the timing programs a cycle out, so if a picture
 you didn't mean to change does change, run it again.
 

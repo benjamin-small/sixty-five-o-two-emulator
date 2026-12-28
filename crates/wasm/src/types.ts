@@ -280,6 +280,8 @@ export interface Program {
   prg: Uint8Array;
   /** Its routines and variables, lowest address first. */
   labels: Label[];
+  /** A few console commands worth trying while it runs. */
+  suggestions: string[];
 }
 
 export interface Label {

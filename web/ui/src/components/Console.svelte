@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { BrowserTerminal, ITheme } from "@benjamin-small/browser-terminal";
   import { untrack } from "svelte";
-  import { complete, describeStop, greeting, register } from "../lib/console";
+  import { complete, describeStop, greeting, register, suggestions } from "../lib/console";
   import type { Machine } from "../lib/machine.svelte";
 
   let { machine, open, onclose }: { machine: Machine; open: boolean; onclose: () => void } = $props();
@@ -10,6 +10,8 @@
   let terminal: BrowserTerminal | null = $state.raw(null);
   let loading: Promise<void> | null = null;
   let problem = $state("");
+  /** The suggestions it showed last. */
+  let suggested = "";
 
   /** Small enough on a phone for most tables to fit. */
   const FONT_SIZE = { usual: 14, phone: 11 };
@@ -52,6 +54,7 @@
         complete(machine, command, argumentIndex).map((value) => ({ value })),
       );
       created.print(greeting(machine));
+      suggested = suggestions(machine);
       terminal = created;
     } catch (error) {
       problem = `The console couldn't start. Check your connection, then close this and open it again. (${error instanceof Error ? error.message : error})`;
@@ -67,6 +70,14 @@
       terminal.show(); // It has a command of its own for hiding.
       terminal.focus();
     }
+  });
+
+  // What it suggested for one game doesn't work in another.
+  $effect(() => {
+    const now = suggestions(machine);
+    if (!terminal || now === suggested) return;
+    suggested = now;
+    terminal.print(`Now running ${untrack(() => machine.title)}. ${now}`);
   });
 
   $effect(() => {

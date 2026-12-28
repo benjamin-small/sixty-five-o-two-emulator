@@ -23,7 +23,8 @@
   <p>
     It is free to use, change and learn from, under the MIT license.
     <a href={REPOSITORY}>Read the source on GitHub</a>, or start with
-    <a href="{REPOSITORY}/tree/main/roms/pellet-eater">how Pellet Eater was written</a>.
+    how <a href="{REPOSITORY}/tree/main/roms/pellet-eater">Pellet Eater</a> and
+    <a href="{REPOSITORY}/tree/main/roms/turnip-patrol">Turnip Patrol</a> were written.
   </p>
   <p>
     You can reach the running machine from your browser's developer console: it is called

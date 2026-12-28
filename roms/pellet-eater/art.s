@@ -6,74 +6,12 @@
 ;   .  the floor, which shows through     o  orange
 ;   #  its own color                      y  yellow
 
-; A byte holds four pixels, two bits each: 00 for `.`, 01 for `o`, 10 for `y` and
-; 11 for `#`.
-.macro four_pixels p1, p2, p3, p4
-        .byte ((p1 = 'o') + (p1 = 'y') * 2 + (p1 = '#') * 3) << 6 | ((p2 = 'o') + (p2 = 'y') * 2 + (p2 = '#') * 3) << 4 | ((p3 = 'o') + (p3 = 'y') * 2 + (p3 = '#') * 3) << 2 | ((p4 = 'o') + (p4 = 'y') * 2 + (p4 = '#') * 3)
-.endmacro
-
-; One row of a picture, 4 or 8 pixels wide.
-.macro pixels art
-        .repeat .strlen(art) / 4, i
-            four_pixels {.strat(art, i*4)}, {.strat(art, i*4+1)}, {.strat(art, i*4+2)}, {.strat(art, i*4+3)}
-        .endrepeat
-.endmacro
-
-; The same, but facing the other way.
-.macro mirrored art
-        .repeat .strlen(art) / 4, i
-            four_pixels {.strat(art, .strlen(art)-1-i*4)}, {.strat(art, .strlen(art)-2-i*4)}, {.strat(art, .strlen(art)-3-i*4)}, {.strat(art, .strlen(art)-4-i*4)}
-        .endrepeat
-.endmacro
+.include "pictures.inc"
 
 .segment "RODATA"
 
-; Characters. The letters and digits have the same numbers as on any C64.
 characters:
-        .res 8                  ; 0 is not used
-        .byte $7E, $66, $66, $7E, $66, $66, $66, $00  ; A
-        .byte $7C, $66, $66, $7C, $66, $66, $7C, $00  ; B
-        .byte $7E, $60, $60, $60, $60, $60, $7E, $00  ; C
-        .byte $7C, $66, $66, $66, $66, $66, $7C, $00  ; D
-        .byte $7E, $60, $60, $7C, $60, $60, $7E, $00  ; E
-        .byte $7E, $60, $60, $7C, $60, $60, $60, $00  ; F
-        .byte $7E, $60, $60, $6E, $66, $66, $7E, $00  ; G
-        .byte $66, $66, $66, $7E, $66, $66, $66, $00  ; H
-        .byte $3C, $18, $18, $18, $18, $18, $3C, $00  ; I
-        .byte $0E, $06, $06, $06, $66, $66, $7E, $00  ; J
-        .byte $66, $6C, $78, $70, $78, $6C, $66, $00  ; K
-        .byte $60, $60, $60, $60, $60, $60, $7E, $00  ; L
-        .byte $63, $77, $7F, $6B, $63, $63, $63, $00  ; M
-        .byte $66, $76, $7E, $7E, $6E, $66, $66, $00  ; N
-        .byte $7E, $66, $66, $66, $66, $66, $7E, $00  ; O
-        .byte $7E, $66, $66, $7E, $60, $60, $60, $00  ; P
-        .byte $7E, $66, $66, $66, $66, $6C, $76, $00  ; Q
-        .byte $7E, $66, $66, $7E, $78, $6C, $66, $00  ; R
-        .byte $7E, $60, $60, $7E, $06, $06, $7E, $00  ; S
-        .byte $7E, $18, $18, $18, $18, $18, $18, $00  ; T
-        .byte $66, $66, $66, $66, $66, $66, $7E, $00  ; U
-        .byte $66, $66, $66, $66, $66, $3C, $18, $00  ; V
-        .byte $63, $63, $63, $6B, $7F, $77, $63, $00  ; W
-        .byte $66, $66, $3C, $18, $3C, $66, $66, $00  ; X
-        .byte $66, $66, $66, $7E, $18, $18, $18, $00  ; Y
-        .byte $7E, $06, $0C, $18, $30, $60, $7E, $00  ; Z
-        .res 5*8
-        .byte $00, $00, $00, $00, $00, $00, $00, $00  ; space
-        .byte $18, $18, $18, $18, $18, $00, $18, $00  ; !
-        .res 11*8
-        .byte $00, $00, $00, $7E, $00, $00, $00, $00  ; -
-        .res 2*8
-        .byte $7E, $66, $6E, $7E, $76, $66, $7E, $00  ; 0
-        .byte $18, $38, $18, $18, $18, $18, $3C, $00  ; 1
-        .byte $7E, $06, $06, $7E, $60, $60, $7E, $00  ; 2
-        .byte $7E, $06, $06, $3E, $06, $06, $7E, $00  ; 3
-        .byte $66, $66, $66, $7E, $06, $06, $06, $00  ; 4
-        .byte $7E, $60, $60, $7E, $06, $06, $7E, $00  ; 5
-        .byte $7E, $60, $60, $7E, $66, $66, $7E, $00  ; 6
-        .byte $7E, $06, $06, $0C, $18, $18, $18, $00  ; 7
-        .byte $7E, $66, $66, $7E, $66, $66, $7E, $00  ; 8
-        .byte $7E, $66, $66, $7E, $06, $06, $7E, $00  ; 9
-        .res 6*8
+.include "letters.s"
 
 ; From here on, characters for scenery.
 SOIL_TILE = $40                 ; 16 of them: see `shape_soil`
