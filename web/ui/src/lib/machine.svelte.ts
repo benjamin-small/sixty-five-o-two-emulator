@@ -176,7 +176,7 @@ export class Machine {
 
   /** Run a bundled program. */
   start(program: Program): void {
-    this.#begin({ title: program.name, mode: "joystick", program, prg: program.prg });
+    this.#begin({ title: program.name, mode: program.controls, program, prg: program.prg });
   }
 
   /** Start the C64 as if it had just been switched on. */

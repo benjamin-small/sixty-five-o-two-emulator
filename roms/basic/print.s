@@ -8,7 +8,8 @@ cmd:    jsr getbyt
         beq saveit
         synchk 44               ; COMMA?
 saveit: php
-        jsr cqoout              ; CHECK AND OPEN OUTPUT CHANNL.
+; C64: was cqoout itself, which only says whether it worked.
+        jsr open_output         ; CHECK AND OPEN OUTPUT CHANNL.
         stx channl              ; CHANNL TO OUTPUT ON.
         plp                     ; GET STATUS BACK.
         jmp print

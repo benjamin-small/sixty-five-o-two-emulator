@@ -1,11 +1,11 @@
 //! What a program picker or a debugger needs to know about bundled programs.
 
 use emu6502_c64::{Roms, C64};
-use emu6502_roms::{PELLET_EATER, PROGRAMS, TURNIP_PATROL};
+use emu6502_roms::{Controls, MICROSOFT_BASIC, PELLET_EATER, PROGRAMS, TURNIP_PATROL};
 
 #[test]
 fn every_program_can_be_shown_and_loaded() {
-    assert_eq!(PROGRAMS, [PELLET_EATER, TURNIP_PATROL]);
+    assert_eq!(PROGRAMS, [PELLET_EATER, TURNIP_PATROL, MICROSOFT_BASIC]);
     for program in PROGRAMS {
         assert!(!program.name.is_empty() && !program.description.is_empty());
         assert!(program
@@ -14,6 +14,14 @@ fn every_program_can_be_shown_and_loaded() {
             .all(|c| c.is_ascii_lowercase() || c == '-'));
         C64::new(Roms::default()).load_program(program.prg).unwrap();
     }
+}
+
+/// An app can start each one with the controls it needs.
+#[test]
+fn programs_say_how_they_are_controlled() {
+    assert_eq!(PELLET_EATER.controls, Controls::Joystick);
+    assert_eq!(TURNIP_PATROL.controls, Controls::Joystick);
+    assert_eq!(MICROSOFT_BASIC.controls, Controls::Keyboard);
 }
 
 /// They are only useful if they work, and each is about something in its game.

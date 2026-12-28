@@ -103,6 +103,9 @@ pauses there, and `stack` shows what the processor was in the middle of.
 
 [The game's guide](../roms/turnip-patrol) explains how it draws so much at once.
 
+In BASIC, `watch curlin` runs your own program a line at a time.
+[Its guide](basic.md) has more.
+
 Broke something? The page's **Restart** button starts the game afresh. It keeps
 your breakpoints and watches.
 

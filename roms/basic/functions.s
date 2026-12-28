@@ -188,11 +188,11 @@ rnd:    jsr sign                ; GET SIGN INTO ACCX.
                                 ; SO ORDER IN FAC IS 44,48,45,49.
         lda cqhtim
         sta facho
-        lda cqhtim+4
+        lda cqhtim+2            ; C64: was +4. Its timers are side by side
         sta facmoh
         lda cqhtim+1
         sta facmo
-        lda cqhtim+5
+        lda cqhtim+3            ; C64: was +5
         sta faclo
         jmp strnex
 qsetnr: ldwdi rndx              ; GET LAST ONE INTO FAC.

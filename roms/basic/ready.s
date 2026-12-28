@@ -179,16 +179,16 @@ incrts: rts                     ; END OF INCHR.
 ; RESERVED WORD LIST IN THE SAME ORDER THEY
 ; APPEAR IN STMDSP.
 ;
-bufofs = (buf/256)*256          ; THE AMOUNT TO OFFSET THE LOW BYTE
-                                ; OF THE TEXT POINTER TO GET TO BUF
-                                ; AFTER TXTPTR HAS BEEN SETUP TO POINT INTO BUF
 
 crunch: ldx txtptr              ; SET SOURCE POINTER.
         ldy #4                  ; SET DESTINATION OFFSET.
         sty dores               ; ALLOW CRUNCHING.
-kloop:  lda bufofs,x
+kloop:  lda BUFOFS,x
         bpl cmpspc              ; GO LOOK AT SPACES.
-        cmp #PI                 ; PI??
+        cmp #PI_KEY             ; C64: one more code for it
+        bne :+
+        lda #PI
+:       cmp #PI                 ; PI??
         beq stuffh              ; GO SAVE IT.
         inx                     ; SKIP NO PRINTING.
         bne kloop               ; ALWAYS GOES.
@@ -216,7 +216,7 @@ mustcr: sty bufptr              ; SAVE BUFFER POINTER.
         dex
 reser:  iny
 respul: inx
-rescon: lda bufofs,x
+rescon: lda BUFOFS,x
         sec                     ; PREPARE TO SUBSTARCT.
         sbc reslst,y            ; CHARACTERS EQUAL?
         beq reser               ; YES, CONTINUE SEARCH.
@@ -239,7 +239,7 @@ nodatt: sec                     ; PREP TO SBCQ
         sbc #REMTK-':'          ; REM ONLY STOPS ON NULL.
         bne kloop               ; NO, CONTINUE CRUNCHING.
         sta endchr              ; REM STOPS ONLY ON NULL, NOT : OR ".
-str1:   lda bufofs,x
+str1:   lda BUFOFS,x
         beq stuffh              ; YES, END OF LINE, SO DONE.
         cmp endchr              ; END OF GOBBLE?
         beq stuffh              ; YES, DONE WITH STRING.
@@ -254,7 +254,7 @@ nthis1: iny
         bpl nthis1              ; END OF ENTRY?
         lda reslst,y            ; YES. IS IT THE END?
         bne rescon              ; NO, TRY THE NEXT WORD.
-        lda bufofs,x            ; YES, END OF TABLE. GET 1ST CHR.
+        lda BUFOFS,x            ; YES, END OF TABLE. GET 1ST CHR.
         bpl getbpt              ; STORE IT AWAY (ALWAYS BRANCHES).
 crdone: sta buf-3,y             ; SO THAT IF THIS IS A DIR STATEMENT
                                 ; ITS END WILL LOOK LIKE END OF PROGRAM.

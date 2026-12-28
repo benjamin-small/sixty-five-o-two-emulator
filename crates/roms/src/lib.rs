@@ -1,4 +1,4 @@
-//! The system software and games this project is allowed to ship.
+//! The system software, games and BASIC this project is allowed to ship.
 //!
 //! The MEGA65 Open ROMs are a free replacement for Commodore's own, which are
 //! still under copyright. Their license and exact source are in the
@@ -13,7 +13,8 @@
 //! assert!(c64.text().iter().any(|row| row.starts_with("READY.")));
 //! ```
 //!
-//! The games are our own. [`PROGRAMS`] lists them, ready to load:
+//! The games are our own, and [`MICROSOFT_BASIC`] is adapted from Microsoft's, under
+//! its MIT license. [`PROGRAMS`] lists them all, ready to load:
 //!
 //! ```
 //! use emu6502_c64::{Machine, Roms, C64};
@@ -41,11 +42,12 @@ mod programs;
 
 use emu6502_c64::Roms;
 
-pub use programs::{Program, PELLET_EATER, PROGRAMS, TURNIP_PATROL};
+pub use programs::{Controls, Program, MICROSOFT_BASIC, PELLET_EATER, PROGRAMS, TURNIP_PATROL};
 
 /// The Open ROMs KERNAL: the routines programs call for input and output.
 pub static KERNAL: &[u8; 0x2000] = include_bytes!("../open-roms/kernal_generic.rom");
-/// The Open ROMs BASIC. It cannot do much yet, but the KERNAL needs it.
+/// The Open ROMs BASIC. It cannot do much yet, but the KERNAL needs it. To write
+/// programs, load [`MICROSOFT_BASIC`].
 pub static BASIC: &[u8; 0x2000] = include_bytes!("../open-roms/basic_generic.rom");
 /// The Open ROMs character set: the shapes of the letters.
 pub static CHARACTERS: &[u8; 0x1000] = include_bytes!("../open-roms/chargen_openroms.rom");

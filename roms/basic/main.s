@@ -25,7 +25,14 @@
 .segment "ZEROPAGE"
 .include "zero_page.inc"
 
+; C64: a load address, and a jump to the start-up code at the end. The PET kept
+; BASIC in a ROM and knew where to look.
+.segment "HEADER"
+        .word start             ; Where the C64 should load the file
+
 .segment "CODE"
+start:  jmp init
+
 .include "words.s"
 .include "storage.s"
 .include "ready.s"
@@ -40,3 +47,4 @@
 .include "numbers.s"
 .include "functions.s"
 .include "begin.s"
+.include "c64.s"

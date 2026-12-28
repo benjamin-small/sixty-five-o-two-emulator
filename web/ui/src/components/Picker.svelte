@@ -58,7 +58,7 @@
     <li>
       <button class="choice" onclick={() => (machine.startAtPrompt(), started())}>
         <strong>C64 prompt</strong>
-        <span>The C64 as it starts up. You can type, but its free BASIC can't do much yet.</span>
+        <span>The C64 as it starts up, for use with your own ROMs. To write programs, choose BASIC.</span>
       </button>
     </li>
   </ul>

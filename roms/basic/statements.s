@@ -66,9 +66,13 @@ ploop1: iny
 grody:  jmp ready
                                 ; IS IT A TOKEN?
 qplop:  bpl ploop               ; NO, HEAD FOR PRINTER.
-        cmp #PI
+        cmp #PI_KEY             ; C64: in comments, it is stored as it was typed
         beq ploop
-        bit dores               ; INSIDE QUOTE MARKS?
+        cmp #PI
+        bne :+
+        lda #PI_KEY             ; C64: was printed as it is
+        bne ploop               ; Always
+:       bit dores               ; INSIDE QUOTE MARKS?
         bmi ploop               ; YES, JUST TYPE THE CHARACTER.
         sec
         sbc #127                ; GET RID OF SIGN BIT AND ADD 1.
@@ -232,6 +236,10 @@ restor: sec
 resfin: stwd datptr             ; READ FINISHES COME TO "RESFIN".
 iscrts: rts
 
+; C64: the PET's own routine for the STOP key came here itself. The C64's says
+; whether it is down, with [Z]. The [C] it leaves could be either.
+iscntc: jsr cqstop
+        sec
 stop:   bcs stopc               ; MAKE [C] NONZERO AS A FLAG.
 end:    clc
 stopc:  bne contrt              ; RETURN IF NOT CONT-C OR

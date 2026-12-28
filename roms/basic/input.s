@@ -30,7 +30,8 @@ get:    jsr errdir              ; DIRECT IS NOT OK.
         jsr chrget              ; MOVE UP TO NEXT BYTE.
         jsr getbyt              ; GET CHANNEL INTO X
         synchk 44               ; COMMA?
-        jsr cqoin               ; GET CHANNEL OPEN FOR INPUT.
+; C64: was cqoin itself, which only says whether it worked.
+        jsr open_input          ; GET CHANNEL OPEN FOR INPUT.
         stx channl
 gettty: ldxyi buf+1             ; POINT TO 0.
         lda #0                  ; TO STUFF AND TO POINT.
@@ -43,7 +44,7 @@ gettty: ldxyi buf+1             ; POINT TO 0.
 
 inputn: jsr getbyt              ; GET CHANNEL NUMBER.
         synchk 44               ; A COMMA?
-        jsr cqoin               ; GO WHERE COMMODORE CHECKS IN OPEN.
+        jsr open_input          ; GO WHERE COMMODORE CHECKS IN OPEN.
         stx channl
         jsr notqti              ; DO INPUT TO VARIABLES.
 iodone: lda channl              ; RELEASE CHANNEL.

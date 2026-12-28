@@ -112,6 +112,18 @@ test("starts the C64 at its prompt, with keys that type", () => {
   expect(machine.input.mode).toBe("joystick");
 });
 
+test("each program starts with the controls it is meant for", () => {
+  const named = (id: string) => programs().find((program) => program.id === id)!;
+  machine.start(named("basic"));
+  expect(machine.mode).toBe("keyboard");
+  expect(machine.input.mode).toBe("keyboard");
+  machine.setMode("joystick");
+  machine.restart();
+  expect(machine.mode).toBe("keyboard");
+  machine.start(named("pellet-eater"));
+  expect(machine.mode).toBe("joystick");
+});
+
 test("uses someone's own ROMs, and can go back", async () => {
   const mine = new File([new Uint8Array(0x1000).fill(0xaa)], "chargen.bin");
   await machine.useRom("characters", mine);

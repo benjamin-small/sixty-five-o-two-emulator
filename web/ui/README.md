@@ -34,6 +34,7 @@ pnpm test:browser   # the real page, in three browsers
 | `src/lib/machine.svelte.ts` | The running C64, and everything about how it runs. Start here. |
 | `src/lib/clock.ts` | How many cycles are due |
 | `src/lib/input.ts` | Keys and touches into a joystick and C64 keys |
+| `src/lib/touch-typing.ts` | What someone typed on a phone, from what its keyboard did to a text box |
 | `src/lib/views.ts` | Which panels each view has, and where. Add a view here. |
 | `src/lib/page.svelte.ts` | The view and the bytes someone is looking at |
 | `src/lib/console.ts` | The console's commands. Add one here. |

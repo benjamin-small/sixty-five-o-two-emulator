@@ -11,7 +11,11 @@ LINLEN = 40                     ; TERMINAL LINE LENGTH.
 BUFLEN = 81                     ; INPUT BUFFER SIZE.
 CLMWID = 10                     ; How far apart PRINT's commas put things
 PI = 255                        ; VALUE OF PI CHARACTER FOR COMMODORE.
+PI_KEY = 222                    ; C64: what the Open ROMs' KERNAL calls it
 
 BUFPAG = 2                      ; The page BUF is in
-buf = 256*BUFPAG                ; Where lines are typed
+BUFOFS = 256*BUFPAG             ; THE AMOUNT TO OFFSET THE LOW BYTE
+                                ; OF THE TEXT POINTER TO GET TO BUF
+                                ; AFTER TXTPTR HAS BEEN SETUP TO POINT INTO BUF
+buf = BUFOFS                    ; Where lines are typed
 STKEND = 507                    ; The top of BASIC's stack

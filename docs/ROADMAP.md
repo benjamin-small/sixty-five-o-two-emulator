@@ -12,7 +12,7 @@ approved before they are built.
 | 1 | Cycle-accurate CPU, disassembler, flat-RAM machine, command line tool | Done |
 | 2 | Playable C64 core: character graphics, keyboard and joystick, timers, and our own maze game, Pellet Eater | Built; needs people to play it |
 | 3 | Web page with three switchable views (Play, Split, Inside), Pellet Eater, and loading your own file | Built, with a [console](console.md) |
-| 4 | Our own alien shooter, Turnip Patrol, and BASIC. Then the public beta | Turnip Patrol built, and needs people to play it; BASIC planned |
+| 4 | Our own alien shooter, Turnip Patrol, and BASIC. Then the public beta | Built: Turnip Patrol needs people to play it, and [BASIC](basic.md) people to type at it on phones |
 | 5 | Fuller C64: sprites, bitmap graphics, scrolling, sound | Planned |
 | 6 | Interactive play in a terminal; Mac and Windows window apps | Planned |
 
@@ -30,6 +30,7 @@ This repository is public, so everything in it must be legal to publish.
   [`crates/roms/open-roms`](../crates/roms/open-roms).
 - **BASIC:** Microsoft's [BASIC-M6502](https://github.com/microsoft/BASIC-M6502)
   (MIT), adapted to run here. The Open ROMs system ROM only works with its own
-  BASIC ROM, so this one will load into memory as an ordinary program.
+  BASIC ROM, so this one loads into memory as an ordinary program. Its source is
+  in [`roms/basic`](../roms/basic).
 - **Games:** our own code, mazes, characters and names. Games inspired by
   famous ones must not copy how they look.

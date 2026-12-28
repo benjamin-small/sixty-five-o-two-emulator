@@ -2,12 +2,14 @@
 ; PAGE ZERO.
 ; ----------------------------------------------------------------------
 
-usrpok: .res 3                  ; jmp fcerr, SET UP ORIG BY INIT.
-;
 ; THIS IS THE "VOLATILE" STORAGE AREA AND NONE OF IT
 ; CAN BE KEPT IN ROM. ANY CONSTANTS IN THIS AREA CANNOT
 ; BE KEPT IN A ROM, BUT MUST BE LOADED IN BY THE
 ; PROGRAM INSTRUCTIONS IN ROM.
+;
+; C64: this starts at $06, as basic.cfg says, so that everything from LINNUM at
+; $14 on is where C64 programs expect it. The first two bytes of memory belong to
+; the processor, and $90 up to the KERNAL. USRPOK, which was here, moved out.
 ;
 ; --- GENERAL RAM ---:
 charac: .res 1                  ; A DELIMITING CHARACTER.

@@ -21,9 +21,9 @@ stmdsp: .addr end-1
         .addr stop-1
         .addr ongoto-1
         .addr fnwait-1
-        .addr cqload-1
-        .addr cqsave-1
-        .addr cqverf-1
+        .addr no_drives-1       ; C64: LOAD, SAVE and VERIFY
+        .addr no_drives-1
+        .addr no_drives-1
         .addr def-1
         .addr poke-1
         .addr printn-1
@@ -32,9 +32,9 @@ stmdsp: .addr end-1
         .addr list-1
         .addr clear-1
         .addr cmd-1
-        .addr cqsys-1
-        .addr cqopen-1
-        .addr cqclos-1
+        .addr sys-1             ; C64: it was in the PET's ROMs
+        .addr no_drives-1       ; C64: OPEN and CLOSE
+        .addr no_drives-1
         .addr get-1
         .addr scrath-1
 
@@ -183,6 +183,7 @@ ONEFUN = Q
         dci "POS"
         dci "SQR"
         dci "RND"
+RNDTK = Q                       ; C64: for the program in c64.s
         dci "LOG"
         dci "EXP"
         dci "COS"
@@ -195,6 +196,7 @@ ONEFUN = Q
         dci "VAL"
         dci "ASC"
         dci "CHR$"
+CHRTK = Q                       ; C64: for the program in c64.s
 LASNUM = Q                      ; NUMBER OF LAST FUNCTION
                                 ; THAT TAKES ONE ARG
         dci "LEFT$"

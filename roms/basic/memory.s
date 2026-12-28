@@ -20,13 +20,11 @@ getadr: lda facsgn              ; EXAMINE SIGN.
 peek:   pshwd poker
         jsr getadr
         ldy #0
-        cmp #>ROMLOC            ; IF WITHIN BASIC,
-        bcc getcon
-        cmp #>lastwr
-        bcc dosgfl              ; GIVE HIM ZERO FOR AN ANSWER.
+; C64: the PET version gave zero for any address inside BASIC, to keep it secret.
+; Here, people may look.
 getcon: lda (poker),y           ; GET THAT BYTE.
         tay
-dosgfl: pulwd poker
+        pulwd poker
         jmp sngflt              ; FLOAT IT.
 
 poke:   jsr getnum

@@ -14,8 +14,8 @@ until you are watching the processor think, one clock cycle at a time.
 ![Pellet Eater, a maze game about a hamster and three owls](crates/roms/tests/pellet-eater.png)
 
 That is Pellet Eater, our own C64 game. The page also has Turnip Patrol, in which
-a mole defends its turnips from aliens. The source of
-[both](roms) is written to be read.
+a mole defends its turnips from aliens, and [BASIC](docs/basic.md), for writing
+programs of your own. The [source of all three](roms) is there to read.
 
 **Status: early.** The processor works and matches the real chip on every
 clock cycle of 2.5 million public test cases. The Commodore 64 starts up, draws
@@ -90,8 +90,8 @@ The page also has [a console of its own](docs/console.md), where you can type
 | `crates/cpu` | The 6502 itself, and a disassembler |
 | `crates/machine` | The interface apps use to run, inspect and edit a machine |
 | `crates/c64` | The Commodore 64: video chip, timers, keyboard, joysticks |
-| `crates/roms` | The free system ROMs the C64 starts with, and our games |
-| `roms` | The games' source, in 6502 assembly |
+| `crates/roms` | The free system ROMs the C64 starts with, our games, and BASIC |
+| `roms` | The source of the games and BASIC, in 6502 assembly |
 | `crates/cli` | `emu6502`, the command line tool |
 | `crates/wasm` | The C64 for JavaScript, compiled to WebAssembly |
 | `web/ui` | The web page |
@@ -110,6 +110,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## More
 
+- [Writing programs in BASIC](docs/basic.md)
 - [Command line tool](docs/cli.md)
 - [JavaScript API](crates/wasm/README.md)
 - [The web page](web/ui/README.md)
@@ -123,3 +124,6 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 MIT. See [LICENSE](LICENSE). The files in `crates/roms/open-roms` come from the
 MEGA65 Open ROMs project and are under the LGPL; their license is beside them.
+BASIC, in `roms/basic` and `crates/roms/basic`, is adapted from Microsoft's
+[BASIC-M6502](https://github.com/microsoft/BASIC-M6502), Copyright (c) Microsoft
+Corporation, also under the MIT license.

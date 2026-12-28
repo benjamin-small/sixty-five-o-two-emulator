@@ -65,6 +65,11 @@ fsubt:  lda facsgn
         sta arisgn
         lda facexp              ; SET CODES ON FACEXP.
         jmp faddt               ; [Y]=ARGEXP..
+
+; C64: a joke that Microsoft hid here. WAIT 6502,1 writes MICROSOFT! at the top of
+; the screen, and WAIT 6502,2 does it twice. The letters are in SINCON, after the
+; numbers. The PET's screen was at $8000, which is where BASIC is on this C64, so
+; it goes to the C64's screen now, and stops when that is full.
 zstord: lda poker
         cmp #$66
         bne stordo
@@ -73,8 +78,14 @@ zstord: lda poker
         bne stordo
         sta poker
         tay
-        lda #$80
+        lda #>SCREEN            ; C64: was $80
         sta poker+1
+        ldx andmsk              ; C64: 100 copies fill the screen
+        dex                     ; 0 means 256, as it did before
+        cpx #100
+        bcc mrchkr
+        lda #100
+        sta andmsk
 mrchkr: ldx #$0A
 mrchr:  lda sincon+$1E,x
         and #$3F
@@ -87,6 +98,7 @@ pkinc:  dex
         dec andmsk
         bne mrchkr
         rts
+
 fadd5:  jsr shiftr              ; DO A LONG SHIFT.
         bcc fadd4               ; CONTINUE WITH ADDITION.
 fadd:   jsr conupk

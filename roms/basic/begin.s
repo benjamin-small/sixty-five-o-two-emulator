@@ -54,23 +54,9 @@ movchg: lda initat-1,x
         stx buf-4
         ldx #tempst
         stx temppt              ; SET UP STRING TEMPORARIES.
-        ldy #>RAMLOC
-        stwd txttab             ; SET UP START OF PROGRAM LOCATION
-        stwd linnum
-        tay
-loopmm: inc linnum
-        bne loopm1
-        inc linnum+1
-        bmi usedec
-loopm1: lda #85                 ; PUT RANDOM INFO INTO MEM.
-        sta (linnum),y
-        cmp (linnum),y          ; WAS IT SAVED?
-        bne usedec              ; NO. THAT IS END OF MEMORY.
-        asl a                   ; LOOKS LIKE IT. TRY ANOTHER.
-        sta (linnum),y
-        cmp (linnum),y          ; WAS IT SAVED?
-        beq loopmm
-usedec: ldwd linnum             ; GET SIZE OF MEMORY INPUT.
+; C64: the PET version found the end of memory by writing to it until nothing
+; answered. Here, memory for programs ends where BASIC starts.
+        ldwdi start
 usedef:                         ; HIGHEST ADDRESS.
         stwd memsiz             ; THIS IS THE SIZE OF MEMORY.
         stwd fretop             ; TOP OF STRINGS TOO.
@@ -82,21 +68,22 @@ ttyw:   ldxyi RAMLOC
         inc txttab
 qroom:  ldwd txttab             ; PREPARE TO USE "REASON".
         jsr reason
-        ldwdi fremes
+        jsr take_vectors        ; C64: ours
+        jsr scrtch              ; C64: was at the end, but the example comes after
+        jsr load_example        ; C64: ours
+        ldwdi hello             ; C64: was fremes
         jsr strout
         lda memsiz              ; COMPUTE [MEMSIZ]-[VARTAB].
         sec
-        sbc txttab
+        sbc vartab              ; C64: was txttab. Allow for the example
         tax
         lda memsiz+1
-        sbc txttab+1
+        sbc vartab+1
         jsr linprt              ; TYPE THIS VALUE.
         ldwdi words             ; MORE BULLSHIT.
         jsr strout
-        jsr scrtch              ; SET UP EVERYTHING ELSE.
+        ldwdi advice            ; C64: ours
+        jsr strout
         jmp ready
 words:  .byte " BYTES FREE"
         .byte $0D, 0
-fremes: .byte "### COMMODORE BASIC ###"
-        .byte $0D, $0D, 0
-lastwr: .res 100, 0             ; SPACE FOR TEMP STACK.
