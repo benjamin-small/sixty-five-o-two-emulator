@@ -20,13 +20,13 @@ Each step starts with a failing test.
 
 - [x] 2.1 Record which names are code when building our programs
 - [x] 2.2 The map of code, scored against the assembler's own answers: at least 99% of code found and at most 1% of data mistaken
-- [ ] 2.3 The code list through all of memory: scrolling, Follow, go to, following a jump, and back
-- [ ] 2.4 Data as bytes and characters
-- [ ] 2.5 Variables
-- [ ] 2.6 Calls, history and the raw stack
-- [ ] 2.7 The chips in words
-- [ ] 2.8 The new layouts, on wide screens and phones, light and dark
-- [ ] 2.9 A guide to debugging on the page, following one bug from start to finish
+- [x] 2.3 The code list through all of memory: scrolling, Follow, go to, following a jump, and back
+- [x] 2.4 Data as bytes and characters
+- [x] 2.5 Variables
+- [x] 2.6 Calls, history and the raw stack
+- [x] 2.7 The chips in words
+- [x] 2.8 The new layouts, on wide screens and phones, light and dark
+- [x] 2.9 A guide to debugging on the page, following one bug from start to finish
 
 ## 3. Third pull request: going back
 

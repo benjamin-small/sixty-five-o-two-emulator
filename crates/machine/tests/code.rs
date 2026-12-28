@@ -70,6 +70,27 @@ fn a_place_that_makes_no_sense_as_code_is_left_alone() {
 }
 
 #[test]
+fn a_place_known_to_be_data_stops_it() {
+    // LDX #$01 and a BNE back to it, which is always taken. Then a table.
+    let program = [0xA2, 0x01, 0xD0, 0xFC, 0xA9, 0x05];
+    let mut machine = machine(&program);
+    machine.cpu.jump_to(0x0700);
+    let mut code = CodeMap {
+        known: vec![ORIGIN],
+        ..CodeMap::default()
+    };
+    code.find(&machine);
+    assert_eq!(code.bytes[0x0604], Start);
+    code.known_data.push(0x0604);
+    code.find(&machine);
+    assert_eq!(code.bytes[0x0604..0x0606], [Data, Data]);
+    // Unless it has run after all.
+    code.ran[0x0604] = Some(0xA9);
+    code.find(&machine);
+    assert_eq!(code.bytes[0x0604..0x0606], [Start, Rest]);
+}
+
+#[test]
 fn a_jump_to_an_address_it_worked_out_is_found_by_running() {
     // JMP (0010), and at 0604 INX and RTS.
     let mut machine = machine(&[0x6C, 0x10, 0x00, 0xFF, 0xE8, 0x60]);

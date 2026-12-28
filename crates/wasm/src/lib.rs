@@ -262,6 +262,24 @@ impl JsC64 {
         Ok(())
     }
 
+    /// Addresses you know to be data, such as a program's tables. They keep
+    /// `findCode` from running on past a branch that is always taken. Loading a
+    /// program empties it.
+    #[wasm_bindgen(getter, js_name = knownData)]
+    pub fn known_data(&self) -> Vec<u16> {
+        self.debugger.code.known_data.clone()
+    }
+
+    #[wasm_bindgen(setter, js_name = knownData)]
+    #[allow(missing_docs)]
+    pub fn set_known_data(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Iterable<number>")] list: JsValue,
+    ) -> Result<(), JsError> {
+        self.debugger.code.known_data = debug::addresses_from_js(&list).map_err(error)?;
+        Ok(())
+    }
+
     /// Addresses where an instruction has run and is still there. Loading a
     /// program empties it.
     #[wasm_bindgen(getter, js_name = ranCode)]
@@ -723,6 +741,12 @@ pub fn programs() -> JsValue {
         },
     });
     to_js(&programs.collect::<Vec<_>>())
+}
+
+/// The red, green and blue of the C64's 16 colors, by their numbers.
+#[wasm_bindgen(unchecked_return_type = "[number, number, number][]")]
+pub fn palette() -> JsValue {
+    to_js(&PALETTE)
 }
 
 /// The bundled ROMs, with the caller's in place of some.

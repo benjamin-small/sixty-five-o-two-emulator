@@ -45,6 +45,10 @@ pub struct CodeMap {
     /// Places you know to be code, such as the routines a program has names
     /// for.
     pub known: Vec<u16>,
+    /// Places you know to be data, such as the tables a program has names for.
+    /// They keep it from running on past a branch that is always taken. What
+    /// has run counts for more.
+    pub known_data: Vec<u16>,
     /// For each address, the opcode that ran there last. It only counts while
     /// that opcode is still there. A [`Debugger`](crate::Debugger) fills this
     /// in as it runs.
@@ -57,6 +61,7 @@ impl Default for CodeMap {
     fn default() -> Self {
         Self {
             known: Vec::new(),
+            known_data: Vec::new(),
             ran: vec![None; ADDRESSES],
             bytes: vec![ByteKind::Data; ADDRESSES],
         }
@@ -88,9 +93,13 @@ impl CodeMap {
         let mut places = machine.code_hints();
         places.retain(|&at| machine.peek(at) != 0);
         places.extend(certain.iter().flat_map(ways_on).flatten());
+        let mut is_data = vec![false; ADDRESSES];
+        for &at in &self.known_data {
+            is_data[at as usize] = true;
+        }
         while let Some(at) = places.pop() {
             let instruction = machine.disassemble(at);
-            if self.fits(&instruction) {
+            if !is_data[at as usize] && self.fits(&instruction) {
                 self.bytes[at as usize] = ByteKind::Start;
                 self.mark_rest(&instruction);
                 places.extend(ways_on(&instruction).into_iter().flatten());

@@ -1,11 +1,18 @@
 export type PanelName =
   | "screen" | "processor" | "ribbon" | "controls"
-  | "code" | "breakpoints" | "routines" | "map" | "bytes" | "bus" | "stack";
+  | "code" | "trail" | "breakpoints" | "variables" | "routines"
+  | "map" | "bytes" | "bus" | "stack" | "chips";
 
 /** What a panel's tab says, for those that can be in one. */
 export const TABS: Partial<Record<PanelName, string>> = {
   breakpoints: "Breakpoints",
-  routines: "Busiest routines",
+  variables: "Variables",
+  routines: "Busiest",
+  bytes: "Memory",
+  map: "Map",
+  bus: "Bus",
+  stack: "Stack",
+  chips: "Chips",
 };
 
 /** One box on the page, holding one or more panels. */
@@ -21,21 +28,25 @@ export interface View {
   name: string;
   /** From left to right, with their relative widths. On a phone they stack. */
   columns: { width: number; cards: Card[] }[];
-  /** Across the whole page, below the columns. */
+  /** Across the whole page, above the columns. */
   bar: Card[];
 }
 
 export type ViewId = "play" | "split" | "inside";
 
-/** A view as one column, for phones: the screen, its controls, then the rest. */
+/**
+ * A view as one column, for phones: the screen, its controls, the processor,
+ * then the rest.
+ */
 export function stacked({ columns, bar }: View): Card[] {
   const isScreen = (card: Card) => card.panels.includes("screen");
+  const isProcessor = (card: Card) => card.panels.includes("processor") && !isScreen(card);
   const beside = columns.filter(({ cards }) => !cards.some(isScreen)).flatMap(({ cards }) => cards);
   const around = columns.filter(({ cards }) => cards.some(isScreen)).flatMap(({ cards }) => cards);
-  return [...around.filter(isScreen), ...bar, ...beside, ...around.filter((card) => !isScreen(card))];
+  const all = [...beside, ...around];
+  const rest = all.filter((card) => !isScreen(card) && !isProcessor(card));
+  return [...all.filter(isScreen), ...bar, ...all.filter(isProcessor), ...rest];
 }
-
-const REASONS: Card = { panels: ["breakpoints", "routines"], tabs: true, grow: 2 };
 
 /**
  * Each view is a list of what goes where. They all show the same machine, so
@@ -52,17 +63,34 @@ export const VIEWS: Record<ViewId, View> = {
   split: {
     name: "Split",
     columns: [
-      { width: 1, cards: [{ panels: ["screen"], grow: 5 }, { panels: ["map", "bytes"], grow: 3 }] },
-      { width: 1, cards: [{ panels: ["processor"] }, { panels: ["code"], grow: 3 }, REASONS] },
+      { width: 1, cards: [{ panels: ["screen"], grow: 5 }, { panels: ["bytes", "map"], tabs: true, grow: 3 }] },
+      {
+        width: 1,
+        cards: [
+          { panels: ["processor"] },
+          { panels: ["code"], grow: 3 },
+          { panels: ["breakpoints", "variables", "routines"], tabs: true, grow: 2 },
+        ],
+      },
     ],
     bar: [{ panels: ["controls"] }],
   },
   inside: {
     name: "Inside",
     columns: [
-      { width: 5, cards: [{ panels: ["processor"] }, { panels: ["code"], grow: 1 }] },
-      { width: 5, cards: [REASONS, { panels: ["map"], grow: 1 }, { panels: ["bytes"], grow: 2 }] },
-      { width: 4, cards: [{ panels: ["screen"], grow: 4 }, { panels: ["bus"], grow: 5 }, { panels: ["stack"], grow: 3 }] },
+      { width: 6, cards: [{ panels: ["code"], grow: 1 }] },
+      {
+        width: 4,
+        cards: [{ panels: ["processor"] }, { panels: ["trail"], grow: 5 }, { panels: ["breakpoints"], grow: 4 }],
+      },
+      {
+        width: 4,
+        cards: [
+          { panels: ["screen"], grow: 3 },
+          { panels: ["variables"], grow: 4 },
+          { panels: ["bytes", "map", "bus", "stack", "chips", "routines"], tabs: true, grow: 4 },
+        ],
+      },
     ],
     bar: [{ panels: ["controls"] }],
   },

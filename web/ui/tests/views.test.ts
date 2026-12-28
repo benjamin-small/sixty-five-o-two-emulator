@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { stacked, VIEWS } from "../src/lib/views";
+import { stacked, TABS, VIEWS } from "../src/lib/views";
 
 const panels = (id: keyof typeof VIEWS) =>
   [...VIEWS[id].columns, { cards: VIEWS[id].bar }].flatMap(({ cards }) => cards.flatMap((card) => card.panels));
@@ -13,7 +13,7 @@ test("every view has the screen and the controls, and no panel twice", () => {
 });
 
 test("Inside shows everything there is to see", () => {
-  for (const panel of ["processor", "code", "routines", "map", "bytes", "bus", "stack"]) {
+  for (const panel of ["processor", "code", "trail", "breakpoints", "variables", "routines", "map", "bytes", "bus", "stack", "chips"]) {
     expect(panels("inside")).toContain(panel);
   }
 });
@@ -24,5 +24,13 @@ test("stacked on a phone, the screen comes first and its controls next", () => {
     expect(order[0]).toBe("screen");
     expect([...order].sort()).toEqual(panels(id).sort());
   }
-  expect(stacked(VIEWS.inside)[1].panels).toEqual(["controls"]);
+  for (const id of ["split", "inside"] as const) {
+    expect(stacked(VIEWS[id])[1].panels).toEqual(["controls"]);
+    expect(stacked(VIEWS[id])[2].panels).toEqual(["processor"]);
+  }
+});
+
+test("every panel in a tab has a name for it", () => {
+  const cards = Object.values(VIEWS).flatMap(({ columns }) => columns.flatMap(({ cards }) => cards));
+  for (const name of cards.filter(({ tabs }) => tabs).flatMap(({ panels }) => panels)) expect(TABS[name], name).toBeTruthy();
 });

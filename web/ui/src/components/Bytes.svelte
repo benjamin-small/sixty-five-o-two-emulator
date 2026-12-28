@@ -1,9 +1,10 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { hex2, hex4, parseHex } from "../lib/hex";
+  import { hex2, hex4 } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
   import { rowsIn } from "../lib/rows";
+  import GoTo from "./GoTo.svelte";
   import HexInput from "./HexInput.svelte";
 
   let { machine, page }: { machine: Machine; page: Page } = $props();
@@ -19,8 +20,6 @@
   let height = $state(0);
   let width = $state(ROOM_FOR_16);
   let editing: { address: number; value: string; draft?: string } | null = $state(null);
-  let wanted = $state("");
-  let lost = $state(false);
 
   const across = $derived(width < ROOM_FOR_16 ? 8 : 16);
   const down = $derived(rowsIn(height, FEWEST));
@@ -87,56 +86,14 @@
     else return;
     event.preventDefault();
   }
-
-  function go() {
-    const address = machine.names.find(wanted) ?? parseHex(wanted, 4);
-    lost = address === null;
-    if (address === null) return;
-    page.goTo(address);
-    wanted = "";
-  }
 </script>
 
 <section class="panel" aria-label="Bytes">
   <div class="heading">
     <h2>Bytes</h2>
     <p class="about"><span class="mono">{hex4(page.selected)}</span> {about}</p>
-    <form
-      onsubmit={(event) => {
-        event.preventDefault();
-        go();
-      }}
-    >
-      <label for="address">Go to</label>
-      <input
-        id="address"
-        list="names"
-        bind:value={wanted}
-        oninput={() => (lost = false)}
-        onkeydown={(event) => {
-          // Safari would spend the first Enter on closing the suggestions.
-          if (event.key !== "Enter") return;
-          event.preventDefault();
-          go();
-        }}
-        aria-invalid={lost}
-        aria-describedby={lost ? "lost" : undefined}
-        placeholder="D020"
-        autocomplete="off"
-        autocapitalize="off"
-        spellcheck="false"
-      />
-      <datalist id="names">
-        {#each machine.names.all() as name (name)}<option value={name}></option>{/each}
-      </datalist>
-      <button>Go</button>
-    </form>
+    <GoTo {machine} label="Go to a byte, by name or address" onplace={(address) => page.goTo(address)} />
   </div>
-  {#if lost}
-    <p class="lost" id="lost" role="alert">
-      Type an address from 0 to FFFF{machine.program ? `, or one of ${machine.title}'s names such as lives` : ""}.
-    </p>
-  {/if}
   <div
     class="rows"
     style:--rows={FEWEST}
@@ -193,65 +150,11 @@
   }
 
   .about {
-    flex: 1;
+    flex: 1 0.3 10rem;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  form {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  form input {
-    width: 8rem;
-    height: 1.875rem;
-    padding: 0 0.5rem;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: var(--surface);
-    color: var(--text);
-    font: var(--small) var(--mono);
-  }
-
-  form input::placeholder {
-    color: var(--muted);
-  }
-
-  form button {
-    min-height: 1.875rem;
-    padding: 0 0.625rem;
-    border-radius: 7px;
-    font-size: var(--small);
-  }
-
-  .lost {
-    margin-bottom: 0.375rem;
-    font-size: var(--small);
-  }
-
-  @container (max-width: 24rem) {
-    .heading {
-      flex-wrap: wrap;
-      row-gap: 0.25rem;
-    }
-
-    .about {
-      flex-basis: 60%;
-    }
-
-    form {
-      flex: 1;
-    }
-
-    form input {
-      flex: 1;
-      min-width: 0;
-    }
   }
 
   .mono,

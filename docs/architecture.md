@@ -47,6 +47,13 @@ how a step over a routine knows when that routine is done, even in BASIC, which
 leaves things on the stack for its caller. Run the machine in some other way,
 and the debugger doesn't hear of the calls made meanwhile.
 
+It also keeps a map of which bytes are code. Nothing in memory says so: a table
+of numbers read as instructions looks like odd code. The map starts from places
+known to be code, such as where interrupts go and whatever has already run, and
+follows every jump, call and branch from there. The rest is data. For our own
+programs, the assembler says which names are code and which are data, and tests
+compare the map with the assembler's own answers.
+
 ## The web page
 
 `crates/wasm` turns the C64 into a JavaScript class. It copies each chip's state

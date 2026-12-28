@@ -1,0 +1,91 @@
+<script lang="ts">
+  import { parseHex } from "../lib/hex";
+  import type { Machine } from "../lib/machine.svelte";
+
+  interface Props {
+    machine: Machine;
+    /** What the box is for, for a screen reader. */
+    label: string;
+    onplace: (address: number) => void;
+  }
+
+  let { machine, label, onplace }: Props = $props();
+
+  const id = $props.id();
+  let wanted = $state("");
+  let lost = $state(false);
+
+  function go() {
+    const address = machine.names.find(wanted) ?? parseHex(wanted, 4);
+    lost = address === null;
+    if (address === null) return;
+    onplace(address);
+    wanted = "";
+  }
+</script>
+
+<form
+  onsubmit={(event) => {
+    event.preventDefault();
+    go();
+  }}
+>
+  <input
+    class="small"
+    list="{id}-names"
+    bind:value={wanted}
+    oninput={() => (lost = false)}
+    onkeydown={(event) => {
+      // Safari would spend the first Enter on closing the suggestions.
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      go();
+    }}
+    aria-label={label}
+    aria-invalid={lost}
+    aria-describedby={lost ? `${id}-lost` : undefined}
+    placeholder="Name or address"
+    autocomplete="off"
+    autocapitalize="off"
+    spellcheck="false"
+  />
+  <datalist id="{id}-names">
+    {#each machine.names.all() as name (name)}<option value={name}></option>{/each}
+  </datalist>
+  <button class="small">Go</button>
+  {#if lost}
+    <p id="{id}-lost" role="alert">
+      Type an address from 0 to FFFF{machine.program ? `, or one of ${machine.title}'s names such as start` : ""}.
+    </p>
+  {/if}
+</form>
+
+<style>
+  form {
+    position: relative;
+    display: flex;
+    gap: 0.375rem;
+    min-width: 0;
+  }
+
+  input {
+    flex: 1 1 9rem;
+    width: 9rem;
+  }
+
+  /* Over what is below, so that nothing moves. */
+  p {
+    position: absolute;
+    z-index: 2;
+    top: calc(100% + 0.375rem);
+    left: 0;
+    width: max-content;
+    max-width: min(20rem, 70vw);
+    padding: 0.375rem 0.625rem;
+    border: 1px solid var(--stop);
+    border-radius: 7px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    color: var(--text);
+  }
+</style>

@@ -81,7 +81,8 @@ From JavaScript, [`crates/wasm`](crates/wasm) gives the same access. On the web
 page, the running machine is called `c64` in the browser's developer console,
 and the Inside view shows and changes registers and memory without any code.
 The page also has [a console of its own](docs/console.md), where you can type
-`poke lives 9` in the middle of a game.
+`poke lives 9` in the middle of a game. To see what Inside can do, follow
+[a bug from start to finish](docs/debugging.md).
 
 ## How it fits together
 
@@ -110,6 +111,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## More
 
+- [Finding a bug on the page](docs/debugging.md)
 - [Writing programs in BASIC](docs/basic.md)
 - [Command line tool](docs/cli.md)
 - [JavaScript API](crates/wasm/README.md)

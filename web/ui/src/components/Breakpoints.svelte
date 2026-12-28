@@ -48,8 +48,8 @@
 
   /** Show what it is about: its line of code, or its byte of memory. */
   function show({ first, when }: Breakpoint) {
-    if (when === "run") page.line = first;
-    else page.goTo(first);
+    if (when === "run") page.goToCode(first);
+    else page.showByte(first);
   }
 
   // Safari would spend the first Enter on closing the suggestions.
@@ -61,6 +61,7 @@
 </script>
 
 <section class="panel" aria-label="Breakpoints">
+  <div class="heading"><h2>Breakpoints</h2></div>
   <ul bind:this={list}>
     {#each rows as { it, name }, index (index)}
       <li class={{ off: !it.enabled }}>
@@ -135,6 +136,10 @@
   .panel {
     container-type: inline-size;
     font-size: var(--small);
+  }
+
+  .heading {
+    margin-bottom: 0;
   }
 
   ul {

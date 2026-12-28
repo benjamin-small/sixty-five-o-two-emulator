@@ -5,6 +5,7 @@
   import Breakpoints from "./components/Breakpoints.svelte";
   import Bus from "./components/Bus.svelte";
   import Bytes from "./components/Bytes.svelte";
+  import Chips from "./components/Chips.svelte";
   import Code from "./components/Code.svelte";
   import Console from "./components/Console.svelte";
   import Controls from "./components/Controls.svelte";
@@ -17,6 +18,8 @@
   import Screen from "./components/Screen.svelte";
   import Stack from "./components/Stack.svelte";
   import Tabs from "./components/Tabs.svelte";
+  import Trail from "./components/Trail.svelte";
+  import Variables from "./components/Variables.svelte";
   import type { Machine } from "./lib/machine.svelte";
   import type { Page } from "./lib/page.svelte";
   import { stacked, VIEWS, type Card, type PanelName, type ViewId } from "./lib/views";
@@ -127,7 +130,10 @@
   {:else if name === "map"}<MemoryMap {machine} {page} />
   {:else if name === "bytes"}<Bytes {machine} {page} />
   {:else if name === "bus"}<Bus {machine} />
-  {:else if name === "stack"}<Stack {machine} />
+  {:else if name === "stack"}<Stack {machine} {page} />
+  {:else if name === "trail"}<Trail {machine} {page} />
+  {:else if name === "variables"}<Variables {machine} {page} />
+  {:else if name === "chips"}<Chips {machine} />
   {/if}
 {/snippet}
 
@@ -143,6 +149,7 @@
 
 <main class={{ wide }}>
   {#if wide}
+    {#each view.bar as card (card.panels.join())}{@render box(card)}{/each}
     <div class="columns" style:grid-template-columns={view.columns.map(({ width }) => `minmax(0, ${width}fr)`).join(" ")}>
       {#each view.columns as { cards }, column (column)}
         <div class="column">
@@ -150,7 +157,6 @@
         </div>
       {/each}
     </div>
-    {#each view.bar as card (card.panels.join())}{@render box(card)}{/each}
   {:else}
     {#each stacked(view) as card (card.panels.join())}{@render box(card)}{/each}
   {/if}
@@ -263,7 +269,7 @@
   /* Fills the window, or more if the panels need it. */
   .wide {
     flex: 1;
-    grid-template-rows: 1fr auto;
+    grid-template-rows: auto 1fr;
     gap: 0.75rem;
     padding-bottom: 1rem;
   }

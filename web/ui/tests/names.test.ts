@@ -42,3 +42,21 @@ test("knows names both ways", () => {
   expect(names.routineStart(0x0808)).toBe(0x0805);
   expect(names.routineStart(0xe5cd)).toBe(null);
 });
+
+test("lists variables with their sizes, but not what is in the program", () => {
+  const labels = [
+    { address: 0x02, name: "lives" },
+    { address: 0x03, name: "score" },
+    { address: 0x06, name: "last" },
+    { address: 0x0805, name: "main" },
+    { address: 0x6000, name: "map" },
+    { address: 0x6080, name: "end" },
+  ];
+  expect(new Names(labels, prg).variables()).toEqual([
+    { address: 0x02, name: "lives", size: 1 },
+    { address: 0x03, name: "score", size: 3 },
+    { address: 0x06, name: "last", size: 1 },
+    { address: 0x6000, name: "map", size: 0x80 },
+    { address: 0x6080, name: "end", size: 1 },
+  ]);
+});

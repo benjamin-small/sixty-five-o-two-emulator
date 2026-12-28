@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { C64, initSync, keyForCharacter, parseCondition, programs } from "../pkg/emu6502_wasm.js";
+import { C64, initSync, keyForCharacter, palette, parseCondition, programs } from "../pkg/emu6502_wasm.js";
 
 const pkg = new URL("../pkg/", import.meta.url);
 initSync({ module: readFileSync(new URL("emu6502_wasm_bg.wasm", pkg)) });
@@ -307,9 +307,18 @@ test("tells code from data, and learns from what runs", () => {
   c64.knownCode = new Set([0xc00a]);
   c64.ranCode = [0xc006];
   assert.deepEqual(found().slice(6), [1, 2, 2, 1, 1, 1, 2, 2]);
+  c64.ranCode = [];
+  c64.knownData = [0xc00b];
+  assert.deepEqual([...c64.knownData], [0xc00b]);
+  assert.deepEqual(found().slice(9), [1, 1, 0, 0, 0]);
   assert.throws(() => (c64.knownCode = [0x10000]), /addresses from 0 to 65535/);
   assert.throws(() => (c64.ranCode = 5), /list of addresses/);
   assert.deepEqual([...c64.knownCode], [0xc00a]);
+});
+
+test("gives the C64's colors", () => {
+  assert.equal(palette().length, 16);
+  assert.deepEqual([...palette()[1]], [255, 255, 255]);
 });
 
 test("says which of a program's names are code", () => {

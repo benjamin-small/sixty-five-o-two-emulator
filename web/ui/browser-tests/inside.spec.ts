@@ -13,8 +13,10 @@ async function startInstruction(page: Page) {
   while ((await page.evaluate(() => window.c64.nextInstruction())) !== undefined);
 }
 
+const openTab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true }).click();
+
 async function goTo(page: Page, where: string) {
-  await page.getByLabel("Go to").fill(where);
+  await page.getByLabel("Go to a byte").fill(where);
   await page.keyboard.press("Enter");
 }
 
@@ -58,10 +60,10 @@ test.describe("views", () => {
 
   test("an address brings back its view and program", async ({ page }) => {
     await page.goto("./#view=inside&program=pellet-eater");
-    await expect(page.getByRole("region", { name: "Stack" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "How it got here" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Now: ?Pellet Eater/ })).toBeVisible();
     await page.evaluate(() => (location.hash = "#view=split"));
-    await expect(page.getByRole("region", { name: "Stack" })).toBeHidden();
+    await expect(page.getByRole("region", { name: "How it got here" })).toBeHidden();
     await expect(page.getByRole("region", { name: "Breakpoints" })).toBeVisible();
   });
 
@@ -81,7 +83,7 @@ test.describe("views", () => {
 test.describe("watching", () => {
   test("Split names the busiest routines, with their shares", async ({ page }) => {
     await open(page, "split");
-    await page.getByRole("tab", { name: "Busiest routines" }).click();
+    await page.getByRole("tab", { name: "Busiest" }).click();
     const busiest = page.getByRole("region", { name: "Busiest routines" }).getByRole("listitem");
     await expect(busiest.first()).toContainText(/^\s*[a-z_]+.*\d+%\s*$/);
     await expect(busiest.filter({ hasText: "draw_column" })).toBeVisible();
@@ -99,7 +101,8 @@ test.describe("watching", () => {
   test("the bus shows each cycle, and what comes next", async ({ page }) => {
     await open(page, "inside");
     await pause(page);
-    const rows = page.getByRole("region", { name: "Bus" }).locator("tbody tr");
+    await openTab(page, "Bus");
+    const rows = page.getByRole("region", { name: "Bus", exact: true }).locator("tbody tr");
     const next = await page.evaluate(() => window.c64.nextAccess());
     await expect(rows.last()).toContainText(hex(next.address, 4));
     await press(page, "Cycle");
@@ -114,6 +117,7 @@ test.describe("watching", () => {
     // LDX #$FF / TXS / LDA #$5A / PHA / JMP to itself
     const file = prg("push.prg", 0x00, 0xc0, 0xa2, 0xff, 0x9a, 0xa9, 0x5a, 0x48, 0x4c, 0x06, 0xc0);
     await page.getByLabel("Open a .prg file").setInputFiles(file);
+    await openTab(page, "Stack");
     const stack = page.getByRole("region", { name: "Stack" });
     await expect(stack).toContainText("1 byte,");
     await expect(stack.getByRole("listitem")).toHaveText(/01FF\s*5A/);
@@ -125,6 +129,7 @@ test.describe("watching", () => {
     // Read 5000 and write 6000, over and over, from 8000
     const file = prg("busy.prg", 0x00, 0x80, 0xad, 0x00, 0x50, 0x8d, 0x00, 0x60, 0x4c, 0x00, 0x80);
     await page.getByLabel("Open a .prg file").setInputFiles(file);
+    await openTab(page, "Map");
     const map = page.getByRole("img", { name: "Which bytes of memory are being run, read and written" });
     await expect
       .poll(() =>
@@ -250,7 +255,9 @@ test.describe("changing", () => {
     await goTo(page, "C000");
     await byte(page, "C000").focus();
     await page.keyboard.press("a");
-    await page.keyboard.press("Tab");
+    // Backwards, as this can be the last stop on the page, and a test's Firefox
+    // has no toolbar to go on to.
+    await page.keyboard.press("Shift+Tab");
     expect(await page.evaluate(() => window.c64.peek(0xc000))).toBe(0x0a);
   });
 
@@ -283,7 +290,7 @@ test.describe("changing", () => {
   test("bytes can be reached and changed with only a keyboard", async ({ page }) => {
     await open(page, "inside");
     await goTo(page, "C000");
-    await page.getByLabel("Go to").press("Tab");
+    await page.getByLabel("Go to a byte").press("Tab");
     await page.keyboard.press("Tab");
     await expect(byte(page, "C000")).toBeFocused();
     await page.keyboard.press("ArrowRight");
@@ -305,7 +312,7 @@ test.describe("for everyone", () => {
       await open(page, view);
       await pause(page);
       const controls = await page.evaluate(() => {
-        const all = [...document.querySelectorAll<HTMLElement>("button, input, a, summary, [tabindex='0']")];
+        const all = [...document.querySelectorAll<HTMLElement>("button:enabled, input, select, a, summary, [tabindex='0']")];
         return all
           .filter((control) => control.checkVisibility({ visibilityProperty: true }) && control.tabIndex >= 0)
           .map((control) => {
@@ -330,6 +337,8 @@ test.describe("for everyone", () => {
 
     test(`${view}: no large area flashes more than three times a second`, async ({ page }) => {
       await open(page, view);
+      // The map is what could flash.
+      if (view !== "play") await openTab(page, "Map");
       const flashes = await page.evaluate(async () => {
         const SECONDS = 3;
         const [ACROSS, DOWN] = [4, 2];
@@ -371,7 +380,7 @@ test.describe("for everyone", () => {
 
   test("panels with a lot to read change at most four times a second", async ({ page }) => {
     await open(page, "inside");
-    expect(await updates(page, ["Code", "Bytes", "Bus", "Stack", "Busiest routines"])).toBeLessThanOrEqual(13);
+    expect(await updates(page, ["Code", "How it got here", "Variables", "Bytes"])).toBeLessThanOrEqual(13);
   });
 
   test.describe("with less motion asked for", () => {
@@ -381,7 +390,7 @@ test.describe("for everyone", () => {
       test(`${view}: panels change at most twice a second`, async ({ page }) => {
         await open(page, view);
         await page.waitForTimeout(600);
-        const changes = await updates(page, ["Processor", "Code", "Bytes", "Bus", "Stack", "Busiest routines"]);
+        const changes = await updates(page, ["Processor", "Code", "How it got here", "Variables", "Bytes"]);
         expect(changes).toBeGreaterThan(0);
         expect(changes).toBeLessThanOrEqual(7);
       });

@@ -88,7 +88,8 @@ each has stopped the C64 in `hits`. To change one, set the whole list again.
 
 Memory doesn't say which bytes are instructions. `findCode()` works it out by
 following the program: from `knownCode`, which you can set, from `ranCode`, which
-fills in as the C64 runs, and from where interrupts go.
+fills in as the C64 runs, and from where interrupts go. It never follows into
+`knownData`, which you can set too.
 
 ```js
 const [game] = programs();

@@ -179,12 +179,13 @@ test("breakpoints from the console are in the list, and tabs work by keyboard", 
   await expect(list(page).getByRole("listitem")).toContainText("When it is read, if x = 05");
   await page.getByRole("tab", { name: "Breakpoints" }).focus();
   await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("tab", { name: "Busiest routines" })).toBeFocused();
-  await expect(page.getByRole("region", { name: "Busiest routines" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Variables" })).toBeFocused();
+  await expect(page.getByRole("region", { name: "Variables" })).toBeVisible();
   await expect(list(page)).toBeHidden();
-  // The tab stays open in the other view.
+  // A tab stays open in the other view, if that has it.
+  await page.getByRole("tab", { name: "Map" }).click();
   await press(page, "Inside");
-  await expect(page.getByRole("region", { name: "Busiest routines" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Memory map" })).toBeVisible();
 });
 
 test("Play keeps its plain steps", async ({ page }) => {

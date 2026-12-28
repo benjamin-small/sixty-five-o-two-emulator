@@ -101,7 +101,7 @@
     onpointermove={(event) => (pointed = addressAt(event))}
     onpointerleave={() => (pointed = null)}
     onpointerdown={(event) => (pointed = addressAt(event))}
-    onclick={(event) => page.goTo(pointed ?? addressAt(event))}
+    onclick={(event) => page.showByte(pointed ?? addressAt(event))}
   >
     <canvas bind:this={canvas}></canvas>
     <span

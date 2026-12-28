@@ -27,6 +27,9 @@ cargo llvm-cov --workspace --summary-only
   small programs that try to confuse it: routines that call themselves, drop
   their return address, or are interrupted. It also steps over and out of
   hundreds of calls each in both games and BASIC, and must not change what they do.
+- **Telling code from data.** Both games and BASIC are compared, byte by byte, with
+  what the assembler knows. At least 99% of the code must be found, and at most 1%
+  of the data mistaken for code.
 - **The C64's memory, timers, keyboard, joysticks and start-up**, with small
   machine code programs and the bundled ROMs.
 - **The C64's picture, pixel by pixel.** Ten small programs in
@@ -56,9 +59,9 @@ tools in [`web/ui`](../web/ui/README.md):
 - **The JavaScript API**, in Node.js: every chip's state read and written, bad
   names and values refused, and the C64 surviving any number put into it.
 - **The page's logic**, without a browser: keeping time at any refresh rate,
-  keys and touch, speeds, running programs, reading code back into
-  instructions with names, breakpoints and steps, and changing registers and
-  memory. Typing is tested
+  keys and touch, speeds, running programs, reading memory back into
+  instructions and data with names, variables, calls, the chips in words,
+  breakpoints and steps, and changing registers and memory. Typing is tested
   against the real C64 prompt, including fast typing and a page that stalls.
 - **The console's commands**, without a browser. One session in
   `crates/cli/tests/debug-session.txt` is run through both `emu6502 debug` and
@@ -67,12 +70,13 @@ tools in [`web/ui`](../web/ui/README.md):
   simulated Android and iPhone screens. It opens on a moving game, starts one
   with Space or a touch, steps, takes your own files, and asks no other site
   for anything. Every view is checked for what it shows, changes made while
-  paused, breakpoints and steps, use by keyboard alone, names for screen readers, reduced motion, and
-  large areas flashing more than three times a second. Each must also keep
-  within 2% of real speed for ten seconds with the browser slowed down four
-  times, and so must watching a byte from the console, and having a hundred
-  breakpoints. The console is checked
-  for being downloaded only when opened, too. CI skips the slowing down, as its
+  paused, breakpoints and steps, reading and scrolling through all of memory,
+  use by keyboard alone, names for screen readers, reduced motion, and large
+  areas flashing more than three times a second. [The debugging
+  guide](debugging.md) is followed step by step. Each view must also keep within
+  2% of real speed for ten seconds with the browser slowed down four times, and
+  so must watching a byte from the console, and having a hundred breakpoints. The
+  console is checked for being downloaded only when opened, too. CI skips the slowing down, as its
   computers are slow enough.
 
 A real phone, and whether the page is pleasant to use, need a person.
