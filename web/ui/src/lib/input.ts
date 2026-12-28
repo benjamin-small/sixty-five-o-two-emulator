@@ -93,6 +93,8 @@ export class Input {
   /** When the last key went down. */
   #typedAt = -Infinity;
   #shiftWentDown = -Infinity;
+  /** When it last looked at what to let go of. */
+  #settledAt = -Infinity;
   /** When each key last came up. */
   #cameUp = new Map<Target, number>();
 
@@ -162,6 +164,9 @@ export class Input {
    * is waiting. Call this regularly.
    */
   settle(cycles: number): void {
+    // Someone may have sent the C64 back from the browser's own console.
+    if (cycles < this.#settledAt) this.#startAgain(cycles);
+    this.#settledAt = cycles;
     for (const [target, hold] of this.#holds) {
       if (hold.by.size > 0 || cycles < hold.since + SHORTEST_PRESS) continue;
       this.#lift(target, cycles);
@@ -184,7 +189,8 @@ export class Input {
 
   /** Let go of everything now, and forget what was waiting. */
   releaseAll(): void {
-    this.#forget();
+    this.#waiting = [];
+    this.#forgetTimes();
     this.#holding.clear();
     for (const target of [...this.#holds.keys()]) this.#drop(target);
   }
@@ -194,11 +200,8 @@ export class Input {
    * leaves those alone, and remembers only what people still hold.
    */
   goBack(cycles: number): void {
-    this.#forget();
-    for (const [target, hold] of this.#holds) {
-      if (hold.by.size === 0) this.#holds.delete(target);
-      else hold.since = cycles;
-    }
+    this.#waiting = [];
+    this.#startAgain(cycles);
   }
 
   /** Press what people hold on a C64 that has nothing pressed. */
@@ -206,8 +209,17 @@ export class Input {
     for (const target of this.#holds.keys()) this.#apply(target, true);
   }
 
-  #forget(): void {
-    this.#waiting = [];
+  /** Forget times that are still to come, and what was only held until one. */
+  #startAgain(cycles: number): void {
+    this.#settledAt = cycles;
+    this.#forgetTimes();
+    for (const [target, hold] of this.#holds) {
+      if (hold.by.size === 0) this.#holds.delete(target);
+      else hold.since = cycles;
+    }
+  }
+
+  #forgetTimes(): void {
     this.#typedAt = -Infinity;
     this.#shiftWentDown = -Infinity;
     this.#cameUp.clear();

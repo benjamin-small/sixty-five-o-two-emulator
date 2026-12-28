@@ -657,3 +657,14 @@ test("a machine that is replaced gives up its copies", () => {
   machine.restart();
   expect(old.copies.length).toBe(0);
 });
+
+test("typing works at once after going back from the browser's own console", () => {
+  machine.startAtPrompt();
+  pass(1);
+  machine.input.type("A", machine.c64.cpu.cycles);
+  pass(0.5);
+  machine.c64.back(300_000);
+  machine.input.type("X", machine.c64.cpu.cycles);
+  pass(0.4);
+  expect(machine.c64.text().join("")).toContain("X");
+});
