@@ -9,7 +9,76 @@ export type Changes<T> = T extends Uint8Array | Uint32Array | unknown[]
 export interface RunResult {
   /** How many clock cycles ran. */
   cycles: number;
-  stop: "cycles" | "instruction" | "frame" | "breakpoint" | "jammed";
+  stop: "cycles" | "instruction" | "frame" | "arrived" | "breakpoint" | "jammed";
+  /** Which breakpoint it was, if it was one. */
+  hit?: Hit;
+}
+
+/** A reason to pause. */
+export interface Breakpoint {
+  /** The first address it is about. */
+  first: number;
+  /** The last one. The same as `first` for a single address. */
+  last: number;
+  /**
+   * What has to happen there: an instruction is about to run, or one has read
+   * the byte, written to it or changed it.
+   */
+  when: "run" | "read" | "written" | "changed";
+  /** What else has to be true at that moment. */
+  condition: Condition | null;
+  /** While false, it does nothing. */
+  enabled: boolean;
+  /** How often it has paused the C64. */
+  hits: number;
+}
+
+/**
+ * A breakpoint to add. For one address, `address` will do in place of `first`
+ * and `last`. A condition can be text, such as `"x = 5"`.
+ */
+export type NewBreakpoint = { address?: number; condition?: Condition | string | null } & Partial<
+  Omit<Breakpoint, "condition">
+>;
+
+/** One comparison, such as `x = 5`. */
+export interface Condition {
+  /** A register, a flag (0 or 1), or the address of a byte. */
+  subject: "a" | "x" | "y" | "sp" | "pc" | "n" | "v" | "d" | "i" | "z" | "c" | number;
+  comparison: "=" | "<>" | "<" | ">";
+  value: number;
+}
+
+/** What a breakpoint paused for. */
+export interface Hit {
+  /** Its place in `breakpoints`. */
+  breakpoint: number;
+  /** The instruction about to run, or the byte that was touched. */
+  address: number;
+  /** The byte's value before, or null if an instruction is about to run. */
+  from: number | null;
+  /** Its value after. For a write, the value that was sent. */
+  to: number | null;
+  /** The address of the instruction that touched it, or what else did. */
+  by: number | "interrupt" | "hardware" | null;
+}
+
+/** A call or an interrupt that hasn't returned yet. */
+export interface Call {
+  /** The instruction that made it, or the one an interrupt came before. */
+  from: number;
+  /** Where it went. */
+  to: number;
+  /** The stack pointer before it. */
+  sp: number;
+  kind: "subroutine" | "brk" | "irq" | "nmi";
+}
+
+/** Where a step that isn't finished will end. */
+export interface Goal {
+  kind: "instruction" | "frame" | "address" | "over" | "out";
+  /** The address it is going to, if it is known. */
+  address: number | null;
 }
 
 /** Everything about a C64. Each field is also a property of the `C64` class. */

@@ -39,6 +39,22 @@ impl Subject {
         ("c", Subject::Carry),
     ];
 
+    /// The register or flag with these letters, in either case.
+    pub fn named(name: &str) -> Option<Self> {
+        let mut names = Self::NAMES.iter();
+        names
+            .find(|(known, _)| known.eq_ignore_ascii_case(name))
+            .map(|(_, subject)| *subject)
+    }
+
+    /// The letters of a register or flag. Bytes have none.
+    pub fn name(self) -> Option<&'static str> {
+        let mut names = Self::NAMES.iter();
+        names
+            .find(|(_, subject)| *subject == self)
+            .map(|(name, _)| *name)
+    }
+
     /// Its value now. Flags are 0 or 1.
     pub fn value<M: Machine + ?Sized>(self, machine: &M) -> u16 {
         let cpu = machine.cpu();
@@ -131,16 +147,12 @@ impl Condition {
             return error("compare with =, <>, < or >".into());
         };
 
-        let known = Subject::NAMES
-            .iter()
-            .find(|(name, _)| name.eq_ignore_ascii_case(left))
-            .map(|(_, subject)| *subject);
         let byte = || {
             find(left)
                 .or_else(|| hexadecimal(left, 4))
                 .map(Subject::Byte)
         };
-        let Some(subject) = known.or_else(byte) else {
+        let Some(subject) = Subject::named(left).or_else(byte) else {
             return error(alloc::format!(
                 "'{left}' is not a register, a flag or an address"
             ));
@@ -174,14 +186,10 @@ fn hexadecimal(text: &str, digits: usize) -> Option<u16> {
 
 impl fmt::Display for Condition {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let known = Subject::NAMES
-            .iter()
-            .find(|(_, subject)| *subject == self.subject);
-        match (known, self.subject) {
-            (Some((name, _)), _) => f.write_str(name)?,
-            (_, Subject::Byte(address)) => write!(f, "${address:04X}")?,
-            _ => {}
+        if let Subject::Byte(address) = self.subject {
+            write!(f, "${address:04X}")?;
         }
+        f.write_str(self.subject.name().unwrap_or_default())?;
         let sign = match self.comparison {
             Comparison::Equal => "=",
             Comparison::NotEqual => "<>",

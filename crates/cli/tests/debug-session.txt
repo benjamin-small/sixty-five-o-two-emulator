@@ -114,3 +114,5 @@ Nothing called this.
 > delete 0002
 Will no longer stop at $0002.
 > over
+A=00 X=00 Y=A0 SP=FF ---IZC
+FCFF  20 8A FF  JSR $FF8A
