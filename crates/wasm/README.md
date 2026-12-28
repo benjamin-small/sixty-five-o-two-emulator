@@ -84,6 +84,19 @@ c64.run(1_000_000).hit;   // { breakpoint, address, from, to, by }
 each has stopped the C64 in `hits`. To change one, set the whole list again.
 `parseCondition(text, labels)` reads a condition with names in it.
 
+## Code and data
+
+Memory doesn't say which bytes are instructions. `findCode()` works it out by
+following the program: from `knownCode`, which you can set, from `ranCode`, which
+fills in as the C64 runs, and from where interrupts go.
+
+```js
+const [game] = programs();
+c64.loadProgram(game.prg);
+c64.knownCode = game.labels.filter((label) => label.code).map((label) => label.address);
+c64.findCode()[0x0810];   // 1: an instruction starts here. 2: the rest of one. 0: data.
+```
+
 `pkg/emu6502_wasm.d.ts` describes everything, for TypeScript and for reading.
 
 ## License

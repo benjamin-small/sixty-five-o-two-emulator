@@ -49,3 +49,17 @@ fn labels_name_addresses_both_ways() {
         assert!(labels.is_sorted());
     }
 }
+
+/// A debugger starts from these to tell code from data.
+#[test]
+fn routines_are_the_names_that_are_code() {
+    for program in PROGRAMS {
+        let routines: Vec<_> = program.routines().collect();
+        let labels: Vec<_> = program.labels().collect();
+        assert!(routines.iter().all(|routine| labels.contains(routine)));
+        assert_eq!(routines[0].1, "start");
+    }
+    let is_routine = |name: &str| PELLET_EATER.routines().any(|(_, it)| it == name);
+    assert!(is_routine("bank_pellets"));
+    assert!(!is_routine("lives") && !is_routine("pictures"));
+}

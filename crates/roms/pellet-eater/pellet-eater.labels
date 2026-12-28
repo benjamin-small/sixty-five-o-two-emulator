@@ -57,101 +57,101 @@
 0060 buffer
 0061 tile_count
 0062 tiles_end
-0810 start
-0827 turn
-0848 take_over
-0871 ignore
-0872 clear_variables
-088C wait_for_frame
-0894 random
-08A5 start_demo
-08A9 start_game
-08AB new_game
-08BE start_level
-08CE start_try
-08FA pause_in_mode
+0810 start code
+0827 turn code
+0848 take_over code
+0871 ignore code
+0872 clear_variables code
+088C wait_for_frame code
+0894 random code
+08A5 start_demo code
+08A9 start_game code
+08AB new_game code
+08BE start_level code
+08CE start_try code
+08FA pause_in_mode code
 08FF starting_places
 0903 starting_ways
-0907 start_if_asked
-0920 run_mode
-0956 play
-0971 check_caught
-0993 caught
-09A5 absolute
-09AC bank_pellets
+0907 start_if_asked code
+0920 run_mode code
+0956 play code
+0971 check_caught code
+0993 caught code
+09A5 absolute code
+09AC bank_pellets code
 09EA points_low
 09F3 points_high
-09FC spill_cheeks
-0A13 build_maze
-0A2C fill_with_soil
-0A43 dig_paths
-0A72 dig_place
-0ADE find_place
-0AE9 find_tiles
-0B0A shape_soil
-0B58 is_soil
+09FC spill_cheeks code
+0A13 build_maze code
+0A2C fill_with_soil code
+0A43 dig_paths code
+0A72 dig_place code
+0ADE find_place code
+0AE9 find_tiles code
+0B0A shape_soil code
+0B58 is_soil code
 0B5F side_offset
 0B63 way_bit
 0B67 way_change
-0B6B add_stones
-0B93 close_nest_to_owls
-0BBE show_backdrop
-0C0C fill_maze
-0C4B put_pellet
-0C58 draw_object
+0B6B add_stones code
+0B93 close_nest_to_owls code
+0BBE show_backdrop code
+0C0C fill_maze code
+0C4B put_pellet code
+0C58 draw_object code
 0C86 object_offset
-0C8A show_object
+0C8A show_object code
 0CB4 place_row
 0CBB place_column
 0CC8 row_low
 0CE1 row_high
 0CFA map
-0E8F read_controls
+0E8F read_controls code
 0EB8 key_column
 0EBD key_row
 0EC2 key_meaning
-0EC7 steer
+0EC7 steer code
 0EE2 stick_bit
-0EE6 move_hamster
+0EE6 move_hamster code
 0F16 hamster_speed
 0F1F hamster_speed_part
-0F28 advance
-0F49 turn_back
-0F67 choose_way
-0F78 take_way
-0FA6 arrive
-0FD7 move_owls
-0FE9 choose_owl_way
-1012 chase
-1041 wander
-1058 distance
+0F28 advance code
+0F49 turn_back code
+0F67 choose_way code
+0F78 take_way code
+0FA6 arrive code
+0FD7 move_owls code
+0FE9 choose_owl_way code
+1012 chase code
+1041 wander code
+1058 distance code
 108D squares
-109A set_owl_speeds
+109A set_owl_speeds code
 10B2 owl_speed
 10BA owl_speed_part
-10C2 think_ahead
-10CD start_search
-10EE search_more
-114E finish_search
-1156 is_goal
-1169 block_owls
-117E next_place
-1188 run_away
-11A5 found_way
-11AC dodge_owls
-11D7 prepare_graphics
-1227 make_solid_table
-124C shift_pictures
-12C9 place_actors
+10C2 think_ahead code
+10CD start_search code
+10EE search_more code
+114E finish_search code
+1156 is_goal code
+1169 block_owls code
+117E next_place code
+1188 run_away code
+11A5 found_way code
+11AC dodge_owls code
+11D7 prepare_graphics code
+1227 make_solid_table code
+124C shift_pictures code
+12C9 place_actors code
 134E actor_phase
 1352 column_x
 135F row_y
-1366 draw_actors
+1366 draw_actors code
 1380 list_start
-1382 draw_actor
-1417 draw_column
-148D copy_behind
-1503 copy_character
+1382 draw_actor code
+1417 draw_column code
+148D copy_behind code
+1503 copy_character code
 1548 actor_color
 154C shift_offset
 1550 image_low
@@ -159,22 +159,22 @@
 1576 spare_code
 157E spare_low
 1586 spare_high
-158E show_actors
-1614 draw_status_line
+158E show_actors code
+1614 draw_status_line code
 163C status_text
-1664 show_score
-166C write_score
-168A show_cheeks
-169D show_lives
-16B0 say_get_ready
-16D1 say_demo
-16D7 say_nothing
-16DD say_full
-16E3 say_caught
-16E9 say_cleared
-16ED say_in_game
-16F2 say_game_over
-1704 say
+1664 show_score code
+166C write_score code
+168A show_cheeks code
+169D show_lives code
+16B0 say_get_ready code
+16D1 say_demo code
+16D7 say_nothing code
+16DD say_full code
+16E3 say_caught code
+16E9 say_cleared code
+16ED say_in_game code
+16F2 say_game_over code
+1704 say code
 172D no_text
 172E demo_text
 1751 ready_text

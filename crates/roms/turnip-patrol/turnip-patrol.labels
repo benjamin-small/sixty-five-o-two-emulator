@@ -71,30 +71,30 @@
 0088 hidden
 0089 tile_count
 008A tiles_end
-0810 start
-082E turn
-084C take_over
-0875 ignore
-0876 clear_variables
-0890 wait_for_frame
-0898 random
-08A9 start_demo
-08AD start_game
-08AF new_game
-08D6 next_level
-08E8 pause_in_mode
-08ED start_if_asked
-0904 run_mode
-0931 play
-093D check_end
-0980 wipe
-0990 start_level
-09D9 place_fleet
+0810 start code
+082E turn code
+084C take_over code
+0875 ignore code
+0876 clear_variables code
+0890 wait_for_frame code
+0898 random code
+08A9 start_demo code
+08AD start_game code
+08AF new_game code
+08D6 next_level code
+08E8 pause_in_mode code
+08ED start_if_asked code
+0904 run_mode code
+0931 play code
+093D check_end code
+0980 wipe code
+0990 start_level code
+09D9 place_fleet code
 09F1 first_top
 09F5 first_x
-09F9 arrive
+09F9 arrive code
 0A14 arrival
-0A18 add_score
+0A18 add_score code
 0A2D level_fleet_speed
 0A35 level_raid_wait
 0A3D level_slime_wait
@@ -102,30 +102,30 @@
 0A4D fleet_shapes
 0B0D fleet_shape_place_low
 0B13 fleet_shape_place_high
-0B19 read_controls
+0B19 read_controls code
 0B4E key_column
 0B52 key_row
 0B56 key_meaning
-0B5A move_mole
-0BC6 move_fleet
-0BE3 move_row
-0C23 choose_way
-0C69 show_fleet
-0C85 show_shapes
-0CAA show_colors
-0CBF color_row
-0CD9 draw_fleet
-0CE8 draw_row
-0E07 fill_row
-0E43 map_alien
-0E6F pop_alien
-0E9C remove_alien
-0EB0 unmap_alien
-0ED2 clear_puffs
-0EEE empty_fleet
-0F19 pick_alien
-0F2B find_alien
-0F4D alien_at
+0B5A move_mole code
+0BC6 move_fleet code
+0BE3 move_row code
+0C23 choose_way code
+0C69 show_fleet code
+0C85 show_shapes code
+0CAA show_colors code
+0CBF color_row code
+0CD9 draw_fleet code
+0CE8 draw_row code
+0E07 fill_row code
+0E43 map_alien code
+0E6F pop_alien code
+0E9C remove_alien code
+0EB0 unmap_alien code
+0ED2 clear_puffs code
+0EEE empty_fleet code
+0F19 pick_alien code
+0F2B find_alien code
+0F4D alien_at code
 0F8C fleet_color
 0F90 fleet_tile
 0F94 shape_image
@@ -136,65 +136,65 @@
 0FD0 map_high
 0FE0 column_x
 0FE8 column_at
-1048 launch_raider
-10A1 pick_turnip
-10C3 move_raiders
-10D0 move_raider
-10EF dive
-114B pull
-115F climb
-117C pop_raider
+1048 launch_raider code
+10A1 pick_turnip code
+10C3 move_raiders code
+10D0 move_raider code
+10EF dive code
+114B pull code
+115F climb code
+117C pop_raider code
 1197 raider_points
 119B swing
-11C3 move_things
-11D4 move_thing
-11E8 remove_thing
-11ED move_pea
+11C3 move_things code
+11D4 move_thing code
+11E8 remove_thing code
+11ED move_pea code
 1241 alien_points
-1245 drop_slime
-1281 move_slime
-12A4 touching_mole
-12AF drop_turnip
-12CD move_turnip
-1333 draw_scenery
+1245 drop_slime code
+1281 move_slime code
+12A4 touching_mole code
+12AF drop_turnip code
+12CD move_turnip code
+1333 draw_scenery code
 136F row_colors
-1388 fill_patch
-1398 take_turnip
-139C grow_turnip
-139C plant_turnip
-13A9 set_spot
-13B2 draw_patch
+1388 fill_patch code
+1398 take_turnip code
+139C grow_turnip code
+139C plant_turnip code
+13A9 set_spot code
+13B2 draw_patch code
 13EA spot_x
-13F2 think_if_demo
-13F7 think
-1457 go_to
-146A push
-146F shoot
-1473 dodge
+13F2 think_if_demo code
+13F7 think code
+1457 go_to code
+146A push code
+146F shoot code
+1473 dodge code
 1493 ahead
-1496 prepare_graphics
-14FB make_solid_table
-1520 shift_pictures
-159D prepare_interrupt
-15B5 soil_colors
-15D0 show_screen
+1496 prepare_graphics code
+14FB make_solid_table code
+1520 shift_pictures code
+159D prepare_interrupt code
+15B5 soil_colors code
+15D0 show_screen code
 15F0 screen_setting
-15F2 draw_screen
+15F2 draw_screen code
 1612 list_start
-1614 erase_things
-1638 draw_mole
-176A put_tile
-1788 choose_mole_image
-17B4 find_picture
-17D0 draw_raiders
-17E1 draw_raider
-185B choose_raider_image
-1881 find_cell
-1893 draw_column
-1969 draw_over
-19F1 copy_behind
-1A97 draw_things
-1AA8 draw_thing
+1614 erase_things code
+1638 draw_mole code
+176A put_tile code
+1788 choose_mole_image code
+17B4 find_picture code
+17D0 draw_raiders code
+17E1 draw_raider code
+185B choose_raider_image code
+1881 find_cell code
+1893 draw_column code
+1969 draw_over code
+19F1 copy_behind code
+1A97 draw_things code
+1AA8 draw_thing code
 1BDF thing_height
 1BE4 thing_shape
 1BE9 row_low
@@ -213,23 +213,23 @@
 1C7F thing_spare_code
 1C8D thing_spare_low
 1C9B thing_spare_high
-1CA9 draw_status_line
+1CA9 draw_status_line code
 1CB8 status_text
-1CE0 show_score
-1CEF write_score
-1D0D show_level
-1D1D level_digits
-1D2D say_ready
-1D4A say_nothing
-1D50 say_stolen
-1D56 say_caught
-1D5C say_squashed
-1D62 say_cleared
-1D66 say_in_game
-1D6B say_game_over
-1D85 say_on_both
-1D88 copy_message
-1D94 say
+1CE0 show_score code
+1CEF write_score code
+1D0D show_level code
+1D1D level_digits code
+1D2D say_ready code
+1D4A say_nothing code
+1D50 say_stolen code
+1D56 say_caught code
+1D5C say_squashed code
+1D62 say_cleared code
+1D66 say_in_game code
+1D6B say_game_over code
+1D85 say_on_both code
+1D88 copy_message code
+1D94 say code
 1DBD no_text
 1DBE demo_text
 1DE2 ready_text

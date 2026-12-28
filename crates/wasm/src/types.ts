@@ -358,6 +358,8 @@ export interface Program {
 export interface Label {
   address: number;
   name: string;
+  /** Whether it is a routine, or a place in one, and not data. */
+  code?: boolean;
 }
 
 /** A key on the C64's keyboard. */

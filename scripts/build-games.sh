@@ -15,11 +15,16 @@ for name in pellet-eater turnip-patrol basic; do
   source="roms/$name"
   out="crates/roms/$name"
   ca65 -g -I "$source" -I roms/shared "$source/main.s" -o "$work/$name.o"
-  ld65 -C "$source"/*.cfg "$work/$name.o" -o "$work/$name.prg" -Ln "$work/$name.vice"
+  ld65 -C "$source"/*.cfg "$work/$name.o" -o "$work/$name.prg" -Ln "$work/$name.vice" \
+    --dbgfile "$work/$name.dbg"
   # The linker writes "al 000810 .start". Keep the routines and variables,
   # whose names are in lower case, as "0810 start".
   sed -nE 's/^al 00([0-9A-F]{4}) \.([a-z][a-z0-9_]*)$/\1 \2/p' "$work/$name.vice" |
-    LC_ALL=C sort >"$work/$name.labels"
+    LC_ALL=C sort >"$work/$name.names"
+  # Say which are routines, as "0810 start code", and where all the code is.
+  awk -v ranges="$work/$name.code" -f scripts/code-or-data.awk \
+    "$work/$name.dbg" "$work/$name.names" >"$work/$name.labels"
   cp "$work/$name.prg" "$work/$name.labels" "$out/"
+  cp "$work/$name.code" crates/roms/tests/
   echo "$name: $(wc -c <"$out/$name.prg" | tr -d ' ') bytes"
 done

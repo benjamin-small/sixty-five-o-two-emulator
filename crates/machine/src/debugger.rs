@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 
 use emu6502_cpu::{Interrupt, Mnemonic, Stage};
 
-use crate::{Condition, Machine};
+use crate::{CodeMap, Condition, Machine};
 
 /// What has to happen at an address for a breakpoint to pause the machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -193,6 +193,9 @@ pub struct Debugger {
     pub calls: Vec<Call>,
     /// Where a step in progress ends. Set it to `None` to give up on one.
     pub goal: Option<Goal>,
+    /// Which bytes are instructions. It notes what runs, and
+    /// [`CodeMap::find`] works out the rest.
+    pub code: CodeMap,
 
     /// For each address, a bit for each [`When`] some breakpoint has there.
     flags: Vec<u8>,
@@ -274,6 +277,9 @@ impl Debugger {
             let next = cpu.next_instruction();
             let mut arrived = false;
             if ended {
+                if self.doing.servicing.is_none() {
+                    self.code.ran[self.doing.at as usize] = Some(cpu.current.opcode.byte);
+                }
                 self.note_changes(machine, false, None);
                 let returned = self.note_calls(machine);
                 arrived = self.has_arrived(next, returned);

@@ -23,7 +23,8 @@ pub struct Program {
     /// [`C64::load_program`]: emu6502_c64::C64::load_program
     pub prg: &'static [u8],
     /// The names of its routines and variables, one to a line, each after its
-    /// address in hexadecimal. Easier to use through [`Program::labels`].
+    /// address in hexadecimal, with `code` after the routines. Easier to use
+    /// through [`Program::labels`] and [`Program::routines`].
     pub label_file: &'static str,
     /// A few debugger commands worth trying while it runs, for the web page's
     /// console. They use the program's own names, as in `break some_routine`.
@@ -35,9 +36,23 @@ pub struct Program {
 impl Program {
     /// Every routine and variable with its address, lowest address first.
     pub fn labels(&self) -> impl Iterator<Item = (u16, &'static str)> {
+        self.names().map(|(address, name, _)| (address, name))
+    }
+
+    /// Only the names that are code: routines, and places inside them. A
+    /// debugger can find the rest of the code from these.
+    pub fn routines(&self) -> impl Iterator<Item = (u16, &'static str)> {
+        self.names()
+            .filter(|&(_, _, is_code)| is_code)
+            .map(|(address, name, _)| (address, name))
+    }
+
+    /// Every address with its name, and whether it is code.
+    fn names(&self) -> impl Iterator<Item = (u16, &'static str, bool)> {
         self.label_file.lines().filter_map(|line| {
-            let (address, name) = line.split_once(' ')?;
-            Some((u16::from_str_radix(address, 16).ok()?, name))
+            let mut words = line.split(' ');
+            let address = u16::from_str_radix(words.next()?, 16).ok()?;
+            Some((address, words.next()?, words.next() == Some("code")))
         })
     }
 

@@ -18,8 +18,8 @@ Each step starts with a failing test.
 
 ## 2. Second pull request: reading everything
 
-- [ ] 2.1 Record which names are code when building our programs
-- [ ] 2.2 The map of code, scored against the assembler's own answers: at least 99% of code found and at most 1% of data mistaken
+- [x] 2.1 Record which names are code when building our programs
+- [x] 2.2 The map of code, scored against the assembler's own answers: at least 99% of code found and at most 1% of data mistaken
 - [ ] 2.3 The code list through all of memory: scrolling, Follow, go to, following a jump, and back
 - [ ] 2.4 Data as bytes and characters
 - [ ] 2.5 Variables

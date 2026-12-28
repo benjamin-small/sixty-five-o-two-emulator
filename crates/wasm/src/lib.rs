@@ -20,7 +20,7 @@ mod types;
 
 use debug::{Filmed, RunResult};
 use emu6502_c64::machine::cpu::NextAccess;
-use emu6502_c64::machine::{Condition, Debugger, Goal};
+use emu6502_c64::machine::{ByteKind, CodeMap, Condition, Debugger, Goal};
 use emu6502_c64::{Key, Machine, Roms, C64, CYCLES_PER_SECOND, HEIGHT, PALETTE, WIDTH};
 use emu6502_roms::{open_roms, Controls, PROGRAMS};
 use js_sys::{Reflect, Uint8Array};
@@ -85,7 +85,10 @@ impl JsC64 {
         if self.it.c64.roms.kernal.is_some() {
             self.wait_for_prompt();
         }
-        self.it.c64.load_program(prg).map_err(error)
+        let start = self.it.c64.load_program(prg).map_err(error)?;
+        self.debugger.code = CodeMap::default();
+        self.debugger.code.known.push(start);
+        Ok(start)
     }
 
     /// Run until the C64 has started up and shows `READY.`, for at most 10
@@ -225,6 +228,62 @@ impl JsC64 {
         #[wasm_bindgen(unchecked_param_type = "Call[]")] list: JsValue,
     ) -> Result<(), JsError> {
         self.debugger.calls = debug::calls_from_js(list).map_err(error)?;
+        Ok(())
+    }
+
+    /// Work out which bytes are instructions, by following the program from
+    /// `knownCode`, `ranCode` and where interrupts go. For each address: 0 for
+    /// data, 1 where an instruction starts, and 2 for the rest of one.
+    #[wasm_bindgen(js_name = findCode)]
+    pub fn find_code(&mut self) -> Vec<u8> {
+        self.debugger.code.find(&self.it);
+        let number = |kind: &ByteKind| match kind {
+            ByteKind::Data => 0,
+            ByteKind::Start => 1,
+            ByteKind::Rest => 2,
+        };
+        self.debugger.code.bytes.iter().map(number).collect()
+    }
+
+    /// Addresses you know to be code, such as a program's routines. Loading a
+    /// program sets this to where it starts.
+    #[wasm_bindgen(getter, js_name = knownCode)]
+    pub fn known_code(&self) -> Vec<u16> {
+        self.debugger.code.known.clone()
+    }
+
+    #[wasm_bindgen(setter, js_name = knownCode)]
+    #[allow(missing_docs)]
+    pub fn set_known_code(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Iterable<number>")] list: JsValue,
+    ) -> Result<(), JsError> {
+        self.debugger.code.known = debug::addresses_from_js(&list).map_err(error)?;
+        Ok(())
+    }
+
+    /// Addresses where an instruction has run and is still there. Loading a
+    /// program empties it.
+    #[wasm_bindgen(getter, js_name = ranCode)]
+    pub fn ran_code(&self) -> Vec<u16> {
+        let ran = &self.debugger.code.ran;
+        (0..=0xFFFF)
+            .filter(|&at| ran[at as usize] == Some(self.it.c64.peek(at)))
+            .collect()
+    }
+
+    #[wasm_bindgen(setter, js_name = ranCode)]
+    #[allow(missing_docs)]
+    pub fn set_ran_code(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Iterable<number>")] list: JsValue,
+    ) -> Result<(), JsError> {
+        let list = debug::addresses_from_js(&list).map_err(error)?;
+        let ran = &mut self.debugger.code.ran;
+        ran.fill(None);
+        for at in list {
+            ran[at as usize] = Some(self.it.c64.peek(at));
+        }
         Ok(())
     }
 
@@ -629,6 +688,7 @@ pub fn programs() -> JsValue {
     struct Label {
         address: u16,
         name: &'static str,
+        code: bool,
     }
     #[derive(Serialize)]
     struct Program {
@@ -641,15 +701,21 @@ pub fn programs() -> JsValue {
         suggestions: &'static [&'static str],
         controls: &'static str,
     }
+    let labels = |program: &emu6502_roms::Program| {
+        let routines: Vec<_> = program.routines().collect();
+        let labels = program.labels().map(|(address, name)| Label {
+            address,
+            name,
+            code: routines.binary_search(&(address, name)).is_ok(),
+        });
+        labels.collect()
+    };
     let programs = PROGRAMS.iter().map(|program| Program {
         id: program.id,
         name: program.name,
         description: program.description,
         prg: program.prg,
-        labels: program
-            .labels()
-            .map(|(address, name)| Label { address, name })
-            .collect(),
+        labels: labels(program),
         suggestions: program.suggestions,
         controls: match program.controls {
             Controls::Joystick => "joystick",

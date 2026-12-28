@@ -1,5 +1,6 @@
 //! What every machine can do.
 
+use alloc::vec::Vec;
 use core::fmt;
 
 use emu6502_cpu::{BusCycle, Cpu, Instruction};
@@ -102,6 +103,14 @@ pub trait Machine {
     fn bus_read(&mut self, address: u16) -> u8;
     /// Write as the processor would, side effects included.
     fn bus_write(&mut self, address: u16, value: u8);
+
+    /// Places that are probably code, for telling it from data: where the
+    /// interrupts go, and anything a system in ROM promises.
+    fn code_hints(&self) -> Vec<u16> {
+        [0xFFFA, 0xFFFC, 0xFFFE]
+            .map(|at| u16::from_le_bytes([self.peek(at), self.peek(at + 1)]))
+            .to_vec()
+    }
 
     /// Whether what `peek` shows at an address can change without the processor
     /// writing to that very address: a chip's register, or memory that can be

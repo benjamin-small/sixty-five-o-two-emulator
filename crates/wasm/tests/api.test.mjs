@@ -289,6 +289,35 @@ test("a copy has its own breakpoints and calls", () => {
   assert.equal(c64.calls.length, 1);
 });
 
+test("tells code from data, and learns from what runs", () => {
+  // JSR C009; JMP (C007); C006: data; C007: an address; C009: RTS; C00A: INX; JMP to the start.
+  const c64 = running(0x20, 0x09, 0xc0, 0x6c, 0x07, 0xc0, 0xff, 0x0a, 0xc0, 0x60, 0xe8, 0x4c, 0x00, 0xc0);
+  assert.deepEqual([...c64.knownCode], [0xc000]);
+  const found = () => [...c64.findCode().slice(0xc000, 0xc00e)];
+  assert.deepEqual(found(), [1, 2, 2, 1, 2, 2, 0, 0, 0, 1, 0, 0, 0, 0]);
+  assert.equal(c64.findCode().length, 0x10000);
+  c64.run(200);
+  assert.deepEqual(found(), [1, 2, 2, 1, 2, 2, 0, 0, 0, 1, 1, 1, 2, 2]);
+  assert.deepEqual([...c64.ranCode], [0xc000, 0xc003, 0xc009, 0xc00a, 0xc00b]);
+
+  c64.jumpTo(0xc000);
+  c64.knownCode = [0xc000];
+  c64.ranCode = [];
+  assert.deepEqual(found(), [1, 2, 2, 1, 2, 2, 0, 0, 0, 1, 0, 0, 0, 0]);
+  c64.knownCode = new Set([0xc00a]);
+  c64.ranCode = [0xc006];
+  assert.deepEqual(found().slice(6), [1, 2, 2, 1, 1, 1, 2, 2]);
+  assert.throws(() => (c64.knownCode = [0x10000]), /addresses from 0 to 65535/);
+  assert.throws(() => (c64.ranCode = 5), /list of addresses/);
+  assert.deepEqual([...c64.knownCode], [0xc00a]);
+});
+
+test("says which of a program's names are code", () => {
+  const [game] = programs();
+  const isCode = (name) => game.labels.find((label) => label.name === name).code;
+  assert.deepEqual(["draw_column", "lives", "pictures"].map(isCode), [true, false, false]);
+});
+
 test("says when the processor has locked up", () => {
   const c64 = running(0x02);
   assert.equal(c64.run(100).stop, "jammed");
