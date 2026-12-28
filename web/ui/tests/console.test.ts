@@ -6,6 +6,7 @@ import { describeStop } from "../src/lib/breakpoints";
 import { commands, complete, greeting, register } from "../src/lib/console";
 import { hex4 } from "../src/lib/hex";
 import { Machine } from "../src/lib/machine.svelte";
+import { bundled } from "./bundled";
 
 type Row = Record<string, string | number>;
 let machine: Machine;
@@ -15,6 +16,7 @@ let said: string[];
 beforeEach(() => {
   now = 0;
   machine = new Machine(() => 0);
+  machine.start(bundled("pellet-eater"));
   machine.refresh(now);
   said = [];
 });
@@ -268,7 +270,7 @@ test("explains a change that can't be seen, and mistakes", async () => {
   machine.startAtPrompt();
   await type("poke e000 1 2");
   expect(said.at(-1)).toContain("which can't change");
-  machine.start(programs()[0]);
+  machine.start(bundled("pellet-eater"));
   const before = machine.c64.peek(address("lives"));
   for (const [line, problem] of [
     ["mem pizza", "'pizza' is not a name or a hexadecimal address"],

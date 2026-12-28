@@ -16,10 +16,10 @@ test("fits a phone, and a game can be started and played by touch", async ({ pag
   await fire.tap();
   await playBegins(page);
 
-  const LEFT = 3;
+  const start = await variable(page, "mole_x");
   const left = (await page.getByRole("button", { name: "Left" }).boundingBox())!;
   await page.touchscreen.tap(left.x + left.width / 2, left.y + left.height / 2);
-  await expect.poll(() => variable(page, "heading")).toBe(LEFT);
+  await expect.poll(() => variable(page, "mole_x")).toBeLessThan(start);
 });
 
 test("Turnip Patrol can be played by touch, ducking included", async ({ page }) => {
@@ -63,12 +63,12 @@ test("a phone on its side has the controls beside the screen", async ({ page }) 
 });
 
 test("a screen reader can press the buttons, which only sends a click", async ({ page }) => {
-  await open(page);
+  await open(page, "play", "pellet-eater");
   await page.getByRole("button", { name: "Fire", exact: true }).dispatchEvent("click");
-  await playBegins(page);
+  await playBegins(page, "pellet-eater");
   await page.getByRole("button", { name: "Left" }).dispatchEvent("click");
   const LEFT = 3;
-  await expect.poll(() => variable(page, "heading")).toBe(LEFT);
+  await expect.poll(() => variable(page, "heading", "pellet-eater")).toBe(LEFT);
 });
 
 test("the console fits, with tables that don't wrap", async ({ page }) => {
@@ -170,7 +170,7 @@ test("a line of code can be chosen by touch, and pauses there", async ({ page })
 });
 
 test("a variable can be changed by touch, and a jump followed", async ({ page }) => {
-  await open(page, "inside");
+  await open(page, "inside", "pellet-eater");
   const variables = page.getByRole("region", { name: "Variables" });
   await variables.getByRole("searchbox").fill("lives");
   const value = variables.getByRole("button", { name: /^lives, 000A, is/ });
@@ -178,7 +178,7 @@ test("a variable can be changed by touch, and a jump followed", async ({ page })
   await value.tap();
   await page.keyboard.type("07");
   await page.keyboard.press("Enter");
-  expect(await variable(page, "lives")).toBe(7);
+  expect(await variable(page, "lives", "pellet-eater")).toBe(7);
 
   const code = page.getByRole("region", { name: "Code", exact: true });
   await code.getByLabel("Go to a line").fill("start");

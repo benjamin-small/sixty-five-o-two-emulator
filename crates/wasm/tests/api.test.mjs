@@ -21,6 +21,11 @@ function running(...program) {
   return c64;
 }
 
+/** One of the bundled programs, by its id. */
+function bundled(id) {
+  return programs().find((program) => program.id === id);
+}
+
 /** Everything about a machine, for comparing. */
 function everything(c64) {
   const parts = {};
@@ -39,11 +44,11 @@ test("starts up to the prompt with the bundled ROMs", () => {
 });
 
 test("lists the bundled programs with their labels, and runs one", () => {
-  const game = programs().find((program) => program.id === "pellet-eater");
+  const game = bundled("pellet-eater");
   assert.equal(game.name, "Pellet Eater");
   assert.ok(game.suggestions.includes("poke lives 9"));
   assert.equal(game.controls, "joystick");
-  assert.equal(programs().find((program) => program.id === "basic").controls, "keyboard");
+  assert.equal(bundled("basic").controls, "keyboard");
   const lives = game.labels.find((label) => label.name === "lives").address;
 
   const c64 = new C64();
@@ -63,7 +68,7 @@ test("reads a chip as a plain object with Rust's names", () => {
 
 test("every part survives a round trip", () => {
   const c64 = new C64();
-  c64.loadProgram(programs()[0].prg);
+  c64.loadProgram(bundled("pellet-eater").prg);
   c64.run(1_234_567);
   const before = everything(c64);
   for (const name of PARTS) c64.change({ [name]: before[name] });
@@ -138,7 +143,7 @@ test("a change that makes no sense is refused whole", () => {
 
 test("looking changes nothing", () => {
   const c64 = new C64();
-  c64.loadProgram(programs()[0].prg);
+  c64.loadProgram(bundled("pellet-eater").prg);
   c64.run(500_000);
   const before = everything(c64);
   for (let address = 0; address < 0x10000; address++) c64.peek(address);
@@ -178,7 +183,7 @@ test("runs for a number of cycles", () => {
 });
 
 test("stops at a breakpoint, before its first instruction", () => {
-  const game = programs()[0];
+  const game = bundled("pellet-eater");
   const { address } = game.labels.find((label) => label.name === "draw_column");
   const c64 = new C64();
   c64.loadProgram(game.prg);
@@ -354,7 +359,7 @@ test("goes back past keys and changes, however they were made", () => {
 
 test("shows the picture of the moment it went back to", () => {
   const c64 = new C64();
-  c64.loadProgram(programs()[0].prg);
+  c64.loadProgram(bundled("pellet-eater").prg);
   c64.run(1_500_000);
   c64.runFrame();
   c64.stepInstruction();
@@ -412,7 +417,7 @@ test("starting something new forgets the past, and so does a copy", () => {
   copy.stepInstruction();
   copy.stepInstruction();
   assert.ok(copy.back(100) <= 2);
-  c64.loadProgram(programs()[0].prg);
+  c64.loadProgram(bundled("pellet-eater").prg);
   assert.equal(c64.canGoBack, false);
 });
 
@@ -449,7 +454,7 @@ test("gives the C64's colors", () => {
 });
 
 test("says which of a program's names are code", () => {
-  const [game] = programs();
+  const game = bundled("pellet-eater");
   const isCode = (name) => game.labels.find((label) => label.name === name).code;
   assert.deepEqual(["draw_column", "lives", "pictures"].map(isCode), [true, false, false]);
 });
@@ -529,7 +534,7 @@ test("the last whole frame has none of the current one in it", () => {
 
 test("the start-up screen counts as a whole frame", () => {
   const c64 = new C64();
-  c64.loadProgram(programs()[0].prg);
+  c64.loadProgram(bundled("pellet-eater").prg);
   const colors = new Set(new Uint32Array(c64.wholePicture().buffer));
   assert.ok(colors.size > 1);
 });
@@ -569,7 +574,7 @@ test("says which missing hardware a program used", () => {
 
 test("a bad program file is refused and the machine still runs", () => {
   const c64 = new C64();
-  c64.loadProgram(programs()[0].prg);
+  c64.loadProgram(bundled("pellet-eater").prg);
   c64.run(10_000);
   const before = everything(c64);
   assert.throws(() => c64.loadProgram(new Uint8Array(1)), (error) =>
@@ -614,7 +619,7 @@ test("names the areas of memory as the processor sees them", () => {
 
 test("no single edit can crash the machine", () => {
   const start = new C64();
-  start.loadProgram(programs()[0].prg);
+  start.loadProgram(bundled("pellet-eater").prg);
   start.run(300_000);
 
   /** Every number in a part, as a change that sets it to `value`. */
@@ -681,7 +686,7 @@ test("lists the latest instructions as they were when they ran", () => {
 });
 
 test("says how many bytes a program's variables have", () => {
-  const { labels } = programs()[1];
+  const { labels } = bundled("turnip-patrol");
   const find = (wanted) => labels.find(({ name }) => name === wanted);
   assert.equal(find("patch").size, 8);
   assert.equal(find("take_turnip").size, undefined);

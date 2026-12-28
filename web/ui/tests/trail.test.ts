@@ -1,13 +1,13 @@
-import { programs } from "emu6502-wasm";
 import { expect, test } from "vitest";
 import { Machine } from "../src/lib/machine.svelte";
 import { howItGotHere, lastInstructions } from "../src/lib/trail";
+import { bundled } from "./bundled";
 
 const at = (machine: Machine, name: string) => machine.names.find(name)!;
 
 test("says who called this, and with which instruction", () => {
   const machine = new Machine();
-  machine.start(programs()[1]);
+  machine.start(bundled("turnip-patrol"));
   const pull = at(machine, "take_turnip");
   machine.c64.breakpoints = [pull];
   // The demo loses one before long.
@@ -39,7 +39,7 @@ test("names interrupts", () => {
 
 test("always knows the latest instructions, even when held up or interrupted", () => {
   const machine = new Machine();
-  machine.start(programs()[1]);
+  machine.start(bundled("turnip-patrol"));
   machine.pause();
   const { c64 } = machine;
   // Start a few lines before the video chip interrupts, partway down the screen.

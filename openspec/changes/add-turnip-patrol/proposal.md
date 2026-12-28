@@ -11,8 +11,8 @@ time.
 - Add **Turnip Patrol**, our own alien shooter in 6502 assembly. Like Pellet
   Eater, it is an ordinary C64 program that plays itself until someone presses a
   key, and its source is written to be read.
-- List it beside Pellet Eater wherever programs are listed. The web page still
-  opens on Pellet Eater.
+- List it before Pellet Eater wherever programs are listed. The web page opens on
+  it.
 - Make the console's opening suggestions fit the game that is running. Today it
   would suggest Pellet Eater's names in any game.
 - Move the few pieces both games need, such as the names of the hardware

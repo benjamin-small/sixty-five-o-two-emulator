@@ -62,7 +62,7 @@ for (const [width, height] of [[1280, 600], [1280, 720], [800, 640]]) {
 }
 
 test("Ctrl and a key steps over a routine and out of one", async ({ page }) => {
-  await open(page, "split");
+  await open(page, "split", "pellet-eater");
   await pauseIn(page, "draw_column");
   const deep = await depth(page);
   await page.keyboard.press("Control+Shift+Semicolon");
@@ -80,7 +80,7 @@ test("Ctrl and a key steps over a routine and out of one", async ({ page }) => {
 });
 
 test("letters work in the code, and only there", async ({ page }) => {
-  await open(page, "inside");
+  await open(page, "inside", "pellet-eater");
   await list(page).focus();
   await page.keyboard.press("c");
   await paused(page);

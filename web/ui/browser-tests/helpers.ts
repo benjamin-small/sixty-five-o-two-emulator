@@ -11,16 +11,20 @@ declare global {
 
 export const VIEWS = ["play", "split", "inside"] as const;
 
-/** Open the page and wait until the C64 is there. */
-export async function open(page: Page, view?: (typeof VIEWS)[number]) {
-  await page.goto(view ? `./#view=${view}` : "./");
+/** The game that the page opens on. */
+const FIRST = "turnip-patrol";
+
+/** Open the page and wait until the C64 is there. Without a game, it is the first. */
+export async function open(page: Page, view?: (typeof VIEWS)[number], game?: keyof typeof LABELS) {
+  const place = [view && `view=${view}`, game && `program=${game}`].filter(Boolean);
+  await page.goto(place.length > 0 ? `./#${place.join("&")}` : "./");
   await page.getByRole("application").waitFor();
 }
 
 export const cycles = (page: Page) => page.evaluate(() => window.c64.cpu.cycles);
 
 /** One of a game's variables, by name. */
-export async function variable(page: Page, name: string, game: keyof typeof LABELS = "pellet-eater") {
+export async function variable(page: Page, name: string, game: keyof typeof LABELS = FIRST) {
   const address = LABELS[game][name];
   return page.evaluate((address) => window.c64.peek(address), address);
 }
@@ -36,7 +40,7 @@ function readLabels(game: string): Record<string, number> {
 }
 
 /** Wait for a game someone just started to let them move. */
-export async function playBegins(page: Page, game: keyof typeof LABELS = "pellet-eater") {
+export async function playBegins(page: Page, game: keyof typeof LABELS = FIRST) {
   // Both games number these the same.
   const GET_READY = 1;
   const PLAYING = 0;

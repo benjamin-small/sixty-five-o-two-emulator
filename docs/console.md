@@ -11,7 +11,8 @@ Escape closes it. Everything is still there when you open it again.
 
 ## Try it on Pellet Eater
 
-Start a game first: click the screen and press Space.
+Choose it with the button at the top of the page that names what is running. Then
+start a game: click the screen and press Space.
 
 **Give yourself nine lives.** `lives` is the name the game's source gives to a
 byte of memory. The game doesn't even pause.
@@ -73,7 +74,7 @@ So it is a routine called `arrive`. You can read it in
 
 ## Try it on Turnip Patrol
 
-Choose it with the button at the top of the page that names what is running.
+The page opens on this one. Choose it as before if something else is running.
 
 **Hurry the fleet.** `fleet_speed` is how often it moves, up to `ff`. The next
 fleet sets it again.

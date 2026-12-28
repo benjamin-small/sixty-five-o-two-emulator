@@ -106,5 +106,5 @@ pub const MICROSOFT_BASIC: Program = Program {
     controls: Controls::Keyboard,
 };
 
-/// Every bundled program.
-pub const PROGRAMS: &[Program] = &[PELLET_EATER, TURNIP_PATROL, MICROSOFT_BASIC];
+/// Every bundled program. The web page opens on the first.
+pub const PROGRAMS: &[Program] = &[TURNIP_PATROL, PELLET_EATER, MICROSOFT_BASIC];

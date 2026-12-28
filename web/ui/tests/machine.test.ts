@@ -1,6 +1,7 @@
-import { C64, programs } from "emu6502-wasm";
+import { C64 } from "emu6502-wasm";
 import { beforeEach, expect, test } from "vitest";
 import { Machine } from "../src/lib/machine.svelte";
+import { bundled } from "./bundled";
 
 const REAL_TIME = 985_248;
 let machine: Machine;
@@ -17,8 +18,8 @@ function pass(seconds: number) {
   for (let i = 0; i < seconds * 60; i++) machine.refresh((now += 1000 / 60));
 }
 
-test("opens on the game, already past its preparations", () => {
-  expect(machine.program?.id).toBe("pellet-eater");
+test("opens on Turnip Patrol, already past its preparations", () => {
+  expect(machine.program?.id).toBe("turnip-patrol");
   expect(machine.running).toBe(true);
   const colors = new Set(new Uint32Array(machine.c64.wholePicture().buffer));
   expect(colors.size).toBeGreaterThan(5);
@@ -31,7 +32,7 @@ test("runs at real speed", () => {
 });
 
 test("Space starts a real game", () => {
-  const demo = programs()[0].labels.find((label) => label.name === "demo")!.address;
+  const demo = bundled("turnip-patrol").labels.find((label) => label.name === "demo")!.address;
   pass(1);
   expect(machine.c64.peek(demo)).not.toBe(0);
   machine.input.push("fire", machine.c64.cpu.cycles);
@@ -75,7 +76,7 @@ test("a wrong file says why and leaves the game running", async () => {
   await machine.openFile(new File([new Uint8Array(1)], "tiny.prg"));
   expect(machine.problem).toMatch(/tiny\.prg.*too short/);
   expect(machine.c64).toBe(c64);
-  expect(machine.program?.id).toBe("pellet-eater");
+  expect(machine.program?.id).toBe("turnip-patrol");
 
   await machine.openFile(new File([new Uint8Array(174_848)], "disk.d64"));
   expect(machine.problem).toMatch(/disk\.d64.*disk image/);
@@ -98,7 +99,7 @@ test("notices when the processor locks up", async () => {
   pass(0.1);
   expect(machine.running).toBe(false);
   expect(machine.lockedUp).toBe(true);
-  machine.start(programs()[0]);
+  machine.start(bundled("pellet-eater"));
   expect(machine.lockedUp).toBe(false);
   expect(machine.running).toBe(true);
 });
@@ -108,19 +109,18 @@ test("starts the C64 at its prompt, with keys that type", () => {
   expect(machine.title).toBe("C64 prompt");
   expect(machine.input.mode).toBe("keyboard");
   expect(machine.c64.text().some((row) => row.startsWith("READY."))).toBe(true);
-  machine.start(programs()[0]);
+  machine.start(bundled("pellet-eater"));
   expect(machine.input.mode).toBe("joystick");
 });
 
 test("each program starts with the controls it is meant for", () => {
-  const named = (id: string) => programs().find((program) => program.id === id)!;
-  machine.start(named("basic"));
+  machine.start(bundled("basic"));
   expect(machine.mode).toBe("keyboard");
   expect(machine.input.mode).toBe("keyboard");
   machine.setMode("joystick");
   machine.restart();
   expect(machine.mode).toBe("keyboard");
-  machine.start(named("pellet-eater"));
+  machine.start(bundled("pellet-eater"));
   expect(machine.mode).toBe("joystick");
 });
 
@@ -130,7 +130,7 @@ test("uses someone's own ROMs, and can go back", async () => {
   expect(machine.problem).toBe("");
   expect(machine.romNames.characters).toBe("chargen.bin");
   expect(machine.c64.roms.characters![0]).toBe(0xaa);
-  expect(machine.program?.id).toBe("pellet-eater");
+  expect(machine.program?.id).toBe("turnip-patrol");
 
   const c64 = machine.c64;
   await machine.useRom("kernal", new File([new Uint8Array(3)], "bad.bin"));
@@ -163,7 +163,7 @@ test("a game is already moving when the page opens", () => {
 });
 
 test("stops at a breakpoint, and Resume goes on from it", () => {
-  const { address } = programs()[0].labels.find((label) => label.name === "draw_column")!;
+  const { address } = bundled("pellet-eater").labels.find((label) => label.name === "draw_column")!;
   machine.c64.breakpoints = [address];
   for (let i = 1; i <= 30 && machine.running; i++) machine.refresh((now += 1000 / 60));
   expect(machine.running).toBe(false);
@@ -248,6 +248,7 @@ test("says so when a changed byte is hidden behind a ROM", () => {
 });
 
 test("knows which routines are busiest", () => {
+  machine.start(bundled("pellet-eater"));
   for (let i = 0; i < 120; i++) machine.refresh((now += 1000 / 60));
   const busiest = machine.profile.busiest(5);
   expect(busiest.length).toBe(5);
@@ -304,6 +305,7 @@ test("stepping counts towards the busiest routines too", () => {
 });
 
 test("stepping a frame still stops at a breakpoint", () => {
+  machine.start(bundled("pellet-eater"));
   machine.pause();
   const { address } = machine.program!.labels.find(({ name }) => name === "draw_column")!;
   machine.c64.breakpoints = [address];

@@ -30,7 +30,7 @@ test.describe("views", () => {
     for (const name of ["Split", "Inside", "Play"]) {
       await press(page, name);
       await expect(page.getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "true");
-      await expect(page).toHaveURL(new RegExp(`#view=${name.toLowerCase()}&program=pellet-eater$`));
+      await expect(page).toHaveURL(new RegExp(`#view=${name.toLowerCase()}&program=turnip-patrol$`));
     }
     expect(await page.evaluate(() => (window as unknown as { first: unknown }).first === window.c64)).toBe(true);
     expect(await cycles(page)).toBeGreaterThan(marked);
@@ -82,7 +82,7 @@ test.describe("views", () => {
 
 test.describe("watching", () => {
   test("Split names the busiest routines, with their shares", async ({ page }) => {
-    await open(page, "split");
+    await open(page, "split", "pellet-eater");
     await page.getByRole("tab", { name: "Busiest" }).click();
     const busiest = page.getByRole("region", { name: "Busiest routines" }).getByRole("listitem");
     await expect(busiest.first()).toContainText(/^\s*[a-z_]+.*\d+%\s*$/);
@@ -156,7 +156,7 @@ test.describe("watching", () => {
   });
 
   test("goes to an address or a name, and explains anything else", async ({ page }) => {
-    await open(page, "inside");
+    await open(page, "inside", "pellet-eater");
     await goTo(page, "D020");
     await expect(byte(page, "D020")).toHaveAttribute("aria-selected", "true");
     await goTo(page, "lives");
@@ -185,19 +185,19 @@ test.describe("changing", () => {
   });
 
   test("starting a change pauses, and XYZ changes nothing but says what will do", async ({ page }) => {
-    await open(page, "inside");
+    await open(page, "inside", "pellet-eater");
     await goTo(page, "lives");
     await byte(page, "000A").click();
     await expect(page.getByRole("button", { name: "Resume" })).toBeVisible();
-    const before = await variable(page, "lives");
+    const before = await variable(page, "lives", "pellet-eater");
     const box = page.getByLabel("New value for 000A");
     await box.fill("XYZ");
     await page.keyboard.press("Enter");
     await expect(page.getByRole("alert").filter({ hasText: "0 to 9 and A to F" })).toBeVisible();
-    expect(await variable(page, "lives")).toBe(before);
+    expect(await variable(page, "lives", "pellet-eater")).toBe(before);
     await box.fill("9");
     await page.keyboard.press("Enter");
-    expect(await variable(page, "lives")).toBe(9);
+    expect(await variable(page, "lives", "pellet-eater")).toBe(9);
     await expect(byte(page, "000A")).toHaveText("09");
   });
 
