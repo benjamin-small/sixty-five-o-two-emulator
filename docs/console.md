@@ -93,8 +93,8 @@ poke raid_wait 1
 
 ```
 ❯ break take_turnip
-Will pause at 138F (take_turnip).
-Paused at 138F (take_turnip): LDA #$00
+Will pause at 1398 (take_turnip).
+Paused at 1398 (take_turnip): LDA #$00
 ```
 
 **See an interrupt.** The sky and the soil have different colors because the video

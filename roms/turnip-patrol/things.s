@@ -216,6 +216,11 @@ move_turnip:
         bcc @done
         lda #SOIL_LINE - 8      ; Splat
         sta thing_y,x
+        lda thing_x,x           ; It has only one picture, so move it to the
+        clc                     ; nearest tile
+        adc #2
+        and #%11111100
+        sta thing_x,x
         lda #SPLAT
         sta thing_kind,x
         lda #40

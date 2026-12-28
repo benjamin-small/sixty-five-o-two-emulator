@@ -18,6 +18,7 @@ const POPPED: u8 = 4;
 const PEA: u8 = 1;
 const SLIME: u8 = 2;
 const TURNIP: u8 = 3;
+const SPLAT: u8 = 4;
 const FIRST_SLIME: u16 = 2;
 const FIRST_TURNIP: u16 = 5;
 const THINGS: u16 = 7;
@@ -798,6 +799,32 @@ fn things_are_drawn_whole_at_every_offset() {
             "state {state}, thing {thing}: {counts:?}"
         );
     }
+}
+
+/// There is only one picture of it, so it has to land on a tile.
+#[test]
+fn a_squashed_turnip_looks_the_same_wherever_it_lands() {
+    let mut pictures = vec![];
+    for x in 100..108 {
+        let mut game = Game::peaceful();
+        game.set("mole_x", 0);
+        game.put_thing(FIRST_TURNIP, TURNIP, x, 156);
+        game.until("it lands", |game| {
+            game.get_at("thing_kind", FIRST_TURNIP) == SPLAT
+        });
+        let landed = game.get_at("thing_x", FIRST_TURNIP);
+        assert!(landed.abs_diff(x) <= 4, "{x} became {landed}");
+        game.turns(3);
+        game.c64.run_until(20_000, |c64| c64.vic.line == 251);
+        // The line of tiles above the soil, from the splat's left side
+        let left = 32 + 2 * landed as usize;
+        let rows = game.c64.vic.picture.chunks(384).skip(35 + 160).take(8);
+        let picture: Vec<_> = rows.map(|row| row[left..left + 8].to_vec()).collect();
+        let drawn = picture.iter().flatten().filter(|&&color| color != 0);
+        assert_eq!(drawn.count(), 20, "at {landed}: {picture:?}");
+        pictures.push(picture);
+    }
+    assert!(pictures.iter().all(|picture| *picture == pictures[0]));
 }
 
 /// It draws on the screen that isn't showing. The one that is, and the shapes of

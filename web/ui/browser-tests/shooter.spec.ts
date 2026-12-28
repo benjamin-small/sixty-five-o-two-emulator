@@ -23,6 +23,24 @@ test("Turnip Patrol can be chosen, linked to and played by key", async ({ page }
   await expect.poll(() => get(page, "ducking")).toBe(0);
 });
 
+test("the console suggests the new game's commands after switching", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Console" }).click();
+  const shown = page.locator(".xterm-rows");
+  await expect(shown).toContainText("break bank_pellets");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /Choose what runs/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /Turnip Patrol/ }).click();
+  await page.getByRole("button", { name: "Console" }).click();
+  await expect(shown).toContainText("Now running Turnip Patrol. Try: poke fleet_speed ff");
+  // Starting the same one again has nothing new to say.
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Restart" }).click();
+  await page.getByRole("button", { name: "Console" }).click();
+  await expect(shown).toBeVisible();
+  expect((await shown.innerText()).split("Now running").length).toBe(2);
+});
+
 test("a link opens it, and the console suggests its own commands", async ({ page }) => {
   await page.goto("./#view=split&program=turnip-patrol");
   await page.getByRole("application").waitFor();
