@@ -51,5 +51,14 @@ pub const PELLET_EATER: Program = Program {
     label_file: include_str!("../pellet-eater/pellet-eater.labels"),
 };
 
+/// Turnip Patrol, our own alien shooter. Its source is in `roms/turnip-patrol`.
+pub const TURNIP_PATROL: Program = Program {
+    id: "turnip-patrol",
+    name: "Turnip Patrol",
+    description: "Aliens are after your turnips. Shoot the thieves, and catch what they drop.",
+    prg: include_bytes!("../turnip-patrol/turnip-patrol.prg"),
+    label_file: include_str!("../turnip-patrol/turnip-patrol.labels"),
+};
+
 /// Every bundled program.
-pub const PROGRAMS: &[Program] = &[PELLET_EATER];
+pub const PROGRAMS: &[Program] = &[PELLET_EATER, TURNIP_PATROL];

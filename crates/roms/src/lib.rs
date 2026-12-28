@@ -41,7 +41,7 @@ mod programs;
 
 use emu6502_c64::Roms;
 
-pub use programs::{Program, PELLET_EATER, PROGRAMS};
+pub use programs::{Program, PELLET_EATER, PROGRAMS, TURNIP_PATROL};
 
 /// The Open ROMs KERNAL: the routines programs call for input and output.
 pub static KERNAL: &[u8; 0x2000] = include_bytes!("../open-roms/kernal_generic.rom");
