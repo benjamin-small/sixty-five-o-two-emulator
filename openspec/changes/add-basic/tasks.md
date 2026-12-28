@@ -2,9 +2,9 @@
 
 ## 1. The source
 
-- [ ] 1.1 Convert Microsoft's source to `ca65` in `roms/basic`, with its comments, copyright and license
-- [ ] 1.2 Check that the original and the converted source build to the same bytes, and record the result in `design.md`
-- [ ] 1.3 Split it into files by subject, still building to the same bytes
+- [x] 1.1 Convert Microsoft's source to `ca65` in `roms/basic`, with its comments, copyright and license
+- [x] 1.2 Check that the original and the converted source build to the same bytes, and record the result in `design.md`
+- [x] 1.3 Split it into files by subject, still building to the same bytes
 - [ ] 1.4 Add it to `scripts/build-games.sh` and the check in CI
 
 ## 2. On the C64

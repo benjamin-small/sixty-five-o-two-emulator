@@ -59,8 +59,12 @@ committed and becomes the source. Two other ways were considered:
   don't use or copy from it.
 
 To check the rewrite, the original and the converted source are each built with the
-same settings, before any fixes, and must match byte for byte. This is done once and
-the result recorded here. After that, CI checks the built file against our source as
+same settings, before any fixes, and must match byte for byte. This was done once:
+both gave the same 8,769 bytes, set up as for the PET but loaded at `$7D9D` and with
+long error messages. Their SHA-256 is
+`b3a765269d74ca0459195585549abe3dfb28df0d285cd184e5da4cdd53c382af`. The commit that
+adds `roms/basic` holds that version, so the ones after it show only our changes. From
+then on, CI checks the built file against our source as
 it does for the games.
 
 **Mark every change.** Our changes and additions carry a comment starting `C64:`,
