@@ -53,8 +53,10 @@ function startBefore(c64: C64, names: Names, at: number, lines: number): number 
   const read = (start: number) => {
     const all = c64.disassemble(start, at - start + 1);
     const found = all.findIndex(({ address }) => address === at);
-    return found < 0 ? null : all.slice(Math.max(0, found - lines), found + 1);
+    return found < 0 ? null : all.slice(0, found + 1);
   };
+
+  const firstOf = (all: Line[]) => all[Math.max(0, all.length - 1 - lines)].address;
 
   // From the routine that holds the first line wanted, or a later one if data
   // sits between them.
@@ -64,19 +66,18 @@ function startBefore(c64: C64, names: Names, at: number, lines: number): number 
   for (const [index, start] of starts.entries()) {
     const found = read(start);
     if (!found) continue;
-    const first = found[0].address;
     // Running through the middle of a later label means this went wrong.
-    const met = (label: number) => label < first || found.some(({ address }) => address === label);
-    if (starts.slice(index).every(met)) return first;
+    const met = (label: number) => found.some(({ address }) => address === label);
+    if (starts.slice(index).every(met)) return firstOf(found);
   }
 
-  const strange = (lines: Line[]) => lines.filter(({ undocumented }) => undocumented).length;
+  const strange = (all: Line[]) => all.slice(-lines - 1).filter(({ undocumented }) => undocumented).length;
   let best = [c64.disassemble(at, 1)[0]];
   for (let start = Math.max(0, furthest - RUN_UP); start < at; start++) {
     const found = read(start);
     if (found && (best.length === 1 || strange(found) < strange(best))) best = found;
   }
-  return best[0].address;
+  return firstOf(best);
 }
 
 /** `JSR $148D` as `JSR copy_behind`. Leaves plain numbers, `#$8D`, alone. */

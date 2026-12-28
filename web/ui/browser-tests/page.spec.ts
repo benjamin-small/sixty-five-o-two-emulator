@@ -43,7 +43,7 @@ test("Tab leaves the game, and further keys don't reach it", async ({ page }) =>
 
 test("pauses, and a single cycle says what it did", async ({ page }) => {
   await open(page);
-  await page.getByRole("button", { name: "Pause" }).click();
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
   const before = await cycles(page);
   await page.getByRole("button", { name: "Cycle", exact: true }).click();
   expect(await cycles(page)).toBe(before + 1);

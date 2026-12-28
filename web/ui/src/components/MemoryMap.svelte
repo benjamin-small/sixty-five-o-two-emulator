@@ -32,6 +32,8 @@
   $effect(() => {
     const context = canvas.getContext("2d")!;
     const picture = new ImageData(across, down);
+    // Changing its size wipes it, so do that right before it is drawn.
+    [canvas.width, canvas.height] = [across, down];
     let bytes: Uint8Array = new Uint8Array(SIZE);
     let read = -1;
     return machine.onPaint((panels) => {
@@ -101,7 +103,7 @@
     onpointerdown={(event) => (pointed = addressAt(event))}
     onclick={(event) => page.goTo(pointed ?? addressAt(event))}
   >
-    <canvas bind:this={canvas} width={across} height={down}></canvas>
+    <canvas bind:this={canvas}></canvas>
     <span
       class="chosen"
       style:left="{(((page.selected % across) + 0.5) / across) * 100}%"

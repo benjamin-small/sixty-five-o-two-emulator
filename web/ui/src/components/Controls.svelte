@@ -2,13 +2,26 @@
   import type { Machine, Step } from "../lib/machine.svelte";
   import { describeSpeed, positionOf, SLIDER_MAX, speedAt } from "../lib/speed";
 
-  let { machine }: { machine: Machine } = $props();
+  interface Props {
+    machine: Machine;
+    /** Whether to offer the steps that go by routines. */
+    routines: boolean;
+  }
 
-  const STEPS: { step: Step; name: string; meaning: string }[] = [
-    { step: "cycle", name: "Cycle", meaning: "One tick of the clock: one read or write" },
-    { step: "instruction", name: "Instruction", meaning: "One instruction, 2 to 8 cycles" },
-    { step: "frame", name: "Frame", meaning: "Until the picture is finished" },
+  let { machine, routines }: Props = $props();
+
+  const step = (step: Step) => () => machine.step(step);
+  const STEPS: { name: string; meaning: string; go: () => void; byRoutine?: true }[] = [
+    { name: "Cycle", meaning: "One tick of the clock: one read or write", go: step("cycle") },
+    { name: "Instruction", meaning: "One instruction, 2 to 8 cycles", go: step("instruction") },
+    { name: "Over", meaning: "One instruction, or a whole routine if it calls one", go: () => machine.stepOver(), byRoutine: true },
+    { name: "Out", meaning: "Until this routine returns to what called it", go: out, byRoutine: true },
+    { name: "Frame", meaning: "Until the picture is finished", go: step("frame") },
   ];
+
+  function out() {
+    if (!machine.stepOut()) machine.problem = "Nothing called this code, so there is nowhere to step out to.";
+  }
 
   const speed = $derived(describeSpeed(machine.speed, machine.realTime));
 </script>
@@ -22,9 +35,9 @@
   </div>
 
   <div class="group" role="group" aria-labelledby="step">
-    <span id="step">Step one</span>
-    {#each STEPS as { step, name, meaning } (step)}
-      <button title={meaning} onclick={() => machine.step(step)}>{name}</button>
+    <span id="step">Step</span>
+    {#each STEPS.filter(({ byRoutine }) => routines || !byRoutine) as { name, meaning, go } (name)}
+      <button title={meaning} onclick={go}>{name}</button>
     {/each}
   </div>
 

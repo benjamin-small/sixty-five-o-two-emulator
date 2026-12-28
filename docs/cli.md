@@ -83,6 +83,24 @@ the result:
 > mem 0200 14
 ```
 
+Breakpoints can also wait for a byte: `watch 0200` pauses when it changes and says
+which instruction did it. `break 0200 read` and `break 0200 written` wait for
+those. Any of them can take a range and a condition:
+
+```
+> break 0200-02ff written if x = 5
+> watch 0200 if 0200 > 7f
+```
+
+A condition compares a register, a flag or a byte with a number, using `=`, `<>`,
+`<` or `>`. `off` and `on` switch a breakpoint off and on again, and `break` alone
+lists them.
+
+To go by routines instead of instructions, use `over` to run a whole routine as
+one step, `out` to finish the one you are in, and `until <address>` to run to a
+place. `calls` shows which calls led to where you are. `step` and `tick` with a
+count stop early at a breakpoint.
+
 It also reads commands from a pipe. The web page has the same commands and a few
 more in its [console](console.md).
 

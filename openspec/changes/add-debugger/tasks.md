@@ -4,17 +4,17 @@ Each step starts with a failing test.
 
 ## 1. First pull request: pausing and stepping
 
-- [ ] 1.1 A `Debugger` in `crates/machine` with breakpoints for run, read, written and changed, over ranges, that can be switched off and count
-- [ ] 1.2 Conditions, and reading them from text
-- [ ] 1.3 The record of calls, checked against thousands of calls in both games and BASIC
-- [ ] 1.4 Step over, step out and run to, including routines that call themselves, interrupts, and BASIC's tricks
-- [ ] 1.5 The same in `emu6502 debug`, with help and `docs/cli.md`
-- [ ] 1.6 The same in the JavaScript API, replacing the watching the page does itself
-- [ ] 1.7 Tabs in a card of `views.ts`
-- [ ] 1.8 Breakpoints beside the code, by mouse, touch and keyboard
-- [ ] 1.9 The list of breakpoints, with a form to add one
-- [ ] 1.10 Step over, step out and run to here, on the page and in the console
-- [ ] 1.11 The slowed-down speed test passes with many breakpoints
+- [x] 1.1 A `Debugger` in `crates/machine` with breakpoints for run, read, written and changed, over ranges, that can be switched off and count
+- [x] 1.2 Conditions, and reading them from text
+- [x] 1.3 The record of calls, checked against thousands of calls in both games and BASIC
+- [x] 1.4 Step over, step out and run to, including routines that call themselves, interrupts, and BASIC's tricks
+- [x] 1.5 The same in `emu6502 debug`, with help and `docs/cli.md`
+- [x] 1.6 The same in the JavaScript API, replacing the watching the page does itself
+- [x] 1.7 Tabs in a card of `views.ts`
+- [x] 1.8 Breakpoints beside the code, by mouse, touch and keyboard
+- [x] 1.9 The list of breakpoints, with a form to add one
+- [x] 1.10 Step over, step out and run to here, on the page and in the console
+- [x] 1.11 The slowed-down speed test passes with many breakpoints
 
 ## 2. Second pull request: reading everything
 

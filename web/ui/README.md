@@ -36,7 +36,8 @@ pnpm test:browser   # the real page, in three browsers
 | `src/lib/input.ts` | Keys and touches into a joystick and C64 keys |
 | `src/lib/touch-typing.ts` | What someone typed on a phone, from what its keyboard did to a text box |
 | `src/lib/views.ts` | Which panels each view has, and where. Add a view here. |
-| `src/lib/page.svelte.ts` | The view and the bytes someone is looking at |
+| `src/lib/page.svelte.ts` | The view, and the bytes and line of code someone is looking at |
+| `src/lib/breakpoints.ts` | Breakpoints, and why it paused, in words |
 | `src/lib/console.ts` | The console's commands. Add one here. |
 | `src/lib/names.ts` | Addresses into routine names, and back |
 | `src/lib/listing.ts` | The code around the current instruction |
@@ -59,8 +60,15 @@ To change something, click a register, a flag or a byte. The C64 pauses, and
 carries on from your change when you press Resume. By keyboard, Tab to the
 bytes, move with the arrow keys, and type the new value.
 
+To pause at a line, click beside it. By keyboard, Tab to the code, move with the
+arrow keys and press B. By touch, choose the line and press **Pause here**. The
+code stays at the line you chose until you press **Follow** or it pauses. The
+**Breakpoints** tab lists them all, and adds ones that wait for a byte or a
+condition.
+
 To add a panel, write a component that takes `machine`, add its name to
-`PanelName`, place it in a view, and draw it in `App.svelte`. If it shows a lot
+`PanelName`, place it in a view, and draw it in `App.svelte`. A card with `tabs` shows one of its panels at a time;
+give each a name in `TABS`. If it shows a lot
 to read, have it follow `machine.steady`, which changes at a readable pace.
 
 ## The console

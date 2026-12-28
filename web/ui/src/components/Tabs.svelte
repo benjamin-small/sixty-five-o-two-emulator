@@ -1,0 +1,81 @@
+<script lang="ts">
+  import type { Snippet } from "svelte";
+  import { TABS, type PanelName } from "../lib/views";
+
+  interface Props {
+    panels: PanelName[];
+    /** Draws a panel. */
+    panel: Snippet<[PanelName]>;
+    open: PanelName;
+    onopen: (panel: PanelName) => void;
+  }
+
+  let { panels, panel, open, onopen }: Props = $props();
+
+  const id = $props.id();
+  const buttons: Partial<Record<PanelName, HTMLButtonElement>> = $state({});
+
+  /** The arrow keys go from tab to tab, and Tab goes on to the panel. */
+  function keyDown(event: KeyboardEvent) {
+    const steps: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
+    if (!(event.key in steps)) return;
+    event.preventDefault();
+    const next = panels.at((panels.indexOf(open) + steps[event.key]) % panels.length)!;
+    onopen(next);
+    buttons[next]?.focus();
+  }
+</script>
+
+<div class="tabs" role="tablist" tabindex="-1" onkeydown={keyDown}>
+  {#each panels as name (name)}
+    <button
+      bind:this={buttons[name]}
+      id="{id}-{name}"
+      role="tab"
+      aria-selected={name === open}
+      aria-controls="{id}-panel"
+      tabindex={name === open ? 0 : -1}
+      onclick={() => onopen(name)}>{TABS[name]}</button>
+  {/each}
+</div>
+<div class="open" id="{id}-panel" role="tabpanel" aria-labelledby="{id}-{open}">
+  {@render panel(open)}
+</div>
+
+<style>
+  .tabs {
+    display: flex;
+    gap: 0.25rem;
+    padding: 0.5rem 0.625rem 0;
+  }
+
+  button {
+    min-height: 1.875rem;
+    padding: 0 0.625rem;
+    border-color: transparent;
+    border-radius: 7px;
+    background: none;
+    color: var(--muted);
+    font-size: var(--small);
+  }
+
+  button[aria-selected="true"] {
+    background: var(--sunken);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .open {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    /* The box draws a line above everything but its first part. */
+    border-top: 0 !important;
+  }
+
+  /* The tab already says what the panel is. */
+  .open :global(.heading h2) {
+    display: none;
+  }
+</style>
