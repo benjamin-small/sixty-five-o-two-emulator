@@ -47,6 +47,22 @@ export async function playBegins(page: Page, game: keyof typeof LABELS = "pellet
   await expect.poll(() => variable(page, "mode", game), often).toBe(PLAYING);
 }
 
+/** What the C64's screen says. */
+export const text = (page: Page) => page.evaluate(() => window.c64.text().map((row) => row.trimEnd()).join("\n"));
+
+/** Open BASIC by its address, ready for typing. */
+export async function openBasic(page: Page, view: (typeof VIEWS)[number] = "play") {
+  await page.goto(`./#view=${view}&program=basic`);
+  await page.getByRole("application").waitFor();
+  await expect.poll(() => text(page)).toContain("READY.");
+}
+
+/** Wait for the program that comes with BASIC to fill a row. */
+export async function mazeBegins(page: Page) {
+  // The slanted lines it draws with have no place in ordinary text.
+  await expect.poll(() => text(page)).toMatch(/·{40}/);
+}
+
 /** A `.prg` file for the page's file inputs. */
 export const prg = (name: string, ...bytes: number[]) => ({
   name,

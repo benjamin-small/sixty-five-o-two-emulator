@@ -37,7 +37,7 @@ changed `crates/cpu`, also run the [full CPU suites](docs/testing.md#the-full-cp
 If you changed `crates/wasm` or `web/ui`, follow the
 [web page's guide](web/ui/README.md).
 
-If you changed a game in `roms`, run `./scripts/build-games.sh` and commit what
+If you changed a game or BASIC in `roms`, run `./scripts/build-games.sh` and commit what
 it builds. It needs [ca65](https://cc65.github.io) or Docker.
 
 Keep pull requests focused, and include tests and docs for changed behavior.

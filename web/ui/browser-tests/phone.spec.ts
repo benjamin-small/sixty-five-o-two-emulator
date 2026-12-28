@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { open, playBegins, variable } from "./helpers";
+import { open, mazeBegins, openBasic, playBegins, text, variable } from "./helpers";
 
 test("fits a phone, and a game can be started and played by touch", async ({ page }) => {
   await open(page);
@@ -85,4 +85,70 @@ test("the console fits, with tables that don't wrap", async ({ page }) => {
   expect(await top("About")).toBeLessThan(await top("Console"));
   await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("region", { name: "Console" })).toBeHidden();
+});
+
+test.describe("typing at BASIC", () => {
+  test("touching the screen brings up the keyboard, and what is typed arrives", async ({ page }) => {
+    await openBasic(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+    await expect(page.getByRole("button", { name: "Fire" })).toBeHidden();
+    await page.getByRole("application").tap();
+    await expect(page.getByRole("textbox", { name: "Type on the C64" })).toBeFocused();
+    await page.keyboard.type("PRINT 2+3");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("2");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => text(page)).toMatch(/PRINT 2\+2\n 4\n/);
+  });
+
+  test("the screen stays in view above the keyboard, with Run/Stop", async ({ page }) => {
+    await openBasic(page);
+    await page.getByRole("button", { name: "Keyboard" }).tap();
+    // About what an iPhone or Android keyboard leaves on a phone this size.
+    await page.setViewportSize({ width: 375, height: 400 });
+    await expect(page.getByRole("application")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "Run/Stop" })).toBeInViewport({ ratio: 1 });
+    // The same button puts it away.
+    await page.getByRole("button", { name: "Keyboard" }).tap();
+    await expect(page.getByRole("textbox", { name: "Type on the C64" })).not.toBeFocused();
+  });
+
+  test("Run/Stop stops a program, and leaves the keyboard up", async ({ page }) => {
+    await openBasic(page);
+    await page.getByRole("application").tap();
+    await page.keyboard.type("run");
+    await page.keyboard.press("Enter");
+    await mazeBegins(page);
+    await page.getByRole("button", { name: "Run/Stop" }).tap();
+    await expect.poll(() => text(page)).toContain("BREAK IN");
+    await expect(page.getByRole("textbox", { name: "Type on the C64" })).toBeFocused();
+  });
+
+  test("the cursor keys move, by touch or by a screen reader's click", async ({ page }) => {
+    await openBasic(page);
+    const CURSOR_ROW = 0xd6;
+    const row = () => page.evaluate((address) => window.c64.peek(address), CURSOR_ROW);
+    const start = await row();
+    await page.getByRole("button", { name: "Cursor up" }).tap();
+    await expect.poll(row).toBe(start - 1);
+    await page.getByRole("button", { name: "Cursor down" }).dispatchEvent("click");
+    await expect.poll(row).toBe(start);
+  });
+
+  test("the joystick can be chosen instead", async ({ page }) => {
+    await openBasic(page);
+    await page.getByRole("radio", { name: "Joystick" }).tap();
+    await expect(page.getByRole("button", { name: "Fire" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Run/Stop" })).toBeHidden();
+  });
+
+  test("on its side, the keys are beside the screen", async ({ page }) => {
+    await page.setViewportSize({ width: 812, height: 375 });
+    await openBasic(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(812);
+    for (const name of ["Keyboard", "Run/Stop", "Cursor down"]) {
+      await expect(page.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
+    }
+    await expect(page.getByRole("application")).toBeInViewport({ ratio: 1 });
+  });
 });

@@ -19,7 +19,7 @@ mod types;
 
 use emu6502_c64::machine::cpu::NextAccess;
 use emu6502_c64::{Key, Machine, Roms, C64, CYCLES_PER_SECOND, HEIGHT, PALETTE, WIDTH};
-use emu6502_roms::{open_roms, PROGRAMS};
+use emu6502_roms::{open_roms, Controls, PROGRAMS};
 use js_sys::{Reflect, Uint8Array};
 use serde::Serialize;
 use state::{to_js, CycleState};
@@ -592,6 +592,7 @@ pub fn programs() -> JsValue {
         prg: &'static [u8],
         labels: Vec<Label>,
         suggestions: &'static [&'static str],
+        controls: &'static str,
     }
     let programs = PROGRAMS.iter().map(|program| Program {
         id: program.id,
@@ -603,6 +604,10 @@ pub fn programs() -> JsValue {
             .map(|(address, name)| Label { address, name })
             .collect(),
         suggestions: program.suggestions,
+        controls: match program.controls {
+            Controls::Joystick => "joystick",
+            Controls::Keyboard => "keyboard",
+        },
     });
     to_js(&programs.collect::<Vec<_>>())
 }

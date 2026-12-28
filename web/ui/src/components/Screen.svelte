@@ -2,12 +2,14 @@
   import type { Mode } from "../lib/input";
   import type { Machine } from "../lib/machine.svelte";
   import TouchControls from "./TouchControls.svelte";
+  import TouchTyping from "./TouchTyping.svelte";
 
   let { machine, fit = false }: { machine: Machine; /** Fill the space given, instead of the window. */ fit?: boolean } = $props();
 
   let frame: HTMLDivElement;
   let canvas: HTMLCanvasElement;
   let beam: HTMLDivElement;
+  let typing: TouchTyping | undefined = $state();
   let focused = $state(false);
 
   const width = $derived(machine.c64.width);
@@ -44,6 +46,14 @@
     focus();
   }
 
+  /** What last pressed on the screen. Safari doesn't say so with the click. */
+  let pressedWith = "";
+
+  /** On a touch screen, touching the C64's brings up a keyboard. */
+  function clicked() {
+    if (pressedWith === "touch") typing?.show();
+  }
+
   const controls = $derived(
     machine.mode === "joystick"
       ? "Arrow keys or WASD to move. Space to start."
@@ -61,6 +71,8 @@
     role="application"
     aria-label="C64 screen: {machine.title}"
     aria-describedby="controls"
+    onpointerdown={(event) => (pressedWith = event.pointerType)}
+    onclick={clicked}
     onkeydown={keyDown}
     onkeyup={(event) => machine.input.keyUp(event, machine.c64.cpu.cycles)}
     onfocus={() => (focused = true)}
@@ -74,7 +86,11 @@
   </div>
   </div>
 
-  <TouchControls {machine} />
+  {#if machine.mode === "joystick"}
+    <TouchControls {machine} />
+  {:else}
+    <TouchTyping bind:this={typing} {machine} onopen={() => frame.scrollIntoView({ block: "start" })} />
+  {/if}
 
   <div class="below">
     <p id="controls">
@@ -174,7 +190,8 @@
 
   fieldset {
     display: flex;
-    gap: 0.875rem;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.875rem;
     margin: 0;
     padding: 0;
     border: 0;
@@ -190,6 +207,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.375rem;
+    white-space: nowrap;
   }
 
   input {
@@ -222,8 +240,7 @@
   }
 
   @media (hover: none) and (pointer: coarse) {
-    .keys,
-    fieldset {
+    .keys {
       display: none;
     }
   }

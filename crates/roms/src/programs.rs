@@ -1,5 +1,14 @@
 //! The bundled programs, and the names their authors gave things.
 
+/// What someone needs to use a program.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Controls {
+    /// A joystick in control port 2.
+    Joystick,
+    /// The C64's keyboard.
+    Keyboard,
+}
+
 /// A C64 program that ships with the project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Program {
@@ -19,6 +28,8 @@ pub struct Program {
     /// A few debugger commands worth trying while it runs, for the web page's
     /// console. They use the program's own names, as in `break some_routine`.
     pub suggestions: &'static [&'static str],
+    /// How it is meant to be used, so that an app can start it that way.
+    pub controls: Controls,
 }
 
 impl Program {
@@ -53,6 +64,7 @@ pub const PELLET_EATER: Program = Program {
     prg: include_bytes!("../pellet-eater/pellet-eater.prg"),
     label_file: include_str!("../pellet-eater/pellet-eater.labels"),
     suggestions: &["poke lives 9", "break bank_pellets"],
+    controls: Controls::Joystick,
 };
 
 /// Turnip Patrol, our own alien shooter. Its source is in `roms/turnip-patrol`.
@@ -63,7 +75,20 @@ pub const TURNIP_PATROL: Program = Program {
     prg: include_bytes!("../turnip-patrol/turnip-patrol.prg"),
     label_file: include_str!("../turnip-patrol/turnip-patrol.labels"),
     suggestions: &["poke fleet_speed ff", "break take_turnip"],
+    controls: Controls::Joystick,
+};
+
+/// BASIC, for writing programs, adapted from Microsoft's of 1978. Its source is
+/// in `roms/basic`.
+pub const MICROSOFT_BASIC: Program = Program {
+    id: "basic",
+    name: "BASIC",
+    description: "Write a program of your own. Type RUN to try the one that's there.",
+    prg: include_bytes!("../basic/basic.prg"),
+    label_file: include_str!("../basic/basic.labels"),
+    suggestions: &["break print", "watch curlin"],
+    controls: Controls::Keyboard,
 };
 
 /// Every bundled program.
-pub const PROGRAMS: &[Program] = &[PELLET_EATER, TURNIP_PATROL];
+pub const PROGRAMS: &[Program] = &[PELLET_EATER, TURNIP_PATROL, MICROSOFT_BASIC];

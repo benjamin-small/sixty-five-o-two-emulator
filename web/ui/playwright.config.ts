@@ -14,12 +14,13 @@ export default defineConfig({
     { name: "firefox", testIgnore: /speed|phone/, use: devices["Desktop Firefox"] },
     { name: "webkit", testIgnore: /speed|phone/, use: devices["Desktop Safari"] },
     { name: "phone", testMatch: /phone/, use: { ...devices["Pixel 7"], viewport: { width: 375, height: 812 } } },
+    { name: "iphone", testMatch: /phone/, use: { ...devices["iPhone 15"], viewport: { width: 375, height: 812 } } },
     // By itself and last, so that other tests don't slow it down.
     {
       name: "speed",
       testMatch: /speed/,
       use: devices["Desktop Chrome"],
-      dependencies: ["chromium", "firefox", "webkit", "phone"],
+      dependencies: ["chromium", "firefox", "webkit", "phone", "iphone"],
       workers: 1,
     },
   ],

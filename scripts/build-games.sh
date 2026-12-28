@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Assemble the bundled games from their source. Run this after changing one.
+# Assemble the bundled games and BASIC from their source. Run this after changing one.
 # Uses ca65, from https://cc65.github.io, if you have it, and Docker if not.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -11,11 +11,11 @@ if ! command -v ca65 >/dev/null; then
 fi
 
 work="$(mktemp -d)"
-for name in pellet-eater turnip-patrol; do
+for name in pellet-eater turnip-patrol basic; do
   source="roms/$name"
   out="crates/roms/$name"
   ca65 -g -I "$source" -I roms/shared "$source/main.s" -o "$work/$name.o"
-  ld65 -C "$source/game.cfg" "$work/$name.o" -o "$work/$name.prg" -Ln "$work/$name.vice"
+  ld65 -C "$source"/*.cfg "$work/$name.o" -o "$work/$name.prg" -Ln "$work/$name.vice"
   # The linker writes "al 000810 .start". Keep the routines and variables,
   # whose names are in lower case, as "0810 start".
   sed -nE 's/^al 00([0-9A-F]{4}) \.([a-z][a-z0-9_]*)$/\1 \2/p' "$work/$name.vice" |

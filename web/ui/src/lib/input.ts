@@ -51,6 +51,12 @@ const OPPOSITE: Partial<Record<Way, Way>> = {
   up: "down", down: "up", left: "right", right: "left",
 };
 
+/** The C64 keys that type a character, if it has them. */
+function keysFor(character: string): KeyName[] | undefined {
+  const typed = keyForCharacter(character);
+  return typed && (typed.shift ? ["LeftShift", typed.key] : [typed.key]);
+}
+
 /** One thing that can be held: a joystick direction, or a C64 key. */
 type Target = `joystick ${Way}` | `key ${KeyName}`;
 
@@ -132,6 +138,25 @@ export class Input {
     this.#let(`touch ${way}`, cycles);
   }
 
+  /** Push a touch button for a C64 key, with shift before it if need be. */
+  pushKeys(keys: KeyName[], cycles: number): void {
+    this.#wait(`touch ${keys.join()}`, keys, cycles);
+  }
+
+  letGoKeys(keys: KeyName[], cycles: number): void {
+    this.#let(`touch ${keys.join()}`, cycles);
+  }
+
+  /** Type some text, with "\b" for Delete. It joins whatever is waiting. */
+  type(text: string, cycles: number): void {
+    for (const character of text) {
+      const keys = character === "\b" ? (["Delete"] as KeyName[]) : keysFor(character);
+      if (!keys) continue;
+      this.#wait("text", keys, cycles);
+      this.#let("text", cycles);
+    }
+  }
+
   /**
    * Let go of whatever has been held long enough, and press the next key that
    * is waiting. Call this regularly.
@@ -173,9 +198,13 @@ export class Input {
     const special = SPECIAL[event.code];
     if (special) return special.map((key): Target => `key ${key}`);
     // Names such as "Tab" and "Shift" are longer than one character.
-    const typed = [...event.key].length === 1 ? keyForCharacter(event.key) : undefined;
-    if (!typed) return [];
-    return typed.shift ? ["key LeftShift", `key ${typed.key}`] : [`key ${typed.key}`];
+    const typed = [...event.key].length === 1 ? keysFor(event.key) : undefined;
+    return typed?.map((key): Target => `key ${key}`) ?? [];
+  }
+
+  #wait(by: string, keys: KeyName[], cycles: number): void {
+    this.#waiting.push({ by, targets: keys.map((key): Target => `key ${key}`), over: false });
+    this.settle(cycles);
   }
 
   #pressNext(cycles: number): void {

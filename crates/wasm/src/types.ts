@@ -282,6 +282,8 @@ export interface Program {
   labels: Label[];
   /** A few console commands worth trying while it runs. */
   suggestions: string[];
+  /** How it is meant to be used. */
+  controls: "joystick" | "keyboard";
 }
 
 export interface Label {

@@ -39,6 +39,11 @@ cargo llvm-cov --workspace --summary-only
 - **Turnip Patrol's rules**, the same way. It is also checked for finishing every
   turn within one frame, over ten minutes of play and with as much on the screen
   as there can be, and for never drawing where the beam could show it half done.
+- **BASIC**, by typing at it and reading its answers off the screen: every
+  statement, function and kind of mistake, running out of memory, and each program
+  in [its guide](basic.md). Typing one long session must end on the picture VICE
+  shows. When the source was converted, it was also checked to build to the same
+  bytes as Microsoft's original.
 - **The command line tool**, by running the real program.
 
 The JavaScript API and the web page have tests of their own, which need the
@@ -53,20 +58,22 @@ tools in [`web/ui`](../web/ui/README.md):
 - **The console's commands**, without a browser. One session in
   `crates/cli/tests/debug-session.txt` is run through both `emu6502 debug` and
   the console, and both must give the answers in it.
-- **The page itself**, in Chromium, Firefox and Safari's engine, WebKit. It opens
-  on a moving game, starts one with Space or a touch, steps, takes your own
-  files, and asks no other site for anything. Every view is checked for what it
-  shows, changes made while paused, use by keyboard alone, names for screen
-  readers, reduced motion, and large areas flashing more than three times a
-  second. Each must also keep within 2% of real speed for ten seconds with the
-  browser slowed down four times, and so must watching a byte from the console.
-  The console is checked for being downloaded only when opened, too. CI skips the slowing down, as its computers
-  are slow enough.
+- **The page itself**, in Chromium, Firefox and Safari's engine, WebKit, and on
+  simulated Android and iPhone screens. It opens on a moving game, starts one
+  with Space or a touch, steps, takes your own files, and asks no other site
+  for anything. Every view is checked for what it shows, changes made while
+  paused, use by keyboard alone, names for screen readers, reduced motion, and
+  large areas flashing more than three times a second. Each must also keep
+  within 2% of real speed for ten seconds with the browser slowed down four
+  times, and so must watching a byte from the console. The console is checked
+  for being downloaded only when opened, too. CI skips the slowing down, as its
+  computers are slow enough.
 
 A real phone, and whether the page is pleasant to use, need a person.
 
 To add or change a video test program, edit its source and run
-`./scripts/vice/make-references.sh`. It needs Docker, and runs VICE and an
+`./scripts/vice/make-references.sh`. Add names to retake only some, as in
+`make-references.sh basic`. It needs Docker, and runs VICE and an
 assembler in a container. Do the same after changing how a game plays.
 Now and then VICE runs one of the timing programs a cycle out, so if a picture
 you didn't mean to change does change, run it again.

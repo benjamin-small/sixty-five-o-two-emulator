@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
 # Assemble the video test programs and take their pictures in VICE, and one of
-# each game's demo after a minute. Run this after changing a game, or changing
-# or adding a program in crates/c64/tests/video. Needs Docker.
+# each game's demo after a minute, and one of BASIC after someone has typed at
+# it. Run this after changing a game or BASIC, or changing or adding a program
+# in crates/c64/tests/video. Needs Docker.
+#
+# Give names to retake only those pictures, as in "make-references.sh basic".
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 if [ "${1:-}" != --inside ]; then
   docker build --quiet --tag emu6502-vice scripts/vice >/dev/null
   exec docker run --rm --volume "$PWD:/repo" --user "$(id -u):$(id -g)" \
-    --env HOME=/tmp emu6502-vice /repo/scripts/vice/make-references.sh --inside
+    --env HOME=/tmp emu6502-vice /repo/scripts/vice/make-references.sh --inside "$@"
 fi
+shift
 
 video=crates/c64/tests/video
 roms=crates/roms/open-roms
@@ -62,12 +66,30 @@ game() {
   ld65 -C "$video/link.cfg" "$work/$name.o" -o "$work/$name.prg"
   picture "$name" "$folder"
 }
-export -f picture video_test game
+
+# Take a picture of BASIC once it has done everything in basic-session.txt.
+basic() {
+  mkdir "$work/basic"
+  cp "$games/basic/basic.prg" "$work/basic/"
+  cp "$games/tests/basic-session.txt" "$work/basic/session.txt"
+  ca65 scripts/vice/type-at-basic.s --bin-include-dir "$work/basic" -o "$work/basic.o" \
+    -D "START=\$$(awk '$2 == "start" { print $1 }' "$games/basic/basic.labels")"
+  ld65 -C "$video/link.cfg" "$work/basic.o" -o "$work/basic.prg"
+  picture basic crates/roms/tests
+}
+export -f picture video_test game basic
 export video roms games work
+
+# All of them, or those asked for.
+wanted() {
+  [ $# = 0 ] && exec cat
+  awk -v names=" $* " 'index(names, " " $2 " ") || index(names, " " $1 " ")'
+}
 
 # Four at a time. xargs fails if any of them does.
 {
   basename -s .s "$video"/*.s | sed 's/^/video_test /'
   echo "game pellet-eater show_actors 3000 crates/roms/tests"
   echo "game turnip-patrol show_screen 3000 crates/roms/tests"
-} | xargs -P 4 -I '{}' bash -euo pipefail -c '{}'
+  echo "basic"
+} | wanted "$@" | xargs -P 4 -I '{}' bash -euo pipefail -c '{}'

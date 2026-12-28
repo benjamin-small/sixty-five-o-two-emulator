@@ -24,7 +24,8 @@
     It is free to use, change and learn from, under the MIT license.
     <a href={REPOSITORY}>Read the source on GitHub</a>, or start with
     how <a href="{REPOSITORY}/tree/main/roms/pellet-eater">Pellet Eater</a> and
-    <a href="{REPOSITORY}/tree/main/roms/turnip-patrol">Turnip Patrol</a> were written.
+    <a href="{REPOSITORY}/tree/main/roms/turnip-patrol">Turnip Patrol</a> were written. There is
+    also <a href="{REPOSITORY}/blob/main/docs/basic.md">a guide to writing your own programs in BASIC</a>.
   </p>
   <p>
     You can reach the running machine from your browser's developer console: it is called
@@ -39,6 +40,11 @@
       <a href={OPEN_ROMS}>GNU LGPL, version 3 or later</a>. You can use other ROMs in its place.
     </li>
     <li>
+      <a href="https://github.com/microsoft/BASIC-M6502">BASIC-M6502</a>, Copyright (c) Microsoft
+      Corporation, under <a href="{REPOSITORY}/blob/main/roms/basic/LICENSE">the MIT license</a>.
+      The BASIC here is <a href="{REPOSITORY}/tree/main/roms/basic">adapted from it</a>.
+    </li>
+    <li>
       <a href="{import.meta.env.BASE_URL}licenses.md">Svelte</a>, and the Rust packages
       <a href="https://github.com/wasm-bindgen/wasm-bindgen">wasm-bindgen</a> and
       <a href="https://github.com/serde-rs/serde">serde</a>.
@@ -48,7 +54,7 @@
 
   <p>
     This page loads nothing from other sites and doesn't track you. It isn't connected with
-    Commodore.
+    Commodore or Microsoft.
   </p>
 </Dialog>
 

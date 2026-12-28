@@ -177,6 +177,30 @@ test("touch buttons push the joystick in either mode", () => {
   expect(joystick.fire).toBe(false);
 });
 
+test("text from a touch screen's keyboard is typed one key at a time", () => {
+  const typed: string[] = [];
+  input = new Input({
+    joystick: () => {},
+    press: (key) => typed.push(key),
+    release: (key) => typed.push(`-${key}`),
+  });
+  input.setMode("keyboard");
+  input.type('a"\b\n', 0);
+  for (let frame = 0; frame < 60; frame++) input.settle(frame * FRAME);
+  expect(typed).toEqual([
+    "A", "-A", "LeftShift", "Two", "-LeftShift", "-Two", "Delete", "-Delete", "Return", "-Return",
+  ]);
+});
+
+test("a touch button for a C64 key holds it until it is let go", () => {
+  input.setMode("keyboard");
+  input.pushKeys(["LeftShift", "CursorDown"], 0);
+  for (let frame = 0; frame < 20; frame++) input.settle(frame * FRAME);
+  expect([...keys].sort()).toEqual(["CursorDown", "LeftShift"]);
+  input.letGoKeys(["LeftShift", "CursorDown"], 20 * FRAME);
+  expect(keys.size).toBe(0);
+});
+
 test("letting go of everything happens at once", () => {
   input.keyDown(press("ArrowLeft"), 0);
   input.keyDown(press("KeyP", "p"), 0);
