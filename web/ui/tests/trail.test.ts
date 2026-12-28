@@ -42,9 +42,13 @@ test("always knows the latest instructions, even when held up or interrupted", (
   machine.start(programs()[1]);
   machine.pause();
   const { c64 } = machine;
+  // Start a few lines before the video chip interrupts, partway down the screen.
+  const { registers } = c64.vic;
+  const line = registers[0x12] | ((registers[0x11] & 0x80) << 1);
+  while (c64.vic.line !== line - 10) c64.run(20);
   const seen = { heldUp: 0, interrupts: 0 };
   let [before, doing] = ["", 0];
-  for (let i = 0; i < 20_000; i++) {
+  for (let i = 0; i < 1_200; i++) {
     const ran = lastInstructions(machine, 4).map(({ address }) => address);
     expect(ran, `cycle ${i}`).toHaveLength(4);
     const isServicing = !!c64.cpu.current.servicing;
@@ -60,6 +64,6 @@ test("always knows the latest instructions, even when held up or interrupted", (
     c64.run(1);
     if (c64.recentCycles(1)[0].stalled) seen.heldUp++;
   }
-  expect(seen.heldUp).toBeGreaterThan(100);
+  expect(seen.heldUp).toBeGreaterThan(30);
   expect(seen.interrupts).toBeGreaterThan(0);
 });

@@ -344,22 +344,33 @@ test.describe("for everyone", () => {
         const [ACROSS, DOWN] = [4, 2];
         // The first canvas is the game's own picture.
         const canvases = [...document.querySelectorAll("canvas")].slice(1);
-        const small = Object.assign(document.createElement("canvas"), { width: ACROSS, height: DOWN });
-        const context = small.getContext("2d", { willReadFrequently: true })!;
-        context.imageSmoothingQuality = "high";
+        const copy = document.createElement("canvas");
+        const context = copy.getContext("2d", { willReadFrequently: true })!;
         const areas = canvases.flatMap(() => Array.from({ length: ACROSS * DOWN }, () => ({ from: -1, way: 0, turns: 0 })));
-        const linear = (part: number) => (part / 255) ** 2.2;
+        const linear = Float64Array.from({ length: 256 }, (_, part) => (part / 255) ** 2.2);
+        let looks = 0;
         const start = performance.now();
         while (performance.now() - start < SECONDS * 1000) {
           await new Promise(requestAnimationFrame);
+          looks++;
           canvases.forEach((canvas, index) => {
+            const { width, height } = canvas;
+            [copy.width, copy.height] = [width, height];
             context.fillStyle = getComputedStyle(canvas).backgroundColor;
-            context.fillRect(0, 0, ACROSS, DOWN);
-            context.drawImage(canvas, 0, 0, ACROSS, DOWN);
-            const { data } = context.getImageData(0, 0, ACROSS, DOWN);
+            context.fillRect(0, 0, width, height);
+            context.drawImage(canvas, 0, 0);
+            const { data } = context.getImageData(0, 0, width, height);
+            // Average every dot here. Shrinking the picture isn't the same, as
+            // Firefox then looks at only a few of them.
+            const lights = new Float64Array(ACROSS * DOWN);
+            for (let dot = 0; dot < width * height; dot++) {
+              const column = Math.floor(((dot % width) / width) * ACROSS);
+              const row = Math.floor((Math.floor(dot / width) / height) * DOWN);
+              const [red, green, blue] = [data[dot * 4], data[dot * 4 + 1], data[dot * 4 + 2]];
+              lights[row * ACROSS + column] += 0.2126 * linear[red] + 0.7152 * linear[green] + 0.0722 * linear[blue];
+            }
             for (let tile = 0; tile < ACROSS * DOWN; tile++) {
-              const [red, green, blue] = data.slice(tile * 4);
-              const light = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
+              const light = lights[tile] / ((width * height) / (ACROSS * DOWN));
               const area = areas[index * ACROSS * DOWN + tile];
               if (area.from < 0) area.from = light;
               // A tenth of full brightness is what counts as a change.
@@ -371,6 +382,8 @@ test.describe("for everyone", () => {
             }
           });
         }
+        // Too few looks could miss a flash.
+        if (looks < SECONDS * 20) throw new Error(`Looked only ${looks} times`);
         return areas.map(({ turns }) => turns / 2 / SECONDS);
       });
       expect(flashes.length).toBeGreaterThan(0);
