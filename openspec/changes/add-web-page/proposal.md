@@ -77,6 +77,8 @@ examples:
 > poke lives 9                and change it
 > hot | head 5                the five routines using the most time
 > regs | to-json              copy out the registers
+> watch lives                 stop at whatever takes a life
+> poke check_caught 60        put a return there: owls can't catch you
 ```
 
 It acts on the machine in the page, so a change made there shows in the panels
