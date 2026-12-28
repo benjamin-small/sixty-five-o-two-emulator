@@ -193,3 +193,48 @@ fn a_read_that_clears_the_interrupt_register_is_named() {
         }
     }
 }
+
+/// A timer that goes off while the video chip holds the processor up, before an
+/// instruction can begin. Nothing clears its sign, so there is one chance to
+/// see it change.
+#[test]
+fn a_chip_is_noticed_however_a_run_is_split() {
+    let mut ready = C64::new(open_roms());
+    ready.wait_for_prompt();
+    let waiting = |timer: u8, phase: u8| {
+        let mut c64 = ready.clone();
+        c64.cpu.flags.interrupt_disable = true;
+        c64.load(0xC000, &[0xEA, 0xEA, 0x4C, 0x00, 0xC0]).unwrap();
+        while c64.vic.line != 98 || c64.vic.cycle != 20 + phase {
+            c64.tick();
+        }
+        c64.cpu.jump_to(0xC000);
+        c64.bus_write(0xDC0D, 0x7F);
+        c64.bus_read(0xDC0D);
+        c64.bus_write(0xDC04, timer);
+        c64.bus_write(0xDC05, 0);
+        c64.bus_write(0xDC0E, 0x19); // Once
+        let mut debugger = Debugger::default();
+        debugger.add(Breakpoint::new(0xDC0D, When::Changed));
+        (c64, debugger)
+    };
+    // Each phase has the processor stop at another point in the loop.
+    for (phase, timer) in (0..7).flat_map(|phase| [70, 80, 90].map(|timer| (phase, timer))) {
+        let (mut c64, mut debugger) = waiting(timer, phase);
+        let whole = debugger.run(&mut c64, 1_000);
+        assert!(matches!(whole.1, Pause::Touched { .. }));
+        for size in [1, 2, 7] {
+            let (mut c64, mut debugger) = waiting(timer, phase);
+            let mut ran = 0;
+            let pause = loop {
+                let (more, pause) = debugger.run(&mut c64, size);
+                ran += more;
+                if pause != Pause::CycleLimit || ran > 1_000 {
+                    break pause;
+                }
+            };
+            let what = format!("timer {timer}, phase {phase}, {size} at a time");
+            assert_eq!((ran, pause), whole, "{what}");
+        }
+    }
+}

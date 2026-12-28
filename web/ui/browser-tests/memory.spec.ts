@@ -64,16 +64,19 @@ test("reaches both ends of memory, by scrolling and by keyboard", async ({ page 
   await press(page, "Pause");
   const list = code(page).getByRole("listbox");
   await list.evaluate((list) => (list.scrollTop = list.scrollHeight));
+  // The last row starts somewhere in the last eight bytes. Its text isn't enough
+  // to know it by, as the same byte is in other rows too.
+  const start = () => lines(page).last().getAttribute("data-line").then(Number);
+  await expect.poll(start).toBeGreaterThan(0xfff7);
+  const end = String(await start());
   const last = await page.evaluate(() => window.c64.peek(0xffff).toString(16).toUpperCase().padStart(2, "0"));
   await expect(lines(page).last()).toContainText(last);
-  const start = Number(await lines(page).last().getAttribute("data-line"));
-  expect(start).toBeGreaterThan(0xfff7);
   await expect(lines(page).last()).toBeInViewport({ ratio: 0.9 });
   await list.focus();
   await page.keyboard.press("Home");
   await expect(chosen(page)).toHaveAttribute("data-line", "0");
   await page.keyboard.press("End");
-  await expect(chosen(page)).toHaveAttribute("data-line", String(start));
+  await expect(chosen(page)).toHaveAttribute("data-line", end);
   await expect(chosen(page)).toBeInViewport({ ratio: 0.9 });
 });
 

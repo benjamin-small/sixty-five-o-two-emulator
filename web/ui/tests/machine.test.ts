@@ -668,3 +668,18 @@ test("typing works at once after going back from the browser's own console", () 
   pass(0.4);
   expect(machine.c64.text().join("")).toContain("X");
 });
+
+test("a key held in the past doesn't stick during a long step either", () => {
+  pass(0.5);
+  machine.input.push("left", machine.c64.cpu.cycles);
+  pass(0.1);
+  machine.input.letGo("left", machine.c64.cpu.cycles);
+  pass(0.1);
+  while (!machine.c64.joystick2.left) expect(machine.back(200)).toBe(200);
+  // Nothing ever runs here.
+  machine.runTo(0xc000);
+  expect(machine.goal).not.toBeNull();
+  expect(machine.running).toBe(true);
+  expect(machine.c64.joystick2.left).toBe(false);
+  expect(machine.c64.goal).not.toBeNull();
+});

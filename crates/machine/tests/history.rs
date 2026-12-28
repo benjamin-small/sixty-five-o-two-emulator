@@ -287,3 +287,28 @@ fn a_paused_processor_has_no_extra_places_to_stop() {
     assert_eq!(bench.back(1), 1);
     assert_eq!(bench.machine.cpu.next_instruction(), Some(0x0600));
 }
+
+#[test]
+fn a_jump_out_of_a_held_up_instruction_is_a_place_to_go_back_to() {
+    for reset in [false, true] {
+        for cycles in [0, 3] {
+            let mut bench = Bench::new();
+            bench.step();
+            bench.run(cycles); // Partway through the JSR, or before it
+            bench.machine.cpu.rdy = false;
+            bench.history.changed();
+            bench.run(2);
+            if reset {
+                bench.machine.reset();
+            } else {
+                bench.machine.cpu.jump_to(0x0607);
+            }
+            bench.machine.cpu.rdy = true;
+            bench.history.changed();
+            let jumped = bench.state();
+            bench.step();
+            assert_eq!(bench.back(1), 1);
+            assert_eq!(bench.state(), jumped, "{reset} after {cycles}");
+        }
+    }
+}

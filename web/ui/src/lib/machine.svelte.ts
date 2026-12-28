@@ -322,12 +322,16 @@ export class Machine {
     this.running = !this.lockedUp;
     if (!this.running) return;
     this.stop = null;
-    if (this.#hasOldKeys) {
-      this.c64.releaseAllKeys();
-      this.c64.change({ joystick2: { up: false, down: false, left: false, right: false, fire: false } });
-      this.input.pressAgain();
-      this.#hasOldKeys = false;
-    }
+    this.#dropOldKeys();
+  }
+
+  /** Before running on for long, swap keys from the past for those held now. */
+  #dropOldKeys(): void {
+    if (!this.#hasOldKeys) return;
+    this.c64.releaseAllKeys();
+    this.c64.change({ joystick2: { up: false, down: false, left: false, right: false, fire: false } });
+    this.input.pressAgain();
+    this.#hasOldKeys = false;
   }
 
   /**
@@ -419,6 +423,7 @@ export class Machine {
         this.#clock.restart();
         this.#ahead = 0;
         this.running = true;
+        this.#dropOldKeys();
         break;
       }
     }

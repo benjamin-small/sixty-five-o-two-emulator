@@ -206,6 +206,8 @@ pub struct Debugger {
     doing: Doing,
     /// The cycle count and stack pointer when it last stopped running.
     left_at: (u64, u8),
+    /// Whether it stopped between two instructions.
+    left_between: bool,
     /// What the instruction in progress has done to flagged bytes.
     touches: Vec<(When, Touch, bool)>,
 }
@@ -262,6 +264,7 @@ impl Debugger {
         let result = self.run_prepared(machine, max_cycles);
         let cpu = machine.cpu();
         self.left_at = (cpu.cycles, cpu.sp);
+        self.left_between = cpu.is_between_instructions();
         result
     }
 
@@ -305,6 +308,9 @@ impl Debugger {
                 self.doing = Doing::now(machine);
             }
             if let Some(pause) = pause {
+                if !ended {
+                    self.note_changes(machine, false, None);
+                }
                 self.goal = None;
                 return (ran, pause);
             }
@@ -430,7 +436,11 @@ impl Debugger {
         // Partway through one, it is the one we know, unless someone else has
         // run the machine since.
         if cpu.is_between_instructions() {
-            self.touches.clear();
+            // While the processor is held up there, chips can still have done
+            // something that nobody has heard of yet.
+            if !self.left_between || left_at != cpu.cycles {
+                self.touches.clear();
+            }
             self.doing = Doing::now(machine);
         } else if left_at != cpu.cycles {
             self.doing = Doing::now(machine);

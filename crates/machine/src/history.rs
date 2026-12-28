@@ -3,6 +3,8 @@
 use alloc::collections::VecDeque;
 use core::mem::{swap, take};
 
+use emu6502_cpu::{Interrupt, Stage};
+
 use crate::debugger::Trail;
 use crate::{Call, Debugger, Machine, Pause};
 
@@ -60,12 +62,18 @@ impl<M: Machine> Moment<M> {
         self.machine.cpu().cycles
     }
 
-    /// Whether a step could have ended at this very moment. Between two
-    /// instructions it couldn't if the processor was already being held up.
+    /// Whether an instruction begins at this very moment. Between two of them
+    /// it doesn't if the processor is already being held up there.
     fn is_start(&self) -> bool {
+        let cpu = self.machine.cpu();
         let activity = self.machine.activity();
         let last = activity.recent.back().filter(|_| activity.enabled);
-        self.machine.cpu().is_between_instructions() && last.is_none_or(|last| !last.stalled)
+        // If someone made it jump or reset, it was held up somewhere else.
+        let is_waiting = last.is_some_and(|last| {
+            last.stalled && last.stage == Stage::FetchOpcode && last.address == cpu.pc
+        });
+        let resets = cpu.current.servicing == Some(Interrupt::Reset);
+        cpu.is_between_instructions() && (resets || !is_waiting)
     }
 }
 
