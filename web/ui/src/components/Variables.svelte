@@ -17,7 +17,8 @@
   let list: HTMLUListElement;
   let box: HTMLInputElement;
   let wanted = $state("");
-  let editing: number | null = $state(null);
+  /** The byte being changed, and in which row, as a byte can be in two. */
+  let editing: string | null = $state(null);
 
   const added: Variable[] = $derived(
     page.watched.map((address) => ({
@@ -49,14 +50,17 @@
     machine.steady;
     const { c64, heat, breakpoints } = machine;
     return shown.map(({ address, name, size, own }) => {
+      const id = `${own ? "own" : "named"}-${address}-${name}`;
       const pause = breakpoints.find((it) => isSame(it, change(address, size)));
       const count = Math.min(size, MOST, 0x10000 - address);
       return {
+        id,
         address,
         name,
         size,
         own,
         bytes: Array.from(c64.peekRange(address, count), (value, index) => ({
+          id: `${id}-${index}`,
           address: address + index,
           value: hex2(value),
           written: heat.writes[address + index] > LIT,
@@ -81,15 +85,15 @@
     box.focus();
   }
 
-  function edit(address: number) {
+  function edit(id: string) {
     machine.pause();
-    editing = address;
+    editing = id;
   }
 
-  async function finish(address: number, byKey: boolean) {
+  async function finish(id: string, byKey: boolean) {
     editing = null;
     await tick();
-    if (byKey) list.querySelector<HTMLElement>(`[data-value="${address}"]`)?.focus();
+    if (byKey) list.querySelector<HTMLElement>(`[data-value="${id}"]`)?.focus();
   }
 </script>
 
@@ -118,26 +122,26 @@
     {/if}
   </form>
   <ul class="scrolls" bind:this={list}>
-    {#each rows as { address, name, size, own, bytes, stop } (`${own} ${address} ${name}`)}
+    {#each rows as { id, address, name, size, own, bytes, stop } (id)}
       <li>
         <button class="name" title="Show it in memory" onclick={() => page.showByte(address)}>{name}</button>
         <span class="address">{hex4(address)}</span>
         <span class="values">
-          {#each bytes as { address, value, written } (address)}
-            {#if editing === address}
+          {#each bytes as { id, address, value, written } (id)}
+            {#if editing === id}
               <HexInput
                 label="New value for {hex4(address)}"
                 digits={2}
                 {value}
                 onset={(number) => machine.setByte(address, number)}
-                onclose={(byKey) => finish(address, byKey)}
+                onclose={(byKey) => finish(id, byKey)}
               />
             {:else}
               <button
                 class={["value", { written }]}
-                data-value={address}
+                data-value={id}
                 aria-label="{name}, {hex4(address)}, is {value}. Change it"
-                onclick={() => edit(address)}>{value}</button>
+                onclick={() => edit(id)}>{value}</button>
             {/if}
           {/each}
           {#if size > bytes.length}<span class="address" title="{size} bytes in all">…</span>{/if}

@@ -150,6 +150,21 @@ test("changing a variable by name changes the game", async ({ page }) => {
   await expect(page.locator('[data-address="000F"]')).toHaveAttribute("aria-selected", "true");
 });
 
+test("a byte listed twice opens one box, where it was clicked", async ({ page }) => {
+  await openTurnipPatrol(page, "inside");
+  // The second byte of the score, on its own
+  const box = variables(page).getByRole("searchbox");
+  await box.fill("000b");
+  await page.keyboard.press("Enter");
+  const own = variables(page).getByRole("listitem").first();
+  await own.getByRole("button", { name: /^000B, 000B, is/ }).click();
+  await expect(variables(page).getByRole("textbox", { name: "New value for 000B" })).toHaveCount(1);
+  await page.keyboard.type("42");
+  await page.keyboard.press("Enter");
+  expect(await page.evaluate(() => window.c64.peek(0x0b))).toBe(0x42);
+  await expect(own.getByRole("button", { name: "000B, 000B, is 42. Change it" })).toBeFocused();
+});
+
 test("pauses when a variable changes, with one click", async ({ page }) => {
   await openTurnipPatrol(page, "split");
   await page.getByRole("tab", { name: "Variables" }).click();

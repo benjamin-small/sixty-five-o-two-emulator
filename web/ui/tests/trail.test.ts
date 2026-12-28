@@ -36,3 +36,30 @@ test("names interrupts", () => {
   for (let i = 0; i < 100_000 && machine.c64.calls.at(-1)?.kind !== "irq"; i++) machine.c64.stepInstruction();
   expect(howItGotHere(machine)[1].what).toMatch(/^was interrupted at [0-9A-F]{4}$/);
 });
+
+test("always knows the latest instructions, even when held up or interrupted", () => {
+  const machine = new Machine();
+  machine.start(programs()[1]);
+  machine.pause();
+  const { c64 } = machine;
+  const seen = { heldUp: 0, interrupts: 0 };
+  let [before, doing] = ["", 0];
+  for (let i = 0; i < 20_000; i++) {
+    const ran = lastInstructions(machine, 4).map(({ address }) => address);
+    expect(ran, `cycle ${i}`).toHaveLength(4);
+    const isServicing = !!c64.cpu.current.servicing;
+    // The one in progress joins the list only when it is done.
+    if (isServicing && doing) {
+      expect(ran.at(-1)).toBe(doing);
+      seen.interrupts++;
+    }
+    if (c64.nextInstruction() !== undefined) before = ran.join();
+    else if (!isServicing && before) expect(ran.join()).toBe(before);
+    if (isServicing) before = "";
+    doing = c64.nextInstruction() === undefined && !isServicing ? c64.currentInstruction() : 0;
+    c64.run(1);
+    if (c64.recentCycles(1)[0].stalled) seen.heldUp++;
+  }
+  expect(seen.heldUp).toBeGreaterThan(100);
+  expect(seen.interrupts).toBeGreaterThan(0);
+});

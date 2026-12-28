@@ -30,15 +30,19 @@ export function howItGotHere({ c64, names }: Machine): Step[] {
   ];
 }
 
-/** Enough of the latest cycles for this many instructions, of 7 at most. */
-const MOST_CYCLES = 7;
+/**
+ * How many cycles to look back through, which is all there are. An instruction
+ * takes 8 at most, but the video chip can hold it up for another 43.
+ */
+const LOOK_BACK = 256;
 
 /** The latest instructions that ran, last one last. */
 export function lastInstructions({ c64, names }: Machine, count: number): ListingLine[] {
-  const starts = c64.recentCycles(MOST_CYCLES * (count + 1)).filter((it) => it.is_opcode_fetch && !it.stalled);
+  const starts = c64.recentCycles(LOOK_BACK).filter((it) => it.is_opcode_fetch);
   // The one in progress hasn't run yet.
   if (isPartway(c64)) starts.pop();
   return starts.slice(-count).map(({ address }) => named(c64.disassemble(address, 1)[0], names));
 }
 
-const isPartway = (c64: C64) => c64.nextInstruction() === undefined;
+/** Whether an instruction has begun but not finished. An interrupt isn't one. */
+const isPartway = (c64: C64) => c64.nextInstruction() === undefined && !c64.cpu.current.servicing;
