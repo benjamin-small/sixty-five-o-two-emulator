@@ -154,7 +154,7 @@
             oninput={(event) => move(event, 255, (y) => machine.setVideoRegister(chosen * 2 + 1, y))}
             onblur={restore(now.registers[chosen * 2 + 1])} /></label>
           <label>Color
-            <select class="small" value={now.registers[OWN_COLORS + chosen] & 0x0f}
+            <select class="small" aria-label="Color" value={now.registers[OWN_COLORS + chosen] & 0x0f}
               onchange={(event) => machine.setVideoRegister(OWN_COLORS + chosen, Number(event.currentTarget.value))}>
               {#each COLORS as name, color (color)}<option value={color}>{name}</option>{/each}
             </select>
@@ -243,6 +243,10 @@
 
   /* In a narrow column, one row leaves room for the rest. */
   @container (max-width: 34rem) {
+    :global(.wide) .sides {
+      min-height: 6.75rem;
+    }
+
     :global(.wide) .sprites {
       grid-template-columns: repeat(8, minmax(0, 1fr));
       gap: 0.125rem;

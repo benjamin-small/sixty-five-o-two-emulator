@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { open, mazeBegins, openBasic, playBegins, text, variable } from "./helpers";
+import { open, mazeBegins, openBasic, openBusy, playBegins, text, variable } from "./helpers";
 
 test("fits a phone, and a game can be started and played by touch", async ({ page }) => {
   await open(page);
@@ -89,6 +89,29 @@ for (const view of ["split", "inside"] as const) {
     expect(tops).toEqual([...tops].sort((one, other) => one - other));
   });
 }
+
+test("Sprites and Line fit, and work by touch", async ({ page }) => {
+  await open(page, "inside");
+  await openBusy(page);
+  const width = () => page.evaluate(() => document.documentElement.scrollWidth);
+  await page.getByRole("tab", { name: "Sprites" }).tap();
+  const sprite = page.getByRole("button", { name: /^Sprite 5,/ });
+  await sprite.tap();
+  await expect(sprite).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".outline").first()).toBeVisible();
+  expect(await width()).toBe(375);
+
+  await page.getByRole("tab", { name: "Line", exact: true }).tap();
+  const strip = page.getByRole("slider", { name: "Cycle of the line" });
+  await strip.scrollIntoViewIfNeeded();
+  const box = (await strip.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(375);
+  await page.touchscreen.tap(box.x + (box.width * 19.5) / 63, box.y + box.height / 2);
+  await expect(page.getByRole("region", { name: "Line", exact: true })).toContainText("cycle 20 of 63");
+  await page.getByRole("button", { name: "The cycle after" }).tap();
+  await expect(strip).toHaveAttribute("aria-valuenow", "21");
+  expect(await width()).toBe(375);
+});
 
 test("a phone on its side has the controls beside the screen", async ({ page }) => {
   await page.setViewportSize({ width: 812, height: 375 });

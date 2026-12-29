@@ -129,14 +129,14 @@
   }
 
   :global(.wide) .scrolls {
-    min-height: calc(2 * var(--row));
+    min-height: calc(1.5 * var(--row));
   }
 
   .chart {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     gap: 0 0.5rem;
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.25rem;
     font-size: 0.75rem;
     line-height: 1.25rem;
   }
