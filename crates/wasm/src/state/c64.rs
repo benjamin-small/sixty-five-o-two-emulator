@@ -1,8 +1,8 @@
 //! The parts of the C64.
 
 use emu6502_c64::{
-    Cell, Cia, Clock, Joystick, Key, Keyboard, ProcessorPort, Roms, Sid, Time, Timer, Unsupported,
-    Vic, C64, HEIGHT, WIDTH,
+    Cell, Cia, Clock, Joystick, Key, Keyboard, ProcessorPort, Roms, Sid, Sprite, Time, Timer,
+    Unsupported, Vic, C64, HEIGHT, WIDTH,
 };
 
 use super::*;
@@ -79,8 +79,14 @@ struct VicState {
     border: bool,
     vertical_border: bool,
     bottom_reached: bool,
+    #[serde(with = "sprites")]
+    sprites: [Sprite; 8],
+    missed_byte: Option<(u8, u8)>,
+    touched_sprites: u8,
+    touched_picture: u8,
     #[serde(with = "serde_bytes")]
     last_registers: [u8; 64],
+    refresh: u8,
     last_read: u8,
     #[serde(with = "picture")]
     picture: Vec<u8>,
@@ -92,6 +98,25 @@ struct CellState {
     pixels: u8,
     character: u8,
     color: u8,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Sprite")]
+struct SpriteState {
+    fetching: bool,
+    showing: bool,
+    row_start: u8,
+    position: u8,
+    next_row: bool,
+    pointer: u8,
+    fetched: [u8; 3],
+    pixels: u32,
+    pixels_left: u8,
+    drawing: bool,
+    held: bool,
+    color_bits: u8,
+    second_of_wide: bool,
+    second_of_pair: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -191,7 +216,6 @@ struct RomFiles {
 #[derive(Serialize, Deserialize)]
 #[serde(remote = "Unsupported")]
 struct UnsupportedState {
-    sprites: bool,
     sound: bool,
 }
 
@@ -258,5 +282,21 @@ mod fetched {
     pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<[Option<Cell>; 2], D::Error> {
         let cells = <[Option<Wrapped>; 2]>::deserialize(from)?;
         Ok(cells.map(|cell| cell.map(|wrapped| wrapped.0)))
+    }
+}
+
+/// All eight sprites.
+mod sprites {
+    use super::*;
+
+    #[derive(Serialize, Deserialize)]
+    struct Wrapped(#[serde(with = "SpriteState")] Sprite);
+
+    pub fn serialize<S: Serializer>(sprites: &[Sprite; 8], to: S) -> Result<S::Ok, S::Error> {
+        sprites.map(Wrapped).serialize(to)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<[Sprite; 8], D::Error> {
+        Ok(<[Wrapped; 8]>::deserialize(from)?.map(|wrapped| wrapped.0))
     }
 }

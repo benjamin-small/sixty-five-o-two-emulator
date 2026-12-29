@@ -48,6 +48,6 @@ macro_rules! pictures {
 }
 
 pictures! {
-    bitmap blank borders extended forced halfway interrupt midline modes multicolor recolored rows
-    scroll stripes text
+    bitmap blank borders edges extended forced halfway interrupt midline modes multicolor recolored
+    rows scroll slowed sprites stripes text
 }

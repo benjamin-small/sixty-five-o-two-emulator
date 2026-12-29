@@ -17,17 +17,17 @@ documents it makes out of date.
 
 ## 2. Sprites
 
-- [ ] 2.1 Sprites' counters, and the cycles they take, against the cycle-taking test and
+- [x] 2.1 Sprites' counters, and the cycles they take, against the cycle-taking test and
       stripes of our own
-- [ ] 2.2 Drawing: sizes, colors, order and reuse, against new pictures from VICE
-- [ ] 2.3 Touches and their interrupts, against the ten touch programs. Looking doesn't
+- [x] 2.2 Drawing: sizes, colors, order and reuse, against new pictures from VICE
+- [x] 2.3 Touches and their interrupts, against the ten touch programs. Looking doesn't
       clear them, and the debugger knows that reading does
-- [ ] 2.4 Changes partway along a line, against VICE's programs. At least 121 of the 157 match
-- [ ] 2.5 Every new field in JavaScript, read and changed by the API tests
-- [ ] 2.6 Stop reporting sprites as missing, use the new words about sound, and correct the
+- [x] 2.4 Changes partway along a line, against VICE's programs. At least 121 of the 157 match
+- [x] 2.5 Every new field in JavaScript, read and changed by the API tests
+- [x] 2.6 Stop reporting sprites as missing, use the new words about sound, and correct the
       scenarios in `add-c64-core` and `add-web-page`. A page test covers a program with
       sprites and one with sound
-- [ ] 2.7 Measure speed as in the design, and add the worst case to the page's speed tests
+- [x] 2.7 Measure speed as in the design, and add the worst case to the page's speed tests
 - [ ] 2.8 Try it: a person loads C64 games of their own and notes which work
 
 ## 3. Seeing it

@@ -56,6 +56,7 @@ and tricks must be exact. What may stay different, listed in `docs/testing.md`:
 
 The rest of the prototype's 36 differences are to be fixed, or listed with a reason. Most
 are at the very edge of a line. The finished work must match at least as many as it did.
+With sprites built, 144 of the 157 match, and the 13 that don't are of the first two kinds.
 
 ### Mistakes in what we have now
 
@@ -79,6 +80,22 @@ program clears those by reading them, so looking uses `peek`, which doesn't.
 When a change to a sprite's register shows was measured, as nobody has written it down:
 color from the second of the 8 pixels, width and priority from the seventh, multicolor
 from the eighth, and position on the next cycle.
+
+The edge of the line, where the chip is busy fetching a sprite it may also be drawing,
+was measured too, from VICE's programs and a record made on a real C64 that comes with
+one of them. From place 355 the first sprite stays at the same dot, from 362 it isn't
+drawn, and from 367 it can be drawn again with its new row. For each of the others it is
+16 further on.
+
+Three more things turned out to matter, and are in the state as well:
+
+- **`vic.missed_byte`.** The chip goes through the motions of fetching sprites that aren't
+  shown. If a program then has one start at the very end of a line, one line of it is
+  whatever the chip read, which can be what the processor was reading.
+- **`vic.refresh`.** The chip reads five places on each line only so that memory doesn't
+  forget them. Programs can see that by reading an address where nothing is connected.
+- **An opened top or bottom border keeps the colors of the last character** the chip
+  drew, and only its dots are empty.
 
 ### Two records for people to look at
 
@@ -151,6 +168,8 @@ lesson it teaches now.
   picture it drew counts as right. Our test types `RUN` as VICE does, and tries a few
   starting times too. The prototype's comparison used one run, so its 49 and 121 are a
   little low: by the finished rules, the code before this change matches 51.
+- **VICE shows a line only once it is finished.** So if a program ends partway along one,
+  the test compares that line with the picture before.
 - **Lorenz's suite doesn't help.** It has no programs for sprites or pictures. It must
   still pass, as sprites change the processor's timing.
 
@@ -166,7 +185,7 @@ open on Turnip Patrol.
 
 - **Speed.** Looking at every sprite for every pixel was too slow. Handling one sprite at
   a time, and skipping those that can't show, was enough. The worst case joins the page's
-  speed tests.
+  speed tests. As built, it runs at 8.5 times real speed, and 18 times without sprites.
 - **No commercial game was tried,** as we don't download them. That the tests stand in for
   real games is an assumption. A person should try their own.
 - **VICE could be wrong.** Some of its programs say which real C64s they were checked on.

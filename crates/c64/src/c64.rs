@@ -43,8 +43,6 @@ impl Sid {
 /// back to false to forget it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Unsupported {
-    /// It turned on a sprite.
-    pub sprites: bool,
     /// It started a note.
     pub sound: bool,
 }
@@ -52,9 +50,7 @@ pub struct Unsupported {
 impl Unsupported {
     /// The names of what was used, for showing to people.
     pub fn names(&self) -> impl Iterator<Item = &'static str> {
-        [(self.sprites, "sprites"), (self.sound, "sound")]
-            .into_iter()
-            .filter_map(|(used, name)| used.then_some(name))
+        self.sound.then_some("sound").into_iter()
     }
 }
 
@@ -177,6 +173,7 @@ impl Bus for C64 {
         let register = address as u8;
         if self.is_chip(address) {
             match address & 0x0F00 {
+                0x0000..=0x0300 => return self.vic.read(register),
                 0x0C00 => {
                     let (a, b) = self.keyboard_pins();
                     return self.cia1.read(register, a, b);
@@ -202,10 +199,7 @@ impl Bus for C64 {
             self.ram[address as usize] = value;
         } else {
             match address & 0x0F00 {
-                0x0000..=0x0300 => {
-                    self.vic.write(register, value);
-                    self.unsupported.sprites |= register & 0x3F == 0x15 && value != 0;
-                }
+                0x0000..=0x0300 => self.vic.write(register, value),
                 0x0400..=0x0700 => {
                     self.sid.registers[register as usize & 0x1F] = value;
                     self.unsupported.sound |= Sid::starts_note(register, value);
@@ -270,7 +264,8 @@ impl Machine for C64 {
             cpu.tick(self)
         };
         self.cpu = cpu;
-        self.vic.overhear(cycle.value);
+        let own_register = cycle.address & 0x0C00 == 0 && self.is_chip(cycle.address);
+        self.vic.overhear(cycle.value, own_register);
         self.activity.record(cycle);
         cycle
     }
@@ -309,20 +304,33 @@ impl Machine for C64 {
     }
 
     /// The line being drawn and the timers' counts change on their own. Writing
-    /// there sets which line to interrupt at, or what to count from.
+    /// there sets which line to interrupt at, or what to count from. Writing over
+    /// what sprites have touched does nothing.
     fn shows_writes(&self, address: u16) -> bool {
         let shows_something_else = match address {
-            0xD000..=0xD3FF => address & 0x3F == 0x12,
+            0xD000..=0xD3FF => matches!(address & 0x3F, 0x12 | 0x1E | 0x1F),
             0xDC00..=0xDDFF => matches!(address & 0x0F, 0x4..=0x7),
             _ => false,
         };
         !(shows_something_else && self.is_chip(address))
     }
 
+    /// Reading what sprites have touched clears it, and each of those two
+    /// registers shows in 16 places.
+    ///
     /// Reading a timer chip's interrupt register clears it. Its clock's hours
-    /// hold the time still for reading, and its tenths let it go again. Each
-    /// register shows in 16 places.
+    /// hold the time still for reading, and its tenths let it go again. Those
+    /// also show in 16 places.
     fn read_changes(&self, read: u16, shown: u16) -> bool {
+        let both_video_chip = [read, shown]
+            .iter()
+            .all(|at| (0xD000..=0xD3FF).contains(at));
+        if both_video_chip {
+            let (read_register, shown_register) = (read & 0x3F, shown & 0x3F);
+            return matches!(read_register, 0x1E | 0x1F)
+                && read_register == shown_register
+                && self.is_chip(read);
+        }
         let same_timer_chip = matches!(read, 0xDC00..=0xDDFF) && read & 0xFF00 == shown & 0xFF00;
         same_timer_chip
             && matches!(

@@ -253,16 +253,18 @@ fn other_programs_start_where_they_load() {
 
 #[test]
 fn unsupported_hardware_is_noted() {
-    // Turn a sprite on, then INC $02 forever
-    let mut c64 = with_code(&[0xA9, 1, 0x8D, 0x15, 0xD0, 0xE6, 2, 0x4C, 5, 0x10]);
-    assert_eq!(c64.unsupported.names().count(), 0);
+    // Turn a sprite on, start a note, then INC $02 forever
+    let code = [
+        0xA9, 0x11, 0x8D, 0x15, 0xD0, 0x8D, 0x04, 0xD4, 0xE6, 2, 0x4C, 8, 0x10,
+    ];
+    let mut c64 = with_code(&code);
+    c64.run_cycles(8);
+    assert_eq!(c64.peek(0xD015), 0x11);
+    assert_eq!(c64.unsupported.names().count(), 0, "sprites are drawn");
     c64.run_cycles(1_000);
-    assert!(c64.unsupported.sprites);
-    assert_eq!(c64.unsupported.names().collect::<Vec<_>>(), ["sprites"]);
-    assert!(c64.ram[2] > 10, "it keeps running");
-
-    c64.bus_write(0xD404, 0x11);
     assert!(c64.unsupported.sound);
+    assert_eq!(c64.unsupported.names().collect::<Vec<_>>(), ["sound"]);
+    assert!(c64.ram[2] > 10, "it keeps running");
 }
 
 #[test]

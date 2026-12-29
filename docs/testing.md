@@ -36,13 +36,17 @@ cargo llvm-cov --workspace --summary-only
   of the data mistaken for code.
 - **The C64's memory, timers, keyboard, joysticks and start-up**, with small
   machine code programs and the bundled ROMs.
-- **The C64's picture, pixel by pixel.** Fifteen small programs in
+- **The C64's picture, pixel by pixel.** Eighteen small programs in
   [`crates/c64/tests/video`](../crates/c64/tests/video) must match the pictures
   the [VICE](https://vice-emu.sourceforge.io/) emulator draws for them. They
   cover every text and bitmap mode, scrolling, borders and how programs open them,
-  rows of characters forced on any line, and changes made partway across a line.
-  Two of them change colors as fast as they can, which shows to the cycle when the
+  rows of characters forced on any line, changes made partway across a line, and
+  sprites of every size, order and place, used several times down the screen.
+  Three of them change colors as fast as they can, which shows to the cycle when the
   processor is paused.
+- **The C64's sprites**, also without VICE: how many cycles each group of them takes
+  from the processor, what they cover, what they touch and the interrupts that gives,
+  and that looking at what has touched doesn't clear it, while a program's read does.
 - **The NES**, with small programs: memory, controllers, copying sprites, the sound
   chip's timing, and its state changed to anything at all without breaking it.
 - **Every kind of cartridge**: which bank each write puts where, on all six boards,
@@ -137,18 +141,21 @@ cargo test --release -p emu6502-nes --test suites -- --ignored
   the test puts stand-ins at those addresses in its own copy of the Open ROMs.
   We leave out the programs for newer chips and other machines, and the ones
   that test single instructions, which SingleStepTests already covers.
-- **VICE's test programs for the C64's video chip:** 83 of the 157 that can run here
+- **VICE's test programs for the C64's video chip:** 144 of the 157 that can run here
   match what VICE does with them. They have no license, so they are downloaded and never
   committed. Some report a result. For the rest we compare the picture with a checksum
   of the one VICE draws, in
   [`programs.txt`](../crates/c64/tests/vice/programs.txt). VICE takes a slightly
   different time to start a program each time, and a few then draw something else, so
-  those have several checksums. The other 74 are listed in
+  those have several checksums. VICE also shows a line only once it is finished, so
+  if a program ends partway along one, we compare that line with the picture before. The
+  other 13 are listed in
   [the test](../crates/c64/tests/vice.rs), which also fails if one of them starts to
   match:
-  - 61 use sprites, which aren't emulated yet.
-  - 1 checks what the chip reads while it isn't drawing, which includes sprites.
-  - 7 use the light pen, which we don't have.
+  - 8 use the light pen, which we don't have. Four test it, and four use it to find out
+    where the beam is, so what they draw is in the wrong place: by 146 pixels in the one
+    about sprites, and 19,000 or more in the others. With a rough light pen, tried once and
+    not kept, six of the eight matched.
   - 4 change mode partway through a character, and differ by 4 pixels, or 174 in the one
     that does it all over the screen.
   - 1 changes where characters come from partway through one, and differs by 531 pixels.
@@ -175,12 +182,17 @@ Apple silicon Mac:
 | Native | 184 times a real C64 | 208 times |
 | WebAssembly, in Node.js | 106 times | 158 times |
 
-That is the flat machine. The whole C64, which also runs its chips and draws:
+That is the flat machine. The whole C64, which also runs its chips and draws, on
+2026-12-29 while the computer was busy with other work:
 
 | Build | Recording activity | Not recording |
 |---|---|---|
-| Native | 31 times a real C64 | 32 times |
-| WebAssembly, in Node.js | 25 times | 26 times |
+| Native, at the BASIC prompt | 27 times a real C64 | 27 times |
+| WebAssembly, in Node.js, Pellet Eater | 18 times | 18 times |
+| The same, with a bitmap and 3 sprites on almost every line | 11.5 times | 12 times |
+| The same with all 8, the most it can be asked to draw | 8.5 times | 8.5 times |
+
+The page's speed tests include that last one, on a processor slowed four times.
 
 The WebAssembly figures come from a throwaway harness. For the native ones:
 

@@ -88,7 +88,7 @@ test("the type definitions list every field", () => {
     CpuState: cpu, FlagsState: cpu.flags, CurrentState: cpu.current, OpcodeState: cpu.current.opcode,
     PortState: port, VicState: vic, CellState: vic.drawing, SidState: sid,
     CiaState: cia1, TimerState: cia1.timer_a, ClockState: cia1.clock, TimeState: cia1.clock.time,
-    KeyboardState: keyboard, JoystickState: joystick1, RomFiles: roms,
+    SpriteState: vic.sprites[0], KeyboardState: keyboard, JoystickState: joystick1, RomFiles: roms,
     UnsupportedState: unsupported, ActivityState: activity, BusCycle: cycle,
     Line: c64.disassemble(0xc000, 1)[0],
     C64State: Object.fromEntries(PARTS.map((name) => [name, true])),
@@ -565,11 +565,74 @@ test("finds the key for a character", () => {
 });
 
 test("says which missing hardware a program used", () => {
-  const c64 = running(0xa9, 0x01, 0x8d, 0x15, 0xd0); // turns on a sprite
+  const c64 = running(0xa9, 0x11, 0x8d, 0x15, 0xd0, 0x8d, 0x04, 0xd4); // sprites, then a note
+  c64.run(7);
+  assert.equal(c64.peek(0xd015), 0x11);
   assert.deepEqual(c64.missingHardware(), []);
   c64.run(20);
-  assert.deepEqual(c64.missingHardware(), ["sprites"]);
-  assert.equal(c64.unsupported.sprites, true);
+  assert.deepEqual(c64.missingHardware(), ["sound"]);
+  assert.deepEqual(c64.unsupported, { sound: true });
+});
+
+/** A C64 with two solid sprites on top of each other, in white and red. */
+function withSprites() {
+  const c64 = running(0x4c, 0x00, 0xc0); // JMP to itself
+  c64.busWrite(0xdd00, 3); // the first 16K, once these two bits are set to write
+  c64.busWrite(0xdd02, 3);
+  c64.busWrite(0xd011, 0x1b); // the screen on, and at $0400
+  c64.busWrite(0xd018, 0x14);
+  c64.writeRam(0x3c00, new Uint8Array(64).fill(0xff));
+  c64.writeRam(0x07f8, new Uint8Array(8).fill(0xf0));
+  c64.writeRam(0x0400, new Uint8Array(1000).fill(32));
+  for (const [sprite, color] of [[0, 1], [1, 2]]) {
+    c64.busWrite(0xd000 + sprite * 2, 100);
+    c64.busWrite(0xd001 + sprite * 2, 100);
+    c64.busWrite(0xd027 + sprite, color);
+  }
+  c64.busWrite(0xd015, 0b11);
+  for (let frame = 0; frame < 3; frame++) c64.runFrame();
+  return c64;
+}
+
+/** The color of the dot a sprite's own way of counting puts at x, y. */
+const dot = (c64, x, y) => c64.vic.picture[(y + 1 - 16) * c64.width + x + 8];
+
+test("draws sprites, and says what they are up to", () => {
+  const c64 = withSprites();
+  assert.equal(dot(c64, 100, 100), 1);
+  assert.equal(c64.vic.sprites.length, 8);
+  // Line 105 is well into them. By its last cycle it has the row for the next.
+  while (c64.vic.line !== 105 || c64.vic.cycle !== 63) c64.tick();
+  const [first, , third] = c64.vic.sprites;
+  assert.deepEqual([first.fetching, first.showing, first.pointer], [true, true, 0xf0]);
+  assert.deepEqual([first.row_start, first.position, [...first.fetched]], [15, 18, [255, 255, 255]]);
+  assert.deepEqual([third.fetching, third.showing], [false, false]);
+});
+
+test("changes one field of one sprite", () => {
+  const c64 = withSprites();
+  while (c64.vic.line !== 105 || c64.vic.cycle !== 20) c64.tick();
+  const { sprites } = c64.vic;
+  sprites[0].pixels = 0;
+  sprites[0].pixels_left = 0;
+  c64.change({ vic: { sprites } });
+  assert.deepEqual(c64.vic.sprites, sprites);
+  c64.runFrame();
+  assert.equal(dot(c64, 100, 103), 1);
+  assert.equal(dot(c64, 100, 104), 2, "the one behind it shows there");
+  assert.equal(dot(c64, 100, 105), 1);
+});
+
+test("reading what has touched clears it, and looking doesn't", () => {
+  const c64 = withSprites();
+  assert.equal(c64.vic.touched_sprites, 0b11);
+  assert.equal(c64.peek(0xd01e), 0b11);
+  assert.equal(c64.vic.touched_sprites, 0b11);
+  assert.equal(c64.busRead(0xd01e), 0b11);
+  assert.equal(c64.vic.touched_sprites, 0);
+  c64.change({ vic: { touched_picture: 0b101, missed_byte: [2, 1], refresh: 9 } });
+  assert.equal(c64.peek(0xd01f), 0b101);
+  assert.deepEqual([c64.vic.missed_byte, c64.vic.refresh], [[2, 1], 9]);
 });
 
 test("draws a bitmap, and says that the screen isn't text", () => {
@@ -653,7 +716,12 @@ test("no single edit can crash the machine", () => {
   let tried = 0;
   for (const part of ["cpu", "port", "vic", "sid", "cia1", "cia2"]) {
     for (const value of [0, 41, 200, 255, 511, 65535, 4294967295]) {
-      for (const edit of edits(start[part], value)) {
+      const { sprites } = start.vic;
+      const spriteEdits = part !== "vic" ? [] : [...edits(sprites[7], value)].map((edit) => ({
+        sprites: sprites.map((sprite) => ({ ...sprite, ...edit })),
+        missed_byte: [value, value],
+      }));
+      for (const edit of [...edits(start[part], value), ...spriteEdits]) {
         const c64 = start.clone();
         try {
           c64.change({ [part]: edit });
