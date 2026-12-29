@@ -1,11 +1,11 @@
 # The console
 
-The web page has a console for looking inside the C64 while it runs, and for
+The web page has a console for looking inside the C64 or NES while it runs, and for
 changing it. Press **Console** at the top of
 [the page](https://benjamin-small.github.io/sixty-five-o-two-emulator/), in any
 view. It is
 [browser-terminal](https://www.npmjs.com/package/@benjamin-small/browser-terminal)
-with commands for the C64 added.
+with commands for the emulator added.
 
 Escape closes it. Everything is still there when you open it again.
 
@@ -104,6 +104,38 @@ pauses there, and `stack` shows what the processor was in the middle of.
 
 [The game's guide](../roms/turnip-patrol) explains how it draws so much at once.
 
+## Try it on Deep Roots
+
+This one is for the NES, and most of it is out of sight. `banks` shows which parts of
+the cartridge are in view:
+
+```
+banks
+```
+
+**Catch it switching.** Leave the game to play by itself. This pauses when the mole
+walks into another region:
+
+```
+break choose_bank
+```
+
+`out` finishes the switch, `switches` lists it, and `dis 8000` shows code that wasn't there
+before.
+
+**Look for one bank only.** `8000` is a different place in each. This one waits for the
+crystal caves:
+
+```
+break 3:8000
+```
+
+Several regions have a routine called `move`. A name means the one that is in view.
+
+[The hardware inside a cartridge](cartridges.md) explains why it works like this.
+
+## And on the rest
+
 In BASIC, `watch curlin` runs your own program a line at a time.
 [Its guide](basic.md) has more.
 
@@ -149,7 +181,7 @@ Several have a one-letter short form, shown in brackets.
 | `continue` (`c`) | Carry on. You can keep typing while it runs |
 | `pause` | Pause |
 | `jump <address>` (`j`) | Carry on from another address |
-| `reset` | Press the C64's reset button, which leads to its prompt |
+| `reset` | Press the computer's reset button. A C64 goes to its prompt, and an NES game starts over |
 | `regs` (`r`) | Registers, flags and the next instruction |
 | `mem <address> [count]` (`m`) | Memory, 64 bytes unless you say |
 | `dis [address] [count]` (`d`) | Assembly, 10 instructions unless you say |
@@ -157,6 +189,8 @@ Several have a one-letter short form, shown in brackets.
 | `calls` | The calls that led here, latest first |
 | `hot` | Routines by their share of the time |
 | `names [text]` | Routines and variables, or those with some text in their name |
+| `banks` | NES only: which bank of each of the cartridge's chips is where |
+| `switches` | NES only: the latest times the cartridge changed what is where, latest first |
 | `set <name> <value>` | Change `a`, `x`, `y`, `sp` or `pc`, or a flag: `n`, `v`, `d`, `i`, `z`, `c` |
 | `poke <address> <byte>...` | Change memory, one byte or several in a row |
 | `break` (`b`) | List what will pause it |
@@ -173,6 +207,7 @@ one.
   `$d020`. To the console, `$` starts a variable. Counts are ordinary numbers.
 - **Several addresses in a row** work for breakpoints: `watch 0400-07e7` pauses
   when anything on the screen changes.
+- **One bank of a cartridge** goes before the address: `break 3:8123`.
 - **`step` and `tick` with a count** stop early at a breakpoint.
 - **Names** work wherever an address does, and Tab finishes them. Only the
   page's own programs have names; for others, use addresses.

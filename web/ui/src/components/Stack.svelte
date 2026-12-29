@@ -10,11 +10,11 @@
 
   const entries = $derived.by(() => {
     machine.steady;
-    return stackEntries(machine.c64, machine.names, ALL);
+    return stackEntries(machine.computer, machine.names, ALL);
   });
   const size = $derived.by(() => {
     machine.steady;
-    return 0xff - machine.c64.cpu.sp;
+    return 0xff - machine.computer.cpu.sp;
   });
 </script>
 

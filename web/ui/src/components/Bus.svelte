@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { describeWait } from "../lib/computers";
   import { hex2, hex4 } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
   import { rowsIn } from "../lib/rows";
@@ -11,11 +12,16 @@
   // The last row is what happens next.
   const cycles = $derived.by(() => {
     machine.steady;
-    return machine.c64.recentCycles(rowsIn(height, FEWEST) - 1);
+    return machine.computer.recentCycles(rowsIn(height, FEWEST) - 1).map((cycle) => ({
+      ...cycle,
+      // Another chip can use the bus while the processor waits.
+      ...cycle.other,
+      purpose: cycle.stalled ? describeWait(machine.computer, cycle) : cycle.purpose,
+    }));
   });
   const next = $derived.by(() => {
     machine.steady;
-    return machine.c64.nextAccess();
+    return machine.computer.nextAccess();
   });
 </script>
 
@@ -36,7 +42,7 @@
             <td>{hex4(address)}</td>
             <td class={is_write ? "written" : is_opcode_fetch ? "ran" : "read"}>{is_write ? "write" : "read"}</td>
             <td>{hex2(value)}</td>
-            <td class="purpose">{stalled ? "waiting for the video chip" : purpose}</td>
+            <td class="purpose">{purpose}</td>
           </tr>
         {/each}
         <tr class="next">

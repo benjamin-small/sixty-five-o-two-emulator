@@ -13,6 +13,12 @@
     { name: "characters", title: "Characters", size: "4K" },
   ];
 
+  const id = $props.id();
+  const LISTS = [
+    { computer: "c64", title: "Commodore 64" },
+    { computer: "nes", title: "Nintendo Entertainment System" },
+  ] as const;
+
   export function open() {
     machine.problem = "";
     dialog.open();
@@ -46,33 +52,39 @@
 </script>
 
 <Dialog bind:this={dialog} title="Choose what runs">
-  <ul>
-    {#each programs() as program (program.id)}
-      <li>
-        <button class="choice" onclick={() => (machine.start(program), started())}>
-          <strong>{program.name}</strong>
-          <span>{program.description}</span>
-        </button>
-      </li>
-    {/each}
-    <li>
-      <button class="choice" onclick={() => (machine.startAtPrompt(), started())}>
-        <strong>C64 prompt</strong>
-        <span>The C64 as it starts up, for use with your own ROMs. To write programs, choose BASIC.</span>
-      </button>
-    </li>
-  </ul>
+  {#each LISTS as { computer, title } (computer)}
+    <h3 id="{id}-{computer}">{title}</h3>
+    <ul aria-labelledby="{id}-{computer}">
+      {#each programs().filter((it) => it.computer === computer) as program (program.id)}
+        <li>
+          <button class="choice" onclick={() => (machine.start(program), started())}>
+            <strong>{program.name}</strong>
+            <span>{program.description}</span>
+          </button>
+        </li>
+      {/each}
+      {#if computer === "c64"}
+        <li>
+          <button class="choice" onclick={() => (machine.startAtPrompt(), started())}>
+            <strong>C64 prompt</strong>
+            <span>The C64 as it starts up, for use with your own ROMs. To write programs, choose BASIC.</span>
+          </button>
+        </li>
+      {/if}
+    </ul>
+  {/each}
 
   <div class="own">
     <label class="button">
-      Open a .prg file
-      <input class="unseen" type="file" accept=".prg" onchange={openFile} />
+      Open a .prg file or .nes cartridge
+      <input class="unseen" type="file" accept=".prg,.nes" onchange={openFile} />
     </label>
-    <p>Or drop one anywhere on the page. Files stay on your computer. Programs that use sprites, bitmap graphics or sound won't work fully yet.</p>
+    <p>Or drop one anywhere on the page. Files stay on your computer. There is no sound yet, and C64 programs that use sprites or bitmap graphics won't work fully.</p>
   </div>
 
   {#if machine.problem}<p class="problem" role="alert">{machine.problem}</p>{/if}
 
+  {#if machine.is("c64")}
   <details>
     <summary>Use your own C64 ROMs</summary>
     <p>The page comes with free replacements for Commodore's system software. If you have the originals, you can use them instead. Changing one restarts the C64.</p>
@@ -95,9 +107,16 @@
       <button onclick={() => machine.useBundledRoms()}>Go back to the built-in ROMs</button>
     {/if}
   </details>
+  {/if}
 </Dialog>
 
 <style>
+  h3 {
+    margin: 0 0 -0.5rem;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
   ul {
     display: grid;
     gap: 0.5rem;

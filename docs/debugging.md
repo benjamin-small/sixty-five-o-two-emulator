@@ -3,6 +3,8 @@
 The **Inside** view of [the page](https://benjamin-small.github.io/sixty-five-o-two-emulator/)
 is a debugger. It can pause a program for a reason, show all of its code, and say
 how it got where it is. **Split** has most of it too, beside a larger screen.
+It works the same on a C64 or an NES. For what only the NES has, see
+[The hardware inside a cartridge](cartridges.md).
 
 The best way to learn it is to look for something. So let's put a bug into a
 game, pretend we don't know where it is, and track it down.

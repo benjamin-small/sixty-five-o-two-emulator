@@ -10,15 +10,17 @@ web/ui (Svelte)     crates/cli        later: Mac/Windows window
 crates/wasm             |                      |
       +-----------------+----------------------+
                         |
-                   crates/c64        VIC-II video, CIA timers/input, memory banking
-                        |            (crates/roms: the bundled ROMs and games)
-                        |
-                   crates/machine    Machine trait, activity recording, flat-RAM machine
-                        |
-                   crates/cpu        6502 and disassembler, knows only a Bus
+          crates/c64    crates/nes   one computer each, with its own chips
+                 |          |        (crates/roms: the bundled ROMs and games)
+                 +----+-----+
+                      |
+                crates/machine       Machine trait, activity recording, flat-RAM machine
+                      |
+                crates/cpu           6502 and disassembler, knows only a Bus
 ```
 
-Each layer depends only on the ones below it.
+Each layer depends only on the ones below it. The C64 and the NES know nothing of
+each other.
 
 ## Inside the C64
 
@@ -33,6 +35,27 @@ because they have a different license.
 Every chip is a public field: `c64.vic`, `c64.cia1`, `c64.cia2`, `c64.port` for
 the memory banking, `c64.keyboard` and the two joysticks. `c64.unsupported`
 lists what a program used that isn't emulated yet.
+
+## Inside the NES
+
+Each tick runs the video chip for three dots, then the sound chip, then the
+processor. The sound chip keeps time and interrupts, but makes no sound yet. The video
+chip has a bus of its own, which the processor reaches only through its registers.
+
+A cartridge is a part of the machine, not a file it loads. `nes.cartridge` holds
+its chips and a `Board`, which decides which part of which chip answers at each
+address, on both buses. `Board` is an enum with one variant for each kind, and each holds
+that board's registers. To add one, add a variant, and the compiler lists the places
+that need to know about it.
+
+A `Window` says what is in view somewhere: the addresses, the chip, and which bank of it. Every
+app draws and names banks from the windows, so none of them needs to know how any
+board works. The latest changes are in `nes.cartridge.switches`, each with the instruction that
+made it. [The guide to cartridges](cartridges.md) explains all of this from the start.
+
+As one address can lead to several places, the `Machine` trait has `bank_at(address)`.
+It is `None` where nothing switches, as everywhere on a C64. Breakpoints can name a bank, and names
+and listings follow whichever is showing.
 
 ## The debugger
 
@@ -63,21 +86,26 @@ machine's size. The oldest go once there are 120, or however many an app allows.
 
 ## The web page
 
-`crates/wasm` turns the C64 into a JavaScript class. It copies each chip's state
+`crates/wasm` turns the C64 and the NES into JavaScript classes. Most methods are the same in
+both, from one macro. It copies each chip's state
 out as a plain object and puts changes back. If the library gains a field that
 JavaScript can't see, the build fails.
 
-The page in `web/ui` uses only that class. One object, `Machine` in
-`src/lib/machine.svelte.ts`, owns the running C64. On each screen refresh it
+The page in `web/ui` uses only those classes. One object, `Machine` in
+`src/lib/machine.svelte.ts`, owns the running C64 or NES. On each screen refresh it
 works out how many cycles are due from the time that has passed, runs them, and
 tells the panels to redraw. Panels read from it and keep no machine state of
 their own, so a new panel or view can't get out of step.
+
+What differs between the computers is described once, in `src/lib/computers.ts`. A panel that
+only one of them has, such as Cartridge, is marked in `src/lib/views.ts`, and the other's views
+leave it out.
 
 The page has three views: Play, Split and Inside. Each is only a list, in
 `src/lib/views.ts`, of which panels go where. `Page` in `src/lib/page.svelte.ts`
 holds what someone has chosen to look at, and keeps the address in step, so
 that `#view=inside&program=pellet-eater` opens there. Changing the view never
-touches the C64. Things that move, such as the memory map, redraw on every
+touches the machine. Things that move, such as the memory map, redraw on every
 refresh. Panels meant for reading change at most four times a second at full
 speed, and at once when paused.
 

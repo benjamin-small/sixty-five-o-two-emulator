@@ -1,50 +1,69 @@
 <script lang="ts">
-  import type { Way } from "../lib/input";
+  import type { Button, Way } from "../lib/input";
   import type { Machine } from "../lib/machine.svelte";
 
   let { machine }: { machine: Machine } = $props();
 
   let pad: HTMLDivElement;
-  let pushed: Way | null = $state(null);
+  type Direction = Exclude<Way, "fire">;
 
-  const cycles = () => machine.c64.cpu.cycles;
+  let pushed: Direction[] = $state.raw([]);
+  /** Whether these are an NES controller's buttons, and not a joystick's. */
+  const isController = $derived(machine.mode === "controller");
+  /** The tangent of 22.5 degrees, so that all eight directions are as wide. */
+  const DIAGONAL = 0.414;
 
-  function push(way: Way | null) {
-    if (way === pushed) return;
-    if (pushed) machine.input.letGo(pushed, cycles());
-    if (way) machine.input.push(way, cycles());
-    pushed = way;
+  const cycles = () => machine.computer.cpu.cycles;
+
+  function push(what: Way | Button) {
+    if (isController) machine.input.pushButton(what as Button, cycles());
+    else machine.input.push(what as Way, cycles());
   }
 
-  /** Which way a thumb is from the middle, so that it can slide around. */
-  function wayTo(event: PointerEvent): Way | null {
+  function letGo(what: Way | Button) {
+    if (isController) machine.input.letGoButton(what as Button, cycles());
+    else machine.input.letGo(what as Way, cycles());
+  }
+
+  function pushOnly(ways: Direction[]) {
+    for (const way of pushed) if (!ways.includes(way)) letGo(way);
+    for (const way of ways) if (!pushed.includes(way)) push(way);
+    pushed = ways;
+  }
+
+  /** Which ways a thumb is from the middle, so that it can slide around. */
+  function waysTo(event: PointerEvent): Direction[] {
     const { left, top, width, height } = pad.getBoundingClientRect();
     const x = event.clientX - left - width / 2;
     const y = event.clientY - top - height / 2;
     if (Math.hypot(x, y) < width / 10) return pushed;
-    if (Math.abs(x) > Math.abs(y)) return x < 0 ? "left" : "right";
-    return y < 0 ? "up" : "down";
+    const [across, along] = [x < 0 ? "left" : "right", y < 0 ? "up" : "down"] as const;
+    const [far, near] = [Math.max(Math.abs(x), Math.abs(y)), Math.min(Math.abs(x), Math.abs(y))];
+    // Between two directions, a controller sends both.
+    if (isController && near > far * DIAGONAL) return [across, along];
+    return [Math.abs(x) > Math.abs(y) ? across : along];
   }
 
-  function byKey(way: Way, down: boolean) {
+  function byKey(what: Way | Button, down: boolean) {
     return (event: KeyboardEvent) => {
       if (event.key !== "Enter" && event.key !== " ") return;
       event.preventDefault();
       if (event.repeat) return;
-      if (down) machine.input.push(way, cycles());
-      else machine.input.letGo(way, cycles());
+      if (down) push(what);
+      else letGo(what);
     };
   }
 
   /** Screen readers press a button by sending only a click. */
-  function tap(way: Way) {
-    machine.input.push(way, cycles());
-    machine.input.letGo(way, cycles());
+  function tap(what: Way | Button) {
+    push(what);
+    letGo(what);
   }
 
-  let touchedFire = false;
+  /** The buttons a finger pressed, whose clicks have had their effect already. */
+  const touched = new Set<Way | Button>();
 
-  const WAYS: { way: Way; name: string; turn: number }[] = [
+  const WAYS: { way: Direction; name: string; turn: number }[] = [
     { way: "up", name: "Up", turn: 0 },
     { way: "left", name: "Left", turn: 270 },
     { way: "right", name: "Right", turn: 90 },
@@ -52,9 +71,32 @@
   ];
 </script>
 
+{#snippet button(what: Way | Button, name: string, look = "")}
+  <button
+    class={["press", look]}
+    onpointerdown={(event) => {
+      event.currentTarget.setPointerCapture(event.pointerId);
+      touched.add(what);
+      push(what);
+    }}
+    onclick={() => {
+      if (!touched.delete(what)) tap(what);
+    }}
+    onpointerup={() => letGo(what)}
+    onpointercancel={() => {
+      touched.delete(what);
+      letGo(what);
+    }}
+    onkeydown={byKey(what, true)}
+    onkeyup={byKey(what, false)}
+  >
+    {name}
+  </button>
+{/snippet}
+
 <!-- Touching these leaves the screen focused, so that its keys still work. -->
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
-<div class="touch" role="group" aria-label="Joystick" onmousedown={(event) => event.preventDefault()}>
+<div class="touch" role="group" aria-label={isController ? "Controller" : "Joystick"} onmousedown={(event) => event.preventDefault()}>
   <!-- The buttons inside work by keyboard; this follows a sliding thumb. -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
@@ -62,17 +104,17 @@
     bind:this={pad}
     onpointerdown={(event) => {
       pad.setPointerCapture(event.pointerId);
-      push(wayTo(event));
+      pushOnly(waysTo(event));
     }}
     onpointermove={(event) => {
-      if (pad.hasPointerCapture(event.pointerId)) push(wayTo(event));
+      if (pad.hasPointerCapture(event.pointerId)) pushOnly(waysTo(event));
     }}
-    onpointerup={() => push(null)}
-    onpointercancel={() => push(null)}
+    onpointerup={() => pushOnly([])}
+    onpointercancel={() => pushOnly([])}
   >
     {#each WAYS as { way, name, turn } (way)}
       <button
-        class={[way, { pushed: pushed === way }]}
+        class={[way, { pushed: pushed.includes(way) }]}
         aria-label={name}
         onclick={() => tap(way)}
         onkeydown={byKey(way, true)}
@@ -84,27 +126,12 @@
       </button>
     {/each}
   </div>
-  <button
-    class="fire"
-    onpointerdown={(event) => {
-      event.currentTarget.setPointerCapture(event.pointerId);
-      touchedFire = true;
-      machine.input.push("fire", cycles());
-    }}
-    onclick={() => {
-      if (!touchedFire) tap("fire");
-      touchedFire = false;
-    }}
-    onpointerup={() => machine.input.letGo("fire", cycles())}
-    onpointercancel={() => {
-      touchedFire = false;
-      machine.input.letGo("fire", cycles());
-    }}
-    onkeydown={byKey("fire", true)}
-    onkeyup={byKey("fire", false)}
-  >
-    Fire
-  </button>
+  {#if isController}
+    <div class="menu">{@render button("select", "Select")}{@render button("start", "Start")}</div>
+    <div class="letters">{@render button("b", "B", "round")}{@render button("a", "A", "round")}</div>
+  {:else}
+    {@render button("fire", "Fire", "round fire")}
+  {/if}
 </div>
 
 <style>
@@ -134,8 +161,17 @@
       grid-column: 1;
     }
 
-    .fire {
+    .fire,
+    .letters {
       grid-column: 3;
+    }
+
+    /* Between the screen and what is said under it. */
+    .menu {
+      grid-row: 2;
+      grid-column: 2;
+      justify-content: center;
+      padding-top: 0.5rem;
     }
   }
 
@@ -168,15 +204,62 @@
   }
 
   .pushed,
-  .fire:active {
+  .press:active {
     background: var(--accent);
     color: var(--on-accent);
+  }
+
+  .press {
+    touch-action: none;
+  }
+
+  .round {
+    width: 4.5rem;
+    height: 4.5rem;
+    padding: 0;
+    border-radius: 50%;
   }
 
   .fire {
     width: 6rem;
     height: 6rem;
-    border-radius: 50%;
-    touch-action: none;
+  }
+
+  .menu,
+  .letters {
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  .menu {
+    align-self: end;
+  }
+
+  .menu .press {
+    padding: 0 0.625rem;
+    font-size: var(--small);
+  }
+
+  /* No room between the others, so below them. */
+  @media (max-width: 32rem) {
+    .touch {
+      flex-wrap: wrap;
+      gap: 0.5rem 0;
+    }
+
+    .menu {
+      order: 1;
+      flex: 1 0 100%;
+      justify-content: center;
+    }
+  }
+
+  /* Side by side at a slant, the way a thumb lies. */
+  .letters .press:first-child {
+    margin-top: 2rem;
+  }
+
+  .letters .press:last-child {
+    margin-bottom: 2rem;
   }
 </style>

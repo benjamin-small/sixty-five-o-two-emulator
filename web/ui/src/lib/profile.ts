@@ -1,11 +1,10 @@
-/** How many clock cycles it takes to half forget: about a second. */
-const HALF_LIFE = 985_248;
-
 /** Less than this many cycles is as good as none. */
 const FORGOTTEN = 0.01;
 
 /** Which routines have used the most time lately. */
 export class Profile {
+  /** How many clock cycles it takes to half forget. The page has it be a second. */
+  halfLife = 985_248;
   #cycles = new Map<string, number>();
 
   /** Note that a routine was running for some clock cycles. */
@@ -15,7 +14,7 @@ export class Profile {
 
   /** Let older work count for less, after some cycles have gone by. */
   pass(cycles: number): void {
-    const keep = 0.5 ** (cycles / HALF_LIFE);
+    const keep = 0.5 ** (cycles / this.halfLife);
     for (const [name, spent] of this.#cycles) {
       if (spent * keep < FORGOTTEN) this.#cycles.delete(name);
       else this.#cycles.set(name, spent * keep);

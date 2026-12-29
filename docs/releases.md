@@ -12,8 +12,8 @@ not on crates.io, so people install from the tag.
 
 ## 0.1.0, the public beta (draft, not released yet)
 
-A 6502 processor and a small Commodore 64 that you can see inside, change while
-they run, and step through one clock cycle at a time, forwards or backwards.
+A 6502 processor, a small Commodore 64 and a Nintendo Entertainment System that you can
+see inside, change while they run, and step through one clock cycle at a time, forwards or backwards.
 
 [Open the page](https://benjamin-small.github.io/sixty-five-o-two-emulator/) and
 a game is already running. There is nothing to install.
@@ -23,9 +23,13 @@ a game is already running. There is nothing to install.
 - **Play.** Turnip Patrol, where a mole defends its turnips from aliens, and
   Pellet Eater, a maze game about a hamster and three owls. Both are our own, and
   their [source](../roms) is there to read.
+- **Play on an NES too.** Deep Roots, about a mole and eight lost seeds, and Night Train,
+  about the last train of the day. Both are ours.
+- **See how cartridges worked.** Watch a cartridge switch parts of itself in and out, and
+  look inside the parts that are hidden. [A guide](cartridges.md) explains it.
 - **Write programs** in [BASIC](basic.md), adapted from the one Microsoft
   wrote for the 6502.
-- **Load your own** `.prg` program. Files stay on your computer.
+- **Load your own** `.prg` program or `.nes` cartridge. Files stay on your computer.
 - **Look inside.** Split and Inside show the registers, code, memory, video chip
   and timers as they work. Pause and click any value to change it.
 - **Find bugs.** Breakpoints on code or memory, with conditions; steps into,
@@ -40,16 +44,19 @@ a game is already running. There is nothing to install.
 The processor matches the public tests for the real chip on every clock cycle of
 2,560,000 cases, undocumented instructions included. The C64's timers and memory
 banking pass all 24 programs we use from Wolfgang Lorenz's suite, and our test
-pictures match those the VICE emulator draws. [Testing](testing.md) has the details.
+pictures match those the VICE emulator draws. The NES passes the test programs people
+wrote for the real console, apart from a few we list. [Testing](testing.md) has the details.
 
 ### What doesn't work yet
 
-- **No sprites, bitmap graphics or sound**, so most C64 games you load will look
+- **No sound**, on either computer.
+- **No sprites or bitmap graphics on the C64**, so most C64 games you load will look
   wrong or get stuck. The page says so when a program needs them.
-- **European timing only** (PAL). Programs written for American machines may run
+- **Six kinds of NES cartridge**, which most games used. The page names any other.
+- **European timing for the C64, American for the NES.** Programs written for the other may run
   at the wrong speed.
-- **No disks or tapes**, so nothing is saved. A BASIC program is gone when you
-  close the page.
+- **No disks or tapes**, so a BASIC program is gone when you close the page. What
+  an NES cartridge's battery would keep, your browser keeps.
 - **A joystick in port 1** can act as keys in Pellet Eater, as the two share
   wires. The page only uses port 2.
 - **Phones are only tested in simulation**, not on a real one.

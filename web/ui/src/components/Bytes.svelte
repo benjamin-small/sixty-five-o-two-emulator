@@ -31,9 +31,9 @@
 
   const lines = $derived.by(() => {
     machine.steady;
-    const { c64, heat } = machine;
+    const { computer, heat } = machine;
     const first = Math.min(page.top, LAST + 1 - across * down);
-    const bytes = c64.peekRange(first, across * down);
+    const bytes = computer.peekRange(first, across * down);
     return Array.from({ length: down }, (_, row) => {
       const start = first + row * across;
       return {
@@ -49,9 +49,10 @@
   });
 
   const about = $derived.by(() => {
-    const { names, c64 } = machine;
+    const { names, computer } = machine;
     const name = names.at(page.selected);
-    const where = names.whereIs(page.selected, c64.regions());
+    machine.steady;
+    const where = names.whereIs(page.selected, computer.regions());
     return name && name !== where ? `${name}, in ${where}` : where;
   });
 
@@ -68,7 +69,7 @@
   function edit(address: number, draft?: string) {
     machine.pause();
     page.goTo(address);
-    editing = { address, value: hex2(machine.c64.peek(address)), draft };
+    editing = { address, value: hex2(machine.computer.peek(address)), draft };
   }
 
   function keyDown(event: KeyboardEvent) {
@@ -92,7 +93,7 @@
   <div class="heading">
     <h2>Bytes</h2>
     <p class="about"><span class="mono">{hex4(page.selected)}</span> {about}</p>
-    <GoTo {machine} label="Go to a byte, by name or address" onplace={(address) => page.goTo(address)} />
+    <GoTo {machine} label="Go to a byte, by name or address" onplace={(address, bank) => page.goTo(address, bank)} />
   </div>
   <div
     class="rows"

@@ -1,30 +1,43 @@
 import { expect, type Page, test } from "@playwright/test";
 import { open, VIEWS } from "./helpers";
 
-const REAL_TIME = 985_248;
+const REAL_TIME = { c64: 985_248, nes: 1_789_773 };
 
 // The computers that run CI are slow enough already.
 const SLOWDOWN = process.env.CI ? 1 : 4;
 
-/** The C64's speed over ten seconds, where 1 is a real one's. */
+/** The machine's speed over ten seconds, where 1 is a real one's. */
 async function speed(page: Page): Promise<number> {
   const session = await page.context().newCDPSession(page);
   await session.send("Emulation.setCPUThrottlingRate", { rate: SLOWDOWN });
   await page.waitForTimeout(500);
-  const { cycles, seconds } = await page.evaluate(async () => {
-    // Measure from one refresh to another, as that is when the C64 runs.
+  const { computer, cycles, seconds } = await page.evaluate(async () => {
+    // Measure from one refresh to another, as that is when it runs.
     const refresh = () => new Promise<number>((done) => requestAnimationFrame(done));
     const from = await refresh();
-    const before = window.c64.cpu.cycles;
+    const { cpu } = window.c64 ?? window.nes;
+    const before = cpu.cycles;
     let now = from;
     while (now - from < 10_000) now = await refresh();
-    return { cycles: window.c64.cpu.cycles - before, seconds: (now - from) / 1000 };
+    return { computer: window.nes ? ("nes" as const) : ("c64" as const), cycles: (window.c64 ?? window.nes).cpu.cycles - before, seconds: (now - from) / 1000 };
   });
-  return cycles / (seconds * REAL_TIME);
+  return cycles / (seconds * REAL_TIME[computer]);
 }
 
 for (const view of VIEWS) test(`${view} keeps real speed for ten seconds on a computer ${SLOWDOWN} times slower`, async ({ page }) => {
   await open(page, view);
+  expect(Math.abs((await speed(page)) - 1)).toBeLessThan(0.02);
+});
+
+for (const view of VIEWS) test(`an NES in ${view} keeps real speed on a computer ${SLOWDOWN} times slower`, async ({ page }) => {
+  // The busier of the two, which switches banks several times a picture.
+  await open(page, view, "night-train");
+  expect(Math.abs((await speed(page)) - 1)).toBeLessThan(0.02);
+});
+
+test(`the Tiles panel keeps real speed on a computer ${SLOWDOWN} times slower`, async ({ page }) => {
+  await open(page, "inside", "night-train");
+  await page.getByRole("tab", { name: "Tiles" }).click();
   expect(Math.abs((await speed(page)) - 1)).toBeLessThan(0.02);
 });
 

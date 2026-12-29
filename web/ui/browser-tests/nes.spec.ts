@@ -1,0 +1,184 @@
+import { readFileSync } from "node:fs";
+import { expect, type Page, test } from "@playwright/test";
+import { cycles, file, open, variable } from "./helpers";
+
+const cartridge = (game: string) => readFileSync(`../../crates/roms/${game}/${game}.nes`);
+const panel = (page: Page) => page.getByRole("region", { name: "Cartridge" });
+
+/** Which bank the first window shows, as the panel says. */
+const shown = async (page: Page) => (await panel(page).locator(".window").first().textContent())!.match(/(\d+)\s*$/)![1];
+
+/** Run the demo until it walks into a region that is in another bank. */
+async function toNextRegion(page: Page) {
+  await page.evaluate(() => {
+    const before = window.nes.bankAt(0x8000);
+    for (let frame = 0; frame < 6000 && window.nes.bankAt(0x8000) === before; frame++) window.nes.runFrame();
+  });
+}
+
+test("changes computers from one list, with everything that belongs to each", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await open(page, "split");
+  await expect(page.getByRole("tab", { name: "Cartridge" })).toBeHidden();
+  await expect(page.getByText("Keys act as")).toBeVisible();
+
+  await page.getByRole("button", { name: /Choose what runs/ }).click();
+  await expect(page.getByRole("heading", { name: "Nintendo Entertainment System" })).toBeVisible();
+  await page.getByRole("button", { name: /Deep Roots/ }).click();
+  await expect(panel(page)).toBeVisible();
+  await expect(page.getByText("X is A, Z is B")).toBeVisible();
+  await expect(page.getByText("Keys act as")).toBeHidden();
+  expect(await page.evaluate(() => [window.c64, window.nes.boardName])).toEqual([undefined, "MMC1"]);
+  expect(new URL(page.url()).hash).toContain("program=deep-roots");
+  // The picture has a different shape, and isn't stretched.
+  const screen = (await page.locator("canvas").first().boundingBox())!;
+  expect(screen.width / screen.height).toBeGreaterThan(1);
+
+  await page.getByRole("button", { name: /Choose what runs/ }).click();
+  await page.getByRole("button", { name: /Pellet Eater/ }).click();
+  await expect(page.getByText("Keys act as")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Tiles" })).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("Enter starts Deep Roots, and the arrows move", async ({ page }) => {
+  await open(page, "play", "deep-roots");
+  await expect(page.getByRole("application")).toBeFocused();
+  const PLAYING = await startDeepRoots(page);
+  expect(await variable(page, "mode", "deep-roots")).toBe(PLAYING);
+  const start = await place(page);
+  // Whichever way isn't blocked
+  for (const key of ["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"]) {
+    await page.keyboard.down(key);
+    await page.waitForTimeout(500);
+    await page.keyboard.up(key);
+  }
+  expect(await place(page)).not.toEqual(start);
+});
+
+const place = async (page: Page) => [await variable(page, "mole_x", "deep-roots"), await variable(page, "mole_y", "deep-roots")];
+
+/** Press Start until a game goes on, and return the mode it is in then. */
+async function startDeepRoots(page: Page): Promise<number> {
+  const demo = await variable(page, "mode", "deep-roots");
+  await expect
+    .poll(async () => {
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(300);
+      return page.evaluate(() => window.nes.controller1.buttons.start);
+    })
+    .toBe(false);
+  await expect.poll(() => variable(page, "mode", "deep-roots")).not.toBe(demo);
+  await page.waitForTimeout(1000);
+  return variable(page, "mode", "deep-roots");
+}
+
+test("the Cartridge panel shows a bank being switched, and by what", async ({ page }) => {
+  await open(page, "split", "deep-roots");
+  const before = await shown(page);
+  await expect(panel(page)).toContainText("Program ROM, 128 KB in 8 banks of 16 KB");
+  await toNextRegion(page);
+  await expect.poll(() => shown(page)).not.toBe(before);
+  const now = await shown(page);
+  await expect(panel(page).getByRole("button", { name: `Bank ${now}, showing` }).first()).toBeVisible();
+  const latest = panel(page).getByRole("list", { name: "Latest switches" }).getByRole("listitem").first();
+  await expect(latest).toContainText(`${before} to ${now}`);
+  await expect(latest).toContainText("by choose_bank");
+
+  await latest.getByRole("button").click();
+  // The last of the five writes that MMC1 takes.
+  await expect(page.getByRole("region", { name: "Code" })).toContainText("C11D 8D 00 E0 STA $E000");
+});
+
+test("nothing moves when a click takes the keys away from the screen", async ({ page }) => {
+  await open(page, "inside", "deep-roots");
+  const bank = panel(page).getByRole("button", { name: "Bank 3", exact: true });
+  await page.getByRole("application").focus();
+  const before = await bank.boundingBox();
+  await page.getByRole("application").blur();
+  await expect(page.getByText("Click the screen to use the keyboard.")).toBeVisible();
+  expect(await bank.boundingBox()).toEqual(before);
+});
+
+test("choosing a bank shows its code, and the game goes on with its own", async ({ page }) => {
+  await open(page, "inside", "deep-roots");
+  const own = await shown(page);
+  const other = own === "3" ? "2" : "3";
+  await panel(page).getByRole("button", { name: `Bank ${other}`, exact: true }).click();
+  await expect(panel(page).getByRole("status")).toContainText(`You are looking at bank ${other}`);
+  await expect(page.getByRole("button", { name: "Resume" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Code" })).toContainText("JMP move");
+  expect(await page.evaluate(() => window.nes.bankAt(0x8000))).toBe(Number(other));
+
+  await panel(page).getByRole("button", { name: "Put it back" }).click();
+  await expect(panel(page).getByRole("status")).toBeHidden();
+  expect(await page.evaluate(() => window.nes.bankAt(0x8000))).toBe(Number(own));
+  await panel(page).getByRole("button", { name: `Bank ${other}`, exact: true }).click();
+  await page.getByRole("button", { name: "Resume" }).click();
+  expect(await page.evaluate(() => window.nes.bankAt(0x8000))).toBe(Number(own));
+  const before = await cycles(page);
+  await expect.poll(() => cycles(page)).toBeGreaterThan(before + 100_000);
+  await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+});
+
+test("the Tiles panel draws the shapes in view, and others when they change", async ({ page }) => {
+  await open(page, "split", "night-train");
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await page.getByRole("tab", { name: "Tiles" }).click();
+  const canvas = page.getByRole("region", { name: "Tiles" }).locator("canvas");
+  const pixels = () => canvas.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  await expect.poll(() => canvas.evaluate((canvas: HTMLCanvasElement) => {
+    const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+    return new Set(new Uint32Array(data.buffer)).size;
+  })).toBeGreaterThan(5);
+  const before = await pixels();
+  // Put the last banks where the first are, as a game would.
+  await page.evaluate(() => {
+    window.nes.busWrite(0x8000, 0);
+    window.nes.busWrite(0x8001, 12);
+  });
+  await page.getByRole("button", { name: "Frame", exact: true }).click();
+  await expect.poll(pixels).not.toBe(before);
+});
+
+test("what the games' guides say to type in the console works", async ({ page }) => {
+  for (const [game, name] of [["night-train", "new_part"], ["deep-roots", "choose_bank"]] as const) {
+    await page.goto("about:blank");
+    await open(page, "inside", game);
+    await page.getByRole("button", { name: "Console" }).click();
+    const terminal = page.locator(".xterm-rows");
+    await expect(terminal).toContainText("Try:");
+    await page.keyboard.type(`break ${name}`);
+    await page.keyboard.press("Enter");
+    await expect(terminal).toContainText("Will pause at");
+    await expect(page.getByRole("button", { name: "Resume" })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole("region", { name: "Code" })).toContainText(name);
+  }
+});
+
+test("someone's own cartridge runs, and one with an unknown board says so", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: /Choose what runs/ }).click();
+  await page.getByLabel(/Open a .prg file/).setInputFiles(file("mine.nes", cartridge("night-train")));
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.getByRole("button", { name: /mine\.nes/ })).toBeVisible();
+
+  const odd = cartridge("deep-roots");
+  odd[6] = (odd[6] & 0x0f) | 0x50;
+  await page.getByRole("button", { name: /Choose what runs/ }).click();
+  await page.getByLabel(/Open a .prg file/).setInputFiles(file("castle.nes", odd));
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(/castle\.nes can't be used: .*mapper 5/);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: /mine\.nes/ })).toBeVisible();
+  const before = await cycles(page);
+  await expect.poll(() => cycles(page)).toBeGreaterThan(before);
+});
+
+test("a cartridge's saved memory is there after closing the page", async ({ page }) => {
+  await open(page, "play", "deep-roots");
+  await page.evaluate(() => window.nes.poke(0x7ffe, 0x5a));
+  await page.reload();
+  await page.getByRole("application").waitFor();
+  expect(await page.evaluate(() => window.nes.peek(0x7ffe))).toBe(0x5a);
+});

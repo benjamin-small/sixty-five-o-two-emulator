@@ -1,0 +1,143 @@
+# The hardware inside a cartridge
+
+A Commodore 64 is a whole computer, and a game is something you load into it. A
+Nintendo Entertainment System (NES) is different. With no cartridge it can't do
+anything: it has no program of its own, and no shapes to draw. Those come in the
+cartridge, on chips that are wired straight into the console when you push it in.
+
+So a cartridge is not a recording of a game. It is the other half of the
+computer, and its makers could put anything they liked in it.
+
+[Open Deep Roots in Inside](https://benjamin-small.github.io/sixty-five-o-two-emulator/#view=inside&program=deep-roots)
+to see everything below as it happens.
+
+## What the console leaves to the cartridge
+
+The processor can name 65,536 places, from `$0000` to `$FFFF`. The console answers
+for some of them, and the cartridge for the rest:
+
+| Addresses | Who answers |
+|---|---|
+| `$0000`–`$1FFF` | The console: 2 KB of memory, which shows up four times |
+| `$2000`–`$401F` | The console: the video chip, sound and controllers |
+| `$4020`–`$5FFF` | The cartridge, though most leave it empty |
+| `$6000`–`$7FFF` | The cartridge: extra memory, if it has any |
+| `$8000`–`$FFFF` | The cartridge: the program |
+
+The video chip has a separate set of addresses, and the cartridge answers there too.
+It holds the shapes that everything on the screen is made of.
+
+That leaves 32 KB for a program and 8 KB for shapes. Early games fit in that. Later
+ones needed far more, and no new console could be sold for each game. The answer was
+to put a chip in the cartridge that changes what the console sees.
+
+## Bank switching
+
+Divide a big ROM into equal pieces, called **banks**. Show the processor one or two of
+them at a time, and give the program a way to ask for another. The processor can't
+tell. It reads `$8000` as it always did, and something else answers.
+
+```
+                      $8000           $C000
+ The processor sees  [ bank 2       ][ bank 7       ]
+                          |               |
+ The cartridge has   [ 0 ][ 1 ][ 2 ][ 3 ][ 4 ][ 5 ][ 6 ][ 7 ]
+```
+
+How do you ask? You write to the ROM. That sounds like a mistake, as a ROM can't be
+written. But the write still goes out on the wires, and the chip in the cartridge is
+listening for it. In the simplest cartridges, storing 2 anywhere from `$8000` up puts bank 2
+at `$8000`.
+
+There is a trap. If code switches away the bank that it is in itself, the next
+instruction comes from the new one. That is why one bank usually stays put, with the
+code that does the switching in it.
+
+*The Legend of Zelda* works this way. Its program is 128 KB, and a chip called the MMC1
+shows it 16 KB at a time beside a bank that stays. What gets switched is ROM. The
+cartridge has 8 KB of memory too, but that is always in the same place: a battery
+keeps it going when the console is off, and it is where your saved games are.
+
+### See it
+
+1. Open [Deep Roots](https://benjamin-small.github.io/sixty-five-o-two-emulator/#view=inside&program=deep-roots)
+   and leave it to play by itself. The **Cartridge** panel shows its eight banks, and
+   lines from the two in view to where the processor sees them.
+2. Before long the mole walks into another region. The window at `8000` moves to another
+   bank, and **Latest switches** says which routine did it.
+3. Click a bank that isn't in view. The game pauses and the code panel shows what is in it.
+   When you press **Resume**, the game gets back the bank it had, and never knows.
+4. Open the console, type `break choose_bank`, and press **Resume**. When it stops, step
+   through it. This cartridge takes its orders one bit at a time, to save on wires, so
+   it needs five writes. Watch `8000` change on the fifth.
+
+An address alone isn't enough to say where something is now. Our tools put the bank
+first: `3:8123` is `$8123` when bank 3 is there. A breakpoint can wait for just that.
+
+## Shapes in ROM, or in memory
+
+The video chip draws everything from 8 by 8 shapes, and reads them from the cartridge
+as it goes. Cartridge makers had two choices:
+
+- **Shapes in ROM.** The video chip reads them directly. The program can't change one, but
+  switching banks changes hundreds at once, in no time at all.
+- **Shapes in memory.** The program has to copy them there first, a few at a time, but can
+  then change any of them.
+
+The **Tiles** panel shows the shapes the video chip sees now. Those that aren't on the
+screen are faint.
+
+Deep Roots has memory. When the mole goes somewhere new, the screen is dark for a moment while
+that region's shapes are copied. Night Train has ROM, with eight banks that hold the same
+wheels in eight positions. To turn every wheel on the train it writes twice.
+
+## A chip that counts lines
+
+The video chip draws the picture from the top, a line at a time, 60 times a second.
+If a program changes something when the picture is half drawn, the top half stays
+as it was. That is how a game can have a score that stays still over a
+world that moves. The hard part is knowing when.
+
+Some cartridges help. The MMC3 listens to the wires that the video chip reads shapes
+through. One of them goes up and down once in every line. The chip counts,
+and when it has seen as many lines as it was told, it interrupts the processor.
+
+[Open Night Train in Inside](https://benjamin-small.github.io/sixty-five-o-two-emulator/#view=inside&program=night-train)
+and type `break new_part` in the console. Nothing calls that routine. It runs because
+the cartridge interrupted, and the picture is only drawn down to the line where it
+did. Under **Chips**, the cartridge's counter says how many lines are left.
+
+## The boards
+
+The chips sat on a small circuit board, and games are grouped by which one they
+used. These six are emulated:
+
+| Board | What it can do | Games that used it |
+|---|---|---|
+| NROM | Nothing. The console sees all of it | Super Mario Bros., Donkey Kong |
+| UxROM | Switches half of the program | Mega Man, Castlevania |
+| CNROM | Switches all of the shapes | Arkanoid, Gradius |
+| AxROM | Switches the whole program, and which screen shows | Battletoads, Marble Madness |
+| MMC1 | Switches program and shapes, and how the screens are arranged | The Legend of Zelda, Metroid |
+| MMC3 | Switches both in smaller pieces, and counts lines | Super Mario Bros. 3, Kirby's Adventure |
+
+Cartridges went further than that. Some multiplied numbers, or had more memory for
+the screens, or even added sound to the console's own. If you open a game that needs a
+board we don't have, the page names it.
+
+None of those games are here, as they belong to other people. A `.nes` file you own
+works: choose it with **Open a .prg file or .nes cartridge**. It stays on your computer.
+If it has a battery, your browser stands in for that, and keeps what the game saves.
+
+## Without the page
+
+`emu6502 cartridge game.nes` describes a cartridge, and
+`emu6502 disasm game.nes --bank 3` lists one bank. In `emu6502 debug`, `banks` shows
+what is in view. See [the command line guide](cli.md).
+
+In Rust, everything about a cartridge is public, in `emu6502_nes::cartridge`. From
+JavaScript, `nes.programWindows()` says what is in view and `nes.switches` what
+changed. On the page, `nes` in the browser's own console is the running machine.
+
+To write a cartridge of your own, start with
+[Deep Roots' source](../roms/deep-roots) or [Night Train's](../roms/night-train).

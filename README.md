@@ -9,18 +9,27 @@ and byte of memory open to read and change while it runs.
 
 **[Play with it in your browser](https://benjamin-small.github.io/sixty-five-o-two-emulator/).**
 You land on a game already running on an emulated Commodore 64. Slow it down
-until you are watching the processor think, one clock cycle at a time.
+until you are watching the processor think, one clock cycle at a time. Or choose a
+game for the Nintendo Entertainment System, and watch the cartridge switch
+parts of itself in and out.
 
 ![Turnip Patrol, in which a mole defends its turnips from aliens](docs/turnip-patrol.png)
 
-That is Turnip Patrol, our own C64 game. The page also has Pellet Eater, a maze
-game about a hamster and three owls, and [BASIC](docs/basic.md), for writing
-programs of your own. The [source of all three](roms) is there to read.
+That is Turnip Patrol, our own C64 game. The page also has:
+
+- **Pellet Eater**, a C64 maze game about a hamster and three owls
+- **[BASIC](docs/basic.md)**, for writing C64 programs of your own
+- **Deep Roots**, an NES game whose world is four times bigger than the console has room for
+- **Night Train**, an NES game whose cartridge counts lines to split the picture in five
+
+The [source of them all](roms) is there to read. [The hardware inside a
+cartridge](docs/cartridges.md) explains what the NES games are up to.
 
 **Status: early.** The processor works and matches the real chip on every
 clock cycle of 2.5 million public test cases. The Commodore 64 starts up, draws
 text and character graphics, and runs simple programs; sprites, bitmap graphics
-and sound are still to come. You can use both on the web page, from the command
+and sound are still to come. The NES draws everything a real one does, for
+six common kinds of cartridge, but has no sound yet. You can use all of it on the web page, from the command
 line, or from Rust or JavaScript. See the [roadmap](docs/ROADMAP.md).
 
 ## Getting started
@@ -77,8 +86,22 @@ let border = &mut c64.vic.registers[0x20]; // change a chip directly
 *border = 2;
 ```
 
+An NES is made from a cartridge, and can tell you what that has in view:
+
+```rust
+use emu6502_nes::{cartridge::Cartridge, machine::Machine, Nes};
+
+let cartridge = Cartridge::from_file(emu6502_roms::DEEP_ROOTS.file).unwrap();
+let mut nes = Nes::new(cartridge);
+nes.run_frame(|_| false);
+
+for window in nes.program_windows() {
+    println!("{:04X}: bank {}", window.start, window.bank);
+}
+```
+
 From JavaScript, [`crates/wasm`](crates/wasm) gives the same access. On the web
-page, the running machine is called `c64` in the browser's developer console,
+page, the running machine is called `c64` or `nes` in the browser's developer console,
 and the Inside view shows and changes registers and memory without any code.
 The page also has [a console of its own](docs/console.md), where you can type
 `poke lives 9` in the middle of a game. To see what Inside can do, follow
@@ -91,10 +114,11 @@ The page also has [a console of its own](docs/console.md), where you can type
 | `crates/cpu` | The 6502 itself, and a disassembler |
 | `crates/machine` | The interface apps use to run, inspect and edit a machine |
 | `crates/c64` | The Commodore 64: video chip, timers, keyboard, joysticks |
+| `crates/nes` | The NES: video chip, controllers, and the hardware in cartridges |
 | `crates/roms` | The free system ROMs the C64 starts with, our games, and BASIC |
 | `roms` | The source of the games and BASIC, in 6502 assembly |
 | `crates/cli` | `emu6502`, the command line tool |
-| `crates/wasm` | The C64 for JavaScript, compiled to WebAssembly |
+| `crates/wasm` | The C64 and the NES for JavaScript, compiled to WebAssembly |
 | `web/ui` | The web page |
 | `openspec` | What the project must do, and changes in progress |
 
@@ -112,6 +136,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 ## More
 
 - [Finding a bug on the page](docs/debugging.md)
+- [The hardware inside a cartridge](docs/cartridges.md)
 - [Writing programs in BASIC](docs/basic.md)
 - [Command line tool](docs/cli.md)
 - [JavaScript API](crates/wasm/README.md)
@@ -128,4 +153,5 @@ MIT. See [LICENSE](LICENSE). The files in `crates/roms/open-roms` come from the
 MEGA65 Open ROMs project and are under the LGPL; their license is beside them.
 BASIC, in `roms/basic` and `crates/roms/basic`, is adapted from Microsoft's
 [BASIC-M6502](https://github.com/microsoft/BASIC-M6502), Copyright (c) Microsoft
-Corporation, also under the MIT license.
+Corporation, also under the MIT license. This project isn't connected with
+Commodore, Microsoft or Nintendo.

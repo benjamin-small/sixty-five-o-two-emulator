@@ -25,7 +25,7 @@
   /** Where each row starts. The same object until something moves. */
   const layout = $derived.by(() => {
     machine.steady;
-    return (last = layOut(machine.c64, machine.names, last));
+    return (last = layOut(machine.computer, machine.names, last));
   });
 
   /** A row's size as it is on the page, which larger text changes. */
@@ -43,15 +43,18 @@
 
   const rows = $derived.by(() => {
     machine.steady;
-    const { c64, heat, breakpoints } = machine;
-    const now = layout.rowOf(c64.currentInstruction());
+    const { computer, heat, breakpoints } = machine;
+    const now = layout.rowOf(computer.currentInstruction());
     const count = Math.min(down + 2, layout.rows - first);
     return Array.from({ length: count }, (_, index) => {
       const row = first + index;
-      const line = layout.read(c64, row);
+      const line = layout.read(computer, row);
       // One can be at any byte in a row of data.
       const end = line.isCode ? line.address : line.address + line.bytes.length - 1;
-      const here = breakpoints.filter((it) => it.when === "run" && it.first <= end && line.address <= it.last);
+      const bank = computer.bankAt(line.address);
+      const here = breakpoints.filter(
+        (it) => it.when === "run" && it.first <= end && line.address <= it.last && (it.bank ?? bank) === bank,
+      );
       const on = here.find((it) => it.enabled);
       return {
         ...line,
@@ -81,7 +84,7 @@
     if (chosen !== null) return wantedIn(chosen);
     return machine.running || !page.code.following ? null : at;
   });
-  const pausesHere = $derived(subject !== null && machine.breakpoints.some((it) => isAtLine(it, subject)));
+  const pausesHere = $derived(subject !== null && machine.breakpoints.some((it) => isAtLine(it, subject, machine.bankAt(subject))));
 
   $effect(() => {
     // Whatever that depends on.
@@ -95,7 +98,7 @@
   $effect(() => {
     machine.steady;
     if (!page.code.following || (pointing && machine.running)) return;
-    const row = layout.rowOf(machine.c64.currentInstruction());
+    const row = layout.rowOf(machine.computer.currentInstruction());
     untrack(() => bringIntoView(row));
   });
 
@@ -156,15 +159,15 @@
   }
 
   /** Go somewhere, and on with the keys from there. */
-  function goToPlace(address: number) {
-    page.goToCode(address);
+  function goToPlace(address: number, bank: number | null) {
+    page.goToCode(address, bank);
     list.focus({ preventScroll: true });
   }
 
   /** Go to the address that the chosen line names. */
   function followJump() {
     if (chosen === null) return;
-    const { target } = layout.read(machine.c64, chosen);
+    const { target } = layout.read(machine.computer, chosen);
     if (target === null) return;
     page.goToCode(target);
     said = `Now at ${describePlace(machine, target)}.`;

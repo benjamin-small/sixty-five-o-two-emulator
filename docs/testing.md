@@ -42,6 +42,10 @@ cargo llvm-cov --workspace --summary-only
   cover every text mode, scrolling, borders, and changes made partway across a
   line. Two of them change colors as fast as they can, which shows to the cycle
   when the processor is paused.
+- **The NES**, with small programs: memory, controllers, copying sprites, the sound
+  chip's timing, and its state changed to anything at all without breaking it.
+- **Every kind of cartridge**: which bank each write puts where, on all six boards,
+  files that can't work, and a breakpoint that waits for one bank.
 - **The bundled ROMs** are unmodified, by checksum.
 - **Pellet Eater's rules**, by playing it with a joystick: moving, scoring,
   each owl's habits, levels, and that it keeps up with the screen. A minute of
@@ -50,6 +54,13 @@ cargo llvm-cov --workspace --summary-only
 - **Turnip Patrol's rules**, the same way. It is also checked for finishing every
   turn within one frame, over ten minutes of play and with as much on the screen
   as there can be, and for never drawing where the beam could show it half done.
+- **Deep Roots' and Night Train's rules**, by playing them with a controller. In
+  Deep Roots every seed must be within reach, and what the battery keeps must survive
+  being switched off or damaged. In Night Train the timetable must be possible to
+  keep, and every part of the picture must begin on its line. Both must finish every
+  turn within a picture, and their demos must end on known pictures. Those come from this
+  emulator. Another, FCEUX 2.6.5, drew the same ones when they were made. Nobody has tried
+  the games on a real NES.
 - **BASIC**, by typing at it and reading its answers off the screen: every
   statement, function and kind of mistake, running out of memory, and each program
   in [its guide](basic.md). Typing one long session must end on the picture VICE
@@ -61,12 +72,14 @@ The JavaScript API and the web page have tests of their own, which need the
 tools in [`web/ui`](../web/ui/README.md):
 
 - **The JavaScript API**, in Node.js: every chip's state read and written, bad
-  names and values refused, and the C64 surviving any number put into it.
+  names and values refused, and the C64 and NES surviving any number put into them.
 - **The page's logic**, without a browser: keeping time at any refresh rate,
   keys and touch, speeds, running programs, reading memory back into
   instructions and data with names, variables, calls, the chips in words,
   breakpoints and steps, and changing registers and memory. Typing is tested
-  against the real C64 prompt, including fast typing and a page that stalls.
+  against the real C64 prompt, including fast typing and a page that stalls. For the NES:
+  names that depend on the bank, looking at a hidden bank without the game knowing, and
+  keeping saved memory, even where the browser won't.
 - **The console's commands**, without a browser. One session in
   `crates/cli/tests/debug-session.txt` is run through both `emu6502 debug` and
   the console, and both must give the answers in it.
@@ -75,9 +88,9 @@ tools in [`web/ui`](../web/ui/README.md):
   with Space or a touch, steps, takes your own files, and asks no other site
   for anything. Every view is checked for what it shows, changes made while
   paused, breakpoints and steps, reading and scrolling through all of memory,
-  use by keyboard alone, names for screen readers, reduced motion, and large
+  the cartridge's banks as they switch, playing with two fingers at once, use by keyboard alone, names for screen readers, reduced motion, and large
   areas flashing more than three times a second. [The debugging
-  guide](debugging.md) is followed step by step. Each view must also keep within
+  guide](debugging.md) is followed step by step. Each view must also keep, for either computer, within
   2% of real speed for ten seconds with the browser slowed down four times, and
   so must watching a byte from the console, and having a hundred breakpoints. The
   console is checked for being downloaded only when opened, too. CI skips the slowing down, as its
@@ -101,11 +114,14 @@ These run in CI on every pull request. To run them yourself, download about
 ./scripts/fetch-test-suites.sh
 cargo test --release -p emu6502-cpu --test full_suites -- --ignored
 cargo test --release -p emu6502-c64 --test lorenz -- --ignored
+cargo test --release -p emu6502-nes --test suites -- --ignored
 ```
 
 - **SingleStepTests, NMOS 6502:** all 2,560,000 cases pass. There are no
   exclusions. A few undocumented opcodes (ANE and LXA) vary between real
   chips; we use the same constant the suite does.
+  The NES's processor has a set of its own, as it can't add in decimal, and passes all
+  2,560,000 of those too.
 - **[Klaus Dormann's functional test](https://github.com/Klaus2m5/6502_65C02_functional_tests):**
   passes. It is GPL licensed, so it is downloaded and never committed.
 - **Wolfgang Lorenz's C64 suite:** all 24 programs we use pass. They cover the
@@ -115,6 +131,15 @@ cargo test --release -p emu6502-c64 --test lorenz -- --ignored
   the test puts stand-ins at those addresses in its own copy of the Open ROMs.
   We leave out the programs for newer chips and other machines, and the ones
   that test single instructions, which SingleStepTests already covers.
+- **Test programs for the NES**, by Shay Green and others, from the
+  [nes-test-roms](https://github.com/christopherpow/nes-test-roms) collection. They cover
+  the timing of the processor, the video chip and the sound chip, interrupts, and the MMC3's line
+  counter. They have no license, so they are downloaded and never committed. Three are left
+  out: one expects the colors its author's own console started with, one tests an
+  instruction that differs between chips, and one is for a later MMC3 that counts
+  differently.
+- **[Holy Mapperel](https://github.com/pinobatch/holy-mapperel)** (zlib license), which was
+  written to check newly made cartridges, on 24 combinations of board and size.
 
 On Windows, run the script from Git Bash.
 

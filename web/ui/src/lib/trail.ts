@@ -13,8 +13,8 @@ export interface Step {
 }
 
 /** The routine it is in now, what called that, and so on. */
-export function howItGotHere({ c64, names }: Machine): Step[] {
-  const regions = c64.regions();
+export function howItGotHere({ computer, names }: Machine): Step[] {
+  const regions = computer.regions();
   const step = (address: number, what: string) => ({
     address,
     where: names.whereIs(address, regions) || hex4(address),
@@ -25,12 +25,12 @@ export function howItGotHere({ c64, names }: Machine): Step[] {
     return kind === "brk" ? `ran BRK at ${hex4(from)}` : `called ${names.at(to) || hex4(to)} at ${hex4(from)}`;
   };
   return [
-    step(c64.currentInstruction(), "now"),
-    ...c64.calls.reverse().map((call) => step(call.from, describe(call))),
+    step(computer.currentInstruction(), "now"),
+    ...computer.calls.reverse().map((call) => step(call.from, describe(call))),
   ];
 }
 
 /** The latest instructions that ran, last one last. */
-export function lastInstructions({ c64, names }: Machine, count: number): ListingLine[] {
-  return c64.recentInstructions(count).map((line) => named(line, names));
+export function lastInstructions({ computer, names }: Machine, count: number): ListingLine[] {
+  return computer.recentInstructions(count).map((line) => named(line, names));
 }

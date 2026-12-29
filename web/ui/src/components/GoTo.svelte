@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { parseHex } from "../lib/hex";
+  import { readRange } from "../lib/breakpoints";
   import type { Machine } from "../lib/machine.svelte";
 
   interface Props {
     machine: Machine;
     /** What the box is for, for a screen reader. */
     label: string;
-    onplace: (address: number) => void;
+    onplace: (address: number, bank: number | null) => void;
   }
 
   let { machine, label, onplace }: Props = $props();
@@ -21,11 +21,13 @@
   }
 
   function go() {
-    const address = machine.names.find(wanted) ?? parseHex(wanted, 4);
-    lost = address === null;
-    if (address === null) return;
-    onplace(address);
-    wanted = "";
+    try {
+      const { first, bank = null } = readRange(machine.names, wanted);
+      onplace(first, bank);
+      wanted = "";
+    } catch {
+      lost = true;
+    }
   }
 </script>
 

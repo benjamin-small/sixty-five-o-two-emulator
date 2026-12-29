@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { describe } from "../lib/computers";
   import type { Machine } from "../lib/machine.svelte";
 
   let { machine }: { machine: Machine } = $props();
@@ -31,7 +32,7 @@
   <div role="status">
     {#if missing}
       <div class="notice">
-        <p>{machine.title} uses {list.format(machine.missing)}, which this C64 doesn't have yet. It may look wrong or get stuck.</p>
+        <p>{machine.title} uses {list.format(machine.missing)}, which this {describe(machine.computer).name} doesn't have yet. It may look wrong or get stuck.</p>
         <button onclick={() => (dismissed = machine.missing)}>Close</button>
       </div>
     {/if}

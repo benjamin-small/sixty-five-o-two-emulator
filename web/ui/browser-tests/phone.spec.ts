@@ -35,6 +35,47 @@ test("Turnip Patrol can be played by touch, ducking included", async ({ page }) 
   await expect.poll(() => variable(page, "ducking", "turnip-patrol")).toBe(0);
 });
 
+test("an NES controller is under the screen, and takes two buttons at once", async ({ page, context, browserName }) => {
+  await open(page, "play", "deep-roots");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  for (const name of ["Down", "A", "B", "Start", "Select"]) await expect(button(name)).toBeInViewport({ ratio: 1 });
+  const held = () =>
+    page.evaluate(() => Object.entries(window.nes.controller1.buttons).filter(([, down]) => down).map(([name]) => name).sort());
+
+  await button("Start").tap();
+  await expect.poll(held).toEqual([]);
+
+  // Only Chromium's tools can put two fingers down.
+  test.skip(browserName !== "chromium", "needs two fingers");
+  const session = await context.newCDPSession(page);
+  const middle = async (name: string, id: number) => {
+    const box = (await button(name).boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2, id };
+  };
+  const [right, down, a] = [await middle("Right", 1), await middle("Down", 1), await middle("A", 2)];
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", ...touchPoints: { x: number; y: number; id: number }[]) =>
+    session.send("Input.dispatchTouchEvent", { type, touchPoints });
+  await touch("touchStart", right);
+  await touch("touchStart", right, a);
+  await expect.poll(held).toEqual(["a", "right"]);
+  // Slide the thumb between two directions
+  await touch("touchMove", { x: right.x, y: down.y, id: 1 }, a);
+  await expect.poll(held).toEqual(["a", "down", "right"]);
+  await touch("touchEnd");
+  await expect.poll(held).toEqual([]);
+});
+
+test("a phone on its side has the whole NES controller around the screen", async ({ page }) => {
+  await page.setViewportSize({ width: 812, height: 375 });
+  await open(page, "play", "night-train");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(812);
+  await expect(page.getByRole("application")).toBeInViewport({ ratio: 1 });
+  for (const name of ["Down", "A", "B", "Start", "Select"]) {
+    await expect(page.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
+});
+
 for (const view of ["split", "inside"] as const) {
   test(`${view} stacks its panels under a playable screen`, async ({ page }) => {
     await open(page, view);

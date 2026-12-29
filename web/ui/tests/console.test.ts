@@ -41,6 +41,7 @@ test("has the commands agreed on", () => {
   expect(commands(machine).map(({ name }) => name)).toEqual([
     "step", "tick", "over", "out", "until", "back", "continue", "pause", "jump", "reset",
     "regs", "mem", "dis", "stack", "calls", "hot", "names",
+    "banks", "switches",
     "set", "poke", "break", "watch", "off", "on", "delete",
   ]);
 });
@@ -299,7 +300,7 @@ test("short names do the same", () => {
   const names: string[] = [];
   register({ registerCommand: ({ name }) => names.push(name) }, machine);
   expect(names.filter((name) => name.length === 1).sort()).toEqual(["b", "c", "d", "j", "m", "o", "r", "s", "t", "u"]);
-  expect(names).toHaveLength(24 + 10);
+  expect(names).toHaveLength(26 + 10);
 });
 
 test("Tab offers what fits", () => {

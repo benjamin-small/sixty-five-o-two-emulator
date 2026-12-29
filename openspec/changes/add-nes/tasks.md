@@ -23,18 +23,18 @@ Each step starts with a failing test.
 
 - [x] 3.1 Deep Roots
 - [x] 3.2 Night Train
-- [ ] 3.3 Names with banks, a guide to each source, and list both
+- [x] 3.3 Names with banks, a guide to each source, and list both
 
 ## 4. Apps
 
 - [x] 4.1 The command line: running, pictures, `cartridge` and `banks`
 - [x] 4.2 The `Nes` class in JavaScript, sharing its methods with `C64`
-- [ ] 4.3 The page runs either computer, with keys, touch and `.nes` files
-- [ ] 4.4 The Cartridge and Tiles panels, and the NES's chips in words
-- [ ] 4.5 Saved memory kept in the browser
+- [x] 4.3 The page runs either computer, with keys, touch and `.nes` files
+- [x] 4.4 The Cartridge and Tiles panels, and the NES's chips in words
+- [x] 4.5 Saved memory kept in the browser
 
 ## 5. Check it
 
-- [ ] 5.1 Docs: architecture, testing, README, roadmap, and a guide to cartridges
+- [x] 5.1 Docs: architecture, testing, README, roadmap, and a guide to cartridges
 - [ ] 5.2 The validation commands in `AGENTS.md`, and screenshots at every size
 - [ ] 5.3 A person has played both and used the Cartridge panel

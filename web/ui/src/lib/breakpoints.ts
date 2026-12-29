@@ -18,19 +18,37 @@ export const WHENS: Record<When, string> = {
 export interface Range {
   first: number;
   last: number;
+  /** The bank that has to be showing there. Without one, any will do. */
+  bank?: number | null;
 }
 
 /** Whether two breakpoints wait for the same thing at the same place. */
 export const isSame = (one: Range & { when: When }, other: Range & { when: When }) =>
-  one.first === other.first && one.last === other.last && one.when === other.when;
+  one.first === other.first && one.last === other.last && one.when === other.when
+  && (one.bank ?? null) === (other.bank ?? null);
 
 /** The breakpoint someone gets by clicking beside a line of code. */
-export const isAtLine = (it: Breakpoint, address: number) => isSame(it, { first: address, last: address, when: "run" });
+export const isAtLine = (it: Breakpoint, address: number, bank: number | null = null) =>
+  isSame(it, { first: address, last: address, when: "run", bank });
 
-/** Read a name, an address, or the first and last of several: `0200-02FF`. */
+/**
+ * Read a name, an address, or the first and last of several: `0200-02FF`. With
+ * a number before it, as in `3:8123`, it is only about that bank.
+ */
 export function readRange(names: Names, text: string): Range {
+  const [, inBank, rest] = /^\s*(\d{1,3}):(.*)$/.exec(text) ?? [];
+  if (inBank !== undefined) {
+    const bank = Number(inBank);
+    if (bank >= names.bankCount) {
+      const has = names.bankCount > 0 ? `It has banks 0 to ${names.bankCount - 1}.` : "Nothing here is divided into banks.";
+      throw new Error(`'${text.trim()}' asks for bank ${bank}. ${has}`);
+    }
+    return { ...readRange(names, rest), bank };
+  }
+  const only = names.locate(text);
+  if (only && only.bank !== null) return { first: only.address, last: only.address, bank: only.bank };
   const read = (part: string) => {
-    const found = names.find(part) ?? parseHex(part, 4);
+    const found = names.locate(part)?.address ?? parseHex(part, 4);
     if (found !== null) return found;
     const kinds = names.all().length > 0 ? "a name or a" : "a";
     throw new Error(`'${part.trim()}' is not ${kinds} hexadecimal address from 0000 to FFFF.`);
@@ -42,8 +60,10 @@ export function readRange(names: Names, text: string): Range {
 }
 
 /** The place a breakpoint watches: a name if it has one, or addresses. */
-export function describeRange(names: Names, { first, last }: Range): string {
-  return first === last ? names.at(first) || hex4(first) : `${hex4(first)}-${hex4(last)}`;
+export function describeRange(names: Names, { first, last, bank = null }: Range): string {
+  const name = first === last && names.at(first, bank);
+  if (name) return bank === null ? name : `${name} in bank ${bank}`;
+  return `${bank === null ? "" : `${bank}:`}${hex4(first)}${first === last ? "" : `-${hex4(last)}`}`;
 }
 
 /** Read a condition such as `lives < 2`, where names work too. */
@@ -74,23 +94,26 @@ export function describeWhen(names: Names, { when, condition }: Breakpoint): str
 
 /** What to say when someone adds one: `Will pause when 000A (lives) changes`. */
 export function promise(machine: Machine, it: NewBreakpoint & Range & { when: When }): string {
-  const place = it.first === it.last ? describePlace(machine, it.first) : describeRange(machine.names, it);
+  const isHere = it.first === it.last && machine.names.isShowing({ address: it.first, bank: it.bank ?? null });
+  const place = isHere ? describePlace(machine, it.first) : describeRange(machine.names, it);
   if (it.when === "run") return `Will pause at ${place}`;
   return `Will pause when ${place} ${it.when === "changed" ? "changes" : `is ${it.when}`}`;
 }
 
 /** `09AC (bank_pellets)`, or `09AF (in bank_pellets)` further on. */
-export function describePlace({ names, c64 }: Machine, address: number): string {
+export function describePlace({ names, computer }: Machine, address: number): string {
+  const bank = computer.bankAt(address);
+  const isIn = bank === undefined || !names.dependsOnBank(address) ? "" : `, in bank ${bank}`;
   const exact = names.at(address);
-  if (exact) return `${hex4(address)} (${exact})`;
-  const area = names.whereIs(address, c64.regions());
+  if (exact) return `${hex4(address)} (${exact}${isIn})`;
+  const area = names.whereIs(address, computer.regions());
   return area ? `${hex4(address)} (in ${area})` : hex4(address);
 }
 
-/** Why the C64 paused by itself. */
+/** Why it paused by itself. */
 export function describeStop(machine: Machine, stop: Stop): string {
-  const { c64, names } = machine;
-  const code = (address: number) => named(c64.disassemble(address, 1)[0], names).text;
+  const { computer, names } = machine;
+  const code = (address: number) => named(computer.disassemble(address, 1)[0], names).text;
   if (stop.reason === "jammed") {
     return `The processor locked up at ${describePlace(machine, stop.address)}. Use jump or reset to free it.`;
   }
