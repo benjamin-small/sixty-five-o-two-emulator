@@ -113,6 +113,33 @@ line that also needs a new row, it is left with one.
 That's why games use sprites with care, and why some switch the screen off while they
 load.
 
+## Twelve from six
+
+Eight sprites aren't many. But a sprite that has been drawn is free again, and the picture
+is drawn from the top down.
+
+1. Open [Koi Pond in Split](https://benjamin-small.github.io/sixty-five-o-two-emulator/#view=split&program=koi-pond).
+   There are twelve koi, a duckling, and sometimes a ring on the water. That's fourteen.
+2. Open the **Sprites** tab and choose sprite 2. Two koi are outlined, one in each half of the
+   pond. They have different colors and face their own ways, but they're the same sprite.
+3. The panel lists both, as "time 1 of 2" and "time 2 of 2". Under those is what the program
+   has set now, which is only ever one of them.
+4. Open the console and type:
+
+   ```
+   break change_koi
+   ```
+
+   It pauses with the beam at line 190, just below the upper koi. This is where the program
+   gives the six sprites their second places. It has nine lines to do it in, or the lower
+   koi would be late.
+
+Try a koi that's crossing a leaf, too. Its outline goes all the way around, but the leaf is
+in front, because the sprite is behind the picture. The panel says so.
+
+[Koi Pond's guide](../roms/koi-pond) explains how it does this, and how a koi knows that
+the duckling touched it.
+
 ## The same without the page
 
 [`emu6502 debug --machine c64`](cli.md) has `line` and `sprites`, and so does the page's

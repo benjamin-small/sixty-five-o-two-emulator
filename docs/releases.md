@@ -10,6 +10,25 @@ checkout, including the full CPU test suite.
 A release is a tag, such as `v0.1.0`, and its notes on GitHub. The crates are
 not on crates.io, so people install from the tag.
 
+## Not released yet
+
+What has changed since 0.1.0. This is on the page already.
+
+- **Sprites and bitmaps work**, and so do the tricks that depend on when a program changes
+  something: using a sprite again further down, rows forced on any line, and opened borders.
+  Many more C64 programs will now look right. Sound is still missing, and the page says so
+  when a program plays it.
+- **See the video chip at work.** In Split and Inside, **Sprites** shows all eight and
+  outlines any you choose. In Inside, **Line** shows what the chip and the processor did on each
+  of a line's 63 cycles, and why the processor had to wait. [A guide](sprites.md) goes through both.
+- **Koi Pond**, a small program of ours that uses all this. Its [source](../roms/koi-pond) is
+  there to read.
+- **The NES has sound.** Press **Sound off** on the page to turn it on. It starts off on every
+  visit. Deep Roots and Night Train have tunes and effects, and `emu6502 sound` writes what
+  any NES program plays to a file.
+- **To upgrade:** the C64's `unsupported` now has only `sound`, as nothing else is missing. If
+  your code read the others, take that out.
+
 ## 0.1.0, the public beta
 
 A 6502 processor, a small Commodore 64 and a Nintendo Entertainment System that you can

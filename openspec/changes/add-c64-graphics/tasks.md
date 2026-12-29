@@ -44,13 +44,13 @@ documents it makes out of date.
 
 ## 4. Koi Pond
 
-- [ ] 4.1 The program, built from source like the others, with its names and a guide
-- [ ] 4.2 Tests that it reuses sprites, passes behind the reeds, answers the joystick and
+- [x] 4.1 The program, built from source like the others, with its names and a guide
+- [x] 4.2 Tests that it reuses sprites, passes behind the reeds, answers the joystick and
       finishes each turn within a picture, and that its picture matches VICE's
-- [ ] 4.3 List it, and use it in the guide from 3.7
+- [x] 4.3 List it, and use it in the guide from 3.7
 - [ ] 4.4 Try it: a person has steered the duckling and used both panels on it
 
 ## 5. Check it
 
-- [ ] 5.1 README, roadmap, release notes, architecture and testing agree with the result
-- [ ] 5.2 The validation commands in `AGENTS.md`, with the full suites and the page
+- [x] 5.1 README, roadmap, release notes, architecture and testing agree with the result
+- [x] 5.2 The validation commands in `AGENTS.md`, with the full suites and the page

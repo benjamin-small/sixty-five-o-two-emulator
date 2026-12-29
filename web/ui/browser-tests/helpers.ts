@@ -34,6 +34,7 @@ export async function variable(page: Page, name: string, game: keyof typeof LABE
 const LABELS = {
   "pellet-eater": readLabels("pellet-eater"),
   "turnip-patrol": readLabels("turnip-patrol"),
+  "koi-pond": readLabels("koi-pond"),
   "deep-roots": readLabels("deep-roots"),
   "night-train": readLabels("night-train"),
 };

@@ -105,3 +105,22 @@ test("the guide's sprite can be made and watched as it says", async ({ page }) =
   // It may have been in the middle of writing.
   for (const { cycle, waited } of around) if (![55, 56, 57].includes(cycle)) expect(waited, `cycle ${cycle}`).toBe(true);
 });
+
+test("the guide's twelve koi are six sprites, as it says", async ({ page }) => {
+  await page.goto("./#view=split&program=koi-pond");
+  const sprites = page.getByRole("region", { name: "Sprites", exact: true });
+  await page.getByRole("tab", { name: "Sprites", exact: true }).click();
+  await sprites.getByRole("button", { name: "Sprite 2, on, seen 2 times" }).click();
+  await expect(page.locator(".outline")).toHaveCount(2);
+  for (const words of ["time 1 of 2", "time 2 of 2", "Behind the picture", "What the program has set now"]) {
+    await expect(sprites).toContainText(words);
+  }
+
+  await page.getByRole("button", { name: "Console" }).click();
+  const shown = page.locator(".xterm-rows");
+  await expect(shown).toContainText("break change_koi");
+  await page.keyboard.type("break change_koi");
+  await page.keyboard.press("Enter");
+  await expect(shown).toContainText(/Paused at [0-9A-F]{4} \(change_koi\)/, { timeout: 20_000 });
+  expect(await page.evaluate(() => window.c64.vic.line)).toBe(190);
+});
