@@ -96,9 +96,9 @@ test("changes made by hand while paused show at once", async ({ page }) => {
   await expect(voice(page, "Triangle")).toContainText("A3 220 Hz");
   await page.evaluate(() => window.nes.change({ apu: { triangle_left: 0, triangle_restarts: false } }));
   await expect(voice(page, "Triangle")).toContainText("Silent.");
-  // And back to when it played
-  await page.getByRole("button", { name: "Instruction", exact: true }).click();
+  // Start it again. That waits for the chip's next quarter of a picture, which can be in the picture after this.
   await page.evaluate(() => window.nes.busWrite(0x400b, 0));
+  await page.getByRole("button", { name: "Frame", exact: true }).click();
   await page.getByRole("button", { name: "Frame", exact: true }).click();
   await expect(voice(page, "Triangle")).toContainText("220 Hz");
 });

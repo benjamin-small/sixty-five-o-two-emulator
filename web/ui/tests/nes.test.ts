@@ -260,7 +260,7 @@ test("only an NES has the panels about cartridges, and they come first", () => {
   page.view = "inside";
   const panels = () => page.layout.columns.flatMap(({ cards }) => cards.flatMap((card) => card.panels));
   expect(panels()).toContain("cartridge");
-  expect(page.layout.columns[2].cards[2].panels.slice(0, 3)).toEqual(["cartridge", "tiles", "bytes"]);
+  expect(page.layout.columns[2].cards[2].panels.slice(0, 4)).toEqual(["cartridge", "tiles", "sound", "bytes"]);
   machine.start(bundled("basic"));
   expect(panels()).not.toContain("cartridge");
   expect(panels()).not.toContain("tiles");

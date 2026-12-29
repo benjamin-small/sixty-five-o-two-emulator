@@ -46,7 +46,7 @@ Each step starts with a failing test. Each part can land by itself, with its own
 - [x] 4.3 `voices` in `emu6502 debug` and the console, tested by the session they share
 - [x] 4.4 The page keeps real speed with the panel open, slowed four times
 - [x] 4.5 Docs: a guide to the sound chip, like the one to cartridges, whose steps a test follows
-- [ ] 4.6 The validation commands in `AGENTS.md`, and the full suites
+- [x] 4.6 The validation commands in `AGENTS.md`, and the full suites
 - [ ] 4.7 A person has used the panel to find which routine plays a sound
 
 **Try it:** hear only the triangle in Deep Roots, then walk into another region.
