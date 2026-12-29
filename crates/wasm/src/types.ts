@@ -219,6 +219,8 @@ export interface VicState {
   frame: number;
   /** The value of `frame` when characters were last drawn in view. */
   last_text_frame: number | null;
+  /** The same for a bitmap. */
+  last_bitmap_frame: number | null;
   interrupts: number;
   line_matched: boolean;
   screen_enabled: boolean;
@@ -326,7 +328,6 @@ export interface RomFiles {
 
 export interface UnsupportedState {
   sprites: boolean;
-  bitmap: boolean;
   sound: boolean;
 }
 

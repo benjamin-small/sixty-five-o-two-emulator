@@ -60,7 +60,7 @@ copies the program in, reads that line and jumps to the address. A program
 without that line starts at its load address.
 
 **Unsupported hardware is reported.** When a program turns on sprites or
-bitmap graphics, or plays a sound, the machine notes it in a public list. The
+plays a sound, the machine notes it in a public list. The
 web page can then say "this program uses sprites, which aren't supported yet"
 instead of just looking broken.
 

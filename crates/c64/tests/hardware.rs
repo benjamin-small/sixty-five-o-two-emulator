@@ -261,9 +261,28 @@ fn unsupported_hardware_is_noted() {
     assert_eq!(c64.unsupported.names().collect::<Vec<_>>(), ["sprites"]);
     assert!(c64.ram[2] > 10, "it keeps running");
 
-    c64.bus_write(0xD011, 0x3B);
     c64.bus_write(0xD404, 0x11);
-    assert!(c64.unsupported.bitmap && c64.unsupported.sound);
+    assert!(c64.unsupported.sound);
+}
+
+#[test]
+fn a_bitmap_is_not_text() {
+    let mut c64 = C64::new(open_roms());
+    assert!(c64.wait_for_prompt());
+    assert!(!c64.vic.shows_bitmap());
+    c64.bus_write(0xD011, 0x3B);
+    for _ in 0..3 {
+        c64.run_frame(|_| false);
+    }
+    assert!(c64.vic.shows_bitmap() && !c64.vic.shows_text());
+    assert_eq!(c64.text(), vec![" ".repeat(40); 25]);
+    assert_eq!(c64.unsupported.names().count(), 0, "it is drawn");
+
+    // The top half a bitmap, and the bottom half characters
+    c64.run_frame(|c64| c64.vic.line == 150);
+    c64.bus_write(0xD011, 0x1B);
+    c64.run_frame(|_| false);
+    assert!(c64.vic.shows_bitmap() && c64.vic.shows_text());
 }
 
 #[test]

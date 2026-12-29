@@ -52,6 +52,7 @@ struct VicState {
     cycle: u8,
     frame: u64,
     last_text_frame: Option<u64>,
+    last_bitmap_frame: Option<u64>,
     interrupts: u8,
     line_matched: bool,
     screen_enabled: bool,
@@ -190,7 +191,6 @@ struct RomFiles {
 #[serde(remote = "Unsupported")]
 struct UnsupportedState {
     sprites: bool,
-    bitmap: bool,
     sound: bool,
 }
 

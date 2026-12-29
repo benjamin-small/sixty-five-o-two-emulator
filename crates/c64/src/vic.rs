@@ -76,14 +76,15 @@ impl VideoMemory<'_> {
     }
 }
 
-/// Eight pixels' worth of a character, on its way to the screen.
+/// Eight pixels' worth of a character or a bitmap, on its way to the screen.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Cell {
     /// The pixels: one bit each, or two bits for each pair of pixels.
     pub pixels: u8,
-    /// The character's number.
+    /// What the chip read from screen memory: the character's number, or two
+    /// colors for a bitmap.
     pub character: u8,
-    /// The character's color.
+    /// What it read from color memory.
     pub color: u8,
 }
 
@@ -102,6 +103,8 @@ pub struct Vic {
     /// The value of `frame` when characters were last drawn where the border
     /// didn't cover them.
     pub last_text_frame: Option<u64>,
+    /// The same for a bitmap.
+    pub last_bitmap_frame: Option<u64>,
     /// Interrupts that have happened and not been cleared. Bit 0 is for
     /// reaching the chosen line; the others need sprites or a light pen.
     pub interrupts: u8,
@@ -173,6 +176,7 @@ impl Default for Vic {
             cycle: 0,
             frame: 0,
             last_text_frame: None,
+            last_bitmap_frame: None,
             interrupts: 0,
             line_matched: false,
             screen_enabled: false,
@@ -225,6 +229,11 @@ impl Vic {
         (self.registers[Self::MEMORY] as u16 & 0x0E) << 10
     }
 
+    /// Where the dots of a bitmap are, within the 16K the chip sees.
+    pub fn bitmap_memory(&self) -> u16 {
+        (self.registers[Self::MEMORY] as u16 & 0x08) << 10
+    }
+
     /// The line to interrupt at.
     pub fn interrupt_line(&self) -> u16 {
         (self.registers[Self::CONTROL_1] as u16 & 0x80) << 1 | self.registers[Self::LINE] as u16
@@ -260,6 +269,11 @@ impl Vic {
     /// before. It has none if the program has switched the screen off.
     pub fn shows_text(&self) -> bool {
         self.is_recent(self.last_text_frame)
+    }
+
+    /// Whether any of the picture is a bitmap, from this frame or the one before.
+    pub fn shows_bitmap(&self) -> bool {
+        self.is_recent(self.last_bitmap_frame)
     }
 
     fn is_recent(&self, frame: Option<u64>) -> bool {
@@ -369,20 +383,30 @@ impl Vic {
         }
     }
 
-    /// Fetch one line of one character: 8 pixels.
+    /// Fetch one line of one character, or 8 dots of a bitmap.
     fn fetch_pixels(&mut self, memory: &VideoMemory) {
-        let extended = self.control_1(0x40);
+        let (extended, bitmap) = (self.control_1(0x40), self.control_1(0x20));
         let mut cell = Cell::default();
         let address = if self.displaying {
             let column = self.column as usize % 40;
             cell.character = self.row_characters[column];
             cell.color = self.row_colors[column];
+            let place = if bitmap {
+                self.bitmap_memory() | self.position << 3
+            } else {
+                self.character_memory() | (cell.character as u16) << 3
+            };
             if !self.vertical_border {
-                self.last_text_frame = Some(self.frame);
+                let last_frame = if bitmap {
+                    &mut self.last_bitmap_frame
+                } else {
+                    &mut self.last_text_frame
+                };
+                *last_frame = Some(self.frame);
             }
             self.position = (self.position + 1) & 0x03FF;
             self.column += 1;
-            self.character_memory() | (cell.character as u16) << 3 | self.character_line as u16
+            place | self.character_line as u16
         } else {
             0x3FFF
         };
@@ -451,7 +475,7 @@ impl Vic {
                 4..=5 => mode_before | mode_now | multicolor_now,
                 _ => mode_now | multicolor_now,
             };
-            self.next_color_bits(multicolor != 0);
+            self.next_color_bits(multicolor != 0, mode & 0x20 != 0);
             let color = if self.border {
                 colors[Self::BORDER_COLOR]
             } else {
@@ -467,10 +491,11 @@ impl Vic {
         }
     }
 
-    /// Take the next pixel from the ones being drawn.
-    fn next_color_bits(&mut self, multicolor: bool) {
+    /// Take the next pixel from the ones being drawn. In multicolor, each
+    /// character's color says whether its pixels go in pairs. A bitmap's all do.
+    fn next_color_bits(&mut self, multicolor: bool, bitmap: bool) {
         let pixels = self.drawing.pixels;
-        if multicolor && self.drawing.color & 0x08 != 0 {
+        if multicolor && (bitmap || self.drawing.color & 0x08 != 0) {
             if !self.second_of_pair {
                 self.color_bits = pixels >> 6;
             }
@@ -501,10 +526,17 @@ impl Vic {
             },
             0x10 if foreground => color & 0x07,
             0x10 => background(0),
+            0x20 if foreground => character >> 4,
+            0x20 => character & 0x0F,
+            0x30 => match self.color_bits {
+                0b00 => background(0),
+                0b01 => character >> 4,
+                0b10 => character & 0x0F,
+                _ => color,
+            },
             0x40 if foreground => color,
             0x40 => background(character >> 6),
-            // Bitmap graphics are not emulated yet. The remaining
-            // combinations show black on a real C64 too.
+            // The chip has no use for the other combinations, and shows black.
             _ => 0,
         }
     }

@@ -572,6 +572,23 @@ test("says which missing hardware a program used", () => {
   assert.equal(c64.unsupported.sprites, true);
 });
 
+test("draws a bitmap, and says that the screen isn't text", () => {
+  // Switch to a bitmap, then set the 8 dots in the corner to light, dark, light and so on.
+  const c64 = running(0xa9, 0x3b, 0x8d, 0x11, 0xd0, 0xa9, 0x18, 0x8d, 0x18, 0xd0, 0x4c, 0x0a, 0xc0);
+  c64.busWrite(0xd016, 0x08); // 40 columns
+  c64.busWrite(0xdd00, 3); // the first 16K, once these two bits are set to write
+  c64.busWrite(0xdd02, 3);
+  c64.poke(0x2000, 0b1010_1010);
+  c64.poke(0x0400, 0x25); // red dots on green
+  for (let frame = 0; frame < 3; frame++) c64.runFrame();
+  const corner = (51 - 16) * c64.width + 32;
+  assert.deepEqual([...c64.vic.picture.subarray(corner, corner + 8)], [2, 5, 2, 5, 2, 5, 2, 5]);
+  assert.deepEqual(c64.missingHardware(), []);
+  assert.equal(c64.vic.last_text_frame, null);
+  assert.ok(c64.vic.last_bitmap_frame >= c64.vic.frame - 1);
+  assert.deepEqual(c64.text(), Array(25).fill(" ".repeat(40)));
+});
+
 test("a bad program file is refused and the machine still runs", () => {
   const c64 = new C64();
   c64.loadProgram(bundled("pellet-eater").file);

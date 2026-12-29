@@ -45,8 +45,6 @@ impl Sid {
 pub struct Unsupported {
     /// It turned on a sprite.
     pub sprites: bool,
-    /// It turned on bitmap graphics.
-    pub bitmap: bool,
     /// It started a note.
     pub sound: bool,
 }
@@ -54,13 +52,9 @@ pub struct Unsupported {
 impl Unsupported {
     /// The names of what was used, for showing to people.
     pub fn names(&self) -> impl Iterator<Item = &'static str> {
-        [
-            (self.sprites, "sprites"),
-            (self.bitmap, "bitmap graphics"),
-            (self.sound, "sound"),
-        ]
-        .into_iter()
-        .filter_map(|(used, name)| used.then_some(name))
+        [(self.sprites, "sprites"), (self.sound, "sound")]
+            .into_iter()
+            .filter_map(|(used, name)| used.then_some(name))
     }
 }
 
@@ -211,7 +205,6 @@ impl Bus for C64 {
                 0x0000..=0x0300 => {
                     self.vic.write(register, value);
                     self.unsupported.sprites |= register & 0x3F == 0x15 && value != 0;
-                    self.unsupported.bitmap |= register & 0x3F == 0x11 && value & 0x20 != 0;
                 }
                 0x0400..=0x0700 => {
                     self.sid.registers[register as usize & 0x1F] = value;

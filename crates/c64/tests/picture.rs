@@ -178,6 +178,44 @@ fn a_late_switch_to_40_columns_keeps_the_right_border_back() {
     assert_eq!(line.iter().rposition(|&color| color == 6), Some(32 + 319));
 }
 
+/// A C64 showing a bitmap from $2000, with colors from $0400.
+fn with_bitmap() -> C64 {
+    let mut c64 = with_code(&[0x4C, 0x00, 0x10]);
+    c64.bus_write(0xDD00, 3); // The first 16K
+    c64.bus_write(0xDD02, 3);
+    c64.vic.registers[0x11] = 0x3B;
+    c64.vic.registers[0x18] = 0x18;
+    c64.vic.registers[0x21] = 6;
+    c64
+}
+
+/// Eight pixels of the picture, from the start of a place on the screen.
+fn eight_pixels(c64: &C64, column: usize, line: usize) -> &[u8] {
+    let start = (FIRST_TEXT_LINE + line - FIRST_LINE) * WIDTH + 32 + column * 8;
+    &c64.vic.picture[start..start + 8]
+}
+
+#[test]
+fn a_bitmap_is_drawn_dot_by_dot() {
+    let mut c64 = with_bitmap();
+    c64.ram[0x0400 + 41] = 0x25; // Lit dots red, others green, in the second row
+    c64.ram[0x2000 + 41 * 8 + 3] = 0b1010_0001;
+    frames(&mut c64, 2);
+    assert_eq!(eight_pixels(&c64, 1, 8 + 3), [2, 5, 2, 5, 5, 5, 5, 2]);
+    assert_eq!(eight_pixels(&c64, 1, 8 + 4), [5; 8]);
+}
+
+#[test]
+fn a_bitmap_can_have_four_colors_in_each_place() {
+    let mut c64 = with_bitmap();
+    c64.vic.registers[0x16] = 0x18;
+    c64.ram[0x0400] = 0x25;
+    c64.color_memory[0] = 7;
+    c64.ram[0x2000] = 0b00_01_10_11;
+    frames(&mut c64, 2);
+    assert_eq!(eight_pixels(&c64, 0, 0), [6, 6, 2, 2, 5, 5, 7, 7]);
+}
+
 #[test]
 fn a_row_forced_late_takes_colors_from_the_processors_wires() {
     // Nothing but NOPs, so all that is ever on the wires is $EA.

@@ -37,8 +37,8 @@
 //! c64.joystick2.left = true;
 //! ```
 //!
-//! Sprites, bitmap graphics and sound are not emulated yet. Programs that use
-//! them still run, and [`C64::unsupported`] says what they tried to use.
+//! Sprites and sound are not emulated yet. Programs that use them still run, and
+//! [`C64::unsupported`] says what they tried to use.
 #![no_std]
 
 extern crate alloc;

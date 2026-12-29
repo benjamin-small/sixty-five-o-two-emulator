@@ -92,6 +92,31 @@ test("runs someone's own program and says what is missing", async ({ page }) => 
   await expect.poll(() => cycles(page)).toBeGreaterThan(before);
 });
 
+test("shows a program's bitmap, and has nothing to warn about", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: /Choose what runs/ }).click();
+  // LDA #$3B, STA $D011, LDA #$18, STA $D018, LDA #$FF, STA $2000, LDA #$21, STA $0400:
+  // a bitmap with 8 dots in its corner, and those in red.
+  await page
+    .getByLabel("Open a .prg file")
+    .setInputFiles(
+      prg(
+        "dots.prg", 0x00, 0xc0, 0xa9, 0x3b, 0x8d, 0x11, 0xd0, 0xa9, 0x18, 0x8d, 0x18, 0xd0,
+        0xa9, 0xff, 0x8d, 0x00, 0x20, 0xa9, 0x21, 0x8d, 0x00, 0x04, 0x4c, 0x14, 0xc0,
+      ),
+    );
+  await expect(page.getByRole("dialog")).toBeHidden();
+  const corner = () =>
+    page
+      .getByRole("application")
+      .locator("canvas")
+      .first()
+      .evaluate((canvas: HTMLCanvasElement) => [...canvas.getContext("2d")!.getImageData(32, 35, 1, 1).data]);
+  await expect.poll(corner).toEqual([0x68, 0x37, 0x2b, 0xff]);
+  expect(await page.evaluate(() => window.c64.missingHardware())).toEqual([]);
+  await expect(page.getByRole("status").filter({ hasText: "dots.prg uses" })).toBeHidden();
+});
+
 test("a file that can't be used says why, and the game goes on", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: /Choose what runs/ }).click();

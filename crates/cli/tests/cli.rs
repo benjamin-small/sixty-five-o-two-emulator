@@ -450,6 +450,25 @@ fn screen_warns_about_hardware_we_do_not_have() {
 }
 
 #[test]
+fn screen_says_how_to_see_a_bitmap() {
+    // LDA #$3B, STA $D011
+    let file = c64_program("bitmap.prg", &[0xA9, 0x3B, 0x8D, 0x11, 0xD0]);
+    let output = emu6502(&["screen", &file], "");
+    assert!(output.status.success());
+    let blank = format!("{}\n", " ".repeat(40)).repeat(25);
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), blank);
+    let note = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        note.contains("bitmap") && note.contains("--png") && !note.contains("warning"),
+        "{note}"
+    );
+
+    let picture = program("bitmap.png", &[]);
+    let saving = emu6502(&["screen", &file, "--png", &picture], "");
+    assert_eq!(saving.stderr, b"", "no need to say it then");
+}
+
+#[test]
 fn a_rom_of_the_wrong_size_is_explained() {
     let rom = program("short.rom", &[0; 100]);
     let file = c64_program("rom.prg", &[]);

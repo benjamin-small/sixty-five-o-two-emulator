@@ -36,11 +36,11 @@ cargo llvm-cov --workspace --summary-only
   of the data mistaken for code.
 - **The C64's memory, timers, keyboard, joysticks and start-up**, with small
   machine code programs and the bundled ROMs.
-- **The C64's picture, pixel by pixel.** Twelve small programs in
+- **The C64's picture, pixel by pixel.** Fifteen small programs in
   [`crates/c64/tests/video`](../crates/c64/tests/video) must match the pictures
   the [VICE](https://vice-emu.sourceforge.io/) emulator draws for them. They
-  cover every text mode, scrolling, borders and how programs open them, rows of
-  characters forced on any line, and changes made partway across a line. Two of them change colors as fast as they can, which shows to the cycle
+  cover every text and bitmap mode, scrolling, borders and how programs open them,
+  rows of characters forced on any line, and changes made partway across a line. Two of them change colors as fast as they can, which shows to the cycle
   when the processor is paused.
 - **The NES**, with small programs: memory, controllers, copying sprites, the sound
   chip's timing, and its state changed to anything at all without breaking it.
