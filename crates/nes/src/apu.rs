@@ -108,7 +108,7 @@ impl Recording {
 
     fn tick(&mut self) {
         self.start_in = self.start_in.saturating_sub(1);
-        self.timer -= 1;
+        self.timer = self.timer.saturating_sub(1);
         if self.timer > 0 {
             return;
         }
@@ -121,7 +121,7 @@ impl Recording {
             }
         }
         self.bits >>= 1;
-        self.bits_left -= 1;
+        self.bits_left = self.bits_left.saturating_sub(1);
         if self.bits_left == 0 {
             self.bits_left = 8;
             let next = self.buffer.take();
@@ -183,7 +183,7 @@ impl Apu {
                 return;
             }
         }
-        self.frame_cycle += 1;
+        self.frame_cycle = self.frame_cycle.saturating_add(1);
         let ends_at = if self.is_longer() { 37_282 } else { 29_830 };
         match self.frame_cycle {
             14_913 => self.count_lengths(),

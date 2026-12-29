@@ -1,0 +1,436 @@
+//! The parts of the NES.
+
+use std::collections::VecDeque;
+use std::sync::Arc;
+
+use emu6502_nes::apu::{Apu, Recording, Voice};
+use emu6502_nes::cartridge::{Board, Cartridge, Chip, Mirroring, Mmc1, Mmc3, Switch, Window};
+use emu6502_nes::ppu::{Background, LineSprite, Ppu, SpriteSearch, HEIGHT, WIDTH};
+use emu6502_nes::{Buttons, Controller, Copier, Nes, Unsupported};
+
+use super::*;
+
+parts!(Nes, "NES", {
+    cpu: CpuState,
+    ram: serde_bytes,
+    ppu: PpuState,
+    apu: ApuState,
+    copier: CopierState,
+    controller1: ControllerState,
+    controller2: ControllerState,
+    cartridge: CartridgeState,
+    bus: plain,
+    instruction: plain,
+    unsupported: UnsupportedState,
+    activity: ActivityState,
+}
+    /// The history keeps many copies of the machine, which would each have
+    /// their own ROMs after a change to the cartridge.
+    fn share_with(&mut self, before: &Self) {
+        let (now, before) = (&mut self.cartridge, &before.cartridge);
+        for (now, before) in [
+            (&mut now.prg_rom, &before.prg_rom),
+            (&mut now.chr_rom, &before.chr_rom),
+        ] {
+            if !Arc::ptr_eq(now, before) && now == before {
+                now.clone_from(before);
+            }
+        }
+    }
+);
+
+/// The cartridge's board, on its own.
+pub fn board(board: &Board) -> JsValue {
+    BoardState::serialize(board, &serializer()).expect("plain data converts")
+}
+
+/// A list of windows.
+pub fn windows(windows: Vec<Window>) -> JsValue {
+    to_js(&windows.into_iter().map(OneWindow).collect::<Vec<_>>())
+}
+
+/// The switches the cartridge remembers, oldest first.
+pub fn switches(cartridge: &Cartridge) -> JsValue {
+    let switches = cartridge.switches.iter().copied();
+    to_js(&switches.map(OneSwitch).collect::<Vec<_>>())
+}
+
+/// The name of an arrangement of screens.
+pub fn mirroring(mirroring: Mirroring) -> JsValue {
+    MirroringName::serialize(&mirroring, &serializer()).expect("a name converts")
+}
+
+// The video chip
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Ppu")]
+struct PpuState {
+    control: u8,
+    mask: u8,
+    vblank: bool,
+    sprite_zero_hit: bool,
+    sprite_overflow: bool,
+    sprite_address: u8,
+    #[serde(with = "serde_bytes")]
+    sprites: [u8; 256],
+    #[serde(with = "serde_bytes")]
+    line_sprites: [u8; 32],
+    #[serde(with = "SearchState")]
+    search: SpriteSearch,
+    #[serde(with = "loaded")]
+    loaded: [LineSprite; 8],
+    loaded_count: u8,
+    loaded_first: bool,
+    address: u16,
+    next_address: u16,
+    fine_x: u8,
+    second_write: bool,
+    read_buffer: u8,
+    last_data_read: u64,
+    #[serde(with = "BackgroundState")]
+    background: Background,
+    #[serde(with = "block")]
+    screens: Box<[u8; 0x800]>,
+    #[serde(with = "serde_bytes")]
+    palette: [u8; 32],
+    line: u16,
+    dot: u16,
+    dots: u64,
+    odd_frame: bool,
+    ready: bool,
+    was_showing: u8,
+    missed_vblank: bool,
+    bus: u8,
+    bus_fades: [u64; 8],
+    #[serde(with = "block")]
+    picture: Box<[u8; WIDTH * HEIGHT]>,
+    #[serde(with = "serde_bytes")]
+    tints: [u8; HEIGHT],
+    frame: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "SpriteSearch")]
+struct SearchState {
+    latch: u8,
+    copied: u8,
+    left: u8,
+    done: bool,
+    has_first: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "LineSprite")]
+struct LineSpriteState {
+    x: u8,
+    attributes: u8,
+    low: u8,
+    high: u8,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Background")]
+struct BackgroundState {
+    tile: u8,
+    colors: u8,
+    low: u8,
+    high: u8,
+    low_pixels: u16,
+    high_pixels: u16,
+    low_colors: u16,
+    high_colors: u16,
+}
+
+// The sound chip
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Apu")]
+struct ApuState {
+    #[serde(with = "voices")]
+    voices: [Voice; 4],
+    #[serde(with = "RecordingState")]
+    recording: Recording,
+    frame_control: u8,
+    frame_cycle: u32,
+    restart_in: u8,
+    interrupting: bool,
+    can_read: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Voice")]
+struct VoiceState {
+    registers: [u8; 4],
+    enabled: bool,
+    length: u8,
+    holds: bool,
+    next_holds: bool,
+    next_length: Option<u8>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Recording")]
+struct RecordingState {
+    registers: [u8; 4],
+    address: u16,
+    left: u16,
+    buffer: Option<u8>,
+    bits: u8,
+    bits_left: u8,
+    silent: bool,
+    timer: u16,
+    level: u8,
+    interrupting: bool,
+    start_in: u8,
+}
+
+// Everything around the chips
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Copier")]
+struct CopierState {
+    page: Option<u8>,
+    done: u16,
+    byte: Option<u8>,
+    has_paused: bool,
+    sound_waited: u8,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Controller")]
+struct ControllerState {
+    #[serde(with = "ButtonsState")]
+    buttons: Buttons,
+    waiting: u8,
+    looking: bool,
+    last_read: Option<u64>,
+    sent: u8,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Buttons")]
+struct ButtonsState {
+    a: bool,
+    b: bool,
+    select: bool,
+    start: bool,
+    up: bool,
+    down: bool,
+    left: bool,
+    right: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Unsupported")]
+struct UnsupportedState {
+    sound: bool,
+}
+
+// The cartridge
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Cartridge")]
+struct CartridgeState {
+    #[serde(with = "rom")]
+    prg_rom: Arc<Vec<u8>>,
+    #[serde(with = "serde_bytes")]
+    prg_ram: Vec<u8>,
+    #[serde(with = "rom")]
+    chr_rom: Arc<Vec<u8>>,
+    #[serde(with = "serde_bytes")]
+    chr_ram: Vec<u8>,
+    battery: bool,
+    #[serde(with = "MirroringName")]
+    wiring: Mirroring,
+    #[serde(with = "serde_bytes")]
+    extra_screens: Vec<u8>,
+    #[serde(with = "BoardState")]
+    board: Board,
+    #[serde(with = "switch_list")]
+    switches: VecDeque<Switch>,
+    most_switches: usize,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Board", tag = "kind")]
+enum BoardState {
+    Nrom,
+    Mmc1(#[serde(with = "Mmc1State")] Mmc1),
+    Uxrom { bank: u8 },
+    Cnrom { bank: u8 },
+    Mmc3(#[serde(with = "Mmc3State")] Mmc3),
+    Axrom { bank: u8, second_screen: bool },
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Mmc1")]
+struct Mmc1State {
+    received: u8,
+    count: u8,
+    control: u8,
+    picture_low: u8,
+    picture_high: u8,
+    program: u8,
+    last_write: Option<u64>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Mmc3")]
+struct Mmc3State {
+    select: u8,
+    banks: [u8; 8],
+    #[serde(with = "chosen_mirroring")]
+    mirroring: Option<Mirroring>,
+    ram_enabled: bool,
+    ram_protected: bool,
+    latch: u8,
+    counter: u8,
+    reload: bool,
+    enabled: bool,
+    interrupting: bool,
+    wire: bool,
+    low_since: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Mirroring")]
+enum MirroringName {
+    Horizontal,
+    Vertical,
+    FirstOnly,
+    SecondOnly,
+    FourScreens,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Chip")]
+enum ChipName {
+    ProgramRom,
+    ProgramRam,
+    PictureRom,
+    PictureRam,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Window")]
+struct WindowState {
+    start: u16,
+    size: usize,
+    #[serde(with = "ChipName")]
+    chip: Chip,
+    bank: usize,
+    offset: usize,
+    fixed: bool,
+}
+
+#[derive(Serialize)]
+struct OneWindow(#[serde(with = "WindowState")] Window);
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Switch")]
+struct SwitchState {
+    cycle: u64,
+    instruction: u16,
+    instruction_bank: Option<u16>,
+    address: u16,
+    value: u8,
+    from: usize,
+    #[serde(with = "WindowState")]
+    window: Window,
+}
+
+#[derive(Serialize, Deserialize)]
+struct OneSwitch(#[serde(with = "SwitchState")] Switch);
+
+// Fields that need a little help
+
+/// A value that is plain data already.
+mod plain {
+    use super::*;
+
+    pub fn serialize<T: Serialize, S: Serializer>(value: &T, to: S) -> Result<S::Ok, S::Error> {
+        value.serialize(to)
+    }
+
+    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+        from: D,
+    ) -> Result<T, D::Error> {
+        T::deserialize(from)
+    }
+}
+
+/// A block of bytes with a set size.
+mod block {
+    use super::*;
+
+    pub fn serialize<S: Serializer, const N: usize>(
+        bytes: &[u8; N],
+        to: S,
+    ) -> Result<S::Ok, S::Error> {
+        to.serialize_bytes(bytes)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>, const N: usize>(
+        from: D,
+    ) -> Result<Box<[u8; N]>, D::Error> {
+        let bytes: Vec<u8> = serde_bytes::deserialize(from)?;
+        exactly(&bytes, N)?;
+        Ok(bytes.into_boxed_slice().try_into().expect("just checked"))
+    }
+}
+
+/// A ROM, which copies of the machine share.
+mod rom {
+    use super::*;
+
+    pub fn serialize<S: Serializer>(bytes: &[u8], to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_bytes(bytes)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Arc<Vec<u8>>, D::Error> {
+        let bytes: Vec<u8> = serde_bytes::deserialize(from)?;
+        Ok(Arc::new(bytes))
+    }
+}
+
+mod switch_list {
+    use super::*;
+
+    pub fn serialize<S: Serializer>(list: &VecDeque<Switch>, to: S) -> Result<S::Ok, S::Error> {
+        to.collect_seq(list.iter().copied().map(OneSwitch))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<VecDeque<Switch>, D::Error> {
+        let list = Vec::<OneSwitch>::deserialize(from)?;
+        Ok(list.into_iter().map(|OneSwitch(switch)| switch).collect())
+    }
+}
+
+/// Makes a module that converts a list with a set length.
+macro_rules! row {
+    ($module:ident, $Type:ident, $state:literal, $count:literal) => {
+        mod $module {
+            use super::*;
+
+            #[derive(Serialize, Deserialize)]
+            struct Wrapped(#[serde(with = $state)] $Type);
+
+            pub fn serialize<S: Serializer>(
+                row: &[$Type; $count],
+                to: S,
+            ) -> Result<S::Ok, S::Error> {
+                row.clone().map(Wrapped).serialize(to)
+            }
+
+            pub fn deserialize<'de, D: Deserializer<'de>>(
+                from: D,
+            ) -> Result<[$Type; $count], D::Error> {
+                Ok(<[Wrapped; $count]>::deserialize(from)?.map(|wrapped| wrapped.0))
+            }
+        }
+    };
+}
+
+row!(loaded, LineSprite, "LineSpriteState", 8);
+row!(voices, Voice, "VoiceState", 4);
+optional!(chosen_mirroring, Mirroring, "MirroringName");

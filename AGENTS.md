@@ -35,7 +35,7 @@ If you changed `crates/wasm`, `web/ui`, or a library crate's public fields:
 
 ```sh
 wasm-pack build crates/wasm --target web
-node --test crates/wasm/tests/api.test.mjs
+node --test crates/wasm/tests/api.test.mjs crates/wasm/tests/nes.test.mjs
 cd web/ui && pnpm install && pnpm check && pnpm test && pnpm test:browser
 ```
 

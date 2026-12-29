@@ -1,112 +1,13 @@
 //! The debugger's parts as plain JavaScript objects, in both directions.
 
-use emu6502_c64::machine::cpu::BusCycle;
 use emu6502_c64::machine::{
-    Activity, Breakpoint, Call, CallKind, Cause, Comparison, Condition, Goal, LoadError, Pause,
-    Region, Subject, Touch, When,
+    Breakpoint, Call, CallKind, Cause, Comparison, Condition, Goal, Pause, Subject, Touch, When,
 };
-use emu6502_c64::{Machine, Screen, C64};
 use js_sys::Array;
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::JsValue;
 
 use crate::state::{get, is_plain_object, keys, to_js};
-
-/// A C64 that keeps the last picture it finished. The debugger runs this one,
-/// so that no picture is missed however it is run.
-pub struct Filmed {
-    pub c64: C64,
-    /// The last frame that was finished, as color numbers.
-    pub whole: Vec<u8>,
-    /// What happened in the last cycle.
-    pub last: Option<BusCycle>,
-}
-
-/// Leaves out the finished picture. The history keeps many of these, and can
-/// find that again by running one.
-impl Clone for Filmed {
-    fn clone(&self) -> Self {
-        Self {
-            c64: self.c64.clone(),
-            whole: Vec::new(),
-            last: self.last,
-        }
-    }
-}
-
-impl Filmed {
-    /// Do something that may finish frames, and keep the last one.
-    pub fn watch<T>(&mut self, act: impl FnOnce(&mut C64) -> T) -> T {
-        let frame = self.c64.vic.frame;
-        let result = act(&mut self.c64);
-        if self.c64.vic.frame != frame {
-            self.whole.clone_from(&self.c64.vic.picture);
-        }
-        result
-    }
-}
-
-impl Machine for Filmed {
-    fn tick(&mut self) -> BusCycle {
-        let done = self.watch(C64::tick);
-        self.last = Some(done);
-        done
-    }
-
-    // The rest is the C64's own.
-
-    fn cpu(&self) -> &emu6502_c64::machine::cpu::Cpu {
-        self.c64.cpu()
-    }
-    fn cpu_mut(&mut self) -> &mut emu6502_c64::machine::cpu::Cpu {
-        self.c64.cpu_mut()
-    }
-    fn reset(&mut self) {
-        self.c64.reset();
-    }
-    fn peek(&self, address: u16) -> u8 {
-        self.c64.peek(address)
-    }
-    fn poke(&mut self, address: u16, value: u8) {
-        self.c64.poke(address, value);
-    }
-    fn bus_read(&mut self, address: u16) -> u8 {
-        self.c64.bus_read(address)
-    }
-    fn bus_write(&mut self, address: u16, value: u8) {
-        self.c64.bus_write(address, value);
-    }
-    fn code_hints(&self) -> Vec<u16> {
-        self.c64.code_hints()
-    }
-    fn can_change_by_itself(&self, address: u16) -> bool {
-        self.c64.can_change_by_itself(address)
-    }
-    fn shows_writes(&self, address: u16) -> bool {
-        self.c64.shows_writes(address)
-    }
-    fn read_changes(&self, read: u16, shown: u16) -> bool {
-        self.c64.read_changes(read, shown)
-    }
-    fn bank_at(&self, address: u16) -> Option<u16> {
-        self.c64.bank_at(address)
-    }
-    fn regions(&self) -> &[Region] {
-        self.c64.regions()
-    }
-    fn activity(&self) -> &Activity {
-        self.c64.activity()
-    }
-    fn activity_mut(&mut self) -> &mut Activity {
-        self.c64.activity_mut()
-    }
-    fn screen(&self) -> Option<Screen<'_>> {
-        self.c64.screen()
-    }
-    fn load(&mut self, address: u16, program: &[u8]) -> Result<(), LoadError> {
-        self.c64.load(address, program)
-    }
-}
 
 // Names. JavaScript has them as text.
 

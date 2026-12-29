@@ -186,7 +186,7 @@ impl Nes {
                 other = self.copy(sound_waits);
             }
             self.copier.has_paused = true;
-            self.copier.sound_waited += sound_waits as u8;
+            self.copier.sound_waited = self.copier.sound_waited.saturating_add(sound_waits as u8);
         }
         if self.apu.recording.wants_byte() != sound_waits {
             self.copier.sound_waited = 0;
@@ -234,8 +234,8 @@ impl Nes {
         }
         let value = self.copier.byte.take()?;
         self.write_at(0x2004, value, cycle);
-        self.copier.done += 1;
-        if self.copier.done == 256 {
+        self.copier.done = self.copier.done.saturating_add(1);
+        if self.copier.done >= 256 {
             (self.copier.page, self.copier.done) = (None, 0);
         }
         Some(OtherAccess {

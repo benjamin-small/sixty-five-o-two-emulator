@@ -28,7 +28,7 @@ Each step starts with a failing test.
 ## 4. Apps
 
 - [x] 4.1 The command line: running, pictures, `cartridge` and `banks`
-- [ ] 4.2 The `Nes` class in JavaScript, sharing its methods with `C64`
+- [x] 4.2 The `Nes` class in JavaScript, sharing its methods with `C64`
 - [ ] 4.3 The page runs either computer, with keys, touch and `.nes` files
 - [ ] 4.4 The Cartridge and Tiles panels, and the NES's chips in words
 - [ ] 4.5 Saved memory kept in the browser

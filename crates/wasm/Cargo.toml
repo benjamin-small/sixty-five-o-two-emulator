@@ -1,6 +1,6 @@
 [package]
 name = "emu6502-wasm"
-description = "The emulated Commodore 64, for JavaScript"
+description = "The emulated Commodore 64 and NES, for JavaScript"
 version.workspace = true
 edition.workspace = true
 # The compiled package contains the Open ROMs, which have their own license.
@@ -16,6 +16,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 emu6502-c64 = { path = "../c64" }
+emu6502-nes = { path = "../nes" }
 emu6502-roms = { path = "../roms" }
 console_error_panic_hook = "0.1"
 js-sys = "0.3"

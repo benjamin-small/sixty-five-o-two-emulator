@@ -248,23 +248,30 @@ impl Ppu {
         }
     }
 
+    /// Where in the picture the next dot goes, from the top left. `None` while
+    /// that is outside it.
+    pub fn beam(&self) -> Option<(usize, usize)> {
+        let (x, y) = (self.dot as usize, self.line as usize);
+        (x < WIDTH && y < HEIGHT).then_some((x, y))
+    }
+
     /// Draw one dot.
     pub fn tick(&mut self, cartridge: &mut Cartridge) {
-        self.dots += 1;
-        self.dot += 1;
+        self.dots = self.dots.wrapping_add(1);
+        self.dot = self.dot.saturating_add(1);
         let is_shorter = self.odd_frame
             && self.line == PREPARE_LINE
             && self.was_showing >> SHOWING_DELAY & 1 != 0;
         self.was_showing = self.was_showing << 1 | self.is_showing() as u8;
-        if self.dot == LINE_DOTS || is_shorter && self.dot == LINE_DOTS - 1 {
+        if self.dot >= LINE_DOTS || is_shorter && self.dot == LINE_DOTS - 1 {
             self.dot = 0;
-            self.line += 1;
-            if self.line == LINES {
+            self.line = self.line.saturating_add(1);
+            if self.line >= LINES {
                 self.line = 0;
                 self.odd_frame = !self.odd_frame;
             }
             if self.line == HEIGHT as u16 {
-                self.frame += 1;
+                self.frame = self.frame.wrapping_add(1);
             }
         }
         match (self.line, self.dot) {
@@ -329,7 +336,7 @@ impl Ppu {
 
     /// The background's place in the palette, or 0 where it is see-through.
     fn background_pixel(&self) -> u8 {
-        let bit = 15 - self.fine_x;
+        let bit = 15 - (self.fine_x & 7);
         let pick = |bits: u16| (bits >> bit & 1) as u8;
         let it = &self.background;
         match pick(it.low_pixels) | pick(it.high_pixels) << 1 {
@@ -341,7 +348,7 @@ impl Ppu {
     /// The first sprite that shows here: which one it is, its place in the
     /// palette, and whether it is behind the background.
     fn sprite_pixel(&self, x: usize) -> Option<(usize, u8, bool)> {
-        let sprites = &self.loaded[..self.loaded_count as usize];
+        let sprites = &self.loaded[..self.loaded_count.min(8) as usize];
         sprites.iter().enumerate().find_map(|(number, sprite)| {
             let across = x.checked_sub(sprite.x as usize).filter(|&it| it < 8)?;
             let bit = 7 - across;
@@ -495,7 +502,7 @@ impl Ppu {
         let latch = self.search.latch;
         let below = self.line.wrapping_sub(latch as u16);
         let is_in_line = below < self.sprite_height() as u16;
-        let is_full = self.search.copied == 32;
+        let is_full = self.search.copied >= 32;
         if !is_full && !self.search.done {
             self.line_sprites[self.search.copied as usize] = latch;
         }
@@ -517,7 +524,7 @@ impl Ppu {
         } else if is_full {
             // The fault: it moves on a byte as well as a sprite, so it goes on
             // to take shapes and positions for heights.
-            let byte = (self.sprite_address + 1) & 3;
+            let byte = self.sprite_address.wrapping_add(1) & 3;
             self.move_search(4);
             self.sprite_address = self.sprite_address & !3 | byte;
             return;
@@ -581,7 +588,7 @@ impl Ppu {
         }
         match screen_byte(cartridge, address) {
             (false, at) => self.screens[at],
-            (true, at) => cartridge.extra_screens[at],
+            (true, at) => cartridge.extra_screens.get(at).copied().unwrap_or(0),
         }
     }
 
@@ -606,7 +613,11 @@ impl Ppu {
         } else {
             match screen_byte(cartridge, address) {
                 (false, at) => self.screens[at] = value,
-                (true, at) => cartridge.extra_screens[at] = value,
+                (true, at) => {
+                    if let Some(byte) = cartridge.extra_screens.get_mut(at) {
+                        *byte = value;
+                    }
+                }
             }
         }
     }

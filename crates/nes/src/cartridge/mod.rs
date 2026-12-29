@@ -500,7 +500,8 @@ impl Cartridge {
     /// What the video chip sees at an address below `$2000`.
     pub fn picture_byte(&self, address: u16) -> u8 {
         let (_, bytes) = self.shapes();
-        bytes[self.picture_offset(address) % bytes.len()]
+        let offset = self.picture_offset(address) % bytes.len().max(1);
+        bytes.get(offset).copied().unwrap_or(0)
     }
 
     /// The video chip writes, which only memory takes notice of.
