@@ -90,6 +90,10 @@ tools in [`web/ui`](../web/ui/README.md):
   against the real C64 prompt, including fast typing and a page that stalls. For the NES:
   names that depend on the bank, looking at a hidden bank without the game knowing, and
   keeping saved memory, even where the browser won't.
+- **Sound on the page**, without a browser: what made-up speakers are given at every speed, when it
+  pauses, steps, goes back, restarts or changes game, and when the browser refuses sound or takes it
+  away. A held note must fade within 5 ms with no click, and nothing old may be
+  heard late. The page's clock and the sound card's are kept together for twenty made-up minutes.
 - **The console's commands**, without a browser. One session in
   `crates/cli/tests/debug-session.txt` is run through both `emu6502 debug` and
   the console, and both must give the answers in it.
@@ -102,11 +106,13 @@ tools in [`web/ui`](../web/ui/README.md):
   areas flashing more than three times a second. [The debugging
   guide](debugging.md) is followed step by step. Each view must also keep, for either computer, within
   2% of real speed for ten seconds with the browser slowed down four times, and
-  so must watching a byte from the console, and having a hundred breakpoints. The
-  console is checked for being downloaded only when opened, too. CI skips the slowing down, as its
-  computers are slow enough.
+  so must watching a byte from the console, and having a hundred breakpoints. An NES
+  must do so with sound on, without a gap. A recorder in front of the speakers hears what each browser
+  is really given. The console, and the part that plays sound, are checked for being downloaded only when
+  asked for, too. CI skips the slowing down, as its
+  computers are slow enough. It also skips listening in Firefox, which plays nothing without a sound card.
 
-A real phone, and whether the page is pleasant to use, need a person.
+How it sounds, a real phone, and whether the page is pleasant to use, need a person.
 
 To add or change a video test program, edit its source and run
 `./scripts/vice/make-references.sh`. Add names to retake only some, as in

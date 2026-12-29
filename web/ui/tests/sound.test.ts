@@ -288,6 +288,17 @@ test("one that can't open speakers at all is too", async () => {
   expect(peak(pass(1))).toBeGreaterThan(0.05);
 });
 
+test("giving up on it turns it off", async () => {
+  speakers.refuses = true;
+  machine.start(bundled("night-train"));
+  await turnOn();
+  pass(1.5);
+  sound.turnOff();
+  expect([sound.on, sound.problem]).toEqual([false, ""]);
+  pass(1.5);
+  expect(sound.problem).toBe("");
+});
+
 test("a call that takes the speakers away leaves nothing old to play", async () => {
   await withNote();
   pass(0.1);

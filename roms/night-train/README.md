@@ -84,7 +84,7 @@ comes last is heard. In a game with a tune, the tune gets the voice back after t
 effect, still in time: [Deep Roots](../deep-roots#how-it-sounds) does that, with the
 same [`sound.s`](../shared/sound.s).
 
-To save 30 seconds of it driving itself:
+To hear it, press **Sound off** on the page. To save 30 seconds of it driving itself:
 
 ```sh
 cargo run -p emu6502-cli -- sound crates/roms/night-train/night-train.nes --seconds 30 --wav train.wav

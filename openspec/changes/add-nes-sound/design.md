@@ -73,7 +73,7 @@ Noise is furthest, as it has the most of the highest sound.
 On each refresh, `Machine` posts the samples to an `AudioWorklet`, a small program that the browser runs
 beside the speakers, apart from the page. It keeps about 50 ms waiting, and fades out if that runs
 dry. This needs no shared memory, which GitHub Pages can't allow. A sound follows its cause by about
-85 ms, of which about 25 are the browser's own.
+75 ms. Measured, 55 to 57 of those are ours, and the browsers say they add 16 to 24.
 
 | Gaps in 10 to 12 seconds of Inside | 25 to 30 ms waiting | 50 ms |
 |---|---|---|
@@ -89,6 +89,10 @@ is gone in four minutes. So the worklet says how much is waiting, and the page a
 fewer samples. In simulated runs of 20 minutes, with clocks up to five times further apart and some late refreshes,
 there were no gaps, and the pitch was never off by more than 0.4%. If over 100 ms is waiting, the extra
 is dropped.
+
+**Built, and slowed four times,** Night Train kept real speed for ten seconds without a gap, in each view
+and in all three browsers. Only Chromium can really be slowed. In the others, the page wasted three times
+the time that each refresh had taken.
 
 The worklet must be a file of its own, imported with `?worker&url`. Otherwise the build tucks it into another
 file, and the page's own rules against foreign scripts then refuse it, in all three browsers.
@@ -109,6 +113,8 @@ file, and the page's own rules against foreign scripts then refuse it, in all th
 
 It goes after Restart, and says **Sound off** or **Sound on**. Browsers want a click before any sound, and this
 is one. It is only there for a machine with voices. Nothing for sound is downloaded before the first click.
+If the browser can't play sound, it says **No sound**, and a notice says why. Pressing it tries again.
+Someone who presses it with a mouse goes on playing: the keys stay with the game.
 A demo that plays itself is heard too, as whoever turned sound on wants to hear something.
 
 ### The Sound panel
@@ -179,8 +185,8 @@ AccuracyCoin still isn't either.
 
 - **Nobody has listened yet.** Tests can say a note is right, not that a game sounds good. A person has to.
 - **Phones are untried.** An iPhone's silent switch may mute the page, which can't tell.
-- **CI's computers may have no sound card,** and a browser's sound clock may not run there. Then those tests
-  can only check the page's side.
+- **CI's computers have no sound card.** In a Linux container without one, Chromium and Safari's engine
+  pass every test. Firefox never starts playing, so CI skips those tests in it.
 - **The time that the games' sound routine takes was a guess** until it was written. With everything starting
   at once it is 1,180, 1,217, 1,422 and 1,182 cycles in Deep Roots' four regions, and 725 in Night Train.
   At worst a turn leaves 22,000 and 20,000 free. A picture in which Night Train finishes redrawing

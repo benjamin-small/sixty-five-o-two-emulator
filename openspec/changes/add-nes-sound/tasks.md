@@ -29,12 +29,12 @@ Each step starts with a failing test. Each part can land by itself, with its own
 
 ## 3. Sound on the page
 
-- [ ] 3.1 JavaScript: samples, rate, muting and voices, tested in Node.js
-- [ ] 3.2 Keeping two clocks together, tested without a browser over 20 simulated minutes
-- [ ] 3.3 The worklet and the button, tested in three browsers: nothing downloaded or heard before a click
-- [ ] 3.4 Speeds, pausing, breakpoints, steps and a hidden page, tested against the design's table
-- [ ] 3.5 Ten seconds with no gaps, slowed four times, in all three views
-- [ ] 3.6 Docs: JavaScript, README, roadmap, and what the page says is missing
+- [x] 3.1 JavaScript: samples, rate, muting and voices, tested in Node.js
+- [x] 3.2 Keeping two clocks together, tested without a browser over 20 simulated minutes
+- [x] 3.3 The worklet and the button, tested in three browsers: nothing downloaded or heard before a click
+- [x] 3.4 Speeds, pausing, breakpoints, steps and a hidden page, tested against the design's table
+- [x] 3.5 Ten seconds with no gaps, slowed four times, in all three views
+- [x] 3.6 Docs: JavaScript, README, roadmap, and what the page says is missing
 - [ ] 3.7 A person has played both games with sound, on a computer and on a phone
 
 **Try it:** open Night Train, turn sound on, and drag the speed down.

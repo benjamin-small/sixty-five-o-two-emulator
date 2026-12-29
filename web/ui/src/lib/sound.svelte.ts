@@ -39,11 +39,7 @@ export class Sound {
    * or a key, as browsers allow no sound otherwise.
    */
   toggle(): void {
-    if (this.on && !this.problem) {
-      this.on = false;
-      this.hush();
-      return;
-    }
+    if (this.on && !this.problem) return this.turnOff();
     this.on = true;
     this.problem = "";
     this.#wokenAt = null;
@@ -62,6 +58,13 @@ export class Sound {
       this.problem = `This browser couldn't start sound: ${reason}`;
     }
     this.#opening = false;
+  }
+
+  /** Turn it off, whether it can be heard or not. */
+  turnOff(): void {
+    this.on = false;
+    this.problem = "";
+    this.hush();
   }
 
   /**

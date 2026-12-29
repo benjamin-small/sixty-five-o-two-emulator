@@ -53,11 +53,17 @@ test("says so when the browser has no sound at all, and the game goes on", async
   await page.addInitScript(() => Reflect.deleteProperty(window, "AudioContext"));
   await open(page, "play", "night-train");
   await button(page, "Sound off").click();
-  await expect(button(page, "Can't play sound")).toBeVisible();
+  await expect(button(page, "No sound")).toBeVisible();
+  const reason = page.getByRole("alert").getByText("This browser couldn't start sound");
+  await expect(reason).toBeVisible();
   const before = await cycles(page);
   await expect.poll(() => cycles(page)).toBeGreaterThan(before + 400_000);
-  await button(page, "Can't play sound").click();
-  await expect(button(page, "Can't play sound")).toBeVisible();
+  // It tries again, and this browser never will.
+  await button(page, "No sound").click();
+  await expect(button(page, "No sound")).toBeVisible();
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(reason).toBeHidden();
+  await expect(button(page, "Sound off")).toBeVisible();
 });
 
 test.describe("what reaches the speakers", () => {
@@ -200,7 +206,8 @@ test.describe("what reaches the speakers", () => {
       window.ears.refuse = true;
       return window.ears.context!.suspend();
     });
-    await expect(button(page, "Can't play sound")).toBeVisible();
+    await expect(button(page, "No sound")).toBeVisible();
+    await expect(page.getByRole("alert").getByText("isn't letting the page play sound")).toBeVisible();
     const before = await cycles(page);
     await page.waitForTimeout(500);
     expect((await cycles(page)) - before).toBeGreaterThan(400_000);

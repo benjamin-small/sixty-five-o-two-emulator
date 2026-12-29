@@ -89,7 +89,7 @@ Three more things to look for:
 - The echo in the crystal caves is the melody's own list, read by a second voice a
   little later.
 
-To save the garden's tune as a file, with the start of the demo over it:
+To hear it, press **Sound off** on the page. To save the garden's tune as a file, with the start of the demo over it:
 
 ```sh
 cargo run -p emu6502-cli -- sound crates/roms/deep-roots/deep-roots.nes --seconds 15 --wav garden.wav

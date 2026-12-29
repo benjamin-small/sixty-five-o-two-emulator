@@ -70,6 +70,11 @@ A machine changes over a million times a second, and speakers want about 48,000 
 the nearest one adds notes that were never played. So each change becomes a short
 smooth curve, in whole numbers, from a table that the compiler works out.
 
+The page keeps about a twentieth of a second of sound waiting for the speakers, in a small program
+that browsers run apart from the page, so that a late refresh isn't heard. The page's clock and the
+sound card's never quite agree. So the page looks at how much is waiting, and asks for up to
+0.5% more or fewer samples. Whenever the machine stops, the sound fades out in 5 ms.
+
 `Sound` belongs to whoever is listening. Muting a voice changes nothing in the machine, and
 going back leaves the samples alone. `Machine::voices` names the voices, and `Sound` has room for
 eight, so a machine with another sound chip needs only the chip.

@@ -280,7 +280,7 @@
   }
 
   .box {
-    width: min(100%, 58rem);
+    width: min(100%, 63rem);
   }
 
   .deck {

@@ -39,11 +39,11 @@
     {#if machine.voices.length > 0}
       <!-- Pressing it with a mouse leaves the keys with the game. -->
       <button
-        class="sound"
-        title={sound.problem ? `${sound.problem} Click to try again.` : sound.on ? "Click for silence" : "Click to hear the game"}
+        class={["sound", { on: sound.on && !sound.problem }]}
+        title={sound.problem ? "Click to try again" : sound.on ? "Click for silence" : "Click to hear the game"}
         onmousedown={(event) => event.preventDefault()}
         onclick={() => sound.toggle()}>
-        {sound.problem ? "Can't play sound" : sound.on ? "Sound on" : "Sound off"}
+        {sound.problem ? "No sound" : sound.on ? "Sound on" : "Sound off"}
       </button>
     {/if}
   </div>
@@ -85,7 +85,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem 1.75rem;
+    gap: 0.75rem 1.5rem;
     padding: 0.75rem 1.125rem;
   }
 
@@ -109,9 +109,14 @@
     color: var(--on-accent);
   }
 
-  /* The same for on and off, so that nothing moves. */
+  /* The same whatever it says, so that nothing moves. */
   .sound {
-    min-width: 5.75rem;
+    min-width: 6.25rem;
+  }
+
+  .sound.on {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 15%, var(--surface));
   }
 
   .run:hover {
@@ -125,7 +130,7 @@
 
   .speed {
     display: grid;
-    flex: 1 1 14rem;
+    flex: 1 1 13.5rem;
     grid-template-columns: auto 1fr;
     line-height: 1.25rem;
   }
