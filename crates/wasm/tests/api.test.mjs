@@ -691,3 +691,13 @@ test("says how many bytes a program's variables have", () => {
   assert.equal(find("patch").size, 8);
   assert.equal(find("take_turnip").size, undefined);
 });
+
+test("has no voices yet, and nothing to hear", () => {
+  const c64 = running(0xe8, 0x4c, 0x00, 0xc0);
+  assert.deepEqual(c64.voices, []);
+  c64.soundRate = 48_000;
+  assert.equal(c64.soundRate, 0);
+  c64.runFrame();
+  assert.deepEqual(c64.takeSamples(), new Float32Array(0));
+  assert.throws(() => c64.mute(0, true), /no voice 0/);
+});

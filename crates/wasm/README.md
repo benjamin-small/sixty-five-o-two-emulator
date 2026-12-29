@@ -78,6 +78,30 @@ anything to go back to.
 
 Whatever came after that moment is forgotten, keys included.
 
+## Sound
+
+A machine never plays anything itself. It makes samples, which are how far a speaker's cone
+should be from its middle at each moment, and you send those to the speakers:
+
+```js
+import { Nes } from "./pkg/emu6502_wasm.js";
+
+const nes = new Nes(file);
+nes.soundRate = 48_000;                   // samples a second. 0, to begin with, makes none
+nes.run(nes.cyclesPerSecond / 10);
+const samples = nes.takeSamples();        // 4,800 of them, from -1 to 1, in a Float32Array
+nes.voices[2].name;                       // "Triangle"
+nes.mute(2, true);                        // and now it isn't heard
+```
+
+The rate is for each second of the machine's time. If you run it at half speed, ask for
+twice as many: the speakers then always have enough, and everything sounds an octave lower.
+Take them often, as only the latest 96,000 are kept.
+
+This is about listening, and the machine doesn't notice any of it. The sound chip itself is
+`nes.apu`, with the latest writes to it in `nes.apu.writes`. The C64's sound chip isn't
+emulated yet, so a `C64` has no voices and makes no samples.
+
 ## Breakpoints
 
 Set `breakpoints` to a list of addresses, and running stops early before the
