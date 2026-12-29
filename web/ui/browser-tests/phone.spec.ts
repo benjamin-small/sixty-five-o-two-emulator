@@ -130,6 +130,7 @@ test("Sprites and Line fit, and work by touch", async ({ page }) => {
 });
 
 test("the page stays put while a panel's words change under a finger", async ({ page }) => {
+  test.setTimeout(90_000);
   await open(page, "inside");
   await page.getByRole("tab", { name: "Line", exact: true }).tap();
   // Letters are wider on some computers, such as many with Linux.
@@ -139,17 +140,19 @@ test("the page stays put while a panel's words change under a finger", async ({ 
       await new Promise(requestAnimationFrame);
       const strip = document.querySelector("[aria-label='Cycle of the line']")!;
       const words = strip.closest("section")!.querySelector("dl")!;
-      const [places, pages, heights] = [new Set<number>(), [] as number[], new Set<number>()];
-      for (const start = performance.now(); performance.now() - start < 3000; ) {
+      const [places, pages, heights] = [new Set<number>(), [] as number[], [] as number[]];
+      const changes = () => heights.filter((height, index) => index > 0 && height !== heights[index - 1]).length;
+      // Which cycle it shows is down to chance, so wait until the words have grown and shrunk.
+      for (const start = performance.now(); performance.now() - start < 30_000 && changes() < 3; ) {
         await new Promise(requestAnimationFrame);
         places.add(Math.round(strip.getBoundingClientRect().top + scrollY));
         pages.push(document.documentElement.scrollHeight);
-        heights.add(words.offsetHeight);
+        heights.push(words.offsetHeight);
       }
       // With the page scrolled to its end, everything moves if it gets shorter.
-      return { places: places.size, shorter: pages.filter((height, index) => height < pages[index - 1]).length, heights: heights.size };
+      return { places: places.size, shorter: pages.filter((height, index) => height < pages[index - 1]).length, changes: changes() };
     }, letters);
-    expect(seen.heights, "the words did change").toBeGreaterThan(1);
+    expect(seen.changes, "the words did change").toBe(3);
     expect(seen, `${letters}`).toMatchObject({ places: 1, shorter: 0 });
   }
 });
