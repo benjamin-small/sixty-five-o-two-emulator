@@ -18,6 +18,8 @@ export class FakeSpeakers implements Speakers {
   rested = 0;
   #queue: SoundQueue;
   #pieces = 0;
+  /** Samples that are due, but too few for a piece. */
+  #due = 0;
 
   constructor(samplesPerSecond = 48_000) {
     this.samplesPerSecond = samplesPerSecond;
@@ -45,7 +47,8 @@ export class FakeSpeakers implements Speakers {
   /** Let time pass for the speakers. */
   pass(seconds: number): void {
     if (!this.running) return;
-    for (let left = Math.round((seconds * this.samplesPerSecond) / PIECE); left > 0; left--) {
+    this.#due += seconds * this.samplesPerSecond;
+    for (; this.#due >= PIECE; this.#due -= PIECE) {
       const piece = new Float32Array(PIECE);
       this.#queue.fill(piece);
       this.heard.push(...piece);

@@ -1,6 +1,7 @@
 import { beforeEach, expect, test } from "vitest";
 import { Machine } from "../src/lib/machine.svelte";
 import { Sound } from "../src/lib/sound.svelte";
+import { MOST_SAMPLES } from "../src/lib/speakers";
 import { bundled } from "./bundled";
 import { FakeSpeakers } from "./fake-speakers";
 
@@ -139,6 +140,18 @@ test("at half speed it is an octave lower, and at a tenth lower still", async ()
   machine.speed = Math.ceil(machine.realTime / 10);
   pass(0.2);
   expect(Math.abs(pitch(pass(1)) - 44)).toBeLessThan(2);
+});
+
+test("just fast enough to hear, even the fastest speakers never run out", async () => {
+  speakers = new FakeSpeakers(MOST_SAMPLES);
+  await withNote();
+  machine.speed = Math.ceil(machine.realTime / 10);
+  pass(1);
+  const heard = pass(1);
+  expect(heard.length).toBeGreaterThan(0.9 * MOST_SAMPLES);
+  // A little longer than a wave, which now takes ten times as long
+  const piece = MOST_SAMPLES / 40;
+  for (let at = 0; at < heard.length; at += piece) expect(peak(heard.slice(at, at + piece))).toBeGreaterThan(0.05);
 });
 
 test("slower than a tenth it is silent", async () => {

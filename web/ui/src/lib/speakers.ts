@@ -2,6 +2,12 @@
 // `?worker&url` the build would put it inside the page, which the page's own rules forbid.
 import worklet from "./speakers.worklet?worker&url";
 
+/**
+ * The most samples to play in a second. A machine makes at most one in each clock cycle,
+ * so at a tenth of its speed an NES has about 179,000 to give. A few sound cards want more.
+ */
+export const MOST_SAMPLES = 96_000;
+
 /** Somewhere for sound to go. */
 export interface Speakers {
   /** How many samples they play in a second. */
@@ -29,7 +35,13 @@ export async function openSpeakers(): Promise<Speakers> {
   if (!globalThis.AudioContext?.prototype || !("audioWorklet" in AudioContext.prototype)) {
     throw new Error("it doesn't have what this page needs.");
   }
-  const context = new AudioContext({ latencyHint: "interactive" });
+  const options: AudioContextOptions = { latencyHint: "interactive" };
+  let context = new AudioContext(options);
+  if (context.sampleRate > MOST_SAMPLES) {
+    // The browser then makes up the samples in between.
+    void context.close();
+    context = new AudioContext({ ...options, sampleRate: MOST_SAMPLES });
+  }
   // This has to come before the first wait, while the click still counts.
   resume(context);
   try {
