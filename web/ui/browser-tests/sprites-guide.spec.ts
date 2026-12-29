@@ -98,8 +98,11 @@ test("the guide's sprite can be made and watched as it says", async ({ page }) =
     "poke 53269,255",
   );
   await stopPartway();
-  const waits = await page.evaluate(() => window.c64.vic.line_cycles.map(({ waited }, index) => (waited ? index + 1 : 0)).filter(Boolean));
-  expect(waits.filter((cycle) => cycle <= 10 || cycle >= 55)).toHaveLength(19);
+  const cycles = await page.evaluate(() => window.c64.vic.line_cycles.map(({ asked_to_wait, waited }, index) => ({ cycle: index + 1, asked_to_wait, waited })));
+  const around = cycles.filter(({ cycle }) => cycle <= 10 || cycle >= 55);
+  expect(around.filter((it) => it.asked_to_wait)).toHaveLength(19);
+  // It may have been in the middle of writing.
+  for (const { cycle, waited } of around) if (![55, 56, 57].includes(cycle)) expect(waited, `cycle ${cycle}`).toBe(true);
 });
 
 test("the guide's twelve koi are six sprites, as it says", async ({ page }) => {

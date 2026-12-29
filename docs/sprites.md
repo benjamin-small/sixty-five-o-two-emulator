@@ -107,7 +107,8 @@ POKE 53269,255
 ```
 
 Stop in the middle of them again. The processor now waits from cycle 55 until cycle 10 of
-the next line, 19 cycles in all. On a line that also needs a new row, it is left with one.
+the next line, 19 cycles in all, or a little less if it was in the middle of writing. On a
+line that also needs a new row, it is left with one.
 
 That's why games use sprites with care, and why some switch the screen off while they
 load.
