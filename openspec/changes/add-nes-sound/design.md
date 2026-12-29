@@ -73,7 +73,7 @@ Noise is furthest, as it has the most of the highest sound.
 On each refresh, `Machine` posts the samples to an `AudioWorklet`, a small program that the browser runs
 beside the speakers, apart from the page. It keeps about 50 ms waiting, and fades out if that runs
 dry. This needs no shared memory, which GitHub Pages can't allow. A sound follows its cause by about
-75 ms. Measured, 55 to 57 of those are ours, and the browsers say they add 16 to 24.
+75 ms. Measured, 53 to 57 of those are ours, and the browsers say they add 16 to 24.
 
 | Gaps in 10 to 12 seconds of Inside | 25 to 30 ms waiting | 50 ms |
 |---|---|---|

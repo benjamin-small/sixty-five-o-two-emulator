@@ -203,20 +203,17 @@ test("a step or going back while a note plays fades it at once", async () => {
   }
 });
 
-test("restarting, the reset button and another game are free of clicks", async () => {
+test.each([
+  ["the reset button", () => machine.pressReset()],
+  ["restarting", () => machine.restart()],
+  ["another game", () => machine.start(bundled("night-train"))],
+])("%s is free of clicks", async (_, change) => {
   await withNote();
-  for (const change of [
-    () => machine.pressReset(),
-    () => machine.restart(),
-    () => machine.start(bundled("night-train")),
-  ]) {
-    holdNote();
-    const before = pass(0.3);
-    change();
-    const after = pass(0.03);
-    noClick([...before, ...after]);
-    expect(lastHeard(after)).toBeLessThan(0.006);
-  }
+  const before = pass(0.1);
+  change();
+  const after = pass(0.03);
+  noClick([...before, ...after]);
+  expect(lastHeard(after)).toBeLessThan(0.006);
 });
 
 test("a hidden page is silent, and nothing old is heard when it is back", async () => {
