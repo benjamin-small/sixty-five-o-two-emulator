@@ -18,8 +18,8 @@ test("the guide's sprite can be made and watched as it says", async ({ page }) =
       await page.keyboard.press("Enter");
       // Long lines go over two rows, so leave out all the spaces.
       const shown = async () => (await text(page)).replace(/\s/g, "");
-      await expect.poll(shown).toMatch(/READY\.$/);
-      expect(await shown()).toContain(`${line.replace(/\s/g, "").toUpperCase()}READY.`);
+      // Until it has read the line, the last READY is still at the end.
+      await expect.poll(async () => (await shown()).endsWith(`${line.replace(/\s/g, "").toUpperCase()}READY.`), { message: line }).toBe(true);
     }
   };
   /** Slow down, wait for the beam to be partway down the sprites, and pause. */
