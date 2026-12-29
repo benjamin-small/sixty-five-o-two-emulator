@@ -48,8 +48,8 @@ Three ways were considered:
 A wrong cycle can break a game. A wrong pixel for one instant can't. So timing, touches
 and tricks must be exact. What may stay different, listed in `docs/testing.md`:
 
-- A few pixels where a program changes mode partway through a character: 8 to 174 in the
-  tests that try it.
+- A few pixels where a program changes something partway through a character: 4 to 174 in
+  the tests that change mode, and 531 in the one that changes where characters come from.
 - The light pen, which needs hardware we don't have.
 - A fault that makes some real C64s crash during one scrolling trick. Copying it would
   make programs fail at random.
@@ -59,7 +59,8 @@ are at the very edge of a line. The finished work must match at least as many as
 
 ### Mistakes in what we have now
 
-The same tests found four in the code that is already here. They get fixed first:
+The same tests found four in the code that is already here, and building this found the
+last one. They get fixed first:
 
 - Switching between 24 and 25 rows partway along a line can open or close the top and
   bottom borders on the wrong line.
@@ -67,6 +68,7 @@ The same tests found four in the code that is already here. They get fixed first
 - When a row is forced late, its first three characters get a fixed color. A real C64
   uses whatever the processor has on its wires.
 - Reading the screen as text gives nonsense while a bitmap is showing.
+- When a row is forced late, its pixels start one cycle too early.
 
 ### Sprites are plain, public state
 
@@ -143,7 +145,12 @@ lesson it teaches now.
   take the right cycles. The prototype passed all eleven.
 - **The pictures that come with them don't fit.** They were taken with Commodore's ROMs, and
   116 of 139 differ from what VICE draws with ours. So we take our own in VICE once and
-  commit only a checksum of each. That publishes nothing of theirs, and CI needs no Docker.
+  commit only checksums. That publishes nothing of theirs, and CI needs no Docker.
+- **VICE doesn't always draw the same picture.** It takes a slightly different time to
+  start a program each time, and 13 of the 157 show that. Each was run 20 times, and every
+  picture it drew counts as right. Our test types `RUN` as VICE does, and tries a few
+  starting times too. The prototype's comparison used one run, so its 49 and 121 are a
+  little low: by the finished rules, the code before this change matches 51.
 - **Lorenz's suite doesn't help.** It has no programs for sprites or pictures. It must
   still pass, as sprites change the processor's timing.
 

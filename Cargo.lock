@@ -186,6 +186,7 @@ dependencies = [
  "emu6502-machine",
  "emu6502-roms",
  "png",
+ "sha2",
 ]
 
 [[package]]

@@ -5,14 +5,14 @@ documents it makes out of date.
 
 ## 1. Bitmaps, rows and borders
 
-- [ ] 1.1 Download VICE's test programs at a pinned version, with a runner that checks
+- [x] 1.1 Download VICE's test programs at a pinned version, with a runner that checks
       results and picture checksums. It lists every program that doesn't pass, and why
-- [ ] 1.2 Fix the four mistakes in the design, each shown first by a test that fails
-- [ ] 1.3 Both bitmap modes, against new pictures from VICE
-- [ ] 1.4 Rows forced on any line and opened borders, against new pictures from VICE
-- [ ] 1.5 Stop reporting bitmaps as missing. Correct that scenario in `add-c64-core`, and the
+- [x] 1.2 Fix the five mistakes in the design, each shown first by a test that fails
+- [x] 1.3 Both bitmap modes, against new pictures from VICE
+- [x] 1.4 Rows forced on any line and opened borders, against new pictures from VICE
+- [x] 1.5 Stop reporting bitmaps as missing. Correct that scenario in `add-c64-core`, and the
       words on the page and in `docs/cli.md`. The bitmap tests report nothing missing
-- [ ] 1.6 Try it: a `.prg` of a bitmap picture shows on the page and with
+- [x] 1.6 Try it: a `.prg` of a bitmap picture shows on the page and with
       `emu6502 screen --png`
 
 ## 2. Sprites

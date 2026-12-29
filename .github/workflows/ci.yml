@@ -97,6 +97,7 @@ jobs:
       - run: ./scripts/fetch-test-suites.sh
       - run: cargo test --release -p emu6502-cpu --test full_suites -- --ignored
       - run: cargo test --release -p emu6502-c64 --test lorenz -- --ignored
+      - run: cargo test --release -p emu6502-c64 --test vice -- --ignored
       - run: cargo test --release -p emu6502-nes --test suites -- --ignored
 
   msrv:

@@ -40,8 +40,9 @@ cargo llvm-cov --workspace --summary-only
   [`crates/c64/tests/video`](../crates/c64/tests/video) must match the pictures
   the [VICE](https://vice-emu.sourceforge.io/) emulator draws for them. They
   cover every text and bitmap mode, scrolling, borders and how programs open them,
-  rows of characters forced on any line, and changes made partway across a line. Two of them change colors as fast as they can, which shows to the cycle
-  when the processor is paused.
+  rows of characters forced on any line, and changes made partway across a line.
+  Two of them change colors as fast as they can, which shows to the cycle when the
+  processor is paused.
 - **The NES**, with small programs: memory, controllers, copying sprites, the sound
   chip's timing, and its state changed to anything at all without breaking it.
 - **Every kind of cartridge**: which bank each write puts where, on all six boards,
@@ -105,6 +106,10 @@ assembler in a container. Do the same after changing how a game plays.
 Now and then VICE runs one of the timing programs a cycle out, so if a picture
 you didn't mean to change does change, run it again.
 
+`./scripts/vice/make-checksums.sh` does the same for VICE's own test programs, below. It
+only fills in the ones marked `picture` in `programs.txt`. Never retake a picture or
+a checksum to make a test pass.
+
 ## The full suites
 
 These run in CI on every pull request. To run them yourself, download about
@@ -114,6 +119,7 @@ These run in CI on every pull request. To run them yourself, download about
 ./scripts/fetch-test-suites.sh
 cargo test --release -p emu6502-cpu --test full_suites -- --ignored
 cargo test --release -p emu6502-c64 --test lorenz -- --ignored
+cargo test --release -p emu6502-c64 --test vice -- --ignored
 cargo test --release -p emu6502-nes --test suites -- --ignored
 ```
 
@@ -131,6 +137,21 @@ cargo test --release -p emu6502-nes --test suites -- --ignored
   the test puts stand-ins at those addresses in its own copy of the Open ROMs.
   We leave out the programs for newer chips and other machines, and the ones
   that test single instructions, which SingleStepTests already covers.
+- **VICE's test programs for the C64's video chip:** 83 of the 157 that can run here
+  match what VICE does with them. They have no license, so they are downloaded and never
+  committed. Some report a result. For the rest we compare the picture with a checksum
+  of the one VICE draws, in
+  [`programs.txt`](../crates/c64/tests/vice/programs.txt). VICE takes a slightly
+  different time to start a program each time, and a few then draw something else, so
+  those have several checksums. The other 74 are listed in
+  [the test](../crates/c64/tests/vice.rs), which also fails if one of them starts to
+  match:
+  - 61 use sprites, which aren't emulated yet.
+  - 1 checks what the chip reads while it isn't drawing, which includes sprites.
+  - 7 use the light pen, which we don't have.
+  - 4 change mode partway through a character, and differ by 4 pixels, or 174 in the one
+    that does it all over the screen.
+  - 1 changes where characters come from partway through one, and differs by 531 pixels.
 - **Test programs for the NES**, by Shay Green and others, from the
   [nes-test-roms](https://github.com/christopherpow/nes-test-roms) collection. They cover
   the timing of the processor, the video chip and the sound chip, interrupts, and the MMC3's line
