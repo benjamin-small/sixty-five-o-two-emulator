@@ -67,24 +67,24 @@ tune_melody:
 
 A note is a name and how many steps it lasts. 60 times a second, `play_sound` counts
 down what is left of each voice's note. When that gets to 0 it reads the next one and
-writes four numbers to the chip, which plays it without any more help. The
-last line of a list goes back to the first.
+writes four numbers to the chip, which plays it without any more help. The last line of
+a list goes back to the first.
 
 **An effect** is the same kind of list, but it ends. `effects.s` has five: digging, a
-wall, a seed, and two at once for a creature. When the mole starts to dig, the game
-says `lda #DIG` and `jsr play_effect`, and gets on with its turn.
+wall, a seed, and two at once for a creature. When the mole starts to dig, the game says
+`lda #DIG` and `jsr play_effect`, and gets on with its turn.
 
-**A borrowed voice** is how both fit in a chip with so few. A seed uses the second pulse,
-which most of the tunes are using too. While the effect lasts, the tune still counts its notes on that
-voice, but doesn't write them to the chip. So when the effect is over, the tune is
-where it would have been, and its next note is heard on time.
+**A borrowed voice** is how both fit in a chip with so few. A seed uses the second
+pulse, which every one of the tunes uses too. While the effect lasts, the tune still
+counts its notes on that voice, but doesn't write them to the chip. So when the effect
+is over, the tune is where it would have been, and its next note is heard on time.
 
 Three more things to look for:
 
 - The tune is played from the interrupt that comes with each picture. Drawing a
   new screen takes the game several pictures, and the tune doesn't wait for it.
-- A tune must stop before its bank goes away. If not, the notes would be read from the same
-  place in the next bank, where something else is. See `change_region` in
+- A tune must stop before its bank goes away. If not, the notes would be read from the
+  same place in the next bank, where something else is. See `change_region` in
   `screens.s`.
 - The echo in the crystal caves is the melody's own list, read by a second voice a
   little later.

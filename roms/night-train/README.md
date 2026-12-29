@@ -65,24 +65,24 @@ loud_beat:
         stop
 ```
 
-That is noise, which starts at a loudness of 8 out of 15, gets a step quieter with every picture,
-and stops after seven.
+That is noise, which starts at a loudness of 8 out of 15, gets a step quieter with every
+picture, and stops after seven.
 
 **The engine** beats twice for each turn of the wheels. Nothing sets how often: after
 every turn, `make_noises` looks at whether the train has gone another 32 pixels. So the
 beats come closer together as it gets faster, and stop when it does.
 
-**The brakes** are a list that goes back to its own start, so it lasts until something takes its
-place. Letting go of the brakes plays `silence` on the same voice.
+**The brakes** are a list that goes back to its own start, so it lasts until something
+takes its place. Letting go of the brakes plays `silence` on the same voice.
 
 **Doors and a chime** are heard at each station. They are two effects at once, on
 different voices.
 
 **A borrowed voice.** The chip has only four voices for all this, so an effect takes
-over the one it needs. Here the doors and the engine share the noise, and whichever comes last is
-heard. In a game with a tune, the tune gets the voice back after the effect, still in
-time: [Deep Roots](../deep-roots#how-it-sounds) does that, with the same
-[`sound.s`](../shared/sound.s).
+over the one it needs. Here the doors and the engine share the noise, and whichever
+comes last is heard. In a game with a tune, the tune gets the voice back after the
+effect, still in time: [Deep Roots](../deep-roots#how-it-sounds) does that, with the
+same [`sound.s`](../shared/sound.s).
 
 To save 30 seconds of it driving itself:
 
