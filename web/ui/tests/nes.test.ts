@@ -255,6 +255,28 @@ test("choosing a bank goes to it in the code", () => {
   expect([machine.lookingAt, page.code.line]).toEqual([1, 0x8100]);
 });
 
+test("goes to where an instruction is now, if its bank comes back somewhere else", async () => {
+  // 128K on an MMC3 board, doing nothing: JMP $E000
+  const bytes = new Uint8Array(16 + 0x20000);
+  bytes.set([0x4e, 0x45, 0x53, 0x1a, 8, 0, 0x40]);
+  bytes.set([0x4c, 0x00, 0xe0], 16 + 0x1e000);
+  bytes.set([0x00, 0xe0], 16 + 0x1fffc);
+  expect(await machine.openFile(file("big.nes", bytes))).toBe(true);
+  nes = machine.nes!;
+  // This board has two places for a bank, and shows one that is out of view in the second.
+  const showing = nes.programWindows().map(({ bank }) => bank);
+  const hidden = [...Array(16).keys()].find((bank) => !showing.includes(bank))!;
+  const page = new Page(machine);
+  page.goToCode(0x8123, hidden);
+  expect(nes.bankAt(0xa123)).toBe(hidden);
+  expect([page.code.line, page.wanted]).toEqual([0xa123, 0xa123]);
+  // It is in view now, so it stays where it is.
+  page.goToCode(0x8456, hidden);
+  expect(page.code.line).toBe(0xa456);
+  page.goTo(0x8007, hidden);
+  expect(page.selected).toBe(0xa007);
+});
+
 test("only an NES has the panels about cartridges, and they come first", () => {
   const page = new Page(machine);
   page.view = "inside";

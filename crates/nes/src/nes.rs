@@ -192,6 +192,10 @@ impl Nes {
             self.copier.has_paused = true;
             self.copier.sound_waited = self.copier.sound_waited.saturating_add(sound_waits as u8);
         }
+        // It has its byte. By the next cycle it may already want another.
+        if !self.apu.recording.wants_byte() {
+            self.copier.sound_waited = 0;
+        }
         // To the processor, the rest of the machine is its bus. Take it out
         // for a moment so that both can be changed.
         let mut cpu = core::mem::take(&mut self.cpu);
