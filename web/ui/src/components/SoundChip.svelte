@@ -211,6 +211,8 @@
 
   .words {
     grid-area: words;
+    /* Room for as many lines as it nearly always needs, so that the buttons further down don't move while someone presses them. */
+    min-height: calc(2 * 1.35em);
     line-height: 1.35;
   }
 
@@ -301,10 +303,9 @@
     }
   }
 
-  /* Always two lines, so that the buttons further down don't move away from a finger. */
   @container (max-width: 32.99rem) {
-    :global(main:not(.wide)) .words {
-      min-height: 2.7em;
+    .words {
+      min-height: calc(3 * 1.35em);
     }
   }
 

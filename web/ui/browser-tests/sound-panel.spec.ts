@@ -143,24 +143,40 @@ for (const [name, size] of [["a phone", { width: 375, height: 812 }], ["a small 
   });
 }
 
-test("on a phone, the buttons stay put while the words change", async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await open(page, "split", "deep-roots");
-  await openPanel(page);
-  const seen = await page.evaluate(async () => {
-    const all = document.querySelector("[aria-label='What each voice plays']")!;
-    const last = [...all.querySelectorAll("button[title='Mute']")].at(-1)!;
-    const [places, words] = [new Set<number>(), new Set<string>()];
-    for (const start = performance.now(); performance.now() - start < 5000; ) {
-      await new Promise(requestAnimationFrame);
-      places.add(Math.round(last.getBoundingClientRect().top + scrollY));
-      words.add([...all.querySelectorAll(".words")].map((it) => it.textContent).join());
-    }
-    return { places: places.size, words: words.size };
-  });
-  expect(seen.words, "the words did change").toBeGreaterThan(1);
-  expect(seen.places).toBe(1);
-});
+for (const [name, size] of [["a phone", { width: 375, height: 812 }], ["a small laptop", { width: 1280, height: 720 }]] as const) {
+  for (const game of ["deep-roots", "night-train"] as const) {
+    test(`on ${name}, the buttons stay put while the words change in ${game}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await open(page, "split", game);
+      await openPanel(page);
+      // Letters are wider on some computers, such as many with Linux.
+      for (const letters of ["", "Verdana, 'DejaVu Sans'"]) {
+        const seen = await page.evaluate(async (letters) => {
+          document.documentElement.style.setProperty("--sans", letters || null);
+          const all = document.querySelector("[aria-label='What each voice plays']")!;
+          const last = [...all.querySelectorAll("button[title='Mute']")].at(-1)!;
+          const only = all.querySelectorAll<HTMLElement>("button[title='Only this']")[2];
+          const [places, words] = [new Set<number>(), new Set<string>()];
+          // Muting adds a word, so also do that halfway.
+          let isMuted = false;
+          for (const start = performance.now(); performance.now() - start < 5000; ) {
+            await new Promise(requestAnimationFrame);
+            if (!isMuted && performance.now() - start > 2500) {
+              only.click();
+              isMuted = true;
+            }
+            places.add(Math.round(last.getBoundingClientRect().top + scrollY));
+            words.add([...all.querySelectorAll(".words")].map((it) => it.textContent).join());
+          }
+          only.click();
+          return { places: [...places], words: words.size };
+        }, letters);
+        expect(seen.words, "the words did change").toBeGreaterThan(1);
+        expect(seen.places, letters).toHaveLength(1);
+      }
+    });
+  }
+}
 
 test("with less motion asked for, it changes half as often", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
