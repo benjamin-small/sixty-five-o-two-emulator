@@ -145,6 +145,19 @@ pub const TURNIP_PATROL: Program = Program {
     controls: Controls::Joystick,
 };
 
+/// Koi Pond, our own demonstration of the C64's sprites and bitmaps. Its source is
+/// in `roms/koi-pond`.
+pub const KOI_POND: Program = Program {
+    id: "koi-pond",
+    name: "Koi Pond",
+    description: "Twelve koi at dusk, from only eight sprites. Steer the duckling among them.",
+    computer: Computer::C64,
+    file: include_bytes!("../koi-pond/koi-pond.prg"),
+    label_file: include_str!("../koi-pond/koi-pond.labels"),
+    suggestions: &["break change_koi", "poke duck_y 90"],
+    controls: Controls::Joystick,
+};
+
 /// BASIC, for writing programs, adapted from Microsoft's of 1978. Its source is
 /// in `roms/basic`.
 pub const MICROSOFT_BASIC: Program = Program {
@@ -188,6 +201,7 @@ pub const NIGHT_TRAIN: Program = Program {
 pub const PROGRAMS: &[Program] = &[
     TURNIP_PATROL,
     PELLET_EATER,
+    KOI_POND,
     MICROSOFT_BASIC,
     DEEP_ROOTS,
     NIGHT_TRAIN,

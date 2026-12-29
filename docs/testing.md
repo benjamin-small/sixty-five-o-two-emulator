@@ -68,6 +68,12 @@ cargo llvm-cov --workspace --summary-only
 - **Turnip Patrol's rules**, the same way. It is also checked for finishing every
   turn within one frame, over ten minutes of play and with as much on the screen
   as there can be, and for never drawing where the beam could show it half done.
+- **Koi Pond**, the same way. No sprite may change while the beam is on it, nothing in the
+  sky may ever flicker, and the reflection may only be shifted between lines. Koi must move a
+  pixel at a time unless they are startled, and only the one that was touched may be. The
+  busiest turn may take 5,500 cycles, and takes about 4,700. A minute of it left alone
+  must end on VICE's picture. When it was made, so did 12 other moments, from the
+  second turn to the 14,000th. Whether it is nice to look at needs a person.
 - **Deep Roots' and Night Train's rules**, by playing them with a controller. In
   Deep Roots every seed must be within reach, and what the battery keeps must survive
   being switched off or damaged. In Night Train the timetable must be possible to
@@ -220,6 +226,7 @@ That is the flat machine. The whole C64, which also runs its chips and draws, on
 |---|---|---|
 | Native, at the BASIC prompt | 27 times a real C64 | 27 times |
 | WebAssembly, in Node.js, Pellet Eater | 16 times | 17 times |
+| The same, Koi Pond | 14 times | 14.5 times |
 | The same, with a bitmap and 3 sprites on almost every line | 11 times | 11 times |
 | The same with all 8, the most it can be asked to draw | 8 times | 8 times |
 

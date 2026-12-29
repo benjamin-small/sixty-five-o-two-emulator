@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Assemble the video test programs and take their pictures in VICE, and one of
-# each game's demo after a minute, and one of BASIC after someone has typed at
-# it. Run this after changing a game or BASIC, or changing or adding a program
-# in crates/c64/tests/video. Needs Docker.
+# Assemble the video test programs and take their pictures in VICE. Also take one
+# of each game and of Koi Pond after a minute with nobody playing, and one of
+# BASIC after someone has typed at it. Run this after changing one of those, or
+# changing or adding a program in crates/c64/tests/video. Needs Docker.
 #
 # Give names to retake only those pictures, as in "make-references.sh basic".
 set -euo pipefail
@@ -79,5 +79,6 @@ wanted() {
   basename -s .s "$video"/*.s | sed 's/^/video_test /'
   echo "game pellet-eater show_actors 3000 crates/roms/tests"
   echo "game turnip-patrol show_screen 3000 crates/roms/tests"
+  echo "game koi-pond show_pond 3000 crates/roms/tests"
   echo "basic"
 } | wanted "$@" | xargs -P 4 -I '{}' bash -euo pipefail -c '{}'

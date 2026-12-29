@@ -71,7 +71,7 @@
   }
 
   const CONTROLS: Record<Mode, string> = {
-    joystick: "Arrow keys or WASD to move. Space to start.",
+    joystick: "Arrow keys or WASD to move. Space starts a game.",
     keyboard: "Type as you would on a C64. Escape is Run/Stop.",
     controller: "Arrow keys or WASD to move. X is A, Z is B, Enter is Start and Shift is Select.",
   };

@@ -23,8 +23,9 @@
   <p>
     It is free to use, change and learn from, under the MIT license.
     <a href={REPOSITORY}>Read the source on GitHub</a>, or start with
-    how <a href="{REPOSITORY}/tree/main/roms/pellet-eater">Pellet Eater</a> and
-    <a href="{REPOSITORY}/tree/main/roms/turnip-patrol">Turnip Patrol</a> were written for the
+    how <a href="{REPOSITORY}/tree/main/roms/pellet-eater">Pellet Eater</a>,
+    <a href="{REPOSITORY}/tree/main/roms/turnip-patrol">Turnip Patrol</a> and
+    <a href="{REPOSITORY}/tree/main/roms/koi-pond">Koi Pond</a> were written for the
     C64, and <a href="{REPOSITORY}/tree/main/roms/deep-roots">Deep Roots</a> and
     <a href="{REPOSITORY}/tree/main/roms/night-train">Night Train</a> for the NES. There are also
     guides to <a href="{REPOSITORY}/blob/main/docs/cartridges.md">the hardware inside cartridges</a>,

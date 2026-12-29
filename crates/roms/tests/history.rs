@@ -5,7 +5,8 @@ use emu6502_c64::{Joystick, Key, C64};
 use emu6502_nes::cartridge::Cartridge;
 use emu6502_nes::Nes;
 use emu6502_roms::{
-    open_roms, Program, DEEP_ROOTS, MICROSOFT_BASIC, NIGHT_TRAIN, PELLET_EATER, TURNIP_PATROL,
+    open_roms, Program, DEEP_ROOTS, KOI_POND, MICROSOFT_BASIC, NIGHT_TRAIN, PELLET_EATER,
+    TURNIP_PATROL,
 };
 
 struct Bench {
@@ -113,6 +114,11 @@ fn pellet_eater_goes_back() {
 #[test]
 fn turnip_patrol_goes_back() {
     check(&TURNIP_PATROL);
+}
+
+#[test]
+fn koi_pond_goes_back() {
+    check(&KOI_POND);
 }
 
 #[test]

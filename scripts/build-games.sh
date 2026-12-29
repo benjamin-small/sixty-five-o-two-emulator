@@ -20,8 +20,9 @@ assemble() {
     --dbgfile "$work/$1.dbg"
 }
 
-for name in pellet-eater turnip-patrol basic; do
+for name in pellet-eater turnip-patrol koi-pond basic; do
   out="crates/roms/$name"
+  mkdir -p "$out"
   assemble "$name" prg
   # The linker writes "al 000810 .start". Keep the routines and variables,
   # whose names are in lower case, as "0810 start".

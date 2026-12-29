@@ -1,7 +1,7 @@
 //! The games and BASIC do the same here as in VICE, a mature C64 emulator.
 //!
-//! Each game's `.png` is VICE's picture after 3,000 turns of the demo, about a
-//! minute. By then one different choice anywhere would have changed it all.
+//! For the games and Koi Pond, the `.png` is VICE's picture after 3,000 turns with
+//! nobody playing, about a minute. By then one different choice anywhere would have changed it all.
 //! BASIC's is after someone types all of `basic-session.txt`. After changing
 //! any of them, `scripts/vice/make-references.sh` makes a new one.
 
@@ -9,7 +9,7 @@ use std::fs::File;
 use std::io::BufReader;
 
 use emu6502_c64::{Machine, C64, HEIGHT, PALETTE, WIDTH};
-use emu6502_roms::{open_roms, Program, MICROSOFT_BASIC, PELLET_EATER, TURNIP_PATROL};
+use emu6502_roms::{open_roms, Program, KOI_POND, MICROSOFT_BASIC, PELLET_EATER, TURNIP_PATROL};
 
 const TURNS: u32 = 3000;
 
@@ -21,6 +21,13 @@ fn pellet_eater_matches_vice_after_a_minute() {
 #[test]
 fn turnip_patrol_matches_vice_after_a_minute() {
     plays_like_vice(TURNIP_PATROL, "show_screen");
+}
+
+/// Sprites used twice, changes partway down the picture, and what the video chip
+/// says touched, which decides what happens next.
+#[test]
+fn koi_pond_matches_vice_after_a_minute() {
+    plays_like_vice(KOI_POND, "show_pond");
 }
 
 /// `show` is the routine that puts each turn's picture on the screen.

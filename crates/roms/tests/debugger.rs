@@ -2,7 +2,7 @@
 
 use emu6502_c64::machine::{Breakpoint, CallKind, Cause, Debugger, Goal, Pause, Touch, When};
 use emu6502_c64::{Key, Machine, C64};
-use emu6502_roms::{open_roms, Program, MICROSOFT_BASIC, PELLET_EATER, TURNIP_PATROL};
+use emu6502_roms::{open_roms, Program, KOI_POND, MICROSOFT_BASIC, PELLET_EATER, TURNIP_PATROL};
 
 /// Longer than any routine here takes, other than those that never return.
 const PLENTY: u64 = 1_000_000;
@@ -76,7 +76,7 @@ fn score(program: &Program) -> Score {
 
 #[test]
 fn steps_over_and_out_in_the_games() {
-    for program in [&PELLET_EATER, &TURNIP_PATROL] {
+    for program in [&PELLET_EATER, &TURNIP_PATROL, &KOI_POND] {
         let Score { calls, over, out } = score(program);
         assert_eq!((over, out), (calls, calls), "{}", program.id);
     }
