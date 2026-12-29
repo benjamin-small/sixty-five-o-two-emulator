@@ -5,7 +5,7 @@ use core::fmt;
 
 use emu6502_cpu::{BusCycle, Cpu, Instruction};
 
-use crate::Activity;
+use crate::{Activity, Sound, SoundVoice};
 
 /// A named stretch of memory, for labelling addresses in an app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -175,6 +175,22 @@ pub trait Machine {
     /// The machine's picture, or `None` if it has no screen.
     fn screen(&self) -> Option<Screen<'_>> {
         None
+    }
+
+    /// What the machine plays, or `None` if it has no sound chip.
+    fn sound(&self) -> Option<&Sound> {
+        None
+    }
+
+    /// The same, to switch on, take samples from, or adjust.
+    fn sound_mut(&mut self) -> Option<&mut Sound> {
+        None
+    }
+
+    /// The voices of its sound chip, in the order [`Sound`] has their levels.
+    /// Empty if it has none.
+    fn voices(&self) -> &[SoundVoice] {
+        &[]
     }
 
     /// Copy a program into memory. Changes nothing if it doesn't fit.

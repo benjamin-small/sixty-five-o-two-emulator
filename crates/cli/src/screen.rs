@@ -29,7 +29,6 @@ pub fn run_nes(nes: &mut Nes, frames: u64) {
         }
         nes.tick();
     }
-    warn(nes.unsupported.names().collect());
 }
 
 fn warn(missing: Vec<&str>) {

@@ -11,10 +11,12 @@ mod nes;
 pub use c64::{key, key_name};
 pub use nes::{board, mirroring, switches, windows};
 
+use std::collections::VecDeque;
+
 use emu6502_c64::machine::cpu::{
     BusCycle, Cpu, Current, Flags, Interrupt, Opcode, OtherAccess, Stage,
 };
-use emu6502_c64::machine::Activity;
+use emu6502_c64::machine::{Activity, Cut, Filter, Levels, RegisterWrite, Sound, MOST_VOICES};
 use js_sys::{Array, Object, Reflect};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use wasm_bindgen::{JsCast, JsValue};
@@ -356,6 +358,54 @@ struct ActivityState {
     recent_limit: usize,
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Sound")]
+struct SoundState {
+    enabled: bool,
+    rate: u32,
+    clock: u32,
+    #[serde(with = "samples")]
+    samples: VecDeque<i16>,
+    limit: usize,
+    muted: [bool; MOST_VOICES],
+    recent: VecDeque<Levels>,
+    recent_limit: usize,
+    #[serde(with = "filters")]
+    filters: Vec<Filter>,
+    heard: Option<(Levels, [bool; MOST_VOICES])>,
+    level: i32,
+    progress: u64,
+    wave: i64,
+    coming: [i64; 16],
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Filter")]
+struct FilterState {
+    #[serde(with = "CutName")]
+    cuts: Cut,
+    hertz: u32,
+    smooth: i32,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Cut")]
+enum CutName {
+    Below,
+    Above,
+}
+
+/// Telling a chip something.
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "RegisterWrite")]
+struct RegisterWriteState {
+    cycle: u64,
+    instruction: Option<u16>,
+    instruction_bank: Option<u16>,
+    address: u16,
+    value: u8,
+}
+
 // Fields that need a little help
 
 /// Reads a list that must have an exact length.
@@ -394,7 +444,6 @@ mod counts {
 /// The latest bus cycles.
 mod recent {
     use super::*;
-    use std::collections::VecDeque;
 
     pub fn serialize<S: Serializer>(recent: &VecDeque<BusCycle>, to: S) -> Result<S::Ok, S::Error> {
         to.collect_seq(recent.iter().map(CycleState::from))
@@ -405,6 +454,54 @@ mod recent {
         Ok(cycles.into_iter().map(BusCycle::from).collect())
     }
 }
+
+/// What a machine has played, as an `Int16Array`.
+mod samples {
+    use super::*;
+    use js_sys::Int16Array;
+    use serde::de::Error;
+    use serde_wasm_bindgen::preserve;
+
+    pub fn serialize<S: Serializer>(samples: &VecDeque<i16>, to: S) -> Result<S::Ok, S::Error> {
+        let samples: Vec<i16> = samples.iter().copied().collect();
+        preserve::serialize(&Int16Array::from(&samples[..]), to)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<VecDeque<i16>, D::Error> {
+        let samples: Int16Array = preserve::deserialize(from)
+            .map_err(|_| D::Error::custom("expected an Int16Array of samples"))?;
+        Ok(samples.to_vec().into())
+    }
+}
+
+/// Makes a module that converts a list of any length.
+macro_rules! list {
+    ($module:ident, $type:ident, $state:literal) => {
+        mod $module {
+            use super::*;
+
+            #[derive(Serialize, Deserialize)]
+            struct Wrapped(#[serde(with = $state)] $type);
+
+            pub fn serialize<'a, S: Serializer>(
+                list: impl IntoIterator<Item = &'a $type>,
+                to: S,
+            ) -> Result<S::Ok, S::Error> {
+                to.collect_seq(list.into_iter().cloned().map(Wrapped))
+            }
+
+            pub fn deserialize<'de, D: Deserializer<'de>, List: FromIterator<$type>>(
+                from: D,
+            ) -> Result<List, D::Error> {
+                let list = Vec::<Wrapped>::deserialize(from)?;
+                Ok(list.into_iter().map(|wrapped| wrapped.0).collect())
+            }
+        }
+    };
+}
+
+list!(filters, Filter, "FilterState");
+list!(register_writes, RegisterWrite, "RegisterWriteState");
 
 /// Makes a module that converts a value that may be missing.
 macro_rules! optional {

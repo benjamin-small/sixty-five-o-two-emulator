@@ -47,8 +47,13 @@ cargo llvm-cov --workspace --summary-only
 - **The C64's sprites**, also without VICE: how many cycles each group of them takes
   from the processor, what they cover, what they touch and the interrupts that gives,
   and that looking at what has touched doesn't clear it, while a program's read does.
-- **The NES**, with small programs: memory, controllers, copying sprites, the sound
-  chip's timing, and its state changed to anything at all without breaking it.
+- **The NES**, with small programs: memory, controllers, copying sprites, and its state
+  changed to anything at all without breaking it.
+- **The NES's sound chip**, against published descriptions: the pitch and shape of each
+  voice, notes that fade, slide or end, and how voices are mixed. Listening for a minute with
+  a voice muted must change nothing else. Whether it sounds right needs a person.
+- **Collecting sound**, with made-up waves: any rate, limits, muting and filters. A high note must
+  add nothing people could hear that wasn't played: all of that is at least 60 dB quieter.
 - **Every kind of cartridge**: which bank each write puts where, on all six boards,
   files that can't work, and a breakpoint that waits for one bank.
 - **The bundled ROMs** are unmodified, by checksum.
@@ -66,6 +71,11 @@ cargo llvm-cov --workspace --summary-only
   turn within a picture, and their demos must end on known pictures. Those come from this
   emulator. Another, FCEUX 2.6.5, drew the same ones when they were made. Nobody has tried
   the games on a real NES.
+- **What those two play**, by what they write to the sound chip and when. Each region's tune must be in
+  one key, with voices that stay together, and must play exactly the notes in its source. An effect
+  must give its voice back in time, and a tune must never be read from another region's
+  bank. The routine they share may take 1,500 cycles of a picture's 29,780, with every
+  voice and effect starting at once. It takes up to 1,422. Whether it sounds good needs a person.
 - **BASIC**, by typing at it and reading its answers off the screen: every
   statement, function and kind of mistake, running out of memory, and each program
   in [its guide](basic.md). Typing one long session must end on the picture VICE
@@ -85,6 +95,10 @@ tools in [`web/ui`](../web/ui/README.md):
   against the real C64 prompt, including fast typing and a page that stalls. For the NES:
   names that depend on the bank, looking at a hidden bank without the game knowing, and
   keeping saved memory, even where the browser won't.
+- **Sound on the page**, without a browser: what made-up speakers are given at every speed, when it
+  pauses, steps, goes back, restarts or changes game, and when the browser refuses sound or takes it
+  away. A held note must fade within 5 ms with no click, and nothing old may be
+  heard late. The page's clock and the sound card's are kept together for twenty made-up minutes.
 - **The console's commands**, without a browser. One session in
   `crates/cli/tests/debug-session.txt` is run through both `emu6502 debug` and
   the console, and both must give the answers in it.
@@ -97,11 +111,13 @@ tools in [`web/ui`](../web/ui/README.md):
   areas flashing more than three times a second. [The debugging
   guide](debugging.md) is followed step by step. Each view must also keep, for either computer, within
   2% of real speed for ten seconds with the browser slowed down four times, and
-  so must watching a byte from the console, and having a hundred breakpoints. The
-  console is checked for being downloaded only when opened, too. CI skips the slowing down, as its
-  computers are slow enough.
+  so must watching a byte from the console, and having a hundred breakpoints. An NES
+  must do so with sound on, without a gap. A recorder in front of the speakers hears what each browser
+  is really given. The console, and the part that plays sound, are checked for being downloaded only when
+  asked for, too. CI skips the slowing down, as its
+  computers are slow enough. It also skips listening in Firefox, which plays nothing without a sound card.
 
-A real phone, and whether the page is pleasant to use, need a person.
+How it sounds, a real phone, and whether the page is pleasant to use, need a person.
 
 To add or change a video test program, edit its source and run
 `./scripts/vice/make-references.sh`. Add names to retake only some, as in
@@ -163,10 +179,17 @@ cargo test --release -p emu6502-nes --test suites -- --ignored
   [nes-test-roms](https://github.com/christopherpow/nes-test-roms) collection. They cover
   the timing of the processor, the video chip and the sound chip, interrupts, and the MMC3's line
   counter. They have no license, so they are downloaded and never committed. We use 117 of
-  the collection's programs, and all but three must pass. Those three are left
+  the collection's programs for this, and all but three must pass. Those three are left
   out: one expects the colors its author's own console started with, one tests an
   instruction that differs between chips, and one is for a later MMC3 that counts
   differently.
+- **Two more from that collection, for how sound is mixed.** Shay Green's `apu_mixer` plays a voice
+  against its exact opposite, which leaves silence if both are mixed as in a real NES. For
+  three of its programs, what is left must be under 3% of a beep. It is 1.3 to 1.7%. The fourth is for
+  listening to. Damian Yerrick's `volume_tests` plays twelve tones, whose loudness is
+  compared with a recording of a real NES that comes with it. Once the average difference is
+  taken away, each must be within 2 dB, and the furthest is 1.6. That program has the zlib license, but the recording may not, so only
+  measurements of it are here.
 - **[Holy Mapperel](https://github.com/pinobatch/holy-mapperel)** (zlib license), which was
   written to check newly made cartridges, on 24 combinations of board and size.
 
@@ -194,9 +217,17 @@ That is the flat machine. The whole C64, which also runs its chips and draws, on
 
 The page's speed tests include that last one, on a processor slowed four times.
 
+A real NES runs about 1,790,000 cycles a second. Measured on 2026-12-29:
+
+| Build | Sound off | Four voices | The worst a program could ask for |
+|---|---|---|---|
+| Native | 11 times a real NES | 10 times | 8.5 times |
+| WebAssembly, in Node.js | 8.7 times | 7.4 times | 6.1 times |
+
 The WebAssembly figures come from a throwaway harness. For the native ones:
 
 ```sh
 cargo run --release -p emu6502-machine --example speed
 cargo run --release -p emu6502-c64 --example speed
+cargo test --release -p emu6502-nes --test speed -- --ignored --nocapture
 ```

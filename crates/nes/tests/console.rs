@@ -224,17 +224,3 @@ fn a_reset_keeps_memory_and_a_new_start_does_not() {
     assert_eq!((nes.cpu.pc, nes.peek(0x0010)), (0x8000, 0));
     assert!(nes.controller1.buttons.a);
 }
-
-#[test]
-fn says_when_a_program_wants_sound() {
-    // LDA #1, STA $4015, STA $4003
-    let mut nes = running(&[0xA9, 0x01, 0x8D, 0x15, 0x40, 0x8D, 0x03, 0x40]);
-    steps(&mut nes, 2);
-    assert_eq!(nes.unsupported.names().count(), 0);
-    steps(&mut nes, 1);
-    assert_eq!(nes.unsupported.names().collect::<Vec<_>>(), ["sound"]);
-    nes.run_cycles(2);
-    assert_eq!(nes.peek(0x4015) & 1, 1, "the note is on");
-    nes.run_cycles(400_000);
-    assert_eq!(nes.peek(0x4015) & 1, 0, "and ends by itself");
-}

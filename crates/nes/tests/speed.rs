@@ -10,6 +10,38 @@ use emu6502_nes::cartridge::{Board, Cartridge, Mirroring};
 use emu6502_nes::machine::Machine;
 use emu6502_nes::{Nes, CYCLES_PER_SECOND};
 
+/// Four voices at ordinary pitches.
+const TUNE: [(u16, u8); 13] = [
+    (0x4015, 0x0F),
+    (0x4000, 0xBF),
+    (0x4002, 0xFD),
+    (0x4003, 0x00),
+    (0x4004, 0x7F),
+    (0x4006, 0x7C),
+    (0x4007, 0x01),
+    (0x4008, 0xFF),
+    (0x400A, 0x80),
+    (0x400B, 0x01),
+    (0x400C, 0x35),
+    (0x400E, 0x03),
+    (0x400F, 0x00),
+];
+
+/// The same at the highest pitches there are, so that the level changes on
+/// nearly every cycle.
+const WORST: [(u16, u8); 10] = [
+    (0x4001, 0x08),
+    (0x4005, 0x08),
+    (0x4002, 8),
+    (0x4003, 0),
+    (0x4006, 8),
+    (0x4007, 0),
+    (0x400A, 0),
+    (0x400B, 0),
+    (0x400C, 0x3F),
+    (0x400E, 0),
+];
+
 #[test]
 #[ignore = "a measurement"]
 fn seconds_of_nes_time_in_a_second() {
@@ -33,11 +65,22 @@ fn seconds_of_nes_time_in_a_second() {
         ));
         nes.run_cycles(CYCLES_PER_SECOND / 10);
         assert!(nes.ppu.is_showing());
-        let start = Instant::now();
-        nes.run_cycles(CYCLES_PER_SECOND * 5);
-        println!(
-            "{name}: {:.1} times real time",
-            5.0 / start.elapsed().as_secs_f64()
-        );
+        let measure = |nes: &mut Nes, what: &str| {
+            let start = Instant::now();
+            nes.run_cycles(CYCLES_PER_SECOND * 5);
+            let speed = 5.0 / start.elapsed().as_secs_f64();
+            println!("{name}, {what}: {speed:.1} times real time");
+        };
+        let write = |nes: &mut Nes, writes: &[(u16, u8)]| {
+            for &(address, value) in writes {
+                nes.bus_write(address, value);
+            }
+        };
+        measure(&mut nes, "sound off");
+        write(&mut nes, &TUNE);
+        nes.sound.enabled = true;
+        measure(&mut nes, "four voices");
+        write(&mut nes, &WORST);
+        measure(&mut nes, "the worst there is");
     }
 }

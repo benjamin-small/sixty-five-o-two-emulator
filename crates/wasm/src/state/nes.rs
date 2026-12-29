@@ -3,10 +3,10 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use emu6502_nes::apu::{Apu, Recording, Voice};
+use emu6502_nes::apu::{Apu, Fade, Recording, Slide, Voice};
 use emu6502_nes::cartridge::{Board, Cartridge, Chip, Mirroring, Mmc1, Mmc3, Switch, Window};
 use emu6502_nes::ppu::{Background, LineSprite, Ppu, SpriteSearch, HEIGHT, WIDTH};
-use emu6502_nes::{Buttons, Controller, Copier, Nes, Unsupported};
+use emu6502_nes::{Buttons, Controller, Copier, Nes};
 
 use super::*;
 
@@ -21,7 +21,7 @@ parts!(Nes, "NES", {
     cartridge: CartridgeState,
     bus: plain,
     instruction: plain,
-    unsupported: UnsupportedState,
+    sound: SoundState,
     activity: ActivityState,
 }
     /// The history keeps many copies of the machine, which would each have
@@ -148,6 +148,11 @@ struct BackgroundState {
 struct ApuState {
     #[serde(with = "voices")]
     voices: [Voice; 4],
+    #[serde(with = "slides")]
+    slides: [Slide; 2],
+    triangle_left: u8,
+    triangle_restarts: bool,
+    noise: u16,
     #[serde(with = "RecordingState")]
     recording: Recording,
     frame_control: u8,
@@ -155,6 +160,9 @@ struct ApuState {
     restart_in: u8,
     interrupting: bool,
     can_read: bool,
+    #[serde(with = "register_writes")]
+    writes: VecDeque<RegisterWrite>,
+    most_writes: usize,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -166,6 +174,25 @@ struct VoiceState {
     holds: bool,
     next_holds: bool,
     next_length: Option<u8>,
+    timer: u16,
+    step: u8,
+    #[serde(with = "FadeState")]
+    fade: Fade,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Fade")]
+struct FadeState {
+    volume: u8,
+    timer: u8,
+    restarts: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Slide")]
+struct SlideState {
+    timer: u8,
+    restarts: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -218,12 +245,6 @@ struct ButtonsState {
     down: bool,
     left: bool,
     right: bool,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(remote = "Unsupported")]
-struct UnsupportedState {
-    sound: bool,
 }
 
 // The cartridge
@@ -433,4 +454,5 @@ macro_rules! row {
 
 row!(loaded, LineSprite, "LineSpriteState", 8);
 row!(voices, Voice, "VoiceState", 4);
+row!(slides, Slide, "SlideState", 2);
 optional!(chosen_mirroring, Mirroring, "MirroringName");

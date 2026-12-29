@@ -50,9 +50,49 @@ It does two more things:
   [Deep Roots](../deep-roots) does with another chip. This program fits in one, so
   the rest are empty.
 
+## How it sounds
+
+There is no tune, as the train is the rhythm. Everything you hear was made for this
+game, and is in `noises.s`.
+
+**An effect** is a short list of notes for one of the sound chip's voices. This is a
+beat of the engine:
+
+```
+loud_beat:
+        tone STEADY | 8, 1
+        note HISS+10, 7
+        stop
+```
+
+That is noise, which starts at a loudness of 8 out of 15, gets a step quieter with every
+picture, and stops after seven.
+
+**The engine** beats twice for each turn of the wheels. Nothing sets how often: after
+every turn, `make_noises` looks at whether the train has gone another 32 pixels. So the
+beats come closer together as it gets faster, and stop when it does.
+
+**The brakes** are a list that goes back to its own start, so it lasts until something
+takes its place. Letting go of the brakes plays `silence` on the same voice.
+
+**Doors and a chime** are heard at each station. They are two effects at once, on
+different voices.
+
+**A borrowed voice.** The chip has only four voices for all this, so an effect takes
+over the one it needs. Here the doors and the engine share the noise, and whichever
+comes last is heard. In a game with a tune, the tune gets the voice back after the
+effect, still in time: [Deep Roots](../deep-roots#how-it-sounds) does that, with the
+same [`sound.s`](../shared/sound.s).
+
+To hear it, press **Sound off** on the page. To save 30 seconds of it driving itself:
+
+```sh
+cargo run -p emu6502-cli -- sound crates/roms/night-train/night-train.nes --seconds 30 --wav train.wav
+```
+
 ## Reading the source
 
-It is about 2,100 lines, a sixth of them pictures. This order works
+It is about 2,200 lines, a sixth of them pictures. This order works
 well:
 
 | File | What to look for |
@@ -65,6 +105,8 @@ well:
 | `ground.s` | A line of 1,600 columns, on screens with room for 64 |
 | `driver.s` | How the title drives itself |
 | `people.s` | Getting everyone to a door |
+| `noises.s` | The engine, brakes, doors and chime |
+| [`sound.inc`](../shared/sound.inc), [`sound.s`](../shared/sound.s) | How a sound is written down, and playing it |
 | `sky.s` | Text, kept in memory and sent a row at a time |
 | `scene.s`, `sprites.s` and the pictures | Drawing the rest |
 
@@ -101,4 +143,5 @@ Things to try:
    can still be kept.
 2. Make the hills taller in `scene.s`. They are drawn as text.
 3. Give the stations your own names.
-4. Make the moon move too. What would that need?
+4. Give the engine a whistle for when it leaves, on a voice that nothing else needs then.
+5. Make the moon move too. What would that need?

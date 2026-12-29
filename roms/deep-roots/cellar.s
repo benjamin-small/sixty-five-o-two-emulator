@@ -6,7 +6,7 @@
 .segment "BANK2"
 .scope cellar
 
-        begin_region maps, shapes, creature_shapes, palettes, title, move
+        begin_region maps, shapes, creature_shapes, palettes, title, tune, move
 
 title:  .byte "THE CELLAR", 0
 
@@ -236,5 +236,54 @@ creature_shapes:
         pixels ".#.............."
         pixels "..##............"
         pixels "................"
+
+; Its tune, in E minor, three beats to a bar. Short notes with holes between them, for
+; someone on tiptoe. The noise has a part too: water drips. So when the mole digs here,
+; it borrows a voice that the tune was using.
+STEP .set 16                    ; Six of these to a bar
+
+tune:   .addr tune_melody, tune_mice, tune_bass, tune_drips
+
+tune_melody:
+        tone EIGHTH | STEADY | 6, 3
+        bar E4,1, REST,1, G4,1, REST,1, B4,1, REST,1
+        bar A4,1, G4,1, Fs4,2, REST,2
+        bar A4,1, REST,1, C5,1, REST,1, E5,1, REST,1
+        bar D5,1, C5,1, B4,2, REST,2
+        bar G4,1, REST,1, C5,1, REST,1, E5,1, REST,1
+        bar D5,1, C5,1, A4,2, REST,2
+        bar Fs4,2, B4,1, A4,1, Fs4,2
+        bar G4,1, Fs4,1, E4,2, REST,2
+        go_to tune_melody
+
+tune_mice:                              ; They only answer when the melody stops
+        tone EIGHTH | STEADY | 3, 3
+        bar REST,6
+        bar REST,4, D5,1, B4,1
+        bar REST,6
+        bar REST,4, Fs5,1, D5,1
+        bar REST,6
+        bar REST,4, E5,1, C5,1
+        bar REST,6
+        bar REST,4, B4,1, G4,1
+        go_to tune_mice
+
+tune_bass:
+        tone 30, 0
+        bar E2,2, REST,2, B2,2
+        bar E2,2, REST,4
+        bar A2,2, REST,2, E3,2
+        bar B2,2, REST,4
+        bar C3,2, REST,2, G2,2
+        bar A2,2, REST,4
+        bar B2,2, REST,2, Fs2,2
+        bar E2,2, REST,4
+        go_to tune_bass
+
+tune_drips:
+        tone STEADY | 3, 2
+        bar REST,3, HISS+3,1, REST,2
+        bar REST,5, HISS+4,1
+        go_to tune_drips
 
 .endscope

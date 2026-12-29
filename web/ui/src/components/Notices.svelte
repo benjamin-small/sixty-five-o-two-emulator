@@ -22,6 +22,12 @@
         <button onclick={() => (machine.problem = "")}>Close</button>
       </div>
     {/if}
+    {#if machine.sound.problem}
+      <div class="notice">
+        <p>{machine.sound.problem}</p>
+        <button onclick={() => machine.sound.turnOff()}>Close</button>
+      </div>
+    {/if}
     {#if machine.lockedUp}
       <div class="notice">
         <p>The processor locked up. The program ran an instruction that stops it until it is reset.</p>

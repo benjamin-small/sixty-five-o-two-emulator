@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { open, prg, VIEWS } from "./helpers";
+import { putEarsIn } from "./speakers";
 
 const REAL_TIME = { c64: 985_248, nes: 1_789_773 };
 
@@ -29,10 +30,19 @@ for (const view of VIEWS) test(`${view} keeps real speed for ten seconds on a co
   expect(Math.abs((await speed(page)) - 1)).toBeLessThan(0.02);
 });
 
-for (const view of VIEWS) test(`an NES in ${view} keeps real speed on a computer ${SLOWDOWN} times slower`, async ({ page }) => {
+for (const view of VIEWS) test(`an NES in ${view} keeps real speed on a computer ${SLOWDOWN} times slower, and its sound has no gaps`, async ({ page }) => {
+  await putEarsIn(page);
   // The busier of the two, which switches banks several times a picture.
   await open(page, view, "night-train");
+  await page.getByRole("button", { name: "Sound off" }).click();
+  await expect.poll(() => page.evaluate(() => window.ears.waiting.at(-1) ?? 0)).toBeGreaterThan(0);
+  // Not while the computer is only now becoming slower.
+  setTimeout(() => page.evaluate(() => (window.ears.waiting = [])), 1000);
   expect(Math.abs((await speed(page)) - 1)).toBeLessThan(0.02);
+  const waiting = await page.evaluate(() => window.ears.waiting);
+  // About fifty reports a second. Null is a gap.
+  expect(waiting.length).toBeGreaterThan(300);
+  expect(waiting.filter((seconds) => seconds === null)).toEqual([]);
 });
 
 // The most a C64's video chip can be asked to draw: eight sprites as big as they get, on

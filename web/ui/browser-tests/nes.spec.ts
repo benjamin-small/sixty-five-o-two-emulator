@@ -87,8 +87,8 @@ test("the Cartridge panel shows a bank being switched, and by what", async ({ pa
   await expect(latest).toContainText("by choose_bank");
 
   await latest.getByRole("button").click();
-  // The last of the five writes that MMC1 takes.
-  await expect(page.getByRole("region", { name: "Code" })).toContainText("C11D 8D 00 E0 STA $E000");
+  // The last of the five writes that MMC1 takes, and the end of the routine. Where that is changes with the game.
+  await expect(page.getByRole("region", { name: "Code" })).toContainText(/8D 00 E0 STA \$E000\s+[0-9A-F]{4} 60 RTS/);
 });
 
 test("nothing moves when a click takes the keys away from the screen", async ({ page }) => {
@@ -133,12 +133,13 @@ test("the Tiles panel draws the shapes in view, and others when they change", as
     return new Set(new Uint32Array(data.buffer)).size;
   })).toBeGreaterThan(5);
   const before = await pixels();
-  // Put the last banks where the first are, as a game would.
+  // Put the last banks where the first are, as a game would. Step only a cycle,
+  // because the game puts its own back near the end of each picture.
   await page.evaluate(() => {
     window.nes.busWrite(0x8000, 0);
     window.nes.busWrite(0x8001, 12);
   });
-  await page.getByRole("button", { name: "Frame", exact: true }).click();
+  await page.getByRole("button", { name: "Cycle", exact: true }).click();
   await expect.poll(pixels).not.toBe(before);
 });
 

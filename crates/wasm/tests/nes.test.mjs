@@ -17,7 +17,7 @@ const deepRoots = bundled("deep-roots");
 const nightTrain = bundled("night-train");
 const PARTS = [
   "cpu", "ram", "ppu", "apu", "copier", "controller1", "controller2", "cartridge",
-  "bus", "instruction", "unsupported", "activity",
+  "bus", "instruction", "sound", "activity",
 ];
 const everything = (nes) => Object.fromEntries(PARTS.map((name) => [name, nes[name]]));
 const label = (program, name) => program.labels.find((it) => it.name === name);
@@ -47,7 +47,7 @@ test("has every method the C64 has, but for what only a C64 can do", () => {
   const missing = own(C64).filter((name) => !own(Nes).includes(name));
   assert.deepEqual(missing.sort(), [
     "cia1", "cia2", "color_memory", "joystick1", "joystick2", "keyboard", "loadProgram", "port",
-    "press", "release", "releaseAllKeys", "roms", "sid", "text", "vic", "waitForPrompt", "writeRam",
+    "press", "release", "releaseAllKeys", "roms", "sid", "text", "unsupported", "vic", "waitForPrompt", "writeRam",
   ]);
 });
 
@@ -80,14 +80,16 @@ test("the type definitions list every field", () => {
     return [...body.matchAll(/^\s*(\w+)\??:/gm)].map((match) => match[1]).sort();
   };
   const roots = after(deepRoots, 600);
-  const { ppu, apu, copier, controller1, cartridge, unsupported } = roots;
+  roots.busWrite(0x4015, 0);
+  const { ppu, apu, copier, controller1, cartridge, sound } = roots;
   const { kind: _1, ...mmc1 } = cartridge.board;
   const { kind: _2, ...mmc3 } = after(nightTrain, 60).board;
   const shapes = {
     PpuState: ppu, SpriteSearchState: ppu.search, LineSpriteState: ppu.loaded[0],
     BackgroundState: ppu.background, ApuState: apu, VoiceState: apu.voices[0],
-    RecordingState: apu.recording, CopierState: copier, ControllerState: controller1,
-    ButtonsState: controller1.buttons, NesUnsupportedState: unsupported, CartridgeState: cartridge,
+    FadeState: apu.voices[0].fade, SlideState: apu.slides[0], RegisterWrite: apu.writes[0],
+    SoundState: sound, FilterState: sound.filters[0], RecordingState: apu.recording, CopierState: copier, ControllerState: controller1,
+    ButtonsState: controller1.buttons, CartridgeState: cartridge,
     Mmc1State: mmc1, Mmc3State: mmc3, BankWindow: roots.programWindows()[0],
     Switch: roots.switches[0], NesState: Object.fromEntries(PARTS.map((name) => [name, true])),
     OtherAccess: { address: 0, value: 0, is_write: false },
@@ -229,6 +231,106 @@ test("sees what the video chip sees", () => {
   });
 });
 
+test("nothing is missing, sound included", () => {
+  const nes = after(deepRoots, 10);
+  nes.busWrite(0x4015, 1);
+  nes.busWrite(0x4003, 0);
+  assert.deepEqual(nes.missingHardware(), []);
+});
+
+test("collects sound when asked, and going back leaves it alone", () => {
+  const nes = after(deepRoots, 10);
+  assert.equal(nes.sound.samples.length, 0);
+  nes.change({ sound: { enabled: true, rate: 44_100 } });
+  for (const [address, value] of [[0x4015, 1], [0x4000, 0xbf], [0x4002, 253], [0x4003, 0]]) {
+    nes.busWrite(address, value);
+  }
+  assert.deepEqual(nes.apu.writes.slice(-1).map(({ address, value, instruction }) => [address, value, instruction]), [[0x4003, 0, null]]);
+  nes.runFrame();
+  nes.runFrame();
+  const { samples, recent } = nes.sound;
+  assert.ok(samples instanceof Int16Array);
+  assert.ok(samples.length > 1_000 && samples.length < 1_500, `${samples.length}`);
+  assert.ok(samples.some((sample) => sample !== 0));
+  assert.equal(recent.at(-1).length, 8);
+  nes.back(20);
+  assert.deepEqual(nes.sound.samples, samples);
+  assert.equal(nes.sound.rate, 44_100);
+});
+
+/** An NES holding a note of 440 waves a second on its first voice. */
+function holdingANote() {
+  const nes = new Nes(cartridge(1));
+  for (const [address, value] of [[0x4015, 1], [0x4000, 0xbf], [0x4002, 253], [0x4003, 0]]) {
+    nes.busWrite(address, value);
+  }
+  return nes;
+}
+
+/** How many times a wave climbs past its middle. */
+const waves = (samples) => samples.filter((sample, at) => sample >= 0 && samples[at - 1] < 0).length;
+
+test("gives samples in the form browsers play, once", () => {
+  const nes = holdingANote();
+  nes.runFrame();
+  assert.equal(nes.takeSamples().length, 0, "nobody asked for any yet");
+  nes.soundRate = 48_000;
+  assert.equal(nes.soundRate, 48_000);
+  nes.runFrame();
+  const samples = nes.takeSamples();
+  assert.ok(samples instanceof Float32Array);
+  assert.ok(Math.abs(samples.length - 48_000 / 60) < 5, `${samples.length}`);
+  assert.ok(samples.every((sample) => sample >= -1 && sample <= 1));
+  assert.ok(Math.max(...samples) > 0.05, "something can be heard");
+  assert.equal(nes.takeSamples().length, 0);
+  nes.soundRate = 0;
+  nes.runFrame();
+  assert.equal(nes.takeSamples().length, 0);
+});
+
+test("twice the samples from the same time sound an octave lower", () => {
+  const heard = [48_000, 96_000].map((rate) => {
+    const nes = holdingANote();
+    nes.soundRate = rate;
+    nes.run(nes.cyclesPerSecond / 2);
+    return waves(nes.takeSamples().slice(-20_000));
+  });
+  // 20,000 samples are 0.417 of a second to someone listening.
+  assert.deepEqual(heard.map((count) => Math.round(count / 0.417 / 10)), [44, 22]);
+});
+
+test("names the voices, and mutes them one by one", () => {
+  const nes = holdingANote();
+  assert.deepEqual(nes.voices.map((voice) => voice.name), ["Pulse 1", "Pulse 2", "Triangle", "Noise", "Recording"]);
+  assert.deepEqual(nes.voices.map((voice) => voice.highest), [15, 15, 15, 15, 127]);
+  nes.soundRate = 48_000;
+  nes.mute(0, true);
+  assert.deepEqual(nes.sound.muted.slice(0, 5), [true, false, false, false, false]);
+  nes.run(50_000);
+  nes.takeSamples();
+  nes.run(50_000);
+  assert.ok(nes.takeSamples().every((sample) => Math.abs(sample) < 0.01));
+  assert.ok(nes.sound.recent.some((levels) => levels[0] > 0), "its wave can still be drawn");
+  nes.mute(0, false);
+  nes.run(50_000);
+  assert.ok(nes.takeSamples().some((sample) => Math.abs(sample) > 0.05));
+  assert.throws(() => nes.mute(5, true), /no voice 5/);
+});
+
+test("listening leaves the machine and its past alone", () => {
+  const [quiet, heard] = [after(deepRoots, 30), after(deepRoots, 30)];
+  const copies = heard.copies.length;
+  for (let frame = 0; frame < 20; frame++) {
+    quiet.runFrame();
+    heard.soundRate = 48_000 + frame;
+    heard.mute(1, frame % 2 === 0);
+    heard.runFrame();
+    heard.takeSamples();
+  }
+  assert.equal(heard.copies.length, copies, "no copy for each change of rate");
+  assert.deepEqual([heard.cpu, heard.apu, heard.ram], [quiet.cpu, quiet.apu, quiet.ram]);
+});
+
 test("refuses a file it can't run, and says why", () => {
   assert.throws(() => new Nes(new Uint8Array(5)), /not an NES cartridge/);
   assert.throws(() => new Nes(cartridge(5)), /5/);
@@ -238,6 +340,7 @@ test("refuses a file it can't run, and says why", () => {
 test("no single edit can crash the machine", () => {
   const start = after(nightTrain, 60);
   start.run(9000);
+  start.change({ sound: { enabled: true } });
   function* edits(object, value) {
     for (const [name, old] of Object.entries(object)) {
       if (typeof old === "number") yield { [name]: value };
@@ -251,7 +354,7 @@ test("no single edit can crash the machine", () => {
     }
   }
   let tried = 0;
-  for (const part of ["cpu", "ppu", "apu", "copier", "controller1", "cartridge"]) {
+  for (const part of ["cpu", "ppu", "apu", "copier", "controller1", "cartridge", "sound"]) {
     const { switches: _, ...now } = { ...start[part] };
     for (const value of [0, 41, 200, 255, 511, 65535, 4294967295]) {
       for (const edit of edits(now, value)) {

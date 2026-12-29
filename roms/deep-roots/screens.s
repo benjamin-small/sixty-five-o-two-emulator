@@ -60,13 +60,17 @@ go_dark:
         sta PICTURE_SHOW
         rts
 
-; A new region: switch to its bank, then copy its shapes and colors from there.
+; A new region: switch to its bank, play its tune, then copy its shapes and colors.
 ; The cartridge has memory for shapes in place of a ROM, so that the same tile
 ; can be a hedge here and a crystal there.
 change_region:
+        jsr stop_tune           ; It is in the bank that is about to go
         lda region
         sta region_drawn
         jsr choose_bank
+        lda REGION_TUNE
+        ldx REGION_TUNE+1
+        jsr play_tune
 
         lda REGION_SHAPES
         ldx REGION_SHAPES+1
