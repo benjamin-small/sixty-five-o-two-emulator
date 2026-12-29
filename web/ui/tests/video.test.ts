@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from "vitest";
 import { Machine } from "../src/lib/machine.svelte";
 import { describeChips } from "../src/lib/chips";
 import { describeWait } from "../src/lib/computers";
-import { awaited, blocksOf, describeCycle, describeShowing, outlines, paintSprite, summarize } from "../src/lib/video";
+import { awaited, bestOf, blocksOf, describeCycle, describeShowing, outlines, paintSprite, spritesNow, summarize } from "../src/lib/video";
 import { spritesOn, stopAt } from "./sprites";
 
 let machine: Machine;
@@ -125,6 +125,52 @@ test("outlines go where a sprite's dots are", () => {
   expect([color(box.left, box.top), color(box.left + 23, box.top + 20)]).toEqual([7, 7]);
   expect([color(box.left - 1, box.top), color(box.left, box.top - 1), color(box.left, box.top + 21)]).not.toContain(7);
   expect(outlines(c64.vic.last_sprites_shown, 3)).toEqual([]);
+});
+
+test("a sprite being drawn is outlined whole, and isn't called out of sight", () => {
+  const { c64 } = machine;
+  stopAt(machine, 99, 60);
+  const whole = [{ left: 108, top: 85, width: 24, height: 21, seen: true }];
+  for (let cycle = 0; cycle < 24 * 63; cycle++) {
+    c64.tick();
+    const shown = spritesNow(c64);
+    const at = `line ${c64.vic.line}, cycle ${c64.vic.cycle}`;
+    expect(outlines(shown, 0), at).toEqual(whole);
+    expect(summarize(c64.vic, shown), at).toBe("1 on, seen once in this picture");
+    expect(describeShowing(shown[0])[0].text, at).toBe("x 100, y 100");
+  }
+});
+
+test("what a sprite touches is only known for sure once it is drawn", () => {
+  machine.c64.writeRam(0x0400, new Uint8Array(1000).fill(0x20));
+  const touched = () => describeShowing(spritesNow(machine.c64)[0]).find(({ name }) => name === "Touched")!.text;
+  machine.c64.runFrame();
+  stopAt(machine, 105, 20);
+  expect(touched()).toBe("Nothing yet");
+  stopAt(machine, 130, 20);
+  expect(touched()).toBe("Nothing");
+});
+
+test("a sprite is drawn from its first time in the picture, or that time in the last", () => {
+  const { c64 } = machine;
+  // A white one, then the same sprite further down in red.
+  const use = (y: number, color: number) => {
+    c64.busWrite(0xd001, y);
+    c64.busWrite(0xd027, color);
+  };
+  for (let frame = 0; frame < 2; frame++) {
+    stopAt(machine, 300, 20);
+    use(100, 1);
+    stopAt(machine, 140, 20);
+    use(180, 2);
+  }
+  stopAt(machine, 300, 20);
+  use(100, 1);
+  for (const line of [50, 105, 130, 185, 250]) {
+    stopAt(machine, line, 20);
+    const best = bestOf(c64.vic, spritesNow(c64), 0)!;
+    expect([line, best.colors[0], best.lines]).toEqual([line, 1, 21]);
+  }
 });
 
 test("outlines go off the left edge, too", () => {

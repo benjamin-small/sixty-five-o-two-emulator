@@ -9,7 +9,7 @@ import { hex2, hex4, parseHex } from "./hex";
 import { named } from "./listing";
 import type { Machine, RegisterName } from "./machine.svelte";
 import { stackEntries } from "./stack";
-import { blocksOf, CYCLES, describeShowing, type Block } from "./video";
+import { blocksOf, CYCLES, describeShowing, spritesNow, type Block } from "./video";
 
 /** One of the console's commands. */
 export interface Command extends CommandSpec {
@@ -294,7 +294,7 @@ export function commands(machine: Machine): Command[] {
       name: "sprites", summary: "C64 only: each time a sprite is shown in the picture, and where",
       run(_, { say }) {
         const c64 = videoOf(machine);
-        const shown = c64.spritesInPicture();
+        const shown = spritesNow(c64);
         if (shown.length === 0) say("There are no sprites in the picture.");
         return shown.map((it) => {
           const { colors, size, touched } = Object.fromEntries(

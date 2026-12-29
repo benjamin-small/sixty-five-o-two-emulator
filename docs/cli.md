@@ -150,6 +150,10 @@ those by hand has no lasting effect there.
 On an NES, `banks` shows what the cartridge has in view and the latest switches. `break
 3:8123` pauses at `8123` only while bank 3 is there.
 
+On a C64, `line` shows what the video chip did on each cycle of a line and when the
+processor waited, and `sprites` lists each sprite in the picture. [Watching a sprite take
+its time](sprites.md) explains what they show.
+
 ## screen
 
 Runs a C64 or NES program for a while, then prints the text on its screen. The NES has
@@ -189,7 +193,16 @@ ends partway through an instruction, `disasm` shows the leftover bytes as
 
 `trace --cycles --json` prints one object per line: `cycle`, `address`,
 `value`, `write` and `stage`. The wording of `stage` may change between
-versions.
+versions. With `--machine c64`, each also has `video_chip`, which says what that chip did
+on the cycle:
+
+| Field | Meaning |
+|---|---|
+| `line`, `cycle` | Where it is: a line from 0 to 311, and a cycle from 1 to 63 |
+| `first`, `second` | What it read in each half: `purpose`, `sprite`, `address` and `value`. `second` is `null` when the processor has it |
+| `purpose` | `nothing`, `refresh`, `character`, `dots`, `sprite_pointer` or `sprite_shape` |
+| `asked_to_wait` | Whether the chip asked the processor to wait |
+| `waited` | Whether it did. It may finish writing first |
 
 `cartridge --json` prints one object with the same facts as the text.
 

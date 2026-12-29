@@ -5,7 +5,7 @@
   import { hex4 } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
-  import { describeShowing, isInCharacterRom, paintSprite, SPRITE, spritesOnScreen, summarize } from "../lib/video";
+  import { bestOf, describeShowing, isInCharacterRom, isInSight, paintSprite, SPRITE, spritesOnScreen, summarize } from "../lib/video";
 
   let { machine, page }: { machine: Machine; page: Page } = $props();
 
@@ -30,7 +30,7 @@
     const { vic, cia2 } = machine.c64;
     const shown = spritesOnScreen(machine);
     const pointers = bankOf(cia2) + (vic.registers[0x18] >> 4) * 0x0400 + 0x03f8;
-    return { registers: vic.registers, before: vic.last_sprites_shown, shown, pointers, summary: summarize(vic, shown) };
+    return { vic, registers: vic.registers, shown, pointers, summary: summarize(vic, shown) };
   });
   const chosen = $derived(page.sprite);
   const isOn = (register: number, sprite: number) => (now.registers[register] & (1 << sprite)) !== 0;
@@ -42,26 +42,17 @@
   /** Something for each of the eight: its shape, and what to write under that and to call it. */
   const sprites = $derived(
     NUMBERS.map((sprite) => {
-      const times = showings(sprite).filter(({ seen }) => seen).length;
+      const times = showings(sprite).filter(isInSight).length;
       const state = times > 0 ? "on" : isOn(0x15, sprite) ? "out of sight" : "off";
       const often = times > 1;
       return {
         sprite,
-        best: bestOf(sprite),
+        best: bestOf(now.vic, now.shown, sprite),
         note: often ? `×${times}` : state === "on" ? "" : state,
         name: `Sprite ${sprite}, ${state}${often ? `, seen ${times} times` : ""}`,
       };
     }),
   );
-
-  /** A time that a sprite was shown to draw it from: one that was finished, if there is one. */
-  function bestOf(sprite: number): SpriteShown | undefined {
-    const all = showings(sprite);
-    // The first may be only partly drawn. Then the last picture had a whole one.
-    const before = all.length > 0 ? now.before.filter(({ number }) => number === sprite) : [];
-    const isWhole = ({ lines, tall }: SpriteShown) => lines >= SPRITE.height * (tall ? 2 : 1);
-    return [...all, ...before].find(isWhole) ?? all[0];
-  }
 
   /** Draw a sprite's shape in its own colors, over the color of the background. */
   const draw = (shown: SpriteShown | undefined): Attachment<HTMLCanvasElement> => (canvas) => {

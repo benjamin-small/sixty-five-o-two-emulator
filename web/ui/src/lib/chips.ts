@@ -2,7 +2,7 @@ import { type ApuState, type CiaState, type ControllerState, Nes, type PpuState,
 import { describeBoard, SCREENS } from "./cartridge";
 import type { Computer } from "./computers";
 import { hex2, hex4 } from "./hex";
-import { summarize } from "./video";
+import { spritesNow, summarize } from "./video";
 
 /** Something a chip is doing, in words. */
 export interface Fact {

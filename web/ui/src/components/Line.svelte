@@ -243,9 +243,12 @@
       grid-template-columns: minmax(0, 1fr);
     }
 
+    /* Over the mark for the cycle, which would strike them through. */
     .names {
       position: absolute;
+      z-index: 1;
       inset: 0 0 auto;
+      pointer-events: none;
     }
 
     .names > span,
@@ -254,7 +257,8 @@
     }
 
     .names > span {
-      line-height: 1.125rem;
+      line-height: 1.0625rem;
+      background: linear-gradient(var(--surface) 1.0625rem, transparent 0);
     }
 
     .lane {

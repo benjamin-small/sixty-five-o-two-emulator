@@ -179,18 +179,48 @@ function sortRead({ purpose, sprite }: VideoRead): [BlockKind, string] {
 
 // Sprites
 
+/** One time that a sprite is shown. */
+export interface Showing extends SpriteShown {
+  /** The beam is partway down it, so there is more to come. */
+  underWay?: boolean;
+}
+
+/** Each time a sprite is shown in the picture as it is now. */
+export function spritesNow(c64: C64): Showing[] {
+  const { sprites, sprites_shown: begun } = c64.vic;
+  return c64.spritesInPicture().map((it) => {
+    const latest = begun.findLast(({ number }) => number === it.number);
+    return { ...it, underWay: sprites[it.number].fetching && it.line === latest?.line };
+  });
+}
+
 /** Each time a sprite was shown in the picture that is on the screen. */
-export function spritesOnScreen({ c64, atRealSpeed }: Machine): SpriteShown[] {
-  return atRealSpeed ? c64.vic.last_sprites_shown : c64.spritesInPicture();
+export function spritesOnScreen({ c64, atRealSpeed }: Machine): Showing[] {
+  return atRealSpeed ? c64.vic.last_sprites_shown : spritesNow(c64);
+}
+
+/** Whether a sprite is in sight, or may be once it is finished. */
+export const isInSight = ({ seen, underWay }: Showing): boolean => seen || !!underWay;
+
+const linesOf = ({ tall }: SpriteShown): number => SPRITE.height * (tall ? 2 : 1);
+
+/**
+ * The time to draw a sprite's shape from: the first in this picture. If that isn't
+ * finished, the last picture had a whole one.
+ */
+export function bestOf(vic: VicState, shown: Showing[], sprite: number): Showing | undefined {
+  const [all, before] = [shown, vic.last_sprites_shown].map((list) => list.filter(({ number }) => number === sprite));
+  if (all.length === 0) return undefined;
+  return [all[0], before[0], ...all].find((it) => it && it.lines >= linesOf(it)) ?? all[0];
 }
 
 /** Whether the chip sees the ROM of character shapes at an address, and not RAM. */
 export const isInCharacterRom = (address: number): boolean => (address & 0x7000) === 0x1000;
 
 /** How many sprites are on, and how often they are in a picture. */
-export function summarize({ registers }: VicState, shown: SpriteShown[]): string {
+export function summarize({ registers }: VicState, shown: Showing[]): string {
   const on = [...Array(8).keys()].filter((number) => registers[0x15] & (1 << number)).length;
-  const seen = shown.filter(({ seen }) => seen).length;
+  const seen = shown.filter(isInSight).length;
   if (on === 0 && seen === 0) return "None are on";
   const times = seen === 0 ? "none seen" : seen === 1 ? "seen once" : `seen ${seen} times`;
   return `${on === 0 ? "None" : on} on, ${times} in this picture`;
@@ -199,18 +229,18 @@ export function summarize({ registers }: VicState, shown: SpriteShown[]): string
 const list = new Intl.ListFormat("en-US");
 
 /** What there is to say about one time that a sprite was shown. */
-export function describeShowing(shown: SpriteShown): Fact[] {
-  const { x, line, colors, multicolor, wide, tall, behind, seen, touched_sprites, touched_picture, changed } = shown;
+export function describeShowing(shown: Showing): Fact[] {
+  const { x, line, colors, multicolor, wide, tall, behind, touched_sprites, touched_picture, changed, underWay } = shown;
   const names = (multicolor ? colors : colors.slice(0, 1)).map((color) => COLORS[color]).join(", ");
   const touched = [...Array(8).keys()].filter((number) => touched_sprites & (1 << number)).map((number) => `sprite ${number}`);
   if (touched_picture) touched.push("the picture");
   const facts: Fact[] = [
     // The line as a program gives it, which only goes up to 255.
-    { name: "Place", text: `x ${x}, y ${line & 0xff}${seen ? "" : ", out of sight"}` },
+    { name: "Place", text: `x ${x}, y ${line & 0xff}${isInSight(shown) ? "" : ", out of sight"}` },
     { name: "Colors", text: names[0] + names.slice(1).toLowerCase(), color: colors[0] },
     { name: "Size", text: `${SPRITE.width * (wide ? 2 : 1)} by ${SPRITE.height * (tall ? 2 : 1)} dots` },
     { name: "Order", text: behind ? "Behind the picture" : "In front of the picture" },
-    { name: "Touched", text: touched.length > 0 ? list.format(touched).replace(/^./, (first) => first.toUpperCase()) : "Nothing" },
+    { name: "Touched", text: touched.length > 0 ? list.format(touched).replace(/^./, (first) => first.toUpperCase()) : underWay ? "Nothing yet" : "Nothing" },
   ];
   if (changed) facts.push({ name: "Changed", text: "Partway down. This is how it began" });
   return facts;
@@ -234,18 +264,20 @@ const PLACES = 504;
 const TOP = 16;
 
 /** Around each time one sprite was shown. */
-export function outlines(shown: SpriteShown[], sprite: number): Outline[] {
+export function outlines(shown: Showing[], sprite: number): Outline[] {
   return shown
-    .filter(({ number, x, lines }) => number === sprite && x < PLACES && lines > 0)
-    .map(({ x, line, lines, wide, seen }) => {
+    .filter(({ number, x, lines, underWay }) => number === sprite && x < PLACES && (lines > 0 || underWay))
+    .map((it) => {
+      const { x, line, lines, wide, underWay } = it;
       const left = x + LEFT;
       return {
         // Those that start just before the end of the line go off the left edge.
         left: left > PLACES - 2 * SPRITE.width ? left - PLACES : left,
         top: line + 1 - TOP,
         width: SPRITE.width * (wide ? 2 : 1),
-        height: lines,
-        seen,
+        // The rest of it is still there from the last picture.
+        height: underWay ? Math.max(lines, linesOf(it)) : lines,
+        seen: isInSight(it),
       };
     });
 }

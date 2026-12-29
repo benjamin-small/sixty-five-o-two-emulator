@@ -132,6 +132,10 @@ with a note that the branch after it is always taken.
   **Stack** what is on the stack and where each call goes back to.
 - **Chips** says what the video chip and the two timer chips are doing: which line
   is being drawn, how fast a timer runs, and what may interrupt the processor.
+- **Sprites**, on a C64, shows each of its eight: what it looks like, where it is and what
+  it touches. Choose one to see it outlined on the screen. **Line** shows what the video
+  chip does on each cycle of a line, and when the processor has to wait for it.
+  [Watching a sprite take its time](sprites.md) uses both.
 - **Busiest** shows which routines take the time.
 
 ## Keys

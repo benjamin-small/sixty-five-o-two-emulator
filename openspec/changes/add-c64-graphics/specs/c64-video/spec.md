@@ -28,7 +28,7 @@ The borders SHALL open when a program changes the number of rows or columns at t
 - **THEN** the sprite is in view
 
 ### Requirement: What the chip read
-An app SHALL be able to see, for each of the 63 cycles of a line, what the video chip read in each half, from which address, and whether it asked the processor to wait. Cycles not reached yet SHALL be from the line before.
+An app SHALL be able to see, for each of the 63 cycles of a line, what the video chip read in each half, from which address, whether it asked the processor to wait, and whether the processor did. Cycles not reached yet SHALL be from the line before.
 
 #### Scenario: Paused at a sprite
 - **WHEN** an app stops at cycle 58 of a line where sprite 0 is fetched

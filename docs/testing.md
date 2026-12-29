@@ -47,6 +47,9 @@ cargo llvm-cov --workspace --summary-only
 - **The C64's sprites**, also without VICE: how many cycles each group of them takes
   from the processor, what they cover, what they touch and the interrupts that gives,
   and that looking at what has touched doesn't clear it, while a program's read does.
+  Changing any of it by hand, at awkward moments, must leave the chip working as before.
+- **What the video chip says it did**: each cycle of a line against the wait it caused, and
+  each time a sprite was shown, reused ones included.
 - **The NES**, with small programs: memory, controllers, copying sprites, the sound
   chip's timing, and its state changed to anything at all without breaking it.
 - **Every kind of cartridge**: which bank each write puts where, on all six boards,
@@ -94,10 +97,13 @@ tools in [`web/ui`](../web/ui/README.md):
   for anything. Every view is checked for what it shows, changes made while
   paused, breakpoints and steps, reading and scrolling through all of memory,
   the cartridge's banks as they switch, playing with two fingers at once, use by keyboard alone, names for screen readers, reduced motion, and large
-  areas flashing more than three times a second. [The debugging
-  guide](debugging.md) is followed step by step. Each view must also keep, for either computer, within
+  areas flashing more than three times a second. The guides to
+  [debugging](debugging.md) and to [sprites](sprites.md) are followed step by step. Each view must also keep, for either computer, within
   2% of real speed for ten seconds with the browser slowed down four times, and
-  so must watching a byte from the console, and having a hundred breakpoints. The
+  so must watching a byte from the console, and having a hundred breakpoints. The Sprites
+  and Line panels must too, with as many sprites as there can be, in all three browsers.
+  Only Chromium can be slowed down from outside, so in the others the test keeps the page
+  busy for longer. The
   console is checked for being downloaded only when opened, too. CI skips the slowing down, as its
   computers are slow enough.
 
