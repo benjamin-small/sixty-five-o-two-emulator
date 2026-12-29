@@ -45,19 +45,18 @@ The names and notes in the sketch are made up.
 - Extra sound chips that some cartridges had, and European consoles.
 - Changing notes in the panel, or a volume slider. Computers have one.
 
-## Decisions for the project's owner
+## Decided by the project's owner
 
-Everything else is decided in [the design](design.md). These four are matters of taste:
+Everything else is decided in [the design](design.md). These four are matters of taste, and
+settled:
 
-1. **Is sound off on every visit, or remembered?** I recommend off every time. One click
-   turns it on, and a page that remembers could make noise at a bad moment.
-2. **Should Deep Roots have tunes, or only effects?** I recommend tunes. They show music
-   and effects sharing five voices, which every NES game had to solve. But I can't
-   hear them, so you would judge them, and they are easy to leave out.
-3. **Slower and lower, or silent below real speed?** I recommend lower. It is what really
-   happens to a chip whose clock slows, and you can hear it as you move the slider.
-4. **The page opens on Turnip Patrol, a C64 game, so a first visit has no sound at all.**
-   I recommend leaving that for now. The alternative is to open on Deep Roots.
+1. **Sound is off on every visit.** One click turns it on. A page that remembered could make
+   noise at a bad moment.
+2. **Deep Roots has tunes as well as effects.** They show music and effects sharing five voices,
+   which every NES game had to solve. A person has to judge how they sound.
+3. **Below real speed, sound gets lower.** It is what really happens to a chip whose clock
+   slows, and you can hear it as you move the slider.
+4. **The page still opens on Turnip Patrol,** a C64 game, so a first visit has no sound at all.
 
 ## Capabilities
 
