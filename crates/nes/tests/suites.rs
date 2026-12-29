@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use emu6502_nes::cartridge::Cartridge;
 use emu6502_nes::machine::Machine;
-use emu6502_nes::Nes;
+use emu6502_nes::{Nes, CYCLES_PER_SECOND};
 
 fn suites() -> PathBuf {
     std::env::var_os("EMU6502_TEST_SUITES").map_or_else(
@@ -222,4 +222,106 @@ fn every_board_passes_the_test_for_cartridge_makers() {
             });
         }
     });
+}
+
+/// How far the sound swings from its middle, for each stretch of this many
+/// samples.
+fn loudness(samples: &[i16], each: usize) -> Vec<f64> {
+    let stretches = samples.chunks_exact(each);
+    let swing = |stretch: &[i16]| {
+        let mean = |of: &dyn Fn(f64) -> f64| {
+            stretch.iter().map(|&it| of(it as f64)).sum::<f64>() / each as f64
+        };
+        let middle = mean(&|it| it);
+        mean(&|it| (it - middle) * (it - middle)).sqrt()
+    };
+    stretches.map(swing).collect()
+}
+
+fn loudest(loudness: &[f64]) -> f64 {
+    loudness.iter().copied().fold(0.0, f64::max)
+}
+
+/// Run a program and give back what it plays.
+fn listen(nes: &mut Nes, seconds: u64, rate: u32) -> Vec<i16> {
+    nes.activity.enabled = false;
+    nes.sound.enabled = true;
+    nes.sound.rate = rate;
+    nes.sound.limit = usize::MAX;
+    nes.run_cycles(CYCLES_PER_SECOND * seconds);
+    nes.sound.samples.drain(..).collect()
+}
+
+/// Shay Green's test of how voices are mixed. Each program beeps, then plays one
+/// voice together with its exact opposite, made with the recorded sound. If both
+/// are mixed as in the real console, that leaves silence.
+///
+/// There is a fourth, for noise, that has no opposite. Its author meant people
+/// to listen to it.
+#[test]
+#[ignore = "needs scripts/fetch-test-suites.sh"]
+fn voices_cancel_out_their_opposites() {
+    for program in ["square", "triangle", "dmc"] {
+        let samples = listen(
+            &mut start(&format!("nes/apu_mixer/{program}.nes")),
+            7,
+            48_000,
+        );
+        // Twenty to a second.
+        let loudness = loudness(&samples, 2_400);
+        let beep = loudest(&loudness[70..82]);
+        let left = loudest(&loudness[88..124]);
+        println!("{program}: {:.1}% of a beep is left", left / beep * 100.0);
+        assert!(beep > 1_000.0, "{program} didn't beep");
+        assert!(left / beep < 0.03, "{program}: {left:.0} of {beep:.0}");
+    }
+}
+
+/// How loud each tone in Damian Yerrick's test of volumes is on a real American
+/// NES, measured in the same way from the recording that comes with it. Only how
+/// they compare means anything.
+const ON_A_REAL_NES: [(&str, f64); 12] = [
+    ("pulse, high for 1/8", 2664.0),
+    ("pulse, 1/4", 3432.0),
+    ("pulse, 1/2", 3845.0),
+    ("pulse, 3/4", 3410.0),
+    ("both pulses, 1/8", 4535.0),
+    ("both pulses, 1/4", 5900.0),
+    ("both pulses, 1/2", 6745.0),
+    ("both pulses, 3/4", 5859.0),
+    ("triangle", 5798.0),
+    ("noise", 1844.0),
+    ("short noise", 1863.0),
+    ("recorded sound", 5992.0),
+];
+
+#[test]
+#[ignore = "needs scripts/fetch-test-suites.sh"]
+fn voices_are_as_loud_as_on_a_real_console() {
+    let mut nes = start("nes/volume_tests/volumes.nes");
+    nes.run_cycles(CYCLES_PER_SECOND);
+    nes.controller1.buttons.a = true;
+    // At the recording's own rate, fifty to a second. The tones have silence between them.
+    let loudness = loudness(&listen(&mut nes, 18, 44_100), 882);
+    let threshold = loudest(&loudness) * 0.04;
+    let tones: Vec<f64> = loudness
+        .split(|&it| it <= threshold)
+        .filter(|tone| tone.len() >= 4)
+        .map(|tone| (tone.iter().map(|it| it * it).sum::<f64>() / tone.len() as f64).sqrt())
+        .collect();
+    assert!(tones.len() >= ON_A_REAL_NES.len(), "{} tones", tones.len());
+    // Compare each with the average of them all.
+    let decibels = |loudness: f64| 20.0 * loudness.log10();
+    let differences: Vec<f64> = ON_A_REAL_NES
+        .iter()
+        .zip(&tones)
+        .map(|((_, real), ours)| decibels(*ours) - decibels(*real))
+        .collect();
+    let average = differences.iter().sum::<f64>() / differences.len() as f64;
+    for ((name, _), difference) in ON_A_REAL_NES.iter().zip(&differences) {
+        println!("{name}: {:+.1} dB", difference - average);
+    }
+    for ((name, _), difference) in ON_A_REAL_NES.iter().zip(differences) {
+        assert!((difference - average).abs() < 2.0, "{name}");
+    }
 }

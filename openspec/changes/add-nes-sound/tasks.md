@@ -4,12 +4,12 @@ Each step starts with a failing test. Each part can land by itself, with its own
 
 ## 1. A chip that plays, and a file to hear
 
-- [ ] 1.1 Download `apu_mixer` and `volume_tests`, with tests that measure them and fail for now
+- [x] 1.1 Download `apu_mixer` and `volume_tests`, with tests that measure them and fail for now
 - [x] 1.2 `Sound` in `crates/machine`, tested with made-up waves: rates, false notes, limit, muting, filters
-- [ ] 1.3 Pulses, then the triangle, noise and recorded sound, each tested against published descriptions
-- [ ] 1.4 Mixing, until 1.1's tests pass and all the older ones still do
-- [ ] 1.5 The chip's latest writes, and pokes that are heard
-- [ ] 1.6 Going back and copying leave the listener alone, tested with both games
+- [x] 1.3 Pulses, then the triangle, noise and recorded sound, each tested against published descriptions
+- [x] 1.4 Mixing, until 1.1's tests pass and all the older ones still do
+- [x] 1.5 The chip's latest writes, and pokes that are heard
+- [x] 1.6 Going back and copying leave the listener alone, tested with both games
 - [ ] 1.7 `emu6502 sound`, tested by reading the WAV file it writes
 - [ ] 1.8 Measure speed, natively and on the page slowed four times, and record it here
 - [ ] 1.9 Docs: architecture, testing and the command line

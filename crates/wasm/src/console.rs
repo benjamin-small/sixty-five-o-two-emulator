@@ -1,7 +1,7 @@
 //! What the two computers have in common, and keeping their pictures.
 
 use emu6502_c64::machine::cpu::{BusCycle, Cpu};
-use emu6502_c64::machine::{Activity, LoadError, Machine, Region, Screen};
+use emu6502_c64::machine::{Activity, LoadError, Machine, Region, Screen, Sound, SoundVoice};
 use emu6502_c64::C64;
 use emu6502_nes::Nes;
 use wasm_bindgen::Clamped;
@@ -44,8 +44,9 @@ impl Console for Nes {
         self.ppu.beam()
     }
 
+    /// Nothing is.
     fn missing(&self) -> Vec<String> {
-        self.unsupported.names().map(String::from).collect()
+        Vec::new()
     }
 }
 
@@ -198,6 +199,15 @@ impl<M: Console> Machine for Filmed<M> {
     }
     fn screen(&self) -> Option<Screen<'_>> {
         self.machine.screen()
+    }
+    fn sound(&self) -> Option<&Sound> {
+        self.machine.sound()
+    }
+    fn sound_mut(&mut self) -> Option<&mut Sound> {
+        self.machine.sound_mut()
+    }
+    fn voices(&self) -> &[SoundVoice] {
+        self.machine.voices()
     }
     fn load(&mut self, address: u16, program: &[u8]) -> Result<(), LoadError> {
         self.machine.load(address, program)

@@ -17,7 +17,7 @@ const deepRoots = bundled("deep-roots");
 const nightTrain = bundled("night-train");
 const PARTS = [
   "cpu", "ram", "ppu", "apu", "copier", "controller1", "controller2", "cartridge",
-  "bus", "instruction", "unsupported", "activity",
+  "bus", "instruction", "sound", "activity",
 ];
 const everything = (nes) => Object.fromEntries(PARTS.map((name) => [name, nes[name]]));
 const label = (program, name) => program.labels.find((it) => it.name === name);
@@ -47,7 +47,7 @@ test("has every method the C64 has, but for what only a C64 can do", () => {
   const missing = own(C64).filter((name) => !own(Nes).includes(name));
   assert.deepEqual(missing.sort(), [
     "cia1", "cia2", "color_memory", "joystick1", "joystick2", "keyboard", "loadProgram", "port",
-    "press", "release", "releaseAllKeys", "roms", "sid", "text", "vic", "waitForPrompt", "writeRam",
+    "press", "release", "releaseAllKeys", "roms", "sid", "text", "unsupported", "vic", "waitForPrompt", "writeRam",
   ]);
 });
 
@@ -80,14 +80,16 @@ test("the type definitions list every field", () => {
     return [...body.matchAll(/^\s*(\w+)\??:/gm)].map((match) => match[1]).sort();
   };
   const roots = after(deepRoots, 600);
-  const { ppu, apu, copier, controller1, cartridge, unsupported } = roots;
+  roots.busWrite(0x4015, 0);
+  const { ppu, apu, copier, controller1, cartridge, sound } = roots;
   const { kind: _1, ...mmc1 } = cartridge.board;
   const { kind: _2, ...mmc3 } = after(nightTrain, 60).board;
   const shapes = {
     PpuState: ppu, SpriteSearchState: ppu.search, LineSpriteState: ppu.loaded[0],
     BackgroundState: ppu.background, ApuState: apu, VoiceState: apu.voices[0],
-    RecordingState: apu.recording, CopierState: copier, ControllerState: controller1,
-    ButtonsState: controller1.buttons, NesUnsupportedState: unsupported, CartridgeState: cartridge,
+    FadeState: apu.voices[0].fade, SlideState: apu.slides[0], RegisterWrite: apu.writes[0],
+    SoundState: sound, FilterState: sound.filters[0], RecordingState: apu.recording, CopierState: copier, ControllerState: controller1,
+    ButtonsState: controller1.buttons, CartridgeState: cartridge,
     Mmc1State: mmc1, Mmc3State: mmc3, BankWindow: roots.programWindows()[0],
     Switch: roots.switches[0], NesState: Object.fromEntries(PARTS.map((name) => [name, true])),
     OtherAccess: { address: 0, value: 0, is_write: false },
@@ -229,6 +231,33 @@ test("sees what the video chip sees", () => {
   });
 });
 
+test("nothing is missing, sound included", () => {
+  const nes = after(deepRoots, 10);
+  nes.busWrite(0x4015, 1);
+  nes.busWrite(0x4003, 0);
+  assert.deepEqual(nes.missingHardware(), []);
+});
+
+test("collects sound when asked, and going back leaves it alone", () => {
+  const nes = after(deepRoots, 10);
+  assert.equal(nes.sound.samples.length, 0);
+  nes.change({ sound: { enabled: true, rate: 44_100 } });
+  for (const [address, value] of [[0x4015, 1], [0x4000, 0xbf], [0x4002, 253], [0x4003, 0]]) {
+    nes.busWrite(address, value);
+  }
+  assert.deepEqual(nes.apu.writes.slice(-1).map(({ address, value }) => [address, value]), [[0x4003, 0]]);
+  nes.runFrame();
+  nes.runFrame();
+  const { samples, recent } = nes.sound;
+  assert.ok(samples instanceof Int16Array);
+  assert.ok(samples.length > 1_000 && samples.length < 1_500, `${samples.length}`);
+  assert.ok(samples.some((sample) => sample !== 0));
+  assert.equal(recent.at(-1).length, 8);
+  nes.back(20);
+  assert.deepEqual(nes.sound.samples, samples);
+  assert.equal(nes.sound.rate, 44_100);
+});
+
 test("refuses a file it can't run, and says why", () => {
   assert.throws(() => new Nes(new Uint8Array(5)), /not an NES cartridge/);
   assert.throws(() => new Nes(cartridge(5)), /5/);
@@ -238,6 +267,7 @@ test("refuses a file it can't run, and says why", () => {
 test("no single edit can crash the machine", () => {
   const start = after(nightTrain, 60);
   start.run(9000);
+  start.change({ sound: { enabled: true } });
   function* edits(object, value) {
     for (const [name, old] of Object.entries(object)) {
       if (typeof old === "number") yield { [name]: value };
@@ -251,7 +281,7 @@ test("no single edit can crash the machine", () => {
     }
   }
   let tried = 0;
-  for (const part of ["cpu", "ppu", "apu", "copier", "controller1", "cartridge"]) {
+  for (const part of ["cpu", "ppu", "apu", "copier", "controller1", "cartridge", "sound"]) {
     const { switches: _, ...now } = { ...start[part] };
     for (const value of [0, 41, 200, 255, 511, 65535, 4294967295]) {
       for (const edit of edits(now, value)) {

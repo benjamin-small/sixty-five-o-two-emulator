@@ -1,11 +1,14 @@
 //! The whole machine.
 
+use alloc::vec;
 use alloc::vec::Vec;
 
 use emu6502_machine::cpu::{Bus, BusCycle, Cpu, OtherAccess};
-use emu6502_machine::{Activity, Machine, Region, Screen};
+use emu6502_machine::{
+    Activity, Filter, Machine, Region, RegisterWrite, Screen, Sound, SoundVoice,
+};
 
-use crate::apu::Apu;
+use crate::apu::{self, Apu};
 use crate::cartridge::{Cartridge, Switch, Window};
 use crate::controller::Controller;
 use crate::palette::PALETTE;
@@ -34,21 +37,6 @@ pub struct Copier {
     pub sound_waited: u8,
 }
 
-/// Hardware a program has tried to use that isn't emulated yet. Set a field
-/// back to false to forget it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Unsupported {
-    /// It played a note or a recording.
-    pub sound: bool,
-}
-
-impl Unsupported {
-    /// The names of what was used, for showing to people.
-    pub fn names(&self) -> impl Iterator<Item = &'static str> {
-        self.sound.then_some("sound").into_iter()
-    }
-}
-
 /// An American NES with a cartridge in it.
 ///
 /// Every part is a public field. Read or change any of them between ticks.
@@ -75,8 +63,8 @@ pub struct Nes {
     pub bus: u8,
     /// Where the instruction in progress is, and its bank if there are several.
     pub instruction: (u16, Option<u16>),
-    /// What the program has tried to use that isn't emulated.
-    pub unsupported: Unsupported,
+    /// What the sound chip plays, for an app to take.
+    pub sound: Sound,
     /// What the processor has been touching.
     pub activity: Activity,
 }
@@ -99,19 +87,25 @@ impl Nes {
             cartridge,
             bus: 0,
             instruction: (0, None),
-            unsupported: Unsupported::default(),
+            sound: Sound {
+                filters: vec![Filter::below(90), Filter::above(14_000)],
+                ..Sound::new(CYCLES_PER_SECOND as u32)
+            },
             activity: Activity::default(),
         }
     }
 
     /// Switch it off and on again. Only what the cartridge's battery keeps is
-    /// still there, and what is held on the controllers.
+    /// still there, and what is held on the controllers. Whoever is listening goes
+    /// on listening.
     pub fn switch_off_and_on(&mut self) {
         let mut cartridge = self.cartridge.clone();
         cartridge.switch_off();
         let buttons = [self.controller1.buttons, self.controller2.buttons];
         let (enabled, recent_limit) = (self.activity.enabled, self.activity.recent_limit);
+        let sound = self.sound.clone();
         *self = Self::new(cartridge);
+        self.sound = sound;
         [self.controller1.buttons, self.controller2.buttons] = buttons;
         self.activity.enabled = enabled;
         self.activity.recent_limit = recent_limit;
@@ -152,7 +146,14 @@ impl Nes {
                 self.controller2.set_looking(value & 1 != 0);
             }
             0x4000..=0x4017 => {
-                self.unsupported.sound |= self.apu.plays(address, value);
+                let (instruction, instruction_bank) = self.instruction;
+                self.apu.remember(RegisterWrite {
+                    cycle,
+                    instruction,
+                    instruction_bank,
+                    address,
+                    value,
+                });
                 self.apu.write(address, value);
             }
             0x4018..=0x5FFF => {}
@@ -288,6 +289,7 @@ impl Machine for Nes {
     /// gives the same result.
     fn tick(&mut self) -> BusCycle {
         self.apu.tick();
+        self.sound.hear(self.apu.levels(), apu::mix);
         for _ in 0..DOTS_BEFORE {
             self.ppu.tick(&mut self.cartridge);
         }
@@ -314,7 +316,6 @@ impl Machine for Nes {
         self.ppu.reset();
         self.apu.reset();
         self.copier = Copier::default();
-        self.unsupported = Unsupported::default();
     }
 
     fn peek(&self, address: u16) -> u8 {
@@ -330,8 +331,13 @@ impl Machine for Nes {
     }
 
     /// Change a byte directly. In the cartridge this changes the program itself,
-    /// in the bank showing there now. For the video and sound chips it does what
-    /// a write would, except to `$2002`; to change more, use their fields.
+    /// in the bank showing there now. For the video chip it does what a write
+    /// would, except to `$2002`.
+    ///
+    /// For the sound chip it changes the number the chip keeps. A new pitch, volume
+    /// or shape is heard at once. It can't start or stop a note: a poke to `$4011`
+    /// or `$4017` isn't heard, and one to `$4015` does nothing. To do more, change
+    /// the chips' fields, or use [`bus_write`](Machine::bus_write).
     fn poke(&mut self, address: u16, value: u8) {
         match address {
             0x0000..=0x1FFF => self.ram[address as usize & 0x7FF] = value,
@@ -408,6 +414,18 @@ impl Machine for Nes {
 
     fn activity_mut(&mut self) -> &mut Activity {
         &mut self.activity
+    }
+
+    fn sound(&self) -> Option<&Sound> {
+        Some(&self.sound)
+    }
+
+    fn sound_mut(&mut self) -> Option<&mut Sound> {
+        Some(&mut self.sound)
+    }
+
+    fn voices(&self) -> &[SoundVoice] {
+        &apu::VOICES
     }
 
     fn screen(&self) -> Option<Screen<'_>> {

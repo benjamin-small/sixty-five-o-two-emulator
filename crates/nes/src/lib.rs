@@ -39,5 +39,5 @@ mod regions;
 
 pub use controller::{Buttons, Controller};
 pub use emu6502_machine as machine;
-pub use nes::{Copier, Nes, Unsupported, CYCLES_PER_SECOND};
+pub use nes::{Copier, Nes, CYCLES_PER_SECOND};
 pub use palette::PALETTE;

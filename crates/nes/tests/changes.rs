@@ -25,6 +25,8 @@ fn running() -> Nes {
 #[track_caller]
 fn survives(change: impl FnOnce(&mut Nes)) {
     let mut nes = running();
+    // Someone is listening, so that every voice is mixed too.
+    nes.sound.enabled = true;
     change(&mut nes);
     nes.run_cycles(40_000);
     assert!(nes.screen().unwrap().colors().count() > 0);
@@ -68,17 +70,31 @@ fn the_rest_goes_on_too() {
         survives(|nes| nes.apu.recording.start_in = value);
         survives(|nes| nes.apu.restart_in = value);
         survives(|nes| nes.apu.voices[0].length = value);
+        survives(|nes| nes.apu.triangle_left = value);
+        survives(|nes| nes.apu.slides[0].timer = value);
+        for voice in 0..4 {
+            survives(|nes| nes.apu.voices[voice].registers = [value; 4]);
+            survives(|nes| {
+                nes.apu.voices[voice].length = 200;
+                nes.apu.voices[voice].step = value;
+                nes.apu.voices[voice].fade.volume = value;
+                nes.apu.voices[voice].fade.timer = value;
+            });
+        }
         survives(|nes| nes.copier.sound_waited = value);
     }
     for value in [0, 1, 255, 256, 300, u16::MAX] {
         survives(|nes| nes.apu.recording.timer = value);
         survives(|nes| nes.apu.recording.left = value);
         survives(|nes| nes.apu.recording.address = value);
+        survives(|nes| nes.apu.voices[0].timer = value);
+        survives(|nes| nes.apu.noise = value);
         survives(|nes| (nes.copier.page, nes.copier.done) = (Some(2), value));
     }
     for value in [0, 29_829, 50_000, u32::MAX] {
         survives(|nes| nes.apu.frame_cycle = value);
     }
+    survives(|nes| nes.apu.most_writes = 0);
 }
 
 #[test]
