@@ -153,3 +153,87 @@ make_shape:
         sta (to),y
         dey
         rts
+
+; Find where each row of the koi's and duckling's shapes starts and ends, to see
+; quickly if two of them touch. Like the shapes, each has 64 bytes: 21 for where
+; the rows start and, from the 33rd, 21 for where they end.
+;
+; All of these are 24 too big, so that taking up to 23 away never goes below 0.
+EDGE_BASE  = 24
+ENDS       = 32                 ; From where the rows start to where they end
+NO_START   = $80                ; For an empty row: far off to the right,
+NO_END     = 0                  ; and it ends before anything starts
+
+find_edges:
+        lda #<SHAPES
+        sta from
+        lda #>SHAPES
+        sta from+1
+        lda #<EDGES
+        sta to
+        lda #>EDGES
+        sta to+1
+        lda #RING_SHAPE         ; All those before the rings
+        sta count
+@shape: lda #0
+        sta row
+        sta index               ; Where in the shape we are
+@row:   lda #NO_START
+        sta row_start
+        lda #NO_END
+        sta row_end
+        ldx #EDGE_BASE
+:       ldy index
+        lda (from),y
+        jsr @byte
+        inc index
+        cpx #EDGE_BASE + 24
+        bne :-
+        lda row
+        tay
+        lda row_start
+        sta (to),y
+        tya
+        ora #ENDS
+        tay
+        lda row_end
+        sta (to),y
+        inc row
+        lda row
+        cmp #21
+        bne @row
+        ldx #from               ; On to the next shape
+        jsr @next
+        ldx #to
+        jsr @next
+        dec count
+        bne @shape
+        rts
+
+@next:  lda 0,x
+        clc
+        adc #64
+        sta 0,x
+        bcc :+
+        inc 1,x
+:       rts
+
+; Look at the four pairs of dots in A, the first of which is at X.
+@byte:  ldy #4
+@pair:  cmp #%01000000          ; See-through if both bits are 0
+        bcc @empty
+        bit row_start           ; Is this the first in its row?
+        bpl :+
+        stx row_start
+:       inx
+        inx
+        stx row_end
+        bne @on                 ; Always
+@empty: inx
+        inx
+@on:    asl
+        asl
+        dey
+        bne @pair
+        rts
+.assert NO_START = $80, error, "find_edges tests its top bit"
