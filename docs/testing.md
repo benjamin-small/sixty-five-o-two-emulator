@@ -223,7 +223,7 @@ That is the flat machine. The whole C64, which also runs its chips and draws, on
 |---|---|---|
 | Native, at the BASIC prompt | 27 times a real C64 | 27 times |
 | WebAssembly, in Node.js, Pellet Eater | 16 times | 17 times |
-| The same, Koi Pond | 14 times | 14 times |
+| The same, Koi Pond | 14 times | 14.5 times |
 | The same, with a bitmap and 3 sprites on almost every line | 11 times | 11 times |
 | The same with all 8, the most it can be asked to draw | 8 times | 8 times |
 
