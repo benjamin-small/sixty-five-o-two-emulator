@@ -5,6 +5,13 @@ const REAL_TIME = { c64: 985_248, nes: 1_789_773 };
 /** How much slower to make the computer. Those that run CI are slow enough already. */
 export const SLOWDOWN = process.env.CI ? 1 : 4;
 
+/**
+ * The most of one refresh, in milliseconds, to count as the page's own work. It
+ * takes about one. More than this means that another program held it up, and the
+ * page drops any gap over half a second instead of catching up.
+ */
+const LONGEST = 100;
+
 /** Make the page's work take that much longer. */
 async function slowDown(page: Page) {
   if (page.context().browser()!.browserType().name() === "chromium") {
@@ -15,12 +22,12 @@ async function slowDown(page: Page) {
   // Other browsers have no such switch. So time the work of each refresh, from its
   // start until the page is laid out and drawn, and then keep the page busy for
   // the rest of what it would have taken.
-  await page.evaluate((slowdown) => {
+  await page.evaluate(([slowdown, longest]) => {
     const { port1, port2 } = new MessageChannel();
     let started = 0;
     port2.onmessage = () => {
       const now = performance.now();
-      const until = now + (now - started) * (slowdown - 1);
+      const until = now + Math.min(now - started, longest) * (slowdown - 1);
       while (performance.now() < until);
     };
     // This comes before the page's own work, as it asks first each time.
@@ -30,7 +37,7 @@ async function slowDown(page: Page) {
       port1.postMessage(null);
     };
     requestAnimationFrame(refresh);
-  }, SLOWDOWN);
+  }, [SLOWDOWN, LONGEST]);
 }
 
 /** The machine's speed over ten seconds on a slowed computer, where 1 is a real one's. */

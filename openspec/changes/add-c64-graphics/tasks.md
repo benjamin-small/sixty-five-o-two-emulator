@@ -32,15 +32,15 @@ documents it makes out of date.
 
 ## 3. Seeing it
 
-- [ ] 3.1 The record of each cycle in a line, checked against our stripes and VICE's
+- [x] 3.1 The record of each cycle in a line, checked against our stripes and VICE's
       test of what the chip reads when
-- [ ] 3.2 The list of sprites shown, checked with a program that reuses them
-- [ ] 3.3 The Sprites panel, with outlines on the screen
-- [ ] 3.4 The Line panel, and what the processor waits for in Bus
-- [ ] 3.5 Bitmaps and sprites in words in Chips
-- [ ] 3.6 Browser tests for both panels: by keyboard, by touch, on a phone, and at real speed
+- [x] 3.2 The list of sprites shown, checked with a program that reuses them
+- [x] 3.3 The Sprites panel, with outlines on the screen
+- [x] 3.4 The Line panel, and what the processor waits for in Bus
+- [x] 3.5 Bitmaps and sprites in words in Chips
+- [x] 3.6 Browser tests for both panels: by keyboard, by touch, on a phone, and at real speed
       when slowed four times. Screenshots at every size
-- [ ] 3.7 Try it: a guide that steps through one line and watches sprites take their cycles
+- [x] 3.7 Try it: a guide that steps through one line and watches sprites take their cycles
 
 ## 4. Koi Pond
 

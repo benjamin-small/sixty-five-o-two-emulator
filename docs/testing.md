@@ -194,9 +194,9 @@ That is the flat machine. The whole C64, which also runs its chips and draws, on
 | Build | Recording activity | Not recording |
 |---|---|---|
 | Native, at the BASIC prompt | 27 times a real C64 | 27 times |
-| WebAssembly, in Node.js, Pellet Eater | 18 times | 18 times |
-| The same, with a bitmap and 3 sprites on almost every line | 11.5 times | 12 times |
-| The same with all 8, the most it can be asked to draw | 8.5 times | 8.5 times |
+| WebAssembly, in Node.js, Pellet Eater | 16 times | 17 times |
+| The same, with a bitmap and 3 sprites on almost every line | 11 times | 11 times |
+| The same with all 8, the most it can be asked to draw | 8 times | 8 times |
 
 The page's speed tests include that last one, on a processor slowed four times.
 

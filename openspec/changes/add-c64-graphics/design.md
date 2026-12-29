@@ -110,8 +110,8 @@ Three more things turned out to matter, and are in the state as well:
   lists together for the picture as it is, with the beam partway down.
 
 The prototype's record cost nothing that could be measured. The finished one says more and
-takes 1% longer without sprites, and 9% with eight on almost every line. That leaves it at
-8 times real speed.
+takes 1 to 4% longer without sprites, and 9% with eight on almost every line. That leaves it
+at 8 times real speed. Nearly all of it is there whether or not anyone looks.
 
 ### What the page shows
 
@@ -203,7 +203,7 @@ open on Turnip Patrol.
 
 - **Speed.** Looking at every sprite for every pixel was too slow. Handling one sprite at
   a time, and skipping those that can't show, was enough. The worst case joins the page's
-  speed tests. As built, it runs at 8.5 times real speed, and 18 times without sprites.
+  speed tests. As built, it runs at 8 times real speed, and 16 times without sprites.
 - **No commercial game was tried,** as we don't download them. That the tests stand in for
   real games is an assumption. A person should try their own.
 - **VICE could be wrong.** Some of its programs say which real C64s they were checked on.
