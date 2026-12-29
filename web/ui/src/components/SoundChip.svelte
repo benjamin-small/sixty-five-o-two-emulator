@@ -146,7 +146,13 @@
 
   .note {
     grid-area: note;
+    /* If it doesn't all fit, the volume at its end goes, and the row stays as high. The wave shows that too. */
+    height: 1lh;
+    overflow: hidden;
     font-variant-numeric: tabular-nums;
+  }
+
+  .note > * {
     white-space: nowrap;
   }
 

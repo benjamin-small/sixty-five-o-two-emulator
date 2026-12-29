@@ -125,12 +125,20 @@ for (const [name, size] of [["a phone", { width: 375, height: 812 }], ["a small 
       await open(page, view, "deep-roots");
       await openPanel(page);
       await expect(voice(page, "Pulse 1")).toBeVisible();
-      const sizes = await panel(page).locator(".scrolls").evaluate((it) => [
-        it.scrollWidth - it.clientWidth,
-        document.documentElement.scrollWidth - window.innerWidth,
-        ...[...it.querySelectorAll("button")].map((button) => Math.max(0, button.getBoundingClientRect().right - it.getBoundingClientRect().right)),
-      ]);
-      expect(sizes.every((over) => over <= 0), `${view}: ${sizes}`).toBe(true);
+      // A voice at its widest
+      await holdNote(page);
+      await expect(voice(page, "Triangle")).toContainText("440 Hz");
+      // Letters are wider on some computers, such as many with Linux.
+      for (const letters of ["", "Verdana, 'DejaVu Sans'"]) {
+        await page.evaluate((letters) => document.documentElement.style.setProperty("--sans", letters || null), letters);
+        const sizes = await panel(page).locator(".scrolls").evaluate((it) => [
+          it.scrollWidth - it.clientWidth,
+          document.documentElement.scrollWidth - window.innerWidth,
+          ...[...it.querySelectorAll("button")].map((button) => button.getBoundingClientRect().right - it.getBoundingClientRect().right),
+        ]);
+        // Browsers round places to a small part of a pixel.
+        expect(Math.max(...sizes), `${view} ${letters}: ${sizes}`).toBeLessThan(0.1);
+      }
     }
   });
 }
