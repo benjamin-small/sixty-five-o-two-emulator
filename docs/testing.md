@@ -66,6 +66,11 @@ cargo llvm-cov --workspace --summary-only
   turn within a picture, and their demos must end on known pictures. Those come from this
   emulator. Another, FCEUX 2.6.5, drew the same ones when they were made. Nobody has tried
   the games on a real NES.
+- **What those two play**, by what they write to the sound chip and when. Each region's tune must be in
+  one key, with voices that stay together, and must play exactly the notes in its source. An effect
+  must give its voice back in time, and a tune must never be read from another region's
+  bank. The routine they share may take 1,500 cycles of a picture's 29,780, with every
+  voice and effect starting at once. It takes up to 1,422. Whether it sounds good needs a person.
 - **BASIC**, by typing at it and reading its answers off the screen: every
   statement, function and kind of mistake, running out of memory, and each program
   in [its guide](basic.md). Typing one long session must end on the picture VICE

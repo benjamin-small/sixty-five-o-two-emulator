@@ -181,4 +181,7 @@ AccuracyCoin still isn't either.
 - **Phones are untried.** An iPhone's silent switch may mute the page, which can't tell.
 - **CI's computers may have no sound card,** and a browser's sound clock may not run there. Then those tests
   can only check the page's side.
-- **The time that the games' sound routine takes is a guess** until it is written.
+- **The time that the games' sound routine takes was a guess** until it was written. With everything starting
+  at once it is 1,180, 1,217, 1,422 and 1,182 cycles in Deep Roots' four regions, and 725 in Night Train.
+  At worst a turn leaves 22,000 and 20,000 free. A picture in which Night Train finishes redrawing
+  everything in the dark has 1,900 left, where it had 2,200.

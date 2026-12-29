@@ -18,11 +18,11 @@ Each step starts with a failing test. Each part can land by itself, with its own
 
 ## 2. Our own cartridges make sound
 
-- [ ] 2.1 The shared sound routine, tested for its time and for giving a voice back
-- [ ] 2.2 Night Train's engine, brakes, doors and chime, tested by what they write and when
-- [ ] 2.3 Deep Roots' effects, then a tune in each region's bank, tested the same way
-- [ ] 2.4 Both demos still end on their known pictures, and never disturb the one being drawn
-- [ ] 2.5 Docs: each game's guide says how its sound works
+- [x] 2.1 The shared sound routine, tested for its time and for giving a voice back
+- [x] 2.2 Night Train's engine, brakes, doors and chime, tested by what they write and when
+- [x] 2.3 Deep Roots' effects, then a tune in each region's bank, tested the same way
+- [x] 2.4 Both demos still end on their known pictures, and never disturb the one being drawn
+- [x] 2.5 Docs: each game's guide says how its sound works
 - [ ] 2.6 A person has listened to all of it
 
 **Try it:** save Night Train's demo, and listen.

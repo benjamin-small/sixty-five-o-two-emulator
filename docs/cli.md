@@ -187,7 +187,7 @@ emu6502 sound game.nes --seconds 10 --wav out.wav
 
 To hear one voice alone, mute the rest: `--mute pulse-1,pulse-2,noise,recording` leaves the
 triangle. Nobody presses any buttons, so a game plays only what it plays by itself.
-Deep Roots and Night Train are still silent.
+Deep Roots plays the garden's tune, then its demo. Night Train drives itself.
 
 ## JSON
 

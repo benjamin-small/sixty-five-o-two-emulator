@@ -9,11 +9,12 @@ REGION_SHAPES          = $8005
 REGION_CREATURE_SHAPES = $8007
 REGION_PALETTES        = $8009
 REGION_TITLE           = $800B
+REGION_TUNE            = $800D
 
-.macro begin_region maps, shapes, creature_shapes, palettes, title, move
+.macro begin_region maps, shapes, creature_shapes, palettes, title, tune, move
         start_pictures
         jmp move
-        .addr maps, shapes, creature_shapes, palettes, title
+        .addr maps, shapes, creature_shapes, palettes, title, tune
 .endmacro
 
 ; A screen is 13 rows of 16 cells, and each cell is one of these.

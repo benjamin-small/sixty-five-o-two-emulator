@@ -25,6 +25,7 @@ facing:         .res 1          ; RIGHT, LEFT, DOWN or UP
 mole_x:         .res 1          ; Where it is in pixels
 mole_y:         .res 1
 digging:        .res 1          ; Counts down while it digs
+stuck:          .res 1          ; 1 once it has walked into something
 bumped:         .res 1          ; Counts down after it met a creature
 entry_x:        .res 1          ; Where it came into this screen
 entry_y:        .res 1
