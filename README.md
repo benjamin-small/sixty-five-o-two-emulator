@@ -26,11 +26,11 @@ The [source of them all](roms) is there to read. [The hardware inside a
 cartridge](docs/cartridges.md) explains what the NES games are up to.
 
 **Status: public beta.** The processor works and matches the real chip on every
-clock cycle of 2.5 million public test cases. The Commodore 64 starts up, draws
-characters and pictures dot by dot, and runs simple programs; sprites and sound
-are still to come. The NES draws everything a real one does, for
-six common kinds of cartridge, but has no sound yet. You can use all of it on the web page, from the command
-line, or from Rust or JavaScript. See the [roadmap](docs/ROADMAP.md).
+clock cycle of 2.5 million public test cases. The Commodore 64 draws nearly everything a
+real one does: characters, bitmaps and sprites, and the tricks programs play with them. The
+NES draws everything, for six common kinds of cartridge. Neither has sound yet. You can use
+all of it on the web page, from the command line, or from Rust or JavaScript. See the
+[roadmap](docs/ROADMAP.md).
 
 ## Getting started
 

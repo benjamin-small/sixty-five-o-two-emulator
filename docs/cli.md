@@ -167,7 +167,7 @@ $ emu6502 screen game.prg
 Programs that draw their own character shapes may not read as text, and one that
 has switched the screen off prints blank rows. Rows that show a bitmap, a picture
 drawn dot by dot, are blank too, and `screen` then suggests `--png` on standard error. If a program
-uses sprites or sound, which aren't emulated yet, it says that there too.
+uses sound, which isn't emulated yet, it says that there too.
 
 ## JSON
 

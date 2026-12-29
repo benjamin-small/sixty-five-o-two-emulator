@@ -68,8 +68,8 @@ While the machine is paused, people SHALL be able to change any register, flag o
 People SHALL be able to choose a bundled program, start the C64 at its prompt, or load a `.prg` file by choosing or dropping it. They SHALL also be able to supply their own system, BASIC and character ROM files. Files SHALL NOT be sent anywhere.
 
 #### Scenario: Program that needs missing hardware
-- **WHEN** a loaded program turns on a sprite
-- **THEN** it keeps running and the page says that sprites aren't supported yet
+- **WHEN** a loaded program plays sound
+- **THEN** it keeps running and the page says that sound isn't supported yet, but the rest should work
 
 #### Scenario: Wrong file
 - **WHEN** someone loads a file that can't be used

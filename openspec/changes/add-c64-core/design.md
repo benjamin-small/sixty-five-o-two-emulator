@@ -59,10 +59,9 @@ BASIC program such as `10 SYS 2064`. The loader waits for start-up to finish,
 copies the program in, reads that line and jumps to the address. A program
 without that line starts at its load address.
 
-**Unsupported hardware is reported.** When a program turns on sprites or
-plays a sound, the machine notes it in a public list. The
-web page can then say "this program uses sprites, which aren't supported yet"
-instead of just looking broken.
+**Unsupported hardware is reported.** When a program plays a sound, the
+machine notes it in a public list. The web page can then say that this C64
+can't do that yet, instead of just seeming broken.
 
 **The game moves smoothly without sprites.** Each character on screen is an
 8 by 8 tile. The game redraws a few spare tiles each frame to show the hamster
