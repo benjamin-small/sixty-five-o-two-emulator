@@ -170,16 +170,17 @@ Twelve koi, drawn with six sprites used twice, swim in a pond drawn dot by dot. 
 behind the reeds and leaves. You steer a duckling with the joystick, or watch it swim by
 itself, and koi it touches dart away. It has no score, and no sound. Its guide has one
 short lesson each on reuse, order and touching. The program draws the pond itself, which
-keeps the file under 8 KB: it is 4.4.
+keeps the file under 8 KB: it is 4.7.
 
 Two things change partway down the picture besides the sprites. The background goes from
 the black of the sky to the blue of the pond, and the sky's reflection ripples, because
 an interrupt shifts it sideways on every second line. The program may take 5,500 cycles
 a turn, well short of the 9,800 there are before the beam reaches the reflection.
 
-The video chip says which sprites touched something, but not what. So the program also
-checks that the duckling is near. Otherwise two koi that cross would startle each other
-while it touches a third.
+The video chip says which sprites touched something, but not what, and the duckling always
+touches its own ring. So for a koi the chip names, the program also checks that the duckling
+is near, and then compares their shapes row by row, for one koi a turn. Otherwise koi that
+only touch the ring, or each other, would dart away too.
 
 A whole game would be a change of its own. Adding sprites to Turnip Patrol would spoil the
 lesson it teaches now.

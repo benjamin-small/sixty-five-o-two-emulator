@@ -35,6 +35,7 @@ start:
         jsr take_over
         jsr clear_variables
         jsr make_shapes
+        jsr find_edges
         jsr prepare_picture
         jsr paint_pond          ; You can watch it do this
         jsr place_koi

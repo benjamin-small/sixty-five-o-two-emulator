@@ -52,8 +52,10 @@ picture, so the program flips it when the duckling gets near them.
 
 **Touching: who, but not whom.** The chip notices when dots of two sprites are in the same
 place. It is exact, and costs the program nothing. But it only says which sprites touched
-something. If the duckling touches one koi while two others cross, it names all four. So
-for each koi that is named, the program also checks that the duckling is near.
+something. If the duckling touches one koi while two others cross, it names all four. And
+the duckling always touches its own ring. So the chip only rules koi out. For those that it
+names, the program checks if the duckling is near, and then compares the two shapes row by
+row. That takes about 1,000 cycles, so it does it for one koi a turn.
 
 There are two more things to see in the reflection. It ripples because an interrupt shifts
 the picture sideways on every second line. And the sky has black where the pond has

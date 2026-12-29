@@ -115,6 +115,31 @@ impl Pond {
         self.set("quiet", 0);
     }
 
+    /// If any dot of a koi is on a dot of the duckling, or right next to one. Either
+    /// may have moved a pixel since the video chip saw them.
+    fn is_touched(&self, koi: u16) -> bool {
+        let dots = |shape: u8, (x, y): (i32, i32)| -> Vec<(i32, i32)> {
+            let shape = &self.c64.ram[0x4000 + shape as usize * 64..][..63];
+            let is_on = |&(column, row): &(usize, usize)| {
+                // Two bits for each pair of dots, and both are 0 where it is see-through
+                (shape[row * 3 + column / 8] << (column % 8 / 2 * 2)) & 0b1100_0000 != 0
+            };
+            (0..21)
+                .flat_map(|row| (0..24).map(move |column| (column, row)))
+                .filter(is_on)
+                .map(|(column, row)| (x + column as i32, y + row as i32))
+                .collect()
+        };
+        let duckling = dots(self.get("duck_shape"), self.duckling());
+        dots(self.get_at("koi_shape", koi), self.koi(koi))
+            .iter()
+            .any(|(x, y)| {
+                duckling
+                    .iter()
+                    .any(|(other_x, other_y)| (x - other_x).abs() <= 1 && (y - other_y).abs() <= 1)
+            })
+    }
+
     /// Every sprite in this picture.
     fn shown(&self) -> &[SpriteShown] {
         &self.c64.vic.sprites_shown
@@ -293,6 +318,87 @@ fn koi_dont_startle_each_other() {
         (pond.get_at("koi_hurry", 2), pond.get_at("koi_hurry", 3)),
         (0, 0)
     );
+}
+
+/// The duckling is always on its own ripple, so the chip always says it touches
+/// something. Koi that touch the ripple, or each other, are named as well.
+#[test]
+fn koi_that_only_touch_something_else_nearby_stay_calm() {
+    let mut pond = nudge(8, (0, 0));
+    for (koi, x) in [(8, 203), (9, 205)] {
+        pond.put_koi(koi, x, 215);
+        for name in ["koi_heading", "koi_goal"] {
+            pond.set_at(name, koi, 6); // Up, which is narrow
+        }
+        pond.set_at("koi_part", koi, 0);
+    }
+    pond.put_duckling(180, 212);
+    for (name, value) in [("ring_x", 184), ("ring_y", 212), ("ring_age", 20)] {
+        pond.set(name, value);
+    }
+    pond.turns(1);
+    assert!(!pond.is_touched(8) && !pond.is_touched(9));
+    let named = pond.c64.peek(0xD01E);
+    assert_eq!(named & 0b11_0011, 0b11_0011, "{named:08b}");
+    pond.turns(1);
+    for koi in [8, 9] {
+        assert_eq!(pond.get_at("koi_hurry", koi), 0, "koi {koi}");
+    }
+}
+
+#[test]
+fn every_koi_that_darts_away_was_touched() {
+    let mut pond = Pond::new();
+    let mut startled = 0;
+    for turn in 0..12_000 {
+        // Round and round, among all of them
+        let stick = &mut pond.c64.joystick2;
+        let way = turn / 45 % 8;
+        stick.right = way < 3;
+        stick.down = [1, 5].contains(&way);
+        stick.left = (4..7).contains(&way);
+        stick.up = [3, 7].contains(&way);
+        let calm: Vec<_> = (0..KOI)
+            .filter(|&koi| pond.get_at("koi_hurry", koi) == 0)
+            .collect();
+        let touched: Vec<_> = calm.iter().map(|&koi| pond.is_touched(koi)).collect();
+        pond.turns(1);
+        for (&koi, touched) in calm.iter().zip(touched) {
+            if pond.get_at("koi_hurry", koi) > 0 {
+                startled += 1;
+                assert!(touched, "koi {koi} on turn {turn}");
+            }
+        }
+    }
+    assert!(startled > 20, "{startled}");
+}
+
+/// It looks closely at only one koi a turn, so it may take a few.
+#[test]
+fn every_koi_that_is_touched_soon_darts_away() {
+    let mut pond = Pond::new();
+    for koi in 0..6 {
+        pond.put_koi(koi, 180, 155);
+    }
+    pond.hold_duckling();
+    pond.put_duckling(180, 155);
+    let mut waited = [0; KOI as usize];
+    for _ in 0..30 {
+        for koi in 0..KOI {
+            let calm = pond.get_at("koi_hurry", koi) == 0;
+            let waits = &mut waited[koi as usize];
+            *waits = if calm && pond.is_touched(koi) {
+                *waits + 1
+            } else {
+                0
+            };
+            assert!(*waits <= 8, "koi {koi}");
+        }
+        pond.hold_duckling();
+        pond.turns(1);
+    }
+    let startled = (0..6).filter(|&koi| pond.get_at("koi_hurry", koi) > 0);
+    assert!(startled.count() == 6);
 }
 
 #[test]
@@ -527,7 +633,8 @@ fn the_sky_never_flickers() {
 
 // Being a good guest
 
-/// The most work there can be: every koi in a hurry, all at once.
+/// The most work there can be: the koi in a hurry, all at once, but for one that is
+/// near the duckling without touching it, so every row has to be looked at.
 #[test]
 fn the_busiest_turn_is_within_the_budget() {
     let mut pond = Pond::new();
@@ -535,12 +642,21 @@ fn the_busiest_turn_is_within_the_budget() {
     pond.c64.joystick2.right = true;
     pond.c64.joystick2.down = true;
     let mut slowest = 0;
+    let mut looks = 0;
     for turn in 0..1000 {
         if turn % 2 == 0 {
             for koi in 0..KOI {
                 pond.set_at("koi_hurry", koi, 63);
                 pond.set_at("koi_timer", koi, 1);
             }
+            // Two on top of each other, so that the chip names them
+            let (x, y) = pond.duckling();
+            for koi in [10, 11] {
+                pond.put_koi(koi, x as u16 + 22, y.max(199) as u8);
+                pond.set_at("koi_heading", koi, 6);
+            }
+            pond.set_at("koi_hurry", 11, 0);
+            pond.set("looked_at", 0);
         }
         // From the end of one wait to the start of the next
         pond.c64
@@ -550,10 +666,12 @@ fn the_busiest_turn_is_within_the_budget() {
         pond.c64
             .run_until(20_000, |c64| c64.cpu.next_instruction() == Some(wait));
         slowest = slowest.max(pond.c64.cpu.cycles - from);
+        looks += u32::from(pond.get("looked_at") == 11 && pond.get_at("koi_hurry", 11) == 0);
         let line = pond.c64.vic.line;
         assert!(!(97..251).contains(&line), "still busy at line {line}");
     }
-    println!("{slowest} cycles");
+    println!("{slowest} cycles, {looks} looks");
+    assert!(looks > 100, "{looks}");
     assert!(slowest < BUDGET, "{slowest} cycles");
 }
 

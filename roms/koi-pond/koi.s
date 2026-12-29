@@ -202,65 +202,54 @@ three_times:
 ; Startle any koi that the duckling touches.
 ;
 ; The video chip notices when dots of two sprites are in the same place. It says
-; which sprites touched something, but not what. If one koi touches the duckling
-; and two others touch each other, all four look the same. So for each it names,
-; see if the duckling is near.
+; which sprites touched something, but not what. The duckling is always on its own
+; ring, so it always touches something. A koi may only have touched that ring, or
+; another koi. So the chip's word is where we start, as it rules out most koi for
+; nothing. Then we see if the duckling is near, and only then look closely.
+;
+; Looking closely takes a while, so do it for one koi a turn, and go round them all.
 startle_koi:
-        ldx #0
-        lda upper_touches
-        jsr @half
-        ldx #KOI_EACH_HALF
-        lda lower_touches
-
-@half:  lsr                     ; The duckling is sprite 0
-        bcc @done               ; It touched nothing
-        lsr                     ; Its ring doesn't matter
-        sta bits
-        lda #KOI_EACH_HALF
+        ldx looked_at
+        lda #KOI
         sta count
-@koi:   lsr bits
-        bcc @next
-        lda koi_hurry,x
+@koi:   inx
+        cpx #KOI
+        bcc :+
+        ldx #0
+:       lda koi_hurry,x
         bne @next               ; It is off already
-        jsr startle_if_near
-@next:  inx
-        dec count
+        lda upper_touches
+        cpx #KOI_EACH_HALF
+        bcc :+
+        lda lower_touches
+:       and it_and_duckling,x
+        cmp it_and_duckling,x
+        bne @next               ; One of them touched nothing
+        jsr is_near
+        bcs @look
+@next:  dec count
         bne @koi
-@done:  rts
-.assert DUCK_SPRITE = 0 && RING_SPRITE = 1 && KOI_SPRITE = 2, error, "startle_koi relies on it"
+        rts
+@look:  stx looked_at
+        jsr is_touching
+        bcs startle
+        rts
 
-; Sprites are 24 pixels by 21, and either may have moved since they touched.
-NEAR_ACROSS = 24 + 2
-NEAR_DOWN   = 21 + 2
+; The bits for a koi's sprite and for the duckling's.
+it_and_duckling:
+.repeat 2
+    .repeat KOI_EACH_HALF, i
+        .byte 1 << (KOI_SPRITE + i) | 1 << DUCK_SPRITE
+    .endrepeat
+.endrepeat
 
-startle_if_near:
-        lda koi_y,x
-        sec
-        sbc duck_y
-        bcs :+
-        eor #$FF                ; Below zero, so turn it round
-        adc #1
-:       cmp #NEAR_DOWN
-        bcs @done
-        lda koi_x,x
-        sec
-        sbc duck_x
-        tay
-        lda koi_x_high,x
-        sbc duck_x_high
-        bmi @left
-        bne @done
-        cpy #NEAR_ACROSS
-        bcs @done
-        lda #RIGHT              ; Away from the duckling
-        beq @startle            ; Always
-@left:  cmp #$FF
-        bne @done
-        cpy #<-NEAR_ACROSS
-        bcc @done
+; Koi X is startled, and turns away from the duckling.
+startle:
+        lda #RIGHT
+        bit across
+        bpl :+
         lda #LEFT
-@startle:
-        sta koi_goal,x
+:       sta koi_goal,x
         lda #HURRY
         sta koi_hurry,x
         lda #250                ; If the duckling was following a koi, it can
@@ -270,4 +259,127 @@ startle_if_near:
         cmp #KOI
         bcs :-
         sta friend
+        rts
+
+; Set the carry flag if koi X is so near the duckling that they might touch.
+; Sprites are 24 pixels by 21. Says how far `across` it is, and down in `temp`.
+is_near:
+        lda koi_y,x
+        sec
+        sbc duck_y
+        sta temp
+        clc
+        adc #20                 ; From -20 to 20 is now from 0 to 40
+        cmp #41
+        bcs @no
+        lda koi_x,x
+        sec
+        sbc duck_x
+        sta across
+        lda koi_x_high,x
+        sbc duck_x_high
+        tay
+        lda across
+        clc
+        adc #23                 ; From -23 to 23 is now from 0 to 46
+        bcc :+
+        iny
+:       cpy #0
+        bne @no
+        cmp #47
+        bcs @no
+        sec
+        rts
+@no:    clc
+        rts
+
+; Set the carry flag if koi X touches the duckling, after `is_near`.
+;
+; Go through the rows they share, from the bottom up. In each, a shape goes from its
+; first dot to its last. They touch if each starts before the other ends. A row can
+; have a gap between two fins, which this counts as part of the koi.
+is_touching:
+        lda koi_shape,x
+        jsr find_shape
+        sta koi_starts
+        sty koi_starts+1
+        ora #ENDS
+        sta koi_ends
+        sty koi_ends+1
+
+        lda duck_shape
+        jsr find_shape
+        sta duck_starts
+        sty duck_starts+1
+        ora #ENDS
+        sta duck_ends
+        sty duck_ends+1
+
+        lda temp                ; The koi is this much lower, so the duckling's row
+        bmi @higher             ; next to its first one is this far down
+        clc
+        adc duck_starts
+        sta duck_starts
+        bcc :+
+        inc duck_starts+1
+:       lda temp
+        clc
+        adc duck_ends
+        sta duck_ends
+        bcc :+
+        inc duck_ends+1
+:       lda #20                 ; The duckling's last row
+        sec
+        sbc temp
+        tay
+        lda #<-1
+        bne @look               ; Always
+@higher:
+        clc                     ; The same, but adding a number below 0
+        adc duck_starts
+        sta duck_starts
+        bcs :+
+        dec duck_starts+1
+:       lda temp
+        clc
+        adc duck_ends
+        sta duck_ends
+        bcs :+
+        dec duck_ends+1
+:       ldy #20
+        lda temp                ; Stop before the duckling's first row
+        eor #$FF
+@look:  sta last_row
+
+@row:   lda (koi_starts),y
+        clc
+        adc across
+        cmp (duck_ends),y
+        bcs @next
+        lda (koi_ends),y
+        clc
+        adc across
+        cmp (duck_starts),y
+        beq @next
+        bcs @done               ; They touch, and carry says so
+@next:  dey
+        cpy last_row
+        bne @row
+        clc
 @done:  rts
+
+; The address of the edges of shape A, with its low byte in A and its high in Y.
+find_shape:
+        pha
+        lsr                     ; 64 bytes each, so 4 to a page
+        lsr
+        clc
+        adc #>EDGES
+        tay
+        pla
+        and #3
+        lsr
+        ror
+        ror
+        rts
+.assert <EDGES = 0, error, "find_shape relies on it"

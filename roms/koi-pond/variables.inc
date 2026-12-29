@@ -88,6 +88,13 @@ shown_high:     .res 1          ; and as they were when we last placed them
 
 upper_touches:  .res 1          ; What the video chip saw touch, a bit for each
 lower_touches:  .res 1          ; sprite, in each half of the pond
+looked_at:      .res 1          ; The last koi we looked at closely
+across:         .res 1          ; How far it is from the duckling, below 0 if it is
+last_row:       .res 1          ; to the left. And where to stop looking
+koi_starts:     .res 2          ; Where each row of its shape starts and ends, and
+koi_ends:       .res 2          ; the same for the duckling's
+duck_starts:    .res 2
+duck_ends:      .res 2
 
 ; Used for a moment within a routine.
 index:          .res 1
@@ -133,3 +140,5 @@ heading:        .res 1
 low_bit:        .res 1
 high_bit:       .res 1
 pair:           .res 1
+row_start:      .res 1
+row_end:        .res 1
