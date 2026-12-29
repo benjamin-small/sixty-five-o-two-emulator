@@ -45,12 +45,13 @@ test("says what a pulse plays, in plain words with the chip's own beside them", 
     pitch: "392 Hz",
     volume: 9,
     isSilent: false,
-    words: "High for a quarter of each wave (duty). Volume 9 of 15. Goes on until told to stop.",
+    words: "High for a quarter of each wave (duty). Goes on until told to stop.",
   });
   write([0x4000, 0x82], [0x4001, 0x91], [0x4003, 0x09]);
   nes.change({ apu: { voices: nes.apu.voices.map((it) => ({ ...it, fade: { ...it.fade, volume: 12 } })) } });
+  expect(voice("Pulse 1").volume).toBe(12);
   expect(voice("Pulse 1").words).toBe(
-    "High for half of each wave (duty). Volume 12 of 15, fading by itself (envelope). Slides down (sweep). Ends by itself.",
+    "High for half of each wave (duty). Fades by itself (envelope). Slides down (sweep). Ends by itself.",
   );
 });
 
@@ -58,9 +59,9 @@ test("says what the others play", () => {
   write([0x4015, 0x0c], [0x4008, 0xff], [0x400a, 0x3a], [0x400b, 0x0a], [0x400c, 0x34], [0x400e, 0x8c], [0x400f, 0]);
   nes.change({ apu: { triangle_left: 127 } });
   expect(voice("Triangle")).toMatchObject({ note: "G2", pitch: "98 Hz", volume: 15 });
-  expect(voice("Triangle").words).toBe("It has only one volume. Goes on until told to stop.");
+  expect(voice("Triangle").words).toBe("Always as loud as this. Goes on until told to stop.");
   expect(voice("Noise")).toMatchObject({ note: "", pitch: "", volume: 4 });
-  expect(voice("Noise").words).toBe("Buzzes at speed 12, of 0 for highest to 15 for lowest. Volume 4 of 15. Goes on until told to stop.");
+  expect(voice("Noise").words).toBe("Buzzes at speed 12, of 0 for highest to 15 for lowest. Goes on until told to stop.");
   expect(voice("Recording")).toMatchObject({ volume: null, isSilent: true, words: "No recording is playing." });
   write([0x4013, 1], [0x4015, 0x1c]);
   expect(voice("Recording")).toMatchObject({ isSilent: false, words: expect.stringMatching(/^Playing. \d+ bytes left to read\.$/) });
@@ -157,7 +158,7 @@ test("the Chips panel says the same as the Sound panel", () => {
   write([0x4015, 1], [0x4000, 0xb9], [0x4001, 0x08], [0x4002, 0x1c], [0x4003, 0x09]);
   const { facts } = describeChips(nes).find(({ name }) => name === "Sound chip")!;
   const text = (name: string) => facts.find((fact) => fact.name === name)!.text;
-  expect(text("Pulse 1")).toBe(`G4, 392 Hz. ${voice("Pulse 1").words}`);
+  expect(text("Pulse 1")).toBe(`G4, 392 Hz, volume 9 of 15. ${voice("Pulse 1").words}`);
   expect(text("Noise")).toBe("Silent. It is switched off.");
   expect(text("Recording")).toBe("No recording is playing.");
 });

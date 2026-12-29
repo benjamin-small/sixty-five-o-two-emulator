@@ -143,8 +143,8 @@ function countSprites(sprites: Uint8Array): number {
 /** What each voice plays, as in the Sound panel, and what else programs use this chip for: keeping time. */
 function describeSound(nes: Nes): Fact[] {
   const { recording, frame_control, interrupting } = nes.apu;
-  const facts = describeVoices(nes).map(({ name, note, pitch, words }): Fact => {
-    const sound = [note, pitch].filter(Boolean).join(", ");
+  const facts = describeVoices(nes).map(({ name, note, pitch, volume, words }): Fact => {
+    const sound = [note, pitch, volume && `volume ${volume} of 15`].filter(Boolean).join(", ");
     return { name, text: sound ? `${sound}. ${words}` : words };
   });
   facts.push({ name: "Interrupts", text: frame_control & 0xc0 ? "Not allowed" : "60 times a second" });

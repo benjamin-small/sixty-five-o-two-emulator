@@ -67,8 +67,8 @@ function describeNote(name: string, index: number, note: NoteState, registers: n
   const facts: string[] = [];
   if (index < NOISE && index !== TRIANGLE) facts.push(`High for ${SHAPES[how >> 6]} of each wave (duty)`);
   if (index === NOISE) facts.push(`${speed & 0x80 ? "Buzzes" : "Hisses"} at speed ${speed & 15}, of 0 for highest to 15 for lowest`);
-  if (index === TRIANGLE) facts.push("It has only one volume");
-  else facts.push(`Volume ${volume} of 15${how & 0x10 ? "" : ", fading by itself (envelope)"}`);
+  if (index === TRIANGLE) facts.push("Always as loud as this");
+  else if (!(how & 0x10)) facts.push("Fades by itself (envelope)");
   const canHear = hertz !== null && hertz >= LOWEST_HEARD && hertz <= HIGHEST_HEARD;
   if (hertz !== null && !canHear) facts.push(`Too ${hertz < LOWEST_HEARD ? "low" : "high"} to hear`);
   if (hertz !== null && slidesTo !== null) facts.push(`Slides ${slidesTo > hertz ? "up" : "down"} (sweep)`);

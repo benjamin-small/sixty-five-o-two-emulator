@@ -18,6 +18,7 @@
   import Processor from "./components/Processor.svelte";
   import Routines from "./components/Routines.svelte";
   import Screen from "./components/Screen.svelte";
+  import SoundChip from "./components/SoundChip.svelte";
   import Stack from "./components/Stack.svelte";
   import Tabs from "./components/Tabs.svelte";
   import Tiles from "./components/Tiles.svelte";
@@ -157,6 +158,7 @@
   {:else if name === "chips"}<Chips {machine} />
   {:else if name === "cartridge" && machine.nes}<Cartridge {machine} {page} />
   {:else if name === "tiles" && machine.nes}<Tiles {machine} {page} />
+  {:else if name === "sound" && machine.nes}<SoundChip {machine} {page} />
   {/if}
 {/snippet}
 

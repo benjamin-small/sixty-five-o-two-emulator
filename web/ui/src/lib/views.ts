@@ -4,10 +4,10 @@ export type PanelName =
   | "screen" | "processor" | "ribbon" | "controls"
   | "code" | "trail" | "breakpoints" | "variables" | "routines"
   | "map" | "bytes" | "bus" | "stack" | "chips"
-  | "cartridge" | "tiles";
+  | "cartridge" | "tiles" | "sound";
 
 /** Panels about something that only one of the computers has. */
-const ONLY_ON: Partial<Record<PanelName, ComputerName>> = { cartridge: "nes", tiles: "nes" };
+const ONLY_ON: Partial<Record<PanelName, ComputerName>> = { cartridge: "nes", tiles: "nes", sound: "nes" };
 
 /** What a panel's tab says, for those that can be in one. */
 export const TABS: Partial<Record<PanelName, string>> = {
@@ -21,6 +21,7 @@ export const TABS: Partial<Record<PanelName, string>> = {
   chips: "Chips",
   cartridge: "Cartridge",
   tiles: "Tiles",
+  sound: "Sound",
 };
 
 /** One box on the page, holding one or more panels. */
@@ -98,7 +99,7 @@ export const VIEWS: Record<ViewId, View> = {
   split: {
     name: "Split",
     columns: [
-      { width: 1, cards: [{ panels: ["screen"], grow: 5 }, { panels: ["bytes", "map", "cartridge", "tiles"], tabs: true, grow: 3 }] },
+      { width: 1, cards: [{ panels: ["screen"], grow: 5 }, { panels: ["bytes", "map", "cartridge", "tiles", "sound"], tabs: true, grow: 3 }] },
       {
         width: 1,
         cards: [
@@ -123,7 +124,7 @@ export const VIEWS: Record<ViewId, View> = {
         cards: [
           { panels: ["screen"], grow: 3 },
           { panels: ["variables"], grow: 4 },
-          { panels: ["bytes", "map", "bus", "stack", "chips", "routines", "cartridge", "tiles"], tabs: true, grow: 4 },
+          { panels: ["bytes", "map", "bus", "stack", "chips", "routines", "cartridge", "tiles", "sound"], tabs: true, grow: 4 },
         ],
       },
     ],
