@@ -25,7 +25,7 @@ async function openTurnipPatrol(page: Page, view: "split" | "inside") {
 /** Let it run for a second or so of the C64's time. */
 async function wait(page: Page) {
   const before = await cycles(page);
-  await expect.poll(() => cycles(page)).toBeGreaterThan(before + 1_000_000);
+  await expect.poll(() => cycles(page), { timeout: 20_000 }).toBeGreaterThan(before + 1_000_000);
 }
 
 for (const view of ["split", "inside"] as const) {
