@@ -88,6 +88,31 @@ fn refuses_what_it_cannot_run_and_says_why() {
 }
 
 #[test]
+fn refuses_sizes_that_no_computer_could_hold() {
+    // In the newer format, a size can be 1, 3, 5 or 7 times a power of two.
+    for (program, shapes) in [(0xFF, 1), (1, 0xFF), (0xFF, 0xFF), (0xFC, 0xFC)] {
+        let mut header = [0; 12];
+        (header[0], header[1], header[3]) = (program, shapes, 0x08);
+        header[5] = if program > 1 { 0x0F } else { 0 } | if shapes > 1 { 0xF0 } else { 0 };
+        assert_eq!(
+            Cartridge::from_file(&file(header, 0xA000)).unwrap_err(),
+            FileError::ImpossibleSize,
+            "{program:02X} {shapes:02X}"
+        );
+    }
+    // One that is only longer than the file is an ordinary short file.
+    let mut header = [0; 12];
+    (header[0], header[3], header[5]) = (20 << 2, 0x08, 0x0F);
+    assert_eq!(
+        Cartridge::from_file(&file(header, 0xA000)).unwrap_err(),
+        FileError::TooShort {
+            expected: 16 + (1 << 20),
+            actual: 16 + 0xA000
+        }
+    );
+}
+
+#[test]
 fn survives_any_header() {
     for byte in 0..12 {
         for value in 0..=255 {

@@ -59,6 +59,20 @@ fn controllers_send_one_button_at_a_time() {
 }
 
 #[test]
+fn a_step_after_copying_sprites_still_runs_an_instruction() {
+    let program = [0xA9, 0x02, 0x8D, 0x14, 0x40, 0xE8, 0xE8]; // LDA #2, STA $4014, INX, INX
+    let mut nes = running(&program);
+    steps(&mut nes, 2);
+    assert_eq!((nes.cpu.pc, nes.cpu.x), (0x8005, 0));
+    let taken = nes.step_instruction();
+    assert!((515..=516).contains(&taken), "{taken}");
+    assert_eq!((nes.cpu.pc, nes.cpu.x), (0x8006, 1));
+    // The next has nothing to wait for.
+    assert_eq!(nes.step_instruction(), 2);
+    assert_eq!(nes.cpu.x, 2);
+}
+
+#[test]
 fn copying_sprites_pauses_the_processor() {
     // LDA #2, STA $4014, INX, with or without a cycle more before it
     for (program, before) in [

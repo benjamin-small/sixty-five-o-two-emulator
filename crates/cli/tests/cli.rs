@@ -684,6 +684,19 @@ fn debug_shows_banks_and_stops_in_one_of_them() {
 }
 
 #[test]
+fn a_step_waits_for_sprites_to_be_copied() {
+    // LDA #2, STA $4014, INX, INX, at $C000
+    let mut file = b"NES\x1A\x01\x01".to_vec();
+    file.resize(16 + 0x6000, 0);
+    file[16..23].copy_from_slice(&[0xA9, 0x02, 0x8D, 0x14, 0x40, 0xE8, 0xE8]);
+    file[16 + 0x3FFC..16 + 0x3FFE].copy_from_slice(&[0x00, 0xC0]);
+    let output = debug(&self::program("sprites.nes", &file), "step 3\nstep\n");
+    let steps: Vec<_> = output.lines().filter(|line| line.contains("X=")).collect();
+    assert!(steps[1].contains("X=01"), "{output}");
+    assert!(steps[2].contains("X=02"), "{output}");
+}
+
+#[test]
 fn banks_are_only_for_machines_that_have_them() {
     let output = debug(&fibonacci(), "banks\n");
     assert!(

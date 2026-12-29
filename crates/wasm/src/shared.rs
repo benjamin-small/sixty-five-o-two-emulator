@@ -71,7 +71,7 @@ macro_rules! shared_methods {
             pub fn step_instruction(&mut self) -> JsValue {
                 self.debugger.goal = Some(Goal::Instruction);
                 // The limit is for a processor that other hardware keeps paused.
-                let result = self.go(256, "instruction");
+                let result = self.go(emu6502_c64::machine::LONGEST_STEP, "instruction");
                 self.debugger.goal = None;
                 result
             }

@@ -5,6 +5,7 @@ use std::io::{self, BufRead, Write};
 use emu6502_machine::cpu::{disassemble, Instruction};
 use emu6502_machine::{
     Breakpoint, CallKind, Cause, Condition, Goal, History, Machine, Pause, Touch, When,
+    LONGEST_STEP,
 };
 
 use crate::cartridge::Banks;
@@ -58,9 +59,6 @@ pub struct Debugger<M> {
     history: History<M>,
 }
 
-/// Longer than any instruction, even if other hardware holds the processor up.
-const MOST_FOR_ONE_INSTRUCTION: u64 = 256;
-
 /// What a command prints, or what was wrong with it.
 type Reply = Result<String, String>;
 
@@ -108,7 +106,7 @@ impl<M: Machine + Clone + Banks> Debugger<M> {
             ("step" | "s", _) => {
                 for _ in 0..count(arguments.first(), 1)? {
                     self.debugger.goal = Some(Goal::Instruction);
-                    let pause = self.go(MOST_FOR_ONE_INSTRUCTION);
+                    let pause = self.go(LONGEST_STEP.into());
                     self.debugger.goal = None;
                     if !matches!(pause, Pause::Arrived | Pause::CycleLimit) {
                         return Ok(self.explain(pause));
@@ -171,7 +169,7 @@ impl<M: Machine + Clone + Banks> Debugger<M> {
                 self.target.machine.reset();
                 self.history.changed();
                 self.debugger.goal = Some(Goal::Instruction);
-                self.go(MOST_FOR_ONE_INSTRUCTION);
+                self.go(LONGEST_STEP.into());
                 Ok(self.position())
             }
 

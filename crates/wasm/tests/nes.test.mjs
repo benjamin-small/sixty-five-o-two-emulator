@@ -51,6 +51,19 @@ test("has every method the C64 has, but for what only a C64 can do", () => {
   ]);
 });
 
+test("a step waits for sprites to be copied, then runs an instruction", () => {
+  const file = cartridge(1);
+  // LDA #2, STA $4014, INX
+  file.set([0xa9, 0x02, 0x8d, 0x14, 0x40, 0xe8], 16 + 0x1c000);
+  const nes = new Nes(file);
+  while (nes.cpu.pc !== 0xc005) nes.stepInstruction();
+  const { x } = nes.cpu;
+  const { cycles, stop } = nes.stepInstruction();
+  assert.equal(stop, "instruction");
+  assert.ok(cycles > 512 && cycles < 520, `${cycles}`);
+  assert.deepEqual([nes.cpu.pc, nes.cpu.x], [0xc006, x + 1]);
+});
+
 test("every part survives a round trip", () => {
   for (const program of [deepRoots, nightTrain]) {
     const nes = after(program, 200);

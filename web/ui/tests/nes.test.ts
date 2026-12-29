@@ -424,6 +424,23 @@ test("keeps a cartridge's saved memory for next time", () => {
   expect(next.computer.peek(0x7ffe)).toBe(0x5c);
 });
 
+test("opening the same cartridge again goes on from what it saved a moment ago", async () => {
+  // Chosen from a disk, it is read afresh each time. Without storage too.
+  for (const browser of [store(), null]) {
+    const own = new Machine(() => 0, browser);
+    const again = () => own.openFile(file("mine.nes", bundled("deep-roots").file));
+    await again();
+    own.computer.poke(0x7ffe, 0x5a);
+    await again();
+    expect(own.computer.peek(0x7ffe)).toBe(0x5a);
+    own.refresh(5000);
+    expect(own.computer.peek(0x7ffe)).toBe(0x5a);
+    // Another cartridge doesn't get it.
+    await own.openFile(file("other.nes", bundled("night-train").file));
+    expect(own.nes!.savedMemory()).toBeUndefined();
+  }
+});
+
 test("goes on without storage, and says so", () => {
   const full: Store = { getItem: () => null, setItem: () => { throw new Error("full"); } };
   const other = new Machine(() => 0, full);

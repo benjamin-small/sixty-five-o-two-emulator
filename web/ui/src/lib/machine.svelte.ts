@@ -343,10 +343,12 @@ export class Machine {
 
   #insert({ file }: Launch) {
     const computer = new Nes(file!);
-    // What was saved last can be newer than what the browser has.
-    const isRunning = this.nes && this.#launch.file === file;
-    const saved = (isRunning && this.nes!.savedMemory()) || this.#saves.load(file!);
-    if (saved) computer.restoreMemory(saved);
+    // What was saved last can be newer than what the browser has. The same
+    // cartridge may have been read from a disk again, so go by what is in it.
+    const isRunning = this.nes && hasSameBytes(this.#launch.file!, file!);
+    const latest = isRunning ? this.nes!.savedMemory() : undefined;
+    const saved = latest ? null : this.#saves.load(file!);
+    if (latest ?? saved) computer.restoreMemory((latest ?? saved)!);
     return { computer, saved };
   }
 
@@ -822,6 +824,11 @@ export class Machine {
   #paint(panels: boolean): void {
     for (const painter of this.#painters) painter(panels);
   }
+}
+
+/** Whether two files have the same in them. */
+function hasSameBytes(one: Uint8Array, other: Uint8Array): boolean {
+  return one === other || (one.length === other.length && one.every((byte, index) => byte === other[index]));
 }
 
 /** How often some bus cycles used each address, as a machine counts them. */

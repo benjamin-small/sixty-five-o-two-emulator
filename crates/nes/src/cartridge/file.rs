@@ -9,6 +9,7 @@ use super::{Board, Cartridge, Mirroring, KB};
 
 const HEADER: usize = 16;
 const TRAINER: usize = 512;
+const TOO_BIG: FileError = FileError::ImpossibleSize;
 
 /// Why a file can't be used as a cartridge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,6 +25,8 @@ pub enum FileError {
     },
     /// It has no program in it.
     NoProgram,
+    /// It claims to be larger than any computer could hold, so it is damaged.
+    ImpossibleSize,
     /// It is for a board that isn't emulated.
     UnknownBoard {
         /// The board's mapper number.
@@ -40,6 +43,10 @@ impl fmt::Display for FileError {
                 "it is cut short: it should have {expected} bytes and has {actual}"
             ),
             FileError::NoProgram => write!(f, "it has no program in it"),
+            FileError::ImpossibleSize => write!(
+                f,
+                "it is damaged: it claims to be larger than any computer could hold"
+            ),
             FileError::UnknownBoard { mapper } => write!(
                 f,
                 "its cartridge has a board that isn't emulated yet (mapper {mapper})"
@@ -73,8 +80,8 @@ impl Cartridge {
         let (prg_ram, chr_ram);
         if is_2_0 {
             mapper |= (header[8] as u16 & 0x0F) << 8;
-            prg_len = rom_size(header[4], header[9] & 0x0F, 16 * KB);
-            chr_len = rom_size(header[5], header[9] >> 4, 8 * KB);
+            prg_len = rom_size(header[4], header[9] & 0x0F, 16 * KB).ok_or(TOO_BIG)?;
+            chr_len = rom_size(header[5], header[9] >> 4, 8 * KB).ok_or(TOO_BIG)?;
             // One number is for memory with a battery, the other for without.
             prg_ram = ram_size(header[10] >> 4) + ram_size(header[10] & 0x0F);
             chr_ram = ram_size(header[11] >> 4) + ram_size(header[11] & 0x0F);
@@ -92,7 +99,10 @@ impl Cartridge {
 
         // A few files have a patch for old copying machines first.
         let trainer = if header[6] & 0x04 != 0 { TRAINER } else { 0 };
-        let expected = HEADER + trainer + prg_len + chr_len;
+        let expected = (HEADER + trainer)
+            .checked_add(prg_len)
+            .and_then(|size| size.checked_add(chr_len))
+            .ok_or(TOO_BIG)?;
         let too_short = FileError::TooShort {
             expected,
             actual: file.len(),
@@ -118,18 +128,14 @@ impl Cartridge {
 }
 
 /// NES 2.0 sizes: a count of banks in 12 bits, or an exponent and a multiplier
-/// for odd sizes.
-fn rom_size(low: u8, high: u8, bank: usize) -> usize {
+/// for odd sizes. None if it is more than a computer can count.
+fn rom_size(low: u8, high: u8, bank: usize) -> Option<usize> {
     if high == 0x0F {
         let multiplier = (low as usize & 0b11) * 2 + 1;
-        1usize
-            .checked_shl(low as u32 >> 2)
-            .unwrap_or(0)
-            .saturating_mul(multiplier)
+        1usize.checked_shl(low as u32 >> 2)?.checked_mul(multiplier)
     } else {
-        (high as usize) << 8 | low as usize
+        Some(((high as usize) << 8 | low as usize) * bank)
     }
-    .saturating_mul(if high == 0x0F { 1 } else { bank })
 }
 
 fn ram_size(shift: u8) -> usize {
