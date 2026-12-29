@@ -134,7 +134,8 @@ cargo test --release -p emu6502-nes --test suites -- --ignored
 - **Test programs for the NES**, by Shay Green and others, from the
   [nes-test-roms](https://github.com/christopherpow/nes-test-roms) collection. They cover
   the timing of the processor, the video chip and the sound chip, interrupts, and the MMC3's line
-  counter. They have no license, so they are downloaded and never committed. Three are left
+  counter. They have no license, so they are downloaded and never committed. We use 117 of
+  the collection's programs, and all but three must pass. Those three are left
   out: one expects the colors its author's own console started with, one tests an
   instruction that differs between chips, and one is for a later MMC3 that counts
   differently.
