@@ -266,6 +266,7 @@ impl Machine for C64 {
         self.cpu = cpu;
         let own_register = cycle.address & 0x0C00 == 0 && self.is_chip(cycle.address);
         self.vic.overhear(cycle.value, own_register);
+        self.vic.note_wait(cycle.stalled);
         self.activity.record(cycle);
         cycle
     }

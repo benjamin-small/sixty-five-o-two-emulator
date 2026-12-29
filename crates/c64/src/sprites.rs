@@ -11,6 +11,7 @@
 //! end. So a program can move a sprite that is done further down and have it
 //! again, and that is how games show more than eight.
 
+use crate::records::{Purpose, VideoRead};
 use crate::vic::{Vic, VideoMemory, CYCLES_PER_LINE, IDLE_ADDRESS};
 
 /// The cycle that fetches where the first sprite's shape is. Each sprite has two
@@ -161,12 +162,21 @@ impl Vic {
     const HIGH_PLACES: usize = 0x10;
     const SPRITES_ON: usize = 0x15;
     pub(crate) const TALL: usize = 0x17;
-    const BEHIND: usize = 0x1B;
-    const MULTICOLOR: usize = 0x1C;
-    const WIDE: usize = 0x1D;
+    pub(crate) const BEHIND: usize = 0x1B;
+    pub(crate) const MULTICOLOR: usize = 0x1C;
+    pub(crate) const WIDE: usize = 0x1D;
     /// The two colors that sprites in multicolor share, then each one's own.
-    const SHARED_COLORS: usize = 0x25;
-    const SPRITE_COLORS: usize = 0x27;
+    pub(crate) const SHARED_COLORS: usize = 0x25;
+    pub(crate) const SPRITE_COLORS: usize = 0x27;
+
+    /// The first of the two cycles on which a sprite can start.
+    pub(crate) const FIRST_START: u8 = 55;
+
+    /// How far from the left a sprite is.
+    pub(crate) fn sprite_place(registers: &[u8; 64], number: usize) -> u16 {
+        let high = registers[Self::HIGH_PLACES] >> number & 1;
+        registers[Self::PLACES + number * 2] as u16 | (high as u16) << 8
+    }
 
     /// Whether the chip needs the bus for a sprite on this cycle: for the two
     /// that fetch it, and three before.
@@ -191,19 +201,26 @@ impl Vic {
                     }
                 }
             }
-            55 | 56 => {
+            Self::FIRST_START | 56 => {
+                if self.cycle == Self::FIRST_START {
+                    self.note_looks();
+                }
                 for number in 0..8 {
                     let has = |register: usize| self.registers[register] >> number & 1 != 0;
                     let (on, tall) = (has(Self::SPRITES_ON), has(Self::TALL));
                     let on_its_line = self.on_its_line(number, &self.registers);
                     let sprite = &mut self.sprites[number];
-                    if on && on_its_line && !sprite.fetching {
+                    let starts = on && on_its_line && !sprite.fetching;
+                    if starts {
                         sprite.fetching = true;
                         sprite.row_start = 0;
                         sprite.next_row = true;
                     }
                     if self.cycle == 56 && sprite.fetching && tall {
                         sprite.next_row = !sprite.next_row;
+                    }
+                    if starts {
+                        self.note_start(number);
                     }
                 }
             }
@@ -241,45 +258,56 @@ impl Vic {
     }
 
     /// Fetch what this cycle has time for: where a sprite's shape is and its
-    /// first byte, or the other two.
+    /// first byte, or the other two. Returns what it read in each half, or `None`
+    /// if this isn't a cycle for sprites.
     ///
     /// The chip always has the first half of a cycle, so it always learns where
     /// the shape is, and gets the second byte. It goes through the motions for
     /// sprites it isn't showing, too. If a program then has one start at the
     /// very end of the line, what it read instead shows for one line.
-    pub(crate) fn fetch_sprite(&mut self, memory: &VideoMemory) {
+    pub(crate) fn fetch_sprite(
+        &mut self,
+        memory: &VideoMemory,
+    ) -> Option<(VideoRead, Option<VideoRead>)> {
         let since_first = (self.cycle + CYCLES_PER_LINE - FIRST_FETCH) % CYCLES_PER_LINE;
         let number = since_first as usize / 2;
         let has_bus = self.has_bus();
         let pointers = self.screen_memory() | 0x03F8;
-        let Some(sprite) = self.sprites.get_mut(number) else {
-            return;
-        };
+        let sprite = self.sprites.get_mut(number)?;
+        let whose = Some(number as u8);
         let is_first = since_first.is_multiple_of(2);
-        if is_first {
-            sprite.pointer = memory.read(pointers | number as u16);
-            self.last_read = sprite.pointer;
+        let first = if is_first {
+            memory.look(pointers | number as u16, Purpose::SpritePointer, whose)
+        } else if sprite.fetching {
+            memory.look(sprite.next_address(), Purpose::SpriteShape, whose)
         } else {
-            let address = if sprite.fetching {
-                sprite.next_address()
-            } else {
-                IDLE_ADDRESS
-            };
-            sprite.fetched[1] = memory.read(address);
-            self.last_read = sprite.fetched[1];
+            memory.look(IDLE_ADDRESS, Purpose::Nothing, None)
+        };
+        if is_first {
+            sprite.pointer = first.value;
+        } else {
+            sprite.fetched[1] = first.value;
         }
 
         let byte = if is_first { 0 } else { 2 };
         let address = sprite.fetching.then(|| sprite.next_address());
-        match address {
-            Some(address) if has_bus => sprite.fetched[byte] = memory.read(address),
-            _ => {
-                // The processor has the bus, so the chip sees nothing, unless
-                // the processor is using the chip itself; see `overhear`.
-                sprite.fetched[byte] = 0xFF;
-                self.missed_byte = Some((number as u8, byte as u8));
+        let second = address
+            .filter(|_| has_bus)
+            .map(|address| memory.look(address, Purpose::SpriteShape, whose));
+        // Without the bus the chip sees nothing, unless the processor is using the
+        // chip itself; see `overhear`.
+        sprite.fetched[byte] = second.map_or(0xFF, |read| read.value);
+        if second.is_none() {
+            self.missed_byte = Some((number as u8, byte as u8));
+        }
+        if self.sprites[number].fetching {
+            if is_first {
+                self.note_pointer(number, memory.bank);
+            } else {
+                self.note_row(number);
             }
         }
+        Some((first, second))
     }
 
     /// Draw the sprites over 8 pixels, and note what they touch.
@@ -316,8 +344,7 @@ impl Vic {
             if !self.sprites[number].in_use() {
                 continue;
             }
-            let place = before[Self::PLACES + number * 2] as u16
-                | (has(&before, Self::HIGH_PLACES, number) as u16) << 8;
+            let place = Self::sprite_place(&before, number);
             let on_its_line = self.on_its_line(number, &before);
             let [hold, cut_off, ready] = [HOLD, CUT_OFF, READY].map(|at| at + number as u16 * 16);
             let sprite = &mut self.sprites[number];
@@ -360,6 +387,7 @@ impl Vic {
         }
 
         let (mut touched_sprites, mut touched_picture) = (0, 0);
+        let mut in_front = 0;
         for offset in 0..8 {
             let here = present[offset];
             if here == 0 {
@@ -375,6 +403,7 @@ impl Vic {
             let behind = has(from(offset, 6), Self::BEHIND, number);
             let hidden = border[offset] || (drawn[offset] && behind);
             if !hidden {
+                in_front |= 1 << number;
                 let register = match color_bits {
                     0b01 => Self::SHARED_COLORS,
                     0b10 => Self::SPRITE_COLORS + number,
@@ -384,6 +413,7 @@ impl Vic {
             }
         }
         self.note_touches(touched_sprites, touched_picture);
+        self.note_dots(&present, in_front, touched_picture);
     }
 
     /// Remember what touched. The first touch since a program last read the
