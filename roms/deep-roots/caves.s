@@ -6,7 +6,7 @@
 .segment "BANK3"
 .scope caves
 
-        begin_region maps, shapes, creature_shapes, palettes, title, move
+        begin_region maps, shapes, creature_shapes, palettes, title, tune, move
 
 title:  .byte "CRYSTAL CAVES", 0
 
@@ -236,5 +236,41 @@ creature_shapes:
         pixels "................"
         pixels "................"
         pixels "................"
+
+; Its tune, in D, high and slow, and it echoes. The echo is the same notes: the second
+; voice waits for three steps, then follows the first one through the same list, more
+; quietly. It costs five bytes.
+STEP .set 13
+
+tune:   .addr tune_melody, tune_echo, tune_bass, silence
+
+tune_melody:
+        tone HALF | STEADY | 5, 7
+        go_to tune_notes
+tune_echo:
+        tone HALF | STEADY | 2, 14
+        bar REST,3
+tune_notes:                             ; It never goes back to a `tone`, so each voice
+        bar D5,1, Fs5,1, A5,2, E5,1, Fs5,1, D5,2        ; keeps its own
+        bar B4,1, D5,1, Fs5,2, Cs5,1, D5,1, B4,2
+        bar G4,1, B4,1, D5,2, A5,2, G5,2
+        bar E5,1, Cs5,1, A4,4, REST,2
+        bar Fs5,1, A5,1, D6,2, Cs6,1, A5,1, Fs5,2
+        bar Cs5,1, Fs5,1, A5,2, G5,1, Fs5,1, Cs5,2
+        bar B4,1, D5,1, G5,2, Fs5,1, D5,1, B4,2
+        bar Cs5,2, E5,2, A4,3, REST,1
+        go_to tune_notes
+
+tune_bass:
+        tone HOLD, 0                    ; Until something else happens
+        bar D3,6, REST,2
+        bar B2,6, REST,2
+        bar G2,6, REST,2
+        bar A2,6, REST,2
+        bar D3,6, REST,2
+        bar Fs2,6, REST,2
+        bar G2,6, REST,2
+        bar A2,4, E2,2, REST,2
+        go_to tune_bass
 
 .endscope

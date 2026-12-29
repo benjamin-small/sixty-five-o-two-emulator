@@ -4,6 +4,7 @@
 ; README.md says where to read next.
 
 .include "nes.inc"
+.include "sound.inc"
 .include "region.inc"
 .include "variables.inc"
 
@@ -113,7 +114,8 @@ new_picture:
         sta PICTURE_CONTROL
         lda #%00011110          ; Show the background and sprites
         sta PICTURE_SHOW
-@dark:  inc frame
+@dark:  jsr play_sound          ; The picture is safe, so there is no more hurry
+        inc frame
         pla
         tay
         pla
@@ -168,6 +170,8 @@ random: ldy #8
 .include "saving.s"
 .include "title.s"
 .include "demo.s"
+.include "effects.s"
+.include "sound.s"
 
 .include "garden.s"
 .include "roots.s"

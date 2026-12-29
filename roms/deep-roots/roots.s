@@ -6,7 +6,7 @@
 .segment "BANK1"
 .scope roots
 
-        begin_region maps, shapes, creature_shapes, palettes, title, move
+        begin_region maps, shapes, creature_shapes, palettes, title, tune, move
 
 title:  .byte "THE OLD ROOTS", 0
 
@@ -220,5 +220,47 @@ creature_shapes:
         pixels "....####..#....."
         pixels "...........#...."
         pixels "................"
+
+; Its tune, in D minor. The bass never stands still, like the beetles, and the melody
+; feels its way along above it.
+STEP .set 12
+
+tune:   .addr tune_melody, tune_far_off, tune_bass, silence
+
+tune_melody:
+        tone QUARTER | STEADY | 5, 10
+        bar REST,2, D4,1, F4,1, A4,3, G4,1
+        bar F4,2, E4,1, F4,1, D4,3, REST,1
+        bar REST,2, D4,1, F4,1, Bb4,3, A4,1
+        bar G4,2, E4,1, G4,1, C4,3, REST,1
+        bar REST,2, A4,1, C5,1, D5,3, C5,1
+        bar Bb4,2, A4,1, G4,1, D4,3, REST,1
+        bar E4,3, C4,1, E4,2, G4,2
+        bar F4,1, G4,1, E4,2, D4,3, REST,1
+        go_to tune_melody
+
+tune_far_off:                           ; One long note to a bar, hardly there
+        tone EIGHTH | STEADY | 2, 0
+        bar A3,7, REST,1
+        bar F3,7, REST,1
+        bar F3,7, REST,1
+        bar E3,7, REST,1
+        bar A3,7, REST,1
+        bar G3,7, REST,1
+        bar A3,7, REST,1
+        bar F3,7, REST,1
+        go_to tune_far_off
+
+tune_bass:
+        tone 34, 0
+        bar D3,1, F3,1, A3,1, F3,1, D3,1, F3,1, E3,1, C3,1
+        bar D3,1, F3,1, A3,1, F3,1, D3,1, C3,1, A2,1, C3,1
+        bar Bb2,1, D3,1, F3,1, D3,1, Bb2,1, D3,1, F3,1, D3,1
+        bar C3,1, E3,1, G3,1, E3,1, C3,1, E3,1, G3,1, E3,1
+        bar D3,1, F3,1, A3,1, F3,1, D3,1, F3,1, A3,1, F3,1
+        bar G2,1, Bb2,1, D3,1, Bb2,1, G2,1, Bb2,1, D3,1, F3,1
+        bar A2,1, C3,1, E3,1, C3,1, A2,1, C3,1, E3,1, G3,1
+        bar D3,1, A2,1, D3,1, E3,1, D3,2, REST,2
+        go_to tune_bass
 
 .endscope

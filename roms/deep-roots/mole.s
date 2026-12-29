@@ -45,7 +45,9 @@ move_mole:
         bne @go
 @dig:   lda #DIGGING_TIME
         sta digging
-        bne place_mole
+        lda #DIG
+        jsr play_effect
+        jmp place_mole
 
 @go:    lda buttons             ; The lowest four are right, left, down and up
         ldx #0
@@ -54,19 +56,23 @@ move_mole:
         inx
         cpx #4
         bne :-
-        beq place_mole          ; None of them
+        lda #0                  ; None of them
+        sta stuck
+        jmp place_mole
 @found: stx facing
         jsr find_next
         bcs leave_screen
         lda room,y
         cmp #WALL
-        beq place_mole
+        beq is_stuck
         cmp #SOIL
-        beq place_mole
+        beq is_stuck
         cmp #THING
-        beq place_mole
+        beq is_stuck
         cmp #BURIED
-        beq place_mole
+        beq is_stuck
+        lda #0
+        sta stuck
         lda #2
         sta walked
         ; Carry on into place_mole.
@@ -104,12 +110,15 @@ place_mole:
         sta mole_y
         rts
 
-times_16:
-        asl a
-        asl a
-        asl a
-        asl a
-        rts
+; Something is in the way. Knock on it once, and not again until the mole has done
+; something else.
+is_stuck:
+        lda stuck
+        bne place_mole
+        inc stuck
+        lda #KNOCK
+        jsr play_effect
+        jmp place_mole
 
 ; The cell in front of the mole. Leaves its number in Y, or sets the carry flag if
 ; it is off the screen.
@@ -151,6 +160,13 @@ leave_screen:
 
 screen_that_way:        .byte 1, <-1, 4, <-4
 cell_that_way:          .byte 0, 15, 0, ROWS-1
+
+times_16:
+        asl a
+        asl a
+        asl a
+        asl a
+        rts
 
 ; It has dug through the soil in front of it.
 dug_through:
@@ -194,6 +210,8 @@ take_seed:
         lda #0
         sta outbox+18
         jsr save_game
+        lda #FIND
+        jsr play_effect
         lda found
         cmp #%11111111
         bne @none
@@ -216,6 +234,10 @@ look_for_bump:
         bcs @next
         lda #BUMPED_TIME
         sta bumped
+        lda #THUMP              ; Two at once, on different voices
+        jsr play_effect
+        lda #FALL
+        jmp play_effect
 @none:  rts
 
 ; Clears the carry flag if A is between -10 and 10.
