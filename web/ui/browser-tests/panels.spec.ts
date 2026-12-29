@@ -1,6 +1,6 @@
 // The C64's Sprites and Line panels.
 import { expect, test, type Page } from "@playwright/test";
-import { open, openBasic, openBusy } from "./helpers";
+import { open, openBasic, openBusy, LETTERS, sizeWith } from "./helpers";
 
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 const openTab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true }).click();
@@ -218,8 +218,14 @@ test("both fit a laptop, and every control has a name", async ({ page }) => {
     await openTab(page, "Sprites");
     await sprite(page, 2).click();
     await openTab(page, name);
-    const size = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]);
-    expect([view, name, ...size]).toEqual([view, name, 1280, 800]);
+    for (const letters of LETTERS) {
+      const size = await sizeWith(page, letters);
+      expect([view, name, letters, ...size]).toEqual([view, name, letters, 1280, 800]);
+    }
+    if (name === "Line") {
+      const { height } = (await panel(page, name).locator(".heading").boundingBox())!;
+      expect(height, "one row, with wide letters too").toBeLessThan(35);
+    }
     for (const control of await panel(page, name).locator("button, input, select, [tabindex='0']").all()) {
       await expect(control).toHaveAccessibleName(/\w|[‹›]/);
     }
