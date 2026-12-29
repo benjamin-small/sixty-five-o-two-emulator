@@ -10,10 +10,11 @@ checkout, including the full CPU test suite.
 A release is a tag, such as `v0.1.0`, and its notes on GitHub. The crates are
 not on crates.io, so people install from the tag.
 
-## 0.1.0, the public beta (draft, not released yet)
+## 0.1.0, the public beta
 
 A 6502 processor, a small Commodore 64 and a Nintendo Entertainment System that you can
-see inside, change while they run, and step through one clock cycle at a time, forwards or backwards.
+see inside, change while they run, and step through one clock cycle at a time. You can
+also step backwards, an instruction at a time.
 
 [Open the page](https://benjamin-small.github.io/sixty-five-o-two-emulator/) and
 a game is already running. There is nothing to install.
@@ -30,8 +31,9 @@ a game is already running. There is nothing to install.
 - **Write programs** in [BASIC](basic.md), adapted from the one Microsoft
   wrote for the 6502.
 - **Load your own** `.prg` program or `.nes` cartridge. Files stay on your computer.
-- **Look inside.** Split and Inside show the registers, code, memory, video chip
-  and timers as they work. Pause and click any value to change it.
+- **Look inside.** Split and Inside show the registers, code and memory as they work, and
+  Inside adds the video chip and timers. Pause, then click a register, flag, variable or
+  byte of memory to change it.
 - **Find bugs.** Breakpoints on code or memory, with conditions; steps into,
   over and out of routines, and backwards; all 64 KB of memory as code or data;
   and the games' variables by name. [The guide](debugging.md) follows one bug from
@@ -44,15 +46,16 @@ a game is already running. There is nothing to install.
 The processor matches the public tests for the real chip on every clock cycle of
 2,560,000 cases, undocumented instructions included. The C64's timers and memory
 banking pass all 24 programs we use from Wolfgang Lorenz's suite, and our test
-pictures match those the VICE emulator draws. The NES passes the test programs people
-wrote for the real console, apart from a few we list. [Testing](testing.md) has the details.
+pictures match those the VICE emulator draws. The NES passes 114 test
+programs that people wrote for the real console. [Testing](testing.md) has the details, and
+says which ones we leave out.
 
 ### What doesn't work yet
 
 - **No sound**, on either computer.
 - **No sprites or bitmap graphics on the C64**, so most C64 games you load will look
   wrong or get stuck. The page says so when a program needs them.
-- **Six kinds of NES cartridge**, which most games used. The page names any other.
+- **Six kinds of NES cartridge** work. The page names any other.
 - **European timing for the C64, American for the NES.** Programs written for the other may run
   at the wrong speed.
 - **No disks or tapes**, so a BASIC program is gone when you close the page. What
