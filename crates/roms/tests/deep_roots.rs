@@ -160,15 +160,15 @@ impl Game {
 /// The whole world, read from the cartridge's banks.
 fn world() -> Vec<Vec<u8>> {
     let cartridge = Cartridge::from_file(DEEP_ROOTS.file).unwrap();
-    let mut world = vec![vec![0; 4 * COLUMNS]; 4 * ROWS];
+    let mut world = vec![vec![0u8; 4 * COLUMNS]; 4 * ROWS];
     for region in 0..4 {
         let maps = DEEP_ROOTS.address_of(&format!("{region}:maps")).unwrap();
         let maps = &cartridge.prg_rom[region * 0x4000 + maps as usize - 0x8000..];
-        for at in 0..4 * COLUMNS * ROWS {
-            let (screen, cell) = (at / (COLUMNS * ROWS), at % (COLUMNS * ROWS));
+        for (index, &kind) in maps[..4 * COLUMNS * ROWS].iter().enumerate() {
+            let (screen, cell) = (index / (COLUMNS * ROWS), index % (COLUMNS * ROWS));
             let row = (region / 2 * 2 + screen / 2) * ROWS + cell / COLUMNS;
             let column = (region % 2 * 2 + screen % 2) * COLUMNS + cell % COLUMNS;
-            world[row][column] = maps[at];
+            world[row][column] = kind;
         }
     }
     world
@@ -365,7 +365,7 @@ fn creatures_stay_out_of_walls_and_on_their_screen() {
                 let x = game.0.peek(Game::at("creature_x") + creature) as usize;
                 let y = game.0.peek(Game::at("creature_y") + creature) as usize;
                 assert!(x <= 15 * 16 && y <= 12 * 16, "screen {screen}: {x}, {y}");
-                moved |= turn > 0 && (x % 16 != 0 || y % 16 != 0);
+                moved |= turn > 0 && (!x.is_multiple_of(16) || !y.is_multiple_of(16));
                 let (column, row) = ((x + 8) / 16, (y + 8) / 16);
                 let cell =
                     world[screen as usize / 4 * ROWS + row][screen as usize % 4 * COLUMNS + column];

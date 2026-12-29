@@ -53,7 +53,7 @@ program, memory for its shapes, and a battery.
 
 ## Reading the source
 
-It is about 2,900 lines, half of them maps and pictures. If you are new to
+It is about 2,900 lines, over a third of them maps and pictures. If you are new to
 assembly, read [Pellet Eater](../pellet-eater) first. Then this order works well:
 
 | File | What to look for |

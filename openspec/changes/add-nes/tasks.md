@@ -22,7 +22,7 @@ Each step starts with a failing test.
 ## 3. Our own cartridges
 
 - [x] 3.1 Deep Roots
-- [ ] 3.2 Night Train
+- [x] 3.2 Night Train
 - [ ] 3.3 Names with banks, a guide to each source, and list both
 
 ## 4. Apps

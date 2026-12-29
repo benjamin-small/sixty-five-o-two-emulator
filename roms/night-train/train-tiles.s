@@ -1,0 +1,78 @@
+; Pictures for the train. `o` is its paint, `y` is lamplight and `#` is steel.
+
+; The carriages are built from pieces that are one tile wide and four high: the back,
+; a window, a door, an open door, and the front.
+FIRST_CARRIAGE = $80
+        pixels "........................................"
+        pixels "........................................"
+        pixels "........................................"
+        pixels "..####################################.."
+        pixels ".######################################."
+        pixels "########################################"
+        pixels ".oooooooooooooooooooooooooooooooooooooo."
+        pixels ".oooooooooooooooooooooooooooooooooooooo."
+
+        pixels ".oooooooooooooooooooooooooooooooooooooo."
+        pixels ".oooooooooooooooo######oo######oooooooo."
+        pixels ".oooooooooooooooo#oooo#oo#yyyy#oooooooo."
+        pixels ".oooooooo######oo#yyyy#oo#yyyy#oooooooo."
+        pixels ".ooooooooyyyyyyoo#yyyy#oo#yyyy#oooooooo."
+        pixels ".ooooooooyyyyyyoo#yyyy#oo#yyyy#oooooooo."
+        pixels ".ooooooooyyyyyyoo#yyyy#oo#yyyy#oooooooo."
+        pixels ".ooooooooyyyyyyoo#yyyy#oo#yyyy#oooooooo."
+
+        pixels ".ooooooooyyyyyyoo#yyyy#oo#yyyy#oooooooo."
+        pixels ".ooooooooyyyyyyoo#oooo#oo#yyyy#oooooooo."
+        pixels ".ooooooooyyyyyyoo#oooo#oo#yyyy#oooooooo."
+        pixels ".oooooooooooooooo#oooo#oo#yyyy#oooooooo."
+        pixels ".oooooooooooooooo#oooy#oo#yyyy#oooooooo."
+        pixels ".oooooooooooooooo#oooo#oo#yyyy#oooooooo."
+        pixels ".yyyyyyyyyyyyyyyy#oooo#yy#yyyy#yyyyyyyy."
+        pixels ".oooooooooooooooo#oooo#oo#yyyy#oooooooo."
+
+        pixels ".oooooooooooooooo#oooo#oo#yyyy#oooooooo."
+        pixels ".oooooooooooooooo#oooo#oo#yyyy#oooooooo."
+        pixels ".oooooooooooooooo#oooo#oo#yyyy#oooooooo."
+        pixels ".#########################yyyy#########."
+        pixels ".#########################yyyy#########."
+        pixels "........................................"
+        pixels "...#####........................#####..."
+        pixels "........................................"
+
+; The tender, which carries the coal, and the engine
+FIRST_ENGINE = $94
+        pixels "........................................................................"
+        pixels "........................................................................"
+        pixels "........................................................................"
+        pixels "........................................................########........"
+        pixels "........................................................########........"
+        pixels "................##################.......................######........."
+        pixels "................##################.......................#..###........."
+        pixels "................##################.......................#..###........."
+
+        pixels "..................oooooooooooooo.........yyyy............#..###........."
+        pixels "..................oooooooooooooo........yyyyyy...........#..###........."
+        pixels ".......#.#........oooooooooooooo........yyyyyy...........#..###........."
+        pixels ".......#.#........oo#######ooooo........yyyyyy...........#..###........."
+        pixels "...###########....ooyyyyyyyooooo........yyyyyy...........######..##....."
+        pixels "...###########....ooyyyyyyyooooo#####y########y########y########.##....."
+        pixels ".ooooooooooooooo..ooyyyyyyyooooooooooyooooooooyooooooooyo#.....#yyyy...."
+        pixels ".ooooooooooooooo..ooyyyyyyyooooooooooyooooooooyooooooooyo#.....#yyyy...."
+
+        pixels ".ooooooooooooooo..ooyyyyyyyooooooooooyooooooooyooooooooyo#.....#yyyy...."
+        pixels ".ooooooooooooooo..ooyyyyyyyooooooooooyooooooooyooooooooyo#.....#yyyy...."
+        pixels ".ooooooooooooooo..ooyyyyyyyooooooooooyooooooooyooooooooyo#..####yyyy...."
+        pixels ".ooooooooooooooo..oooooooooooooooooooyooooooooyooooooooyo#..####........"
+        pixels ".ooooooooooooooo..oooooooooooooooooooyooooooooyooooooooyo#..####........"
+        pixels ".ooooooooooooooo..oooooooooooooooooooyooooooooyooooooooyo#..####........"
+        pixels ".yyyyyyyyyyyyyyy..oooooooooooooooooooyooooooooyooooooooyo#..####........"
+        pixels ".ooooooooooooooo..oooooooooooooooooooyooooooooyooooooooyo#..####........"
+
+        pixels ".ooooooooooooooo..oooooooooooooooooooyooooooooyooooooooyo#.....#...#...."
+        pixels ".ooooooooooooooo..oooooooooooooooooooyooooooooyooooooooyo#.....#####...."
+        pixels ".ooooooooooooooo..oooooooooooooooooooyooooooooyooooooooyo#.....#####...."
+        pixels ".ooooooooooooooo..oooooooooooooooooooyooooooooyooooooooyo#.....#####...."
+        pixels ".ooooooooooooooo..oooooooooooooooooooyooooooooyooooooooyo###########...."
+        pixels "####################################################################...."
+        pixels "####################################################################...."
+        pixels "........................................................................"

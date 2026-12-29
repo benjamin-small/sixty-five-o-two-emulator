@@ -5,7 +5,8 @@ use emu6502_nes::cartridge::Cartridge;
 use emu6502_nes::machine::Machine;
 use emu6502_nes::Nes;
 use emu6502_roms::{
-    Computer, Controls, Program, DEEP_ROOTS, MICROSOFT_BASIC, PELLET_EATER, PROGRAMS, TURNIP_PATROL,
+    Computer, Controls, Program, DEEP_ROOTS, MICROSOFT_BASIC, NIGHT_TRAIN, PELLET_EATER, PROGRAMS,
+    TURNIP_PATROL,
 };
 
 /// Get a program ready to run on its computer, and say where it starts.
@@ -26,7 +27,13 @@ fn load(program: &Program) -> u16 {
 fn every_program_can_be_shown_and_loaded() {
     assert_eq!(
         PROGRAMS,
-        [TURNIP_PATROL, PELLET_EATER, MICROSOFT_BASIC, DEEP_ROOTS]
+        [
+            TURNIP_PATROL,
+            PELLET_EATER,
+            MICROSOFT_BASIC,
+            DEEP_ROOTS,
+            NIGHT_TRAIN
+        ]
     );
     for program in PROGRAMS {
         assert!(!program.name.is_empty() && !program.description.is_empty());
@@ -45,6 +52,7 @@ fn programs_say_how_they_are_controlled() {
     assert_eq!(TURNIP_PATROL.controls, Controls::Joystick);
     assert_eq!(MICROSOFT_BASIC.controls, Controls::Keyboard);
     assert_eq!(DEEP_ROOTS.controls, Controls::Controller);
+    assert_eq!(NIGHT_TRAIN.controls, Controls::Controller);
 }
 
 /// They are only useful if they work, and each is about something in its game.

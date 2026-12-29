@@ -11,11 +11,16 @@ use std::io::BufReader;
 use emu6502_nes::cartridge::Cartridge;
 use emu6502_nes::machine::Machine;
 use emu6502_nes::Nes;
-use emu6502_roms::{Program, DEEP_ROOTS};
+use emu6502_roms::{Program, DEEP_ROOTS, NIGHT_TRAIN};
 
 #[test]
 fn deep_roots_looks_the_same() {
     check(DEEP_ROOTS, 1_300);
+}
+
+#[test]
+fn night_train_looks_the_same() {
+    check(NIGHT_TRAIN, 960);
 }
 
 fn check(program: Program, frames: u64) {

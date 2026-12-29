@@ -39,7 +39,7 @@ done
 # NES cartridges have banks, which share addresses. Do each on its own, and write
 # its number first: "2:8011 move code". The last one is always in view, and so is
 # memory, so those need no number.
-for cartridge in deep-roots:16384; do
+for cartridge in deep-roots:16384 night-train:8192; do
   name="${cartridge%:*}"
   bank_size="${cartridge#*:}"
   out="crates/roms/$name"
@@ -47,7 +47,8 @@ for cartridge in deep-roots:16384; do
   assemble "$name" nes
   : >"$work/$name.labels"
   : >"$work/$name.code"
-  last=$((($(wc -c <"$work/$name.nes") - 16) / bank_size - 1))
+  # The fifth byte says how many times 16 KB the program is. Shapes come after it.
+  last=$(($(od -An -tu1 -j4 -N1 "$work/$name.nes") * 16384 / bank_size - 1))
   for bank in $(seq 0 "$last"); do
     awk -v bank="$bank" -v fixed_bank="$last" -v bank_size="$bank_size" -f scripts/names-in-bank.awk "$work/$name.dbg" |
       LC_ALL=C sort >"$work/bank.names"

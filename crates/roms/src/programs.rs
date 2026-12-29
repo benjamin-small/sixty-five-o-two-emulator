@@ -171,5 +171,24 @@ pub const DEEP_ROOTS: Program = Program {
     controls: Controls::Controller,
 };
 
+/// Night Train, our own railway for the NES, whose cartridge counts the picture's
+/// lines. Its source is in `roms/night-train`.
+pub const NIGHT_TRAIN: Program = Program {
+    id: "night-train",
+    name: "Night Train",
+    description: "Drive the last train of the day, and stop where people wait.",
+    computer: Computer::Nes,
+    file: include_bytes!("../night-train/night-train.nes"),
+    label_file: include_str!("../night-train/night-train.labels"),
+    suggestions: &["break new_part", "watch speed"],
+    controls: Controls::Controller,
+};
+
 /// Every bundled program. The web page opens on the first.
-pub const PROGRAMS: &[Program] = &[TURNIP_PATROL, PELLET_EATER, MICROSOFT_BASIC, DEEP_ROOTS];
+pub const PROGRAMS: &[Program] = &[
+    TURNIP_PATROL,
+    PELLET_EATER,
+    MICROSOFT_BASIC,
+    DEEP_ROOTS,
+    NIGHT_TRAIN,
+];

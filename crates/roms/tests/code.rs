@@ -6,7 +6,9 @@ use emu6502_c64::machine::{ByteKind, Debugger};
 use emu6502_c64::{Machine, C64};
 use emu6502_nes::cartridge::Cartridge;
 use emu6502_nes::Nes;
-use emu6502_roms::{open_roms, Program, DEEP_ROOTS, MICROSOFT_BASIC, PELLET_EATER, TURNIP_PATROL};
+use emu6502_roms::{
+    open_roms, Program, DEEP_ROOTS, MICROSOFT_BASIC, NIGHT_TRAIN, PELLET_EATER, TURNIP_PATROL,
+};
 
 /// The program's bytes that are code, and those that are data.
 fn truth(file: &str) -> (Vec<u16>, Vec<u16>) {
@@ -66,11 +68,18 @@ fn nearly_all_code_is_found_and_nearly_no_data_is_mistaken_for_it() {
 /// A cartridge is judged on the banks in view, given only the names in those.
 #[test]
 fn the_code_in_the_banks_showing_is_found() {
-    for (program, file) in [(&DEEP_ROOTS, include_str!("deep-roots.code"))] {
+    for (program, file) in [
+        (&DEEP_ROOTS, include_str!("deep-roots.code")),
+        (&NIGHT_TRAIN, include_str!("night-train.code")),
+    ] {
         let mut nes = Nes::new(Cartridge::from_file(program.file).unwrap());
         let mut debugger = Debugger::default();
         debugger.run(&mut nes, 40_000_000);
-        let shows = |bank: Option<u16>, at| bank.is_none() || nes.bank_at(at) == bank;
+        // A program that all fits at once has no banks to tell apart.
+        let shows = |bank: Option<u16>, at| {
+            let showing = nes.bank_at(at);
+            bank.is_none() || showing.is_none() || showing == bank
+        };
         let names = program.names();
         let names = names.filter(|it| it.size.is_none() && shows(it.bank, it.address));
         debugger.code.known = names.map(|it| it.address).collect();
