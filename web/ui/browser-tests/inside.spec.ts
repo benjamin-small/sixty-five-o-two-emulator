@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cycles, open, prg, variable, VIEWS } from "./helpers";
+import { cycles, open, prg, variable, VIEWS, LETTERS, sizeWith } from "./helpers";
 
 const hex = (value: number, digits: number) => value.toString(16).toUpperCase().padStart(digits, "0");
 const register = (page: Page, name: string) => page.locator(`[data-register="${name}"]`);
@@ -71,11 +71,9 @@ test.describe("views", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     for (const view of VIEWS) {
       await open(page, view);
-      const [width, height] = await page.evaluate(() => {
-        const { scrollWidth, scrollHeight } = document.documentElement;
-        return [scrollWidth, scrollHeight];
-      });
-      expect([view, width, height]).toEqual([view, 1280, 800]);
+      for (const letters of LETTERS) {
+        expect([view, letters, ...(await sizeWith(page, letters))]).toEqual([view, letters, 1280, 800]);
+      }
     }
   });
 });

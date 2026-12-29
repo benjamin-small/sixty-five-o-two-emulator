@@ -119,3 +119,15 @@ export async function openBusy(page: Page): Promise<number> {
     return lines;
   });
 }
+
+/** The usual letters, and wide ones, as many computers with Linux have. */
+export const LETTERS = [null, "Verdana, 'DejaVu Sans'"];
+
+/** How big the whole page is with those letters. */
+export function sizeWith(page: Page, letters: string | null) {
+  return page.evaluate(async (letters) => {
+    document.documentElement.style.setProperty("--sans", letters);
+    for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
+    return [document.documentElement.scrollWidth, document.documentElement.scrollHeight];
+  }, letters);
+}

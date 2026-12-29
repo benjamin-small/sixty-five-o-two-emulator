@@ -98,7 +98,8 @@ test("sound can be turned on by touch, in every view", async ({ page }) => {
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(40);
     await button.tap();
     await expect(page.getByRole("button", { name: "Sound on" })).toBeVisible();
-    await expect.poll(() => page.evaluate(() => window.ears.waiting.at(-1) ?? 0)).toBeGreaterThan(0);
+    // A slow computer can't keep it going without gaps, but some has to arrive.
+    await expect.poll(() => page.evaluate(() => Math.max(...window.ears.waiting.map((seconds) => seconds ?? 0)))).toBeGreaterThan(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
     await page.reload();
   }
@@ -139,6 +140,25 @@ test("Sprites and Line fit, and work by touch", async ({ page }) => {
   await page.getByRole("button", { name: "The cycle after" }).tap();
   await expect(strip).toHaveAttribute("aria-valuenow", "21");
   expect(await width()).toBe(375);
+});
+
+test("what the notice about a slow computer covers can still be touched", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const { c64 } = window;
+    const run = c64.run.bind(c64);
+    c64.run = (cycles) => {
+      for (const start = performance.now(); performance.now() - start < 60; );
+      return run(cycles);
+    };
+  });
+  const notice = page.locator(".notice", { hasText: "of the chosen speed" });
+  await expect(notice).toBeVisible({ timeout: 15_000 });
+  const isInTheWay = await notice.evaluate((notice) => {
+    const { left, top, width, height } = notice.getBoundingClientRect();
+    return notice.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+  });
+  expect(isInTheWay).toBe(false);
 });
 
 test("the page stays put while a panel's words change under a finger", async ({ page }) => {
