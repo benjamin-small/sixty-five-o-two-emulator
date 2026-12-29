@@ -14,7 +14,7 @@ crates/wasm             |                      |
                  |          |        (crates/roms: the bundled ROMs and games)
                  +----+-----+
                       |
-                crates/machine       Machine trait, activity recording, flat-RAM machine
+                crates/machine       Machine trait, activity and sound recording, flat-RAM machine
                       |
                 crates/cpu           6502 and disassembler, knows only a Bus
 ```
@@ -38,9 +38,10 @@ lists what a program used that isn't emulated yet.
 
 ## Inside the NES
 
-Each tick runs the video chip for three dots, then the sound chip, then the
-processor. The sound chip keeps time and interrupts, but makes no sound yet. The video
-chip has a bus of its own, which the processor reaches only through its registers.
+Each tick runs the sound chip, then two dots of the video chip, then the processor,
+then the third dot. The video chip has a bus of its own, which the processor reaches only
+through its registers. The sound chip remembers the latest writes to it in
+`nes.apu.writes`, each with the instruction that made it.
 
 A cartridge is a part of the machine, not a file it loads. `nes.cartridge` holds
 its chips and a `Board`, which decides which part of which chip answers at each
@@ -56,6 +57,22 @@ made it. [The guide to cartridges](cartridges.md) explains all of this from the 
 As one address can lead to several places, the `Machine` trait has `bank_at(address)`.
 It is `None` where nothing switches, as everywhere on a C64. Breakpoints can name a bank, and names
 and listings follow whichever is showing.
+
+## Sound
+
+A machine never plays anything. It has a `Sound`, from `crates/machine`, which an app
+switches on, and which then makes samples for the app to take: `nes.sound.samples`. On every
+cycle the machine tells it how high each voice's wave is and how its wiring
+mixes them. The app says how many samples it wants for each second of the machine's own time, so
+a slower machine sounds lower.
+
+A machine changes over a million times a second, and speakers want about 48,000 numbers. Taking
+the nearest one adds notes that were never played. So each change becomes a short
+smooth curve, in whole numbers, from a table that the compiler works out.
+
+`Sound` belongs to whoever is listening. Muting a voice changes nothing in the machine, and
+going back leaves the samples alone. `Machine::voices` names the voices, and `Sound` has room for
+eight, so a machine with another sound chip needs only the chip.
 
 ## The debugger
 
@@ -82,7 +99,7 @@ and one after each key or change from outside. The same start always gives the
 same result, so running the last copy from before a moment gets to exactly that
 moment. An app says when it has changed the machine, as that wouldn't happen
 again by itself. Copies leave out the activity counts, which are most of a
-machine's size. The oldest go once there are 120, or however many an app allows.
+machine's size, and collect no sound. The oldest go once there are 120, or however many an app allows.
 
 ## The web page
 

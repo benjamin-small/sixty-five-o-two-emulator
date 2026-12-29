@@ -145,7 +145,7 @@ fn a_steady_level_is_exact_after_any_number_of_changes() {
 #[test]
 fn it_starts_without_a_click() {
     let mut sound = listening(48_000);
-    sound.filters = vec![Filter::below(90)];
+    sound.filters = vec![Filter::below(90), Filter::above(14_000)];
     for _ in 0..10_000 {
         sound.hear(one(200), add);
     }

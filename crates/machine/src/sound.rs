@@ -160,8 +160,13 @@ impl Sound {
         self.level = level;
         self.wave = (level as i64) << WAVE_BITS;
         self.coming = [0; CURVE];
+        let mut steady = level;
         for filter in &mut self.filters {
-            filter.smooth = level.saturating_mul(1 << SMOOTH_BITS);
+            filter.smooth = steady.saturating_mul(1 << SMOOTH_BITS);
+            // A level that never changes is as low as sound gets.
+            if filter.cuts == Cut::Below {
+                steady = 0;
+            }
         }
     }
 

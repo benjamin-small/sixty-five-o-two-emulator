@@ -30,7 +30,7 @@ The voices SHALL be mixed as the real console does, where they affect each other
 
 #### Scenario: Against a real console
 - **WHEN** a program plays each voice in turn at full volume
-- **THEN** their loudness, compared with each other, is within 2 dB of a recording of a real NES
+- **THEN** once the average difference in loudness is taken away, each is within 2 dB of a recording of a real NES
 
 ### Requirement: What was written
 The chip SHALL remember the latest writes to it: when, which address and value, and which instruction and bank made them.

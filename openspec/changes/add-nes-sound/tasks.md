@@ -11,8 +11,8 @@ Each step starts with a failing test. Each part can land by itself, with its own
 - [x] 1.5 The chip's latest writes, and pokes that are heard
 - [x] 1.6 Going back and copying leave the listener alone, tested with both games
 - [x] 1.7 `emu6502 sound`, tested by reading the WAV file it writes
-- [ ] 1.8 Measure speed, natively and on the page slowed four times, and record it here
-- [ ] 1.9 Docs: architecture, testing and the command line
+- [x] 1.8 Measure speed, natively and on the page slowed four times, and record it here
+- [x] 1.9 Docs: architecture, testing and the command line
 
 **Try it:** save what a cartridge of your own plays, and listen.
 

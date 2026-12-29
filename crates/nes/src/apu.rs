@@ -45,7 +45,7 @@ const LONGEST_PERIOD: u16 = 0x7FF;
 /// The highest. The chip leaves out anything higher.
 const SHORTEST_PERIOD: u16 = 8;
 
-/// How many quarters of a picture each kind of note lasts, by the number
+/// How many halves of a picture each kind of note lasts, by the number
 /// programs give.
 const LENGTHS: [u8; 32] = [
     10, 254, 20, 2, 40, 4, 80, 6, 160, 8, 60, 10, 14, 12, 26, 14, 12, 16, 24, 18, 48, 20, 96, 22,
@@ -65,7 +65,7 @@ pub struct Voice {
     pub registers: [u8; 4],
     /// Whether it is switched on.
     pub enabled: bool,
-    /// How much longer its note lasts. It is silent at 0.
+    /// How many halves of a picture its note has left. It is silent at 0.
     pub length: u8,
     /// Whether its note goes on until it is told to stop.
     pub holds: bool,

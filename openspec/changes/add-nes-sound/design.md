@@ -9,8 +9,8 @@ the pitches and volumes that programs write, but nothing reads them.
 Missing: waves, fading and sliding notes, the triangle's second timer, the random bits behind
 noise, mixing, and a way out of the machine.
 
-A throwaway version was built to settle the risky parts. The numbers here come from it, on a
-busy M-series Mac. None of it is in this change.
+A throwaway version was built to settle the risky parts, on a busy M-series Mac. The numbers
+about the page come from it. The rest were measured again with the finished code of part 1.
 
 ## Decisions
 
@@ -25,7 +25,9 @@ every cycle, and an app takes the samples when it likes. All of it is public:
 - `recent`: each voice's own level, over the last 60th of a second, for drawing.
 - `filters`: what the console's wiring takes away.
 
-`Machine` gains `sound()`, `sound_mut()` and `voices()`, which are empty by default.
+`Machine` gains `sound()`, `sound_mut()` and `voices()`, which are empty by default. `voices()`
+gives each one's name and the highest level it can have, so an app can draw any machine's waves.
+Switching on starts from the level there is, so it makes no click.
 
 It belongs to the listener, not the hardware. So muting changes nothing a program could
 notice, and going back leaves it alone. Calling the app for every sample was considered, but that is
@@ -38,9 +40,9 @@ how loud those are for a pulse of 1,834 waves a second, listening below 16,000:
 
 | Way | False notes, against the real one |
 |---|---|
-| Take the nearest level | 13 dB quieter |
+| Take the nearest level | 14 dB quieter |
 | Average those in between | 27 dB quieter |
-| **Add a smooth step for each change** | **77 dB quieter**, which nobody can hear |
+| **Add a smooth step for each change** | **81 dB quieter**, which nobody can hear |
 
 The third is chosen. Each time the level changes, it adds a ready-made curve of 16 samples in place
 of a sharp edge. The curves are worked out as the library compiles, so it needs no float math
@@ -48,19 +50,23 @@ library. Running uses only whole numbers, so every computer gives the same sampl
 
 | One picture in WebAssembly, of 16.6 ms | Time |
 |---|---|
-| Today | 1.7 ms |
-| New voices, sound off | 2.0 ms |
-| Four voices playing | 2.2 ms |
-| The worst a program could ask for | 2.6 ms |
+| Before | 1.7 ms |
+| New voices, sound off | 1.9 ms |
+| Four voices playing | 2.3 ms |
+| The worst a program could ask for | 2.7 ms |
 
-The page kept real speed with the browser slowed four times, in all three views.
+The page keeps real speed with sound collected and the browser slowed four times, in all three
+views, even with the worst a program could ask for: 1.000 of real speed over ten seconds each. Playing it is part 3.
+Outside the browser, an NES runs 11 times as fast as a real one with sound off, 10 with four voices
+and 8.5 at worst.
 
 ### Mixing
 
 The console doesn't simply add its voices: loud ones hold each other down. The published formulas for that
 are used, in whole numbers. Then its wiring cuts what is below 90 waves a second, and some of what is
-above 14,000. With that, pulses matched a recording of a real NES within 0.4 dB, and every voice
-within 1.5.
+above 14,000. With that, the twelve tones of a test program compare as they do in a recording of a real NES:
+once the average difference is taken away, pulses are within 0.7 dB, and every voice within 1.6.
+Noise is furthest, as it has the most of the highest sound.
 
 ### From the page to the speakers
 
@@ -157,10 +163,11 @@ JavaScript then work unchanged. Only the words for its registers are new.
 
 - **Timing and recorded sound:** the programs already used. All still pass with the new voices in.
 - **Mixing:** Shay Green's `apu_mixer`, in the same collection. It plays a voice against its opposite, which
-  leaves silence only if the mix is right. Three of its four programs left under 2% of a beep. With the triangle
+  leaves silence only if the mix is right. Three of its four programs leave under 2% of a beep. With the triangle
   11% too loud, 8% was left; with voices simply added, over 20%. So a limit of 3% finds mistakes. The fourth is
   for the ear.
-- **Volumes:** Damian Yerrick's `volume_tests`, also there, with that recording of a real NES.
+- **Volumes:** Damian Yerrick's `volume_tests`, also there, with that recording of a real NES. The test holds only
+  measurements of the recording.
 - **Fading, sliding and the triangle's second timer:** our own tests, from published descriptions. We found no
   program that checks them by itself.
 

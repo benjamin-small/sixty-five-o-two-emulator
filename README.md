@@ -29,7 +29,8 @@ cartridge](docs/cartridges.md) explains what the NES games are up to.
 clock cycle of 2.5 million public test cases. The Commodore 64 starts up, draws
 text and character graphics, and runs simple programs; sprites, bitmap graphics
 and sound are still to come. The NES draws everything a real one does, for
-six common kinds of cartridge, but has no sound yet. You can use all of it on the web page, from the command
+six common kinds of cartridge. It plays sound too, which `emu6502 sound` saves as a file, but the
+page and our own games are still silent. You can use the rest on the web page, from the command
 line, or from Rust or JavaScript. See the [roadmap](docs/ROADMAP.md).
 
 ## Getting started

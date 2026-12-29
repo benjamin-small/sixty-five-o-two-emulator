@@ -78,7 +78,7 @@ settled:
 - `Machine` gains three methods with defaults, so existing machines still compile.
 - **BREAKING:** `nes.unsupported` goes, as nothing would be left in it. On an NES,
   `missingHardware()` in JavaScript returns an empty list.
-- An NES takes about a quarter longer to emulate with sound on: 2.2 ms a picture in
+- An NES takes about a third longer to emulate with sound on: 2.3 ms a picture in
   WebAssembly, not 1.7. There are 16.6 to spend.
 - `add-nes` is built but still open. It should be archived before this one, which
   changes one of its requirements.
