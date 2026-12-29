@@ -336,6 +336,14 @@ export interface ActivityState {
   recent_limit: number;
 }
 
+/** One of the voices a sound chip plays with. */
+export interface SoundVoice {
+  /** What to call it, such as "Triangle". */
+  name: string;
+  /** The highest level it can have, for drawing its wave. */
+  highest: number;
+}
+
 /** What a machine plays. The Rust documentation for `Sound` explains each field. */
 export interface SoundState {
   /** While false, nothing is collected. */

@@ -79,7 +79,7 @@
       Open a .prg file or .nes cartridge
       <input class="unseen" type="file" accept=".prg,.nes" onchange={openFile} />
     </label>
-    <p>Or drop one anywhere on the page. Files stay on your computer. There is no sound yet, and C64 programs that use sprites or bitmap graphics won't work fully.</p>
+    <p>Or drop one anywhere on the page. Files stay on your computer. C64 programs have no sound yet, and those that use sprites or bitmap graphics won't work fully.</p>
   </div>
 
   {#if machine.problem}<p class="problem" role="alert">{machine.problem}</p>{/if}
