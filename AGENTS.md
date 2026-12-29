@@ -18,16 +18,17 @@ to learn, so clarity matters more than speed.
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo build -p emu6502-cpu -p emu6502-machine -p emu6502-c64 -p emu6502-roms --target wasm32-unknown-unknown
+cargo build -p emu6502-cpu -p emu6502-machine -p emu6502-c64 -p emu6502-nes -p emu6502-roms --target wasm32-unknown-unknown
 OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@2.4.2 validate --all --strict
 ```
 
-If you changed `crates/cpu` or `crates/c64`, also run the full suites:
+If you changed `crates/cpu`, `crates/c64` or `crates/nes`, also run the full suites:
 
 ```sh
 ./scripts/fetch-test-suites.sh   # about 1 GB, once
 cargo test --release -p emu6502-cpu --test full_suites -- --ignored
 cargo test --release -p emu6502-c64 --test lorenz -- --ignored
+cargo test --release -p emu6502-nes --test suites -- --ignored
 ```
 
 If you changed `crates/wasm`, `web/ui`, or a library crate's public fields:

@@ -33,12 +33,13 @@ enum Direction {
 
 /// Run one case in `memory`, which is reused between cases because each one
 /// sets up every address it touches.
-pub fn check(case: &Case, memory: &mut [u8]) -> Result<(), String> {
+pub fn check(case: &Case, memory: &mut [u8], has_decimal: bool) -> Result<(), String> {
     let start = &case.initial;
     for &(address, value) in &start.ram {
         memory[address as usize] = value;
     }
     let mut cpu = Cpu::new();
+    cpu.has_decimal = has_decimal;
     cpu.jump_to(start.pc);
     (cpu.a, cpu.x, cpu.y, cpu.sp) = (start.a, start.x, start.y, start.s);
     cpu.flags = Flags::from_byte(start.p);

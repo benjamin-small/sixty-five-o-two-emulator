@@ -1,0 +1,423 @@
+//! The whole machine.
+
+use alloc::vec::Vec;
+
+use emu6502_machine::cpu::{Bus, BusCycle, Cpu, OtherAccess};
+use emu6502_machine::{Activity, Machine, Region, Screen};
+
+use crate::apu::Apu;
+use crate::cartridge::{Cartridge, Switch, Window};
+use crate::controller::Controller;
+use crate::palette::PALETTE;
+use crate::ppu::{Ppu, HEIGHT, WIDTH};
+
+/// How many clock cycles an American NES runs each second.
+pub const CYCLES_PER_SECOND: u64 = 1_789_773;
+
+/// How many dots the video chip has drawn in a cycle by the time the processor
+/// reads or writes. It draws the rest of the three after that.
+const DOTS_BEFORE: usize = 2;
+
+/// Copies memory while the processor is paused.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Copier {
+    /// The page of memory it is copying to the video chip's sprites.
+    pub page: Option<u8>,
+    /// How many bytes of it are done.
+    pub done: u16,
+    /// The byte it has read and not yet written.
+    pub byte: Option<u8>,
+    /// Whether it has the processor paused.
+    pub has_paused: bool,
+    /// How many cycles the sound chip has waited for a byte, which has to be at
+    /// least two.
+    pub sound_waited: u8,
+}
+
+/// Hardware a program has tried to use that isn't emulated yet. Set a field
+/// back to false to forget it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Unsupported {
+    /// It played a note or a recording.
+    pub sound: bool,
+}
+
+impl Unsupported {
+    /// The names of what was used, for showing to people.
+    pub fn names(&self) -> impl Iterator<Item = &'static str> {
+        self.sound.then_some("sound").into_iter()
+    }
+}
+
+/// An American NES with a cartridge in it.
+///
+/// Every part is a public field. Read or change any of them between ticks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Nes {
+    /// The processor. Its `irq`, `nmi` and `rdy` lines are set by the other
+    /// parts on every cycle.
+    pub cpu: Cpu,
+    /// The console's own memory: 2 KB, which shows four times.
+    pub ram: [u8; 0x800],
+    /// The video chip, at `$2000`.
+    pub ppu: Ppu,
+    /// The sound chip, at `$4000`.
+    pub apu: Apu,
+    /// Copies sprites, and reads recorded sound.
+    pub copier: Copier,
+    /// The first player's controller, at `$4016`.
+    pub controller1: Controller,
+    /// The second player's, at `$4017`.
+    pub controller2: Controller,
+    /// The cartridge.
+    pub cartridge: Cartridge,
+    /// The value last on the processor's bus, seen where nothing answers.
+    pub bus: u8,
+    /// Where the instruction in progress is, and its bank if there are several.
+    pub instruction: (u16, Option<u16>),
+    /// What the program has tried to use that isn't emulated.
+    pub unsupported: Unsupported,
+    /// What the processor has been touching.
+    pub activity: Activity,
+}
+
+impl Nes {
+    /// An NES that has just been switched on. Its first cycles reset the
+    /// processor, which then starts the program in the cartridge.
+    pub fn new(cartridge: Cartridge) -> Self {
+        Self {
+            cpu: Cpu {
+                has_decimal: false,
+                ..Cpu::new()
+            },
+            ram: [0; 0x800],
+            ppu: Ppu::default(),
+            apu: Apu::default(),
+            copier: Copier::default(),
+            controller1: Controller::default(),
+            controller2: Controller::default(),
+            cartridge,
+            bus: 0,
+            instruction: (0, None),
+            unsupported: Unsupported::default(),
+            activity: Activity::default(),
+        }
+    }
+
+    /// Switch it off and on again. Only what the cartridge's battery keeps is
+    /// still there, and what is held on the controllers.
+    pub fn switch_off_and_on(&mut self) {
+        let mut cartridge = self.cartridge.clone();
+        cartridge.switch_off();
+        let buttons = [self.controller1.buttons, self.controller2.buttons];
+        let (enabled, recent_limit) = (self.activity.enabled, self.activity.recent_limit);
+        *self = Self::new(cartridge);
+        [self.controller1.buttons, self.controller2.buttons] = buttons;
+        self.activity.enabled = enabled;
+        self.activity.recent_limit = recent_limit;
+    }
+
+    /// What the processor can see of the cartridge now, in address order.
+    pub fn program_windows(&self) -> Vec<Window> {
+        self.cartridge.program_windows()
+    }
+
+    /// What the video chip can see of the cartridge now, in address order.
+    pub fn picture_windows(&self) -> Vec<Window> {
+        self.cartridge.picture_windows()
+    }
+
+    fn read_at(&mut self, address: u16, cycle: u64) -> u8 {
+        let value = match address {
+            0x2000..=0x3FFF => self.ppu.read(&mut self.cartridge, address),
+            // The sound chip shares a chip with the processor, and answers it
+            // without using the wires outside.
+            0x4015 => return self.apu.read_status() | self.bus & 0x20,
+            0x4016 => self.bus & 0xE0 | self.controller1.read(cycle),
+            0x4017 => self.bus & 0xE0 | self.controller2.read(cycle),
+            _ => self.peek(address),
+        };
+        self.bus = value;
+        value
+    }
+
+    fn write_at(&mut self, address: u16, value: u8, cycle: u64) {
+        self.bus = value;
+        match address {
+            0x0000..=0x1FFF => self.ram[address as usize & 0x7FF] = value,
+            0x2000..=0x3FFF => self.ppu.write(&mut self.cartridge, address, value),
+            0x4014 => self.copier.page = Some(value),
+            0x4016 => {
+                self.controller1.set_looking(value & 1 != 0);
+                self.controller2.set_looking(value & 1 != 0);
+            }
+            0x4000..=0x4017 => {
+                self.unsupported.sound |= self.apu.plays(address, value);
+                self.apu.write(address, value);
+            }
+            0x4018..=0x5FFF => {}
+            0x6000..=0xFFFF => {
+                let (instruction, instruction_bank) = self.instruction;
+                for (from, window) in self.cartridge.write(address, value, cycle) {
+                    self.cartridge.remember(Switch {
+                        cycle,
+                        instruction,
+                        instruction_bank,
+                        address,
+                        value,
+                        from,
+                        window,
+                    });
+                }
+            }
+        }
+    }
+
+    /// Run the processor for a cycle.
+    fn tick_cpu(&mut self) -> BusCycle {
+        let sound_waits = self.apu.recording.wants_byte();
+        let copies = self.copier.page.is_some();
+        self.cpu.rdy = !(sound_waits || copies);
+        let is_reading = self.cpu.next_access().write.is_none();
+
+        let mut other = None;
+        if !self.cpu.rdy && is_reading {
+            if self.copier.has_paused {
+                other = self.copy(sound_waits);
+            }
+            self.copier.has_paused = true;
+            self.copier.sound_waited += sound_waits as u8;
+        }
+        if self.apu.recording.wants_byte() != sound_waits {
+            self.copier.sound_waited = 0;
+        }
+
+        // To the processor, the rest of the machine is its bus. Take it out
+        // for a moment so that both can be changed.
+        let mut cpu = core::mem::take(&mut self.cpu);
+        let cycle = cpu.cycles;
+        let mut done = if other.is_some() {
+            cpu.tick(&mut CutOff(self))
+        } else {
+            cpu.tick(&mut Wires { nes: self, cycle })
+        };
+        self.cpu = cpu;
+        done.other = other;
+        if self.cpu.rdy {
+            self.copier.has_paused = false;
+        }
+        done
+    }
+
+    /// Read or write a byte while the processor is paused, if it is time to.
+    fn copy(&mut self, sound_waits: bool) -> Option<OtherAccess> {
+        let cycle = self.cpu.cycles;
+        if self.apu.can_read {
+            if sound_waits && self.copier.sound_waited >= 2 {
+                let address = self.apu.recording.address;
+                let value = self.read_at(address, cycle);
+                self.apu.recording.take(value);
+                return Some(OtherAccess {
+                    address,
+                    value,
+                    is_write: false,
+                });
+            }
+            let address = (self.copier.page? as u16) << 8 | self.copier.done;
+            let value = self.read_at(address, cycle);
+            self.copier.byte = Some(value);
+            return Some(OtherAccess {
+                address,
+                value,
+                is_write: false,
+            });
+        }
+        let value = self.copier.byte.take()?;
+        self.write_at(0x2004, value, cycle);
+        self.copier.done += 1;
+        if self.copier.done == 256 {
+            (self.copier.page, self.copier.done) = (None, 0);
+        }
+        Some(OtherAccess {
+            address: 0x2004,
+            value,
+            is_write: true,
+        })
+    }
+}
+
+/// How the processor reaches everything else.
+struct Wires<'a> {
+    nes: &'a mut Nes,
+    cycle: u64,
+}
+
+impl Bus for Wires<'_> {
+    fn read(&mut self, address: u16) -> u8 {
+        self.nes.read_at(address, self.cycle)
+    }
+
+    fn write(&mut self, address: u16, value: u8) {
+        self.nes.write_at(address, value, self.cycle);
+    }
+}
+
+/// The same while something else is using the wires. The processor is paused, so
+/// it only reads, and nothing hears it.
+struct CutOff<'a>(&'a mut Nes);
+
+impl Bus for CutOff<'_> {
+    fn read(&mut self, address: u16) -> u8 {
+        self.0.peek(address)
+    }
+
+    fn write(&mut self, _: u16, _: u8) {}
+}
+
+impl Machine for Nes {
+    fn cpu(&self) -> &Cpu {
+        &self.cpu
+    }
+
+    fn cpu_mut(&mut self) -> &mut Cpu {
+        &mut self.cpu
+    }
+
+    /// The sound chip goes first, then the video chip's dots with the processor
+    /// between two of them. That order never changes, so the same start always
+    /// gives the same result.
+    fn tick(&mut self) -> BusCycle {
+        self.apu.tick();
+        for _ in 0..DOTS_BEFORE {
+            self.ppu.tick(&mut self.cartridge);
+        }
+        let done = self.tick_cpu();
+        if done.is_opcode_fetch {
+            self.instruction = (done.address, self.cartridge.bank_at(done.address));
+        }
+        for _ in DOTS_BEFORE..3 {
+            self.ppu.tick(&mut self.cartridge);
+        }
+        self.cpu.nmi = self.ppu.interrupting();
+        self.cpu.irq = self.apu.interrupting
+            || self.apu.recording.interrupting
+            || self.cartridge.interrupting();
+        self.cpu.look_at_interrupts();
+        self.activity.record(done);
+        done
+    }
+
+    /// Press the reset button. Memory, the picture and the cartridge stay as
+    /// they are.
+    fn reset(&mut self) {
+        self.cpu.reset();
+        self.ppu.reset();
+        self.apu.reset();
+        self.copier = Copier::default();
+        self.unsupported = Unsupported::default();
+    }
+
+    fn peek(&self, address: u16) -> u8 {
+        match address {
+            0x0000..=0x1FFF => self.ram[address as usize & 0x7FF],
+            0x2000..=0x3FFF => self.ppu.peek(&self.cartridge, address),
+            0x4015 => self.apu.peek_status() | self.bus & 0x20,
+            0x4016 => self.bus & 0xE0 | self.controller1.peek(),
+            0x4017 => self.bus & 0xE0 | self.controller2.peek(),
+            0x4000..=0x5FFF => self.bus,
+            0x6000..=0xFFFF => self.cartridge.peek(address).unwrap_or(self.bus),
+        }
+    }
+
+    /// Change a byte directly. In the cartridge this changes the program itself,
+    /// in the bank showing there now. For the video and sound chips it does what
+    /// a write would, except to `$2002`; to change more, use their fields.
+    fn poke(&mut self, address: u16, value: u8) {
+        match address {
+            0x0000..=0x1FFF => self.ram[address as usize & 0x7FF] = value,
+            0x2000..=0x3FFF => match address & 7 {
+                0 => self.ppu.control = value,
+                1 => self.ppu.mask = value,
+                2 => {
+                    self.ppu.vblank = value & 0x80 != 0;
+                    self.ppu.sprite_zero_hit = value & 0x40 != 0;
+                    self.ppu.sprite_overflow = value & 0x20 != 0;
+                }
+                3 => self.ppu.sprite_address = value,
+                4 => self.ppu.sprites[self.ppu.sprite_address as usize] = value,
+                7 => {
+                    let at = self.ppu.address;
+                    self.ppu.poke_memory(&mut self.cartridge, at, value);
+                }
+                _ => {}
+            },
+            0x4000..=0x400F => {
+                let from_start = address as usize - 0x4000;
+                self.apu.voices[from_start / 4].registers[from_start % 4] = value;
+            }
+            0x4010..=0x4013 => self.apu.recording.registers[address as usize - 0x4010] = value,
+            0x4017 => self.apu.frame_control = value,
+            0x4014..=0x5FFF => {}
+            0x6000..=0xFFFF => {
+                self.cartridge.poke(address, value);
+            }
+        }
+    }
+
+    fn bus_read(&mut self, address: u16) -> u8 {
+        self.read_at(address, self.cpu.cycles)
+    }
+
+    fn bus_write(&mut self, address: u16, value: u8) {
+        self.write_at(address, value, self.cpu.cycles);
+    }
+
+    fn bank_at(&self, address: u16) -> Option<u16> {
+        self.cartridge.bank_at(address)
+    }
+
+    /// The chips can, and so can anything in the cartridge that may be switched.
+    /// Memory shows in four places, so a write to one changes the others.
+    fn can_change_by_itself(&self, address: u16) -> bool {
+        address >= 0x0800
+    }
+
+    /// The video and sound chips show something else than what was written.
+    fn shows_writes(&self, address: u16) -> bool {
+        !(0x2000..0x6000).contains(&address)
+    }
+
+    /// Reading what is finished or asking to interrupt clears it, and the
+    /// controllers and the video chip's memory go on to the next.
+    fn read_changes(&self, read: u16, shown: u16) -> bool {
+        let register = |address: u16| match address {
+            0x2000..=0x3FFF => 0x2000 | address & 7,
+            _ => address,
+        };
+        matches!(register(read), 0x2002 | 0x2007 | 0x4015..=0x4017)
+            && register(read) == register(shown)
+    }
+
+    fn regions(&self) -> &[Region] {
+        crate::regions::regions(&self.cartridge)
+    }
+
+    fn activity(&self) -> &Activity {
+        &self.activity
+    }
+
+    fn activity_mut(&mut self) -> &mut Activity {
+        &mut self.activity
+    }
+
+    fn screen(&self) -> Option<Screen<'_>> {
+        Some(Screen {
+            width: WIDTH,
+            height: HEIGHT,
+            pixels: &self.ppu.picture[..],
+            palette: &PALETTE,
+            tints: &self.ppu.tints,
+            frame: self.ppu.frame,
+        })
+    }
+}

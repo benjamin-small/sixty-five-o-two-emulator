@@ -23,6 +23,16 @@ fn suites() -> PathBuf {
 #[test]
 #[ignore = "needs scripts/fetch-test-suites.sh"]
 fn all_2_560_000_cases_match_the_real_chip_on_every_cycle() {
+    check_all("singlestep-6502", true);
+}
+
+#[test]
+#[ignore = "needs scripts/fetch-test-suites.sh"]
+fn all_2_560_000_cases_match_the_chip_in_the_nes() {
+    check_all("singlestep-nes", false);
+}
+
+fn check_all(folder: &str, has_decimal: bool) {
     let next = AtomicU32::new(0);
     let cases_run = AtomicUsize::new(0);
     let failures = Mutex::new(Vec::new());
@@ -37,13 +47,13 @@ fn all_2_560_000_cases_match_the_real_chip_on_every_cycle() {
                     if opcode > 0xFF {
                         break;
                     }
-                    let path = suites().join(format!("singlestep-6502/{opcode:02x}.json"));
+                    let path = suites().join(format!("{folder}/{opcode:02x}.json"));
                     let bytes = std::fs::read(&path)
                         .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
                     let cases: Vec<common::Case> = serde_json::from_slice(&bytes).unwrap();
                     let errors: Vec<String> = cases
                         .iter()
-                        .filter_map(|case| common::check(case, &mut memory).err())
+                        .filter_map(|case| common::check(case, &mut memory, has_decimal).err())
                         .collect();
                     cases_run.fetch_add(cases.len(), Ordering::Relaxed);
                     if let Some(first) = errors.first() {

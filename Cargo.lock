@@ -217,6 +217,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "emu6502-nes"
+version = "0.1.0"
+dependencies = [
+ "emu6502-machine",
+]
+
+[[package]]
 name = "emu6502-roms"
 version = "0.1.0"
 dependencies = [

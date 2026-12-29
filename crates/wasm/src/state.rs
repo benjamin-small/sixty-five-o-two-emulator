@@ -5,7 +5,9 @@
 //! object back into a struct needs every field, so adding one to the library
 //! stops this from compiling until it is added here too.
 
-use emu6502_c64::machine::cpu::{BusCycle, Cpu, Current, Flags, Interrupt, Opcode, Stage};
+use emu6502_c64::machine::cpu::{
+    BusCycle, Cpu, Current, Flags, Interrupt, Opcode, OtherAccess, Stage,
+};
 use emu6502_c64::machine::Activity;
 use emu6502_c64::{
     Cell, Cia, Clock, Joystick, Key, Keyboard, ProcessorPort, Roms, Sid, Time, Timer, Unsupported,
@@ -166,6 +168,7 @@ struct CpuState {
     nmi_previous: bool,
     interrupt_due: bool,
     interrupt_due_at_branch: bool,
+    has_decimal: bool,
     cycles: u64,
 }
 
@@ -276,6 +279,14 @@ mod opcode {
     }
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "OtherAccess")]
+struct OtherState {
+    address: u16,
+    value: u8,
+    is_write: bool,
+}
+
 /// One clock cycle, with a plain description of what it was for.
 #[derive(Serialize, Deserialize)]
 pub struct CycleState {
@@ -287,6 +298,8 @@ pub struct CycleState {
     stage: Stage,
     stalled: bool,
     is_opcode_fetch: bool,
+    #[serde(with = "other")]
+    other: Option<OtherAccess>,
     #[serde(skip_deserializing)]
     purpose: &'static str,
 }
@@ -301,6 +314,7 @@ impl From<&BusCycle> for CycleState {
             stage,
             stalled,
             is_opcode_fetch,
+            other,
         } = *cycle;
         Self {
             cycle,
@@ -310,6 +324,7 @@ impl From<&BusCycle> for CycleState {
             stage,
             stalled,
             is_opcode_fetch,
+            other,
             purpose: stage.describe(),
         }
     }
@@ -325,6 +340,7 @@ impl From<CycleState> for BusCycle {
             stage: state.stage,
             stalled: state.stalled,
             is_opcode_fetch: state.is_opcode_fetch,
+            other: state.other,
         }
     }
 }
@@ -624,6 +640,7 @@ macro_rules! optional {
 }
 
 optional!(servicing, Interrupt, "InterruptName");
+optional!(other, OtherAccess, "OtherState");
 optional!(frozen, Time, "TimeState");
 
 /// The two characters waiting to be drawn.

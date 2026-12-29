@@ -36,6 +36,9 @@ pub struct Breakpoint {
     pub last: u16,
     /// What has to happen there.
     pub when: When,
+    /// The bank that has to be showing there, for machines that can switch
+    /// others in. `None` for any.
+    pub bank: Option<u16>,
     /// What else has to be true at that moment, if anything.
     pub condition: Option<Condition>,
     /// While false, it does nothing.
@@ -51,6 +54,7 @@ impl Breakpoint {
             first: address,
             last: address,
             when,
+            bank: None,
             condition: None,
             enabled: true,
             hits: 0,
@@ -64,7 +68,8 @@ impl Breakpoint {
 
     /// Whether another is for the same thing at the same place.
     fn is_same_place(&self, other: &Self) -> bool {
-        (self.first, self.last, self.when) == (other.first, other.last, other.when)
+        (self.first, self.last, self.when, self.bank)
+            == (other.first, other.last, other.when, other.bank)
     }
 }
 
@@ -645,10 +650,13 @@ impl Debugger {
             return None;
         }
         for (breakpoint, it) in self.breakpoints.iter_mut().enumerate() {
-            let touched = self
-                .touches
-                .iter()
-                .find(|(when, touch, _)| *when == it.when && it.contains(touch.address));
+            let in_bank = |address| {
+                it.bank
+                    .is_none_or(|bank| machine.bank_at(address) == Some(bank))
+            };
+            let touched = self.touches.iter().find(|(when, touch, _)| {
+                *when == it.when && it.contains(touch.address) && in_bank(touch.address)
+            });
             let pause = match (touched, next) {
                 (Some(&(_, touch, by_processor)), _) => Pause::Touched {
                     breakpoint,
@@ -659,7 +667,9 @@ impl Debugger {
                         None => Cause::Instruction(self.doing.at),
                     },
                 },
-                (None, Some(address)) if it.when == When::Run && it.contains(address) => {
+                (None, Some(address))
+                    if it.when == When::Run && it.contains(address) && in_bank(address) =>
+                {
                     Pause::Reached {
                         breakpoint,
                         address,

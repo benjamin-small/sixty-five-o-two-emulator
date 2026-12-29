@@ -51,8 +51,24 @@ pub struct Screen<'a> {
     /// The red, green and blue of each color number. Apps are free to use
     /// other colors instead.
     pub palette: &'a [[u8; 3]],
+    /// For machines that can tint a whole row: which 64 colors of the palette
+    /// each row uses, counting from 0. Otherwise empty.
+    pub tints: &'a [u8],
     /// How many frames have been finished.
     pub frame: u64,
+}
+
+impl<'a> Screen<'a> {
+    /// The red, green and blue of each pixel, row by row from the top left.
+    pub fn colors(self) -> impl Iterator<Item = [u8; 3]> + 'a {
+        let rows = self.pixels.chunks(self.width.max(1)).enumerate();
+        rows.flat_map(move |(row, pixels)| {
+            let first = self.tints.get(row).map_or(0, |&tint| tint as usize * 64);
+            pixels
+                .iter()
+                .map(move |&pixel| self.palette[first + pixel as usize])
+        })
+    }
 }
 
 /// A program that would run past the end of memory.
@@ -135,6 +151,13 @@ pub trait Machine {
     fn read_changes(&self, read: u16, shown: u16) -> bool {
         let _ = (read, shown);
         false
+    }
+
+    /// Which bank of the program an address shows, for machines that can switch
+    /// others in. `None` where there is only ever one thing.
+    fn bank_at(&self, address: u16) -> Option<u16> {
+        let _ = address;
+        None
     }
 
     /// The machine's memory areas, in address order.

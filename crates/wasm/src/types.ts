@@ -25,6 +25,8 @@ export interface Breakpoint {
    * the byte, written to it or changed it.
    */
   when: "run" | "read" | "written" | "changed";
+  /** The bank that has to be showing there, on an NES. Null for any. */
+  bank: number | null;
   /** What else has to be true at that moment. */
   condition: Condition | null;
   /** While false, it does nothing. */
@@ -122,6 +124,8 @@ export interface CpuState {
   nmi_previous: boolean;
   interrupt_due: boolean;
   interrupt_due_at_branch: boolean;
+  /** Whether it can add in decimal. The NES's processor can't. */
+  has_decimal: boolean;
   /** Clock cycles since the processor was created. */
   cycles: number;
 }
@@ -137,7 +141,14 @@ export interface FlagsState {
 
 /** The processor's scratch values. */
 export interface CurrentState {
-  /** What the next cycle will do. */
+  /** A read or write made by a chip other than the processor. */
+export interface OtherAccess {
+  address: number;
+  value: number;
+  is_write: boolean;
+}
+
+/** What the next cycle will do. */
   stage: StageName;
   opcode: OpcodeState;
   /** How many of the instruction's cycles have finished. */
@@ -178,6 +189,8 @@ export interface BusCycle {
   /** True if the processor was paused, so the cycle did nothing. */
   stalled: boolean;
   is_opcode_fetch: boolean;
+  /** What another chip did on the bus instead, while the processor was paused. */
+  other: OtherAccess | null;
   /** What the cycle was for, in plain words. */
   purpose: string;
 }

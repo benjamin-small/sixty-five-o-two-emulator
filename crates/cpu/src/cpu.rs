@@ -212,6 +212,10 @@ pub struct Cpu {
     /// because they don't look again if they stay on the same page.
     pub interrupt_due_at_branch: bool,
 
+    /// Whether this processor can add and subtract in decimal. The NES's can't:
+    /// its maker left that part out, though the decimal flag is still there.
+    pub has_decimal: bool,
+
     /// Clock cycles since the processor was created.
     pub cycles: u64,
 }
@@ -242,6 +246,7 @@ impl Cpu {
             nmi_previous: false,
             interrupt_due: false,
             interrupt_due_at_branch: false,
+            has_decimal: true,
             cycles: 0,
         };
         cpu.reset();
@@ -377,19 +382,27 @@ impl Cpu {
             stage: self.current.stage,
             stalled,
             is_opcode_fetch: !stalled && self.next_instruction().is_some(),
+            other: None,
         };
         self.cycles += 1;
-
-        if self.nmi && !self.nmi_previous {
-            self.nmi_pending = true;
-        }
-        self.nmi_previous = self.nmi;
 
         if !stalled {
             self.finish_stage(value);
         }
-        self.interrupt_due = self.nmi_pending || (self.irq && !self.flags.interrupt_disable);
+        self.look_at_interrupts();
         done
+    }
+
+    /// Look at the interrupt lines, which happens at the end of every cycle.
+    /// [`tick`](Self::tick) does this for you. A machine whose chips can still
+    /// change the lines after the processor's access, in the same cycle, should
+    /// set them and call this again.
+    pub fn look_at_interrupts(&mut self) {
+        if self.nmi && !self.nmi_previous {
+            self.nmi_pending = true;
+        }
+        self.nmi_previous = self.nmi;
+        self.interrupt_due = self.nmi_pending || (self.irq && !self.flags.interrupt_disable);
     }
 
     /// Use the value from the bus and choose the next stage.
@@ -570,12 +583,12 @@ impl Cpu {
                 if mnemonic == Mnemonic::JSR {
                     Some(Stage::AddressHigh)
                 } else {
-                    self.current.pointer = self.choose_vector();
                     Some(Stage::PushStatus)
                 }
             }
             Stage::PushStatus => {
                 self.sp = self.sp.wrapping_sub(1);
+                self.current.pointer = self.choose_vector();
                 Some(Stage::VectorLow)
             }
             Stage::PullStatus => {

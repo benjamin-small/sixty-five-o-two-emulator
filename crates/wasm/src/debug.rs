@@ -88,6 +88,9 @@ impl Machine for Filmed {
     fn read_changes(&self, read: u16, shown: u16) -> bool {
         self.c64.read_changes(read, shown)
     }
+    fn bank_at(&self, address: u16) -> Option<u16> {
+        self.c64.bank_at(address)
+    }
     fn regions(&self) -> &[Region] {
         self.c64.regions()
     }
@@ -217,6 +220,7 @@ struct BreakpointState {
     last: u16,
     #[serde(with = "WhenName")]
     when: When,
+    bank: Option<u16>,
     #[serde(skip_deserializing)]
     condition: Option<ConditionState>,
     enabled: bool,
@@ -230,6 +234,7 @@ pub fn breakpoints_to_js(breakpoints: &[Breakpoint]) -> JsValue {
             first: it.first,
             last: it.last,
             when: it.when,
+            bank: it.bank,
             condition: it.condition.map(ConditionState::from),
             enabled: it.enabled,
             hits: it.hits,
@@ -261,6 +266,7 @@ fn breakpoint_from_js(item: &JsValue) -> Result<Breakpoint, String> {
         "first",
         "last",
         "when",
+        "bank",
         "condition",
         "enabled",
         "hits",
@@ -287,6 +293,12 @@ fn breakpoint_from_js(item: &JsValue) -> Result<Breakpoint, String> {
             .map_err(|_| "\"when\" should be run, read, written or changed")?,
         None => usual.when,
     };
+    let bank = match part("bank").filter(|value| !value.is_null()) {
+        Some(value) => {
+            Some(serde_wasm_bindgen::from_value(value).map_err(|_| "\"bank\" should be a number")?)
+        }
+        None => usual.bank,
+    };
     let enabled = match part("enabled") {
         Some(value) => value
             .as_bool()
@@ -302,6 +314,7 @@ fn breakpoint_from_js(item: &JsValue) -> Result<Breakpoint, String> {
         first,
         last,
         when,
+        bank,
         condition: condition_from_js(part("condition").unwrap_or(JsValue::NULL))?,
         enabled,
         hits,
