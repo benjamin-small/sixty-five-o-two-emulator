@@ -4,7 +4,7 @@
   "license": "MIT",
   "version": "0.1.0",
   "type": "module",
-  "packageManager": "pnpm@12.6.0",
+  "packageManager": "pnpm@12.10.1",
   "scripts": {
     "api": "wasm-pack build ../../crates/wasm --target web",
     "dev": "vite",

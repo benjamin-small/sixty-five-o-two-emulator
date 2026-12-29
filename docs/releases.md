@@ -1,11 +1,75 @@
 # Releases
 
-The project uses semantic versioning. Nothing has been released yet; the first
-public beta follows milestone 4 in [ROADMAP.md](ROADMAP.md).
-
-Before 1.0, a minor version may change the library's interface. Release notes
-say what changed for someone using the project, and how to upgrade when
-something breaks.
+The project uses semantic versioning. Before 1.0, a minor version may change
+the library's interface. Release notes say what changed for someone using the
+project, and how to upgrade when something breaks.
 
 Before a release, run the validation commands in `CONTRIBUTING.md` from a clean
 checkout, including the full CPU test suite.
+
+A release is a tag, such as `v0.1.0`, and its notes on GitHub. The crates are
+not on crates.io, so people install from the tag.
+
+## 0.1.0, the public beta (draft, not released yet)
+
+A 6502 processor and a small Commodore 64 that you can see inside, change while
+they run, and step through one clock cycle at a time, forwards or backwards.
+
+[Open the page](https://benjamin-small.github.io/sixty-five-o-two-emulator/) and
+a game is already running. There is nothing to install.
+
+### What you can do
+
+- **Play.** Turnip Patrol, where a mole defends its turnips from aliens, and
+  Pellet Eater, a maze game about a hamster and three owls. Both are our own, and
+  their [source](../roms) is there to read.
+- **Write programs** in [BASIC](basic.md), adapted from the one Microsoft
+  wrote for the 6502.
+- **Load your own** `.prg` program. Files stay on your computer.
+- **Look inside.** Split and Inside show the registers, code, memory, video chip
+  and timers as they work. Pause and click any value to change it.
+- **Find bugs.** Breakpoints on code or memory, with conditions; steps into,
+  over and out of routines, and backwards; all 64 KB of memory as code or data;
+  and the games' variables by name. [The guide](debugging.md) follows one bug from
+  start to finish.
+- **Use it without the page:** as [a command line tool](cli.md), a Rust library
+  with no dependencies, or [from JavaScript](../crates/wasm/README.md).
+
+### How closely it copies the real thing
+
+The processor matches the public tests for the real chip on every clock cycle of
+2,560,000 cases, undocumented instructions included. The C64's timers and memory
+banking pass all 24 programs we use from Wolfgang Lorenz's suite, and our test
+pictures match those the VICE emulator draws. [Testing](testing.md) has the details.
+
+### What doesn't work yet
+
+- **No sprites, bitmap graphics or sound**, so most C64 games you load will look
+  wrong or get stuck. The page says so when a program needs them.
+- **European timing only** (PAL). Programs written for American machines may run
+  at the wrong speed.
+- **No disks or tapes**, so nothing is saved. A BASIC program is gone when you
+  close the page.
+- **A joystick in port 1** can act as keys in Pellet Eater, as the two share
+  wires. The page only uses port 2.
+- **Phones are only tested in simulation**, not on a real one.
+
+### Installing the command line tool
+
+It needs [Rust](https://rustup.rs) 1.87 or newer:
+
+```sh
+cargo install --locked --git https://github.com/benjamin-small/sixty-five-o-two-emulator --tag v0.1.0 emu6502-cli
+```
+
+To use the library, add it to your `Cargo.toml`:
+
+```toml
+emu6502-machine = { git = "https://github.com/benjamin-small/sixty-five-o-two-emulator", tag = "v0.1.0" }
+```
+
+### What may change
+
+The library's and the JavaScript interface's names may still change before 1.0,
+and so may the form of `--json` output. Tell us what gets in your way by
+[opening an issue](https://github.com/benjamin-small/sixty-five-o-two-emulator/issues).
