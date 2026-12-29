@@ -118,7 +118,7 @@
 
 <style>
   section {
-    width: min(100%, 63rem);
+    width: min(100%, 65rem);
   }
 
   .frame {
@@ -144,7 +144,7 @@
   }
 
   /* With a button for sound, they do sooner. */
-  @media (max-width: 63rem) {
+  @media (max-width: 68rem) {
     .sound .frame {
       --above: 13rem;
     }
