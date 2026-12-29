@@ -54,7 +54,7 @@ test("pauses, and a single cycle says what it did", async ({ page }) => {
   await expect(shown).toContainText(hex(last.address, 4));
   await expect(shown).toContainText(hex(last.value, 2));
   await expect(shown).toContainText(last.is_write ? "wrote" : "read");
-  await expect(shown).toContainText(last.stalled ? "waiting for the video chip" : last.purpose);
+  await expect(shown).toContainText(last.stalled ? "waiting" : last.purpose);
 
   await page.getByRole("button", { name: "Resume" }).click();
   await expect.poll(() => cycles(page)).toBeGreaterThan(before + 1000);

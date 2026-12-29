@@ -4,10 +4,17 @@ export type PanelName =
   | "screen" | "processor" | "ribbon" | "controls"
   | "code" | "trail" | "breakpoints" | "variables" | "routines"
   | "map" | "bytes" | "bus" | "stack" | "chips"
-  | "cartridge" | "tiles";
+  | "cartridge" | "tiles"
+  | "sprites" | "line";
 
 /** Panels about something that only one of the computers has. */
-const ONLY_ON: Partial<Record<PanelName, ComputerName>> = { cartridge: "nes", tiles: "nes" };
+const ONLY_ON: Partial<Record<PanelName, ComputerName>> = {
+  cartridge: "nes", tiles: "nes",
+  sprites: "c64", line: "c64",
+};
+
+/** Those that come first in their card, with more room. Many C64 programs have no sprites, so there Memory does. */
+const LEADING: PanelName[] = ["cartridge", "tiles"];
 
 /** What a panel's tab says, for those that can be in one. */
 export const TABS: Partial<Record<PanelName, string>> = {
@@ -21,6 +28,8 @@ export const TABS: Partial<Record<PanelName, string>> = {
   chips: "Chips",
   cartridge: "Cartridge",
   tiles: "Tiles",
+  sprites: "Sprites",
+  line: "Line",
 };
 
 /** One box on the page, holding one or more panels. */
@@ -49,7 +58,7 @@ const MORE_ROOM = 2;
 export function viewOn(id: ViewId, computer: ComputerName): View {
   const { columns, ...view } = VIEWS[id];
   const fits = (panel: PanelName) => (ONLY_ON[panel] ?? computer) === computer;
-  const own = (panel: PanelName) => panel in ONLY_ON;
+  const leads = (panel: PanelName) => LEADING.includes(panel);
   return {
     ...view,
     columns: columns.map(({ cards, ...column }) => ({
@@ -57,9 +66,9 @@ export function viewOn(id: ViewId, computer: ComputerName): View {
       cards: cards
         .map((card) => {
           const panels = card.panels.filter(fits);
-          if (!panels.some(own)) return { ...card, panels };
-          // Its own come first, with more room, as they are what makes it different.
-          panels.sort((one, other) => Number(own(other)) - Number(own(one)));
+          if (!panels.some(leads)) return { ...card, panels };
+          // They are what makes it different.
+          panels.sort((one, other) => Number(leads(other)) - Number(leads(one)));
           return { ...card, panels, grow: (card.grow ?? 0) + MORE_ROOM };
         })
         .filter(({ panels }) => panels.length > 0),
@@ -98,7 +107,7 @@ export const VIEWS: Record<ViewId, View> = {
   split: {
     name: "Split",
     columns: [
-      { width: 1, cards: [{ panels: ["screen"], grow: 5 }, { panels: ["bytes", "map", "cartridge", "tiles"], tabs: true, grow: 3 }] },
+      { width: 1, cards: [{ panels: ["screen"], grow: 5 }, { panels: ["bytes", "map", "sprites", "cartridge", "tiles"], tabs: true, grow: 3 }] },
       {
         width: 1,
         cards: [
@@ -123,7 +132,7 @@ export const VIEWS: Record<ViewId, View> = {
         cards: [
           { panels: ["screen"], grow: 3 },
           { panels: ["variables"], grow: 4 },
-          { panels: ["bytes", "map", "bus", "stack", "chips", "routines", "cartridge", "tiles"], tabs: true, grow: 4 },
+          { panels: ["bytes", "map", "sprites", "line", "bus", "stack", "chips", "routines", "cartridge", "tiles"], tabs: true, grow: 4 },
         ],
       },
     ],

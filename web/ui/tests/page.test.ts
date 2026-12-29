@@ -1,3 +1,4 @@
+import { programs } from "emu6502-wasm";
 import { beforeEach, expect, test } from "vitest";
 import { Machine } from "../src/lib/machine.svelte";
 import { Page } from "../src/lib/page.svelte";
@@ -100,4 +101,11 @@ test("a tab that another view doesn't have leaves its first one open", () => {
   page.openTab(holds("inside"), "chips");
   expect(page.tab(holds("inside"))).toBe("chips");
   expect(page.tab(holds("split"))).toBe("bytes");
+});
+
+test("the chosen sprite is forgotten with its program", () => {
+  page.sprite = 3;
+  machine.start(programs().find(({ id }) => id === "pellet-eater")!);
+  page.keepUp();
+  expect(page.sprite).toBe(null);
 });

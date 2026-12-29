@@ -1,7 +1,8 @@
-import { type ApuState, type CiaState, type ControllerState, Nes, type PpuState, type TimerState, type VicState } from "emu6502-wasm";
+import { type ApuState, type CiaState, type ControllerState, Nes, type PpuState, type SpriteShown, type TimerState, type VicState } from "emu6502-wasm";
 import { describeBoard, SCREENS } from "./cartridge";
 import type { Computer } from "./computers";
 import { hex2, hex4 } from "./hex";
+import { summarize } from "./video";
 
 /** Something a chip is doing, in words. */
 export interface Fact {
@@ -16,7 +17,8 @@ export interface Chip {
   facts: Fact[];
 }
 
-const COLORS = [
+/** What people call the C64's colors. */
+export const COLORS = [
   "Black", "White", "Red", "Cyan", "Purple", "Green", "Blue", "Yellow",
   "Orange", "Brown", "Light red", "Dark gray", "Medium gray", "Light green", "Light blue", "Light gray",
 ];
@@ -35,20 +37,21 @@ export function describeChips(computer: Computer): Chip[] {
     ];
   }
   return [
-    { name: "Video chip", facts: describeVic(computer.vic, bankOf(computer.cia2)) },
+    { name: "Video chip", facts: describeVic(computer.vic, bankOf(computer.cia2), computer.spritesInPicture()) },
     { name: "Timer chip 1: keyboard, joysticks and IRQ", facts: describeCia(computer.cia1, computer.cyclesPerSecond) },
     { name: "Timer chip 2: serial port and NMI", facts: describeCia(computer.cia2, computer.cyclesPerSecond) },
   ];
 }
 
 /** The 16K that the video chip sees. Two pins of the second timer chip say. */
-function bankOf({ port_a, direction_a }: CiaState): number {
+export function bankOf({ port_a, direction_a }: CiaState): number {
   // A pin that isn't an output is pulled high.
   const pins = (port_a | ~direction_a) & 3;
   return (3 - pins) * 0x4000;
 }
 
-function describeVic({ registers, line, cycle, interrupts }: VicState, bank: number): Fact[] {
+function describeVic(vic: VicState, bank: number, shown: SpriteShown[]): Fact[] {
+  const { registers, line, cycle, interrupts } = vic;
   const [control, matched, across, places] = [registers[0x11], registers[0x12], registers[0x16], registers[0x18]];
   const color = (register: number) => {
     const color = registers[register] & 0x0f;
@@ -58,10 +61,16 @@ function describeVic({ registers, line, cycle, interrupts }: VicState, bank: num
   const allowed = (registers[0x1a] & 1) !== 0;
   const screen = bank + (places >> 4) * 0x0400;
   const shapes = bank + ((places >> 1) & 7) * 0x0800;
+  const dots = bank + ((places >> 3) & 1) * 0x2000;
+  const reads =
+    control & 0x20
+      ? `Dots from ${hex4(dots)}, their colors from ${hex4(screen)}${across & 0x10 ? " and color memory" : ""}`
+      : `Characters from ${hex4(screen)}, their shapes from ${hex4(shapes)}`;
   const facts: Fact[] = [
     { name: "Drawing", text: `Line ${line} of ${LINES}, cycle ${cycle} of ${CYCLES}` },
     { name: "Shows", text: describeMode(control, across) },
-    { name: "Reads", text: `Characters from ${hex4(screen)}, their shapes from ${hex4(shapes)}` },
+    { name: "Reads", text: reads },
+    { name: "Sprites", text: summarize(vic, shown) },
     { name: "Border", ...color(0x20) },
     { name: "Background", ...color(0x21) },
     {

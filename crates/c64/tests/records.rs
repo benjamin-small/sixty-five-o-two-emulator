@@ -262,9 +262,18 @@ fn the_list_for_the_picture_being_drawn_grows_as_sprites_start() {
     // Below the beam is still the last picture, with sprite 1 where it was.
     let there: Vec<SpriteShown> = c64.vic.sprites_in_picture().copied().collect();
     assert_eq!(places(&there), [(0, 100, 90), (1, 100, 150)]);
-    run_to(&mut c64, 160, 20);
+    // On the last cycle the picture is whole, and the next one hasn't begun.
+    c64.run_frame(|_| false);
+    assert!(c64.vic.sprites_shown.is_empty());
     let there: Vec<SpriteShown> = c64.vic.sprites_in_picture().copied().collect();
     assert_eq!(places(&there), [(0, 100, 90), (1, 180, 150)]);
+    c64.tick();
+    assert_eq!(c64.vic.sprites_in_picture().count(), 2);
+
+    place(&mut c64, 0, 110, 90);
+    run_to(&mut c64, 120, 20);
+    let there: Vec<SpriteShown> = c64.vic.sprites_in_picture().copied().collect();
+    assert_eq!(places(&there), [(0, 110, 90), (1, 180, 150)]);
 }
 
 #[test]

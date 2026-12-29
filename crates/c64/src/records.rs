@@ -5,7 +5,7 @@ use alloc::format;
 use alloc::string::String;
 
 use crate::sprites::Sprite;
-use crate::vic::{Vic, VideoMemory, FIRST_VISIBLE_LINE, HEIGHT};
+use crate::vic::{Vic, VideoMemory, CYCLES_PER_LINE, FIRST_VISIBLE_LINE, HEIGHT, LINES};
 
 /// Why the video chip read a byte.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -142,8 +142,12 @@ impl Vic {
     /// Every time a sprite was shown in [`picture`](Self::picture) as it is now.
     /// Above the beam that is this frame, and below it still the one before.
     pub fn sprites_in_picture(&self) -> impl Iterator<Item = &SpriteShown> {
-        let still_there = |shown: &&SpriteShown| {
-            shown.line > self.line || shown.line == self.line && self.cycle < Self::FIRST_START
+        // The last cycle finishes the picture, and nothing of the next one is there.
+        let is_whole = self.line == LINES - 1 && self.cycle == CYCLES_PER_LINE;
+        let still_there = move |shown: &&SpriteShown| {
+            is_whole
+                || shown.line > self.line
+                || shown.line == self.line && self.cycle < Self::FIRST_START
         };
         let before = self.last_sprites_shown.iter().filter(still_there);
         self.sprites_shown.iter().chain(before)

@@ -681,6 +681,15 @@ export class Machine {
     this.pause();
   }
 
+  /** Change one of the registers of the C64's video chip, even if the processor can't reach it just now. */
+  setVideoRegister(register: number, value: number): void {
+    const { registers } = this.c64.vic;
+    registers[register] = value;
+    this.c64.change({ vic: { registers } });
+    this.#showChange();
+    this.pause();
+  }
+
   /** Run for the time since the last call, then update what is shown. */
   refresh(now: number): void {
     const started = this.#time();
