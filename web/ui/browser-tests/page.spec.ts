@@ -79,17 +79,72 @@ test("slowed down, the beam shows and time crawls", async ({ page }) => {
   await expect(page.locator(".beam")).toBeVisible();
 });
 
-test("runs someone's own program and says what is missing", async ({ page }) => {
+test("runs someone's own program and says that its sound is missing", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: /Choose what runs/ }).click();
   await page
     .getByLabel("Open a .prg file")
-    .setInputFiles(prg("bird.prg", 0x00, 0xc0, 0xa9, 0x01, 0x8d, 0x15, 0xd0, 0x4c, 0x05, 0xc0));
+    // LDA #$11, STA $D404: a note
+    .setInputFiles(prg("bird.prg", 0x00, 0xc0, 0xa9, 0x11, 0x8d, 0x04, 0xd4, 0x4c, 0x05, 0xc0));
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(page.getByRole("application")).toBeFocused();
-  await expect(page.getByRole("status").filter({ hasText: "bird.prg uses sprites" })).toBeVisible();
+  await expect(
+    page.getByText("bird.prg plays sound, which this C64 can't do yet. You won't hear it, but the rest should work."),
+  ).toBeVisible();
   const before = await cycles(page);
   await expect.poll(() => cycles(page)).toBeGreaterThan(before);
+});
+
+test("shows a program's sprite, and has nothing to warn about", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: /Choose what runs/ }).click();
+  // LDA #$FF, LDX #$3E, STA $2FC0,X, DEX, BPL to there, LDX #$BF, STX $07F8, LDX #$64,
+  // STX $D000, STX $D001, LDX #1, STX $D027, STX $D015: a solid white block.
+  await page
+    .getByLabel("Open a .prg file")
+    .setInputFiles(
+      prg(
+        "block.prg", 0x00, 0xc0, 0xa9, 0xff, 0xa2, 0x3e, 0x9d, 0xc0, 0x2f, 0xca, 0x10, 0xfa,
+        0xa2, 0xbf, 0x8e, 0xf8, 0x07, 0xa2, 0x64, 0x8e, 0x00, 0xd0, 0x8e, 0x01, 0xd0,
+        0xa2, 0x01, 0x8e, 0x27, 0xd0, 0x8e, 0x15, 0xd0, 0x4c, 0x1f, 0xc0,
+      ),
+    );
+  await expect(page.getByRole("dialog")).toBeHidden();
+  // The sprite is at 100, 100, which is 108 across the picture and 85 down.
+  const dot = (x: number) =>
+    page
+      .locator("canvas")
+      .first()
+      .evaluate((canvas: HTMLCanvasElement, x) => [...canvas.getContext("2d")!.getImageData(x, 90, 1, 1).data.slice(0, 3)], x);
+  await expect.poll(() => dot(110)).toEqual([255, 255, 255]);
+  expect(await dot(104)).not.toEqual([255, 255, 255]);
+  expect(await page.evaluate(() => window.c64.missingHardware())).toEqual([]);
+  await expect(page.getByText("can't do yet")).toBeHidden();
+});
+
+test("shows a program's bitmap, and has nothing to warn about", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: /Choose what runs/ }).click();
+  // LDA #$3B, STA $D011, LDA #$18, STA $D018, LDA #$FF, STA $2000, LDA #$21, STA $0400:
+  // a bitmap with 8 dots in its corner, and those in red.
+  await page
+    .getByLabel("Open a .prg file")
+    .setInputFiles(
+      prg(
+        "dots.prg", 0x00, 0xc0, 0xa9, 0x3b, 0x8d, 0x11, 0xd0, 0xa9, 0x18, 0x8d, 0x18, 0xd0,
+        0xa9, 0xff, 0x8d, 0x00, 0x20, 0xa9, 0x21, 0x8d, 0x00, 0x04, 0x4c, 0x14, 0xc0,
+      ),
+    );
+  await expect(page.getByRole("dialog")).toBeHidden();
+  const corner = () =>
+    page
+      .getByRole("application")
+      .locator("canvas")
+      .first()
+      .evaluate((canvas: HTMLCanvasElement) => [...canvas.getContext("2d")!.getImageData(32, 35, 1, 1).data]);
+  await expect.poll(corner).toEqual([0x68, 0x37, 0x2b, 0xff]);
+  expect(await page.evaluate(() => window.c64.missingHardware())).toEqual([]);
+  await expect(page.getByText("can't do yet")).toBeHidden();
 });
 
 test("a file that can't be used says why, and the game goes on", async ({ page }) => {

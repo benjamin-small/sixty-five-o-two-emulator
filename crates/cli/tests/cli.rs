@@ -437,16 +437,39 @@ fn screen_saves_a_png() {
 
 #[test]
 fn screen_warns_about_hardware_we_do_not_have() {
-    let file = c64_program("sprites.prg", &[0x8D, 0x15, 0xD0]);
+    // STA $D015 turns on sprites, and STA $D404 starts a note.
+    let file = c64_program(
+        "notes.prg",
+        &[0xA9, 0x11, 0x8D, 0x15, 0xD0, 0x8D, 0x04, 0xD4],
+    );
     let output = emu6502(&["screen", &file], "");
     assert!(output.status.success());
     let warning = String::from_utf8(output.stderr).unwrap();
     assert!(
-        warning.contains("sprites") && !warning.contains("sound"),
+        warning.contains("sound") && !warning.contains("sprites"),
         "{warning}"
     );
     let quiet = emu6502(&["screen", &c64_program("plain.prg", &[])], "");
     assert_eq!(quiet.stderr, b"");
+}
+
+#[test]
+fn screen_says_how_to_see_a_bitmap() {
+    // LDA #$3B, STA $D011
+    let file = c64_program("bitmap.prg", &[0xA9, 0x3B, 0x8D, 0x11, 0xD0]);
+    let output = emu6502(&["screen", &file], "");
+    assert!(output.status.success());
+    let blank = format!("{}\n", " ".repeat(40)).repeat(25);
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), blank);
+    let note = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        note.contains("bitmap") && note.contains("--png") && !note.contains("warning"),
+        "{note}"
+    );
+
+    let picture = program("bitmap.png", &[]);
+    let saving = emu6502(&["screen", &file, "--png", &picture], "");
+    assert_eq!(saving.stderr, b"", "no need to say it then");
 }
 
 #[test]

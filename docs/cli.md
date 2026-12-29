@@ -165,9 +165,9 @@ $ emu6502 screen game.prg
 | `--png <file>` | Save the picture as a PNG instead: 384 by 272 pixels on a C64, 256 by 240 on an NES |
 
 Programs that draw their own character shapes may not read as text, and one that
-has switched the screen off prints blank rows. If a C64 program
-uses sprites, bitmap graphics or sound, which aren't emulated yet, `screen` says
-so on standard error.
+has switched the screen off prints blank rows. Rows that show a bitmap, a picture
+drawn dot by dot, are blank too, and `screen` then suggests `--png` on standard error. If a C64
+program uses sound, which isn't emulated yet, it says that there too.
 
 ## sound
 

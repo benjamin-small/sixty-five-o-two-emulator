@@ -137,6 +137,97 @@ fn changing_one_character_changes_it_everywhere() {
     assert_eq!(lit(&c64), [(0, 0), (7, 0), (8, 8), (15, 8)]);
 }
 
+/// Run on to a moment, and then change one of the video chip's registers.
+fn at(c64: &mut C64, line: u16, cycle: u8, register: u16, value: u8) {
+    c64.run_frame(|c64| (c64.vic.line, c64.vic.cycle) == (line, cycle));
+    c64.bus_write(0xD000 + register, value);
+}
+
+#[test]
+fn rows_switched_for_a_moment_still_close_the_bottom_border() {
+    let middle_below = |line: u16, for_a_moment: bool| {
+        let mut c64 = with_code(&[0x4C, 0x00, 0x10]);
+        c64.vic.registers[0x20] = 14;
+        c64.vic.registers[0x21] = 6;
+        frames(&mut c64, 2);
+        // Going to 24 rows here is too late to end them, and too early to end 25.
+        at(&mut c64, 249, 1, 0x11, 0x13);
+        if for_a_moment {
+            at(&mut c64, 251, 30, 0x11, 0x1B);
+            at(&mut c64, 251, 36, 0x11, 0x13);
+        }
+        c64.run_frame(|_| false);
+        c64.vic.picture[(line as usize - FIRST_LINE) * WIDTH + WIDTH / 2]
+    };
+    assert_eq!(middle_below(260, false), 6, "the border stays open");
+    assert_eq!(middle_below(251, true), 6, "not yet, on the line itself");
+    assert_eq!(middle_below(252, true), 14, "from the line after");
+}
+
+#[test]
+fn a_late_switch_to_40_columns_keeps_the_right_border_back() {
+    let mut c64 = with_code(&[0x4C, 0x00, 0x10]);
+    c64.vic.registers[0x16] = 0x00; // 38 columns
+    c64.vic.registers[0x20] = 14;
+    c64.vic.registers[0x21] = 6;
+    frames(&mut c64, 2);
+    // The next cycle draws the last dot before the border of 38 columns.
+    at(&mut c64, 100, 55, 0x16, 0x08);
+    c64.run_frame(|c64| c64.vic.line == 101);
+    let line = &c64.vic.picture[(100 - FIRST_LINE) * WIDTH..][..WIDTH];
+    assert_eq!(line.iter().rposition(|&color| color == 6), Some(32 + 319));
+}
+
+/// A C64 showing a bitmap from $2000, with colors from $0400.
+fn with_bitmap() -> C64 {
+    let mut c64 = with_code(&[0x4C, 0x00, 0x10]);
+    c64.bus_write(0xDD00, 3); // The first 16K
+    c64.bus_write(0xDD02, 3);
+    c64.vic.registers[0x11] = 0x3B;
+    c64.vic.registers[0x18] = 0x18;
+    c64.vic.registers[0x21] = 6;
+    c64
+}
+
+/// Eight pixels of the picture, from the start of a place on the screen.
+fn eight_pixels(c64: &C64, column: usize, line: usize) -> &[u8] {
+    let start = (FIRST_TEXT_LINE + line - FIRST_LINE) * WIDTH + 32 + column * 8;
+    &c64.vic.picture[start..start + 8]
+}
+
+#[test]
+fn a_bitmap_is_drawn_dot_by_dot() {
+    let mut c64 = with_bitmap();
+    c64.ram[0x0400 + 41] = 0x25; // Lit dots red, others green, in the second row
+    c64.ram[0x2000 + 41 * 8 + 3] = 0b1010_0001;
+    frames(&mut c64, 2);
+    assert_eq!(eight_pixels(&c64, 1, 8 + 3), [2, 5, 2, 5, 5, 5, 5, 2]);
+    assert_eq!(eight_pixels(&c64, 1, 8 + 4), [5; 8]);
+}
+
+#[test]
+fn a_bitmap_can_have_four_colors_in_each_place() {
+    let mut c64 = with_bitmap();
+    c64.vic.registers[0x16] = 0x18;
+    c64.ram[0x0400] = 0x25;
+    c64.color_memory[0] = 7;
+    c64.ram[0x2000] = 0b00_01_10_11;
+    frames(&mut c64, 2);
+    assert_eq!(eight_pixels(&c64, 0, 0), [6, 6, 2, 2, 5, 5, 7, 7]);
+}
+
+#[test]
+fn a_row_forced_late_takes_colors_from_the_processors_wires() {
+    // Nothing but NOPs, so all that is ever on the wires is $EA.
+    let mut c64 = with_code(&[0xEA; 0x8000]);
+    c64.vic.registers[0x11] = 0x1C;
+    c64.color_memory.fill(5);
+    at(&mut c64, 51, 14, 0x11, 0x1B); // This line needs a row after all
+    c64.run_frame(|c64| c64.vic.line == 52);
+    assert_eq!(c64.vic.row_characters[..4], [0xFF, 0xFF, 0xFF, 0]);
+    assert_eq!(c64.vic.row_colors[..4], [0xA, 0xA, 0xA, 5]);
+}
+
 #[test]
 fn open_roms_draw_their_prompt() {
     let mut c64 = C64::new(open_roms());

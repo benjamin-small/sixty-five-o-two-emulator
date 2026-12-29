@@ -16,3 +16,4 @@ emu6502-machine = { path = "../machine" }
 [dev-dependencies]
 emu6502-roms = { path = "../roms" }
 png = "0.18"
+sha2 = "0.10"

@@ -37,8 +37,8 @@
 //! c64.joystick2.left = true;
 //! ```
 //!
-//! Sprites, bitmap graphics and sound are not emulated yet. Programs that use
-//! them still run, and [`C64::unsupported`] says what they tried to use.
+//! Sound is not emulated yet. Programs that use it still run, and
+//! [`C64::unsupported`] says that they tried to.
 #![no_std]
 
 extern crate alloc;
@@ -48,6 +48,7 @@ mod cia;
 mod keyboard;
 mod memory;
 mod program;
+mod sprites;
 mod text;
 mod vic;
 
@@ -58,5 +59,6 @@ pub use emu6502_machine::{Machine, Screen, Stop};
 pub use keyboard::{Joystick, Key, Keyboard};
 pub use memory::{ProcessorPort, Roms, Shown};
 pub use program::ProgramError;
+pub use sprites::Sprite;
 pub use text::character;
 pub use vic::{Cell, Vic, VideoMemory, CYCLES_PER_LINE, HEIGHT, LINES, PALETTE, WIDTH};

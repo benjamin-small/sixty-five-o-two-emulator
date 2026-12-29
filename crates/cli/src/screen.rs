@@ -40,7 +40,12 @@ fn warn(missing: Vec<&str>) {
     }
 }
 
+/// Print the text on the screen. Where it isn't all text, say on standard error
+/// how to see the rest.
 pub fn print(c64: &C64, out: &mut impl Write) -> io::Result<()> {
+    if c64.vic.shows_bitmap() {
+        eprintln!("note: this program shows a bitmap; --png <file> saves it as a picture");
+    }
     for row in c64.text() {
         writeln!(out, "{row}")?;
     }

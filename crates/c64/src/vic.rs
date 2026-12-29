@@ -3,7 +3,8 @@
 //! It draws 8 pixels on every clock cycle. It shares memory with the
 //! processor: they take turns within each cycle, but on every eighth line the
 //! chip needs more time to fetch the next row of characters, and pauses the
-//! processor to get it. Those are called bad lines.
+//! processor to get it. Those are called bad lines. It also pauses it to fetch
+//! sprites, which are in `sprites.rs`.
 //!
 //! The rules here come from Christian Bauer's article "The MOS 6567/6569
 //! video controller (VIC-II) and its application in the Commodore 64", and
@@ -11,6 +12,8 @@
 
 use alloc::vec;
 use alloc::vec::Vec;
+
+use crate::sprites::Sprite;
 
 /// Clock cycles in one line.
 pub const CYCLES_PER_LINE: u8 = 63;
@@ -25,6 +28,8 @@ pub const HEIGHT: usize = 272;
 const FIRST_VISIBLE_LINE: u16 = 16;
 /// The cycle that draws the leftmost 8 pixels of the picture.
 const FIRST_VISIBLE_CYCLE: u8 = 14;
+/// Where the chip reads when it has nothing to fetch.
+pub(crate) const IDLE_ADDRESS: u16 = 0x3FFF;
 /// How far into the picture the text area starts.
 const TEXT_LEFT: usize = 32;
 
@@ -65,7 +70,7 @@ pub struct VideoMemory<'a> {
 }
 
 impl VideoMemory<'_> {
-    fn read(&self, address: u16) -> u8 {
+    pub(crate) fn read(&self, address: u16) -> u8 {
         let address = address & 0x3FFF;
         let has_rom = self.bank & 0x4000 == 0 && address & 0x3000 == 0x1000;
         let rom_byte = match self.characters {
@@ -76,14 +81,15 @@ impl VideoMemory<'_> {
     }
 }
 
-/// Eight pixels' worth of a character, on its way to the screen.
+/// Eight pixels' worth of a character or a bitmap, on its way to the screen.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Cell {
     /// The pixels: one bit each, or two bits for each pair of pixels.
     pub pixels: u8,
-    /// The character's number.
+    /// What the chip read from screen memory: the character's number, or two
+    /// colors for a bitmap.
     pub character: u8,
-    /// The character's color.
+    /// What it read from color memory.
     pub color: u8,
 }
 
@@ -102,8 +108,13 @@ pub struct Vic {
     /// The value of `frame` when characters were last drawn where the border
     /// didn't cover them.
     pub last_text_frame: Option<u64>,
+    /// The same for a bitmap.
+    pub last_bitmap_frame: Option<u64>,
+    /// Which of the 25 rows were a bitmap when they were last drawn.
+    pub bitmap_rows: [bool; 25],
     /// Interrupts that have happened and not been cleared. Bit 0 is for
-    /// reaching the chosen line; the others need sprites or a light pen.
+    /// reaching the chosen line, bit 1 for a sprite touching the picture and
+    /// bit 2 for sprites touching each other. Bit 3 needs a light pen.
     pub interrupts: u8,
     /// Whether this is the line the program asked to be interrupted at.
     pub line_matched: bool,
@@ -122,7 +133,7 @@ pub struct Vic {
     pub position: u16,
     /// The place where the current row starts ("VCBASE").
     pub row_start: u16,
-    /// Which of the 8 lines of the characters is being drawn ("RC").
+    /// Which of the 8 lines of the row is being drawn ("RC").
     pub character_line: u8,
     /// How far along the row the chip is ("VMLI").
     pub column: u8,
@@ -130,6 +141,9 @@ pub struct Vic {
     pub row_characters: [u8; 40],
     /// Their colors.
     pub row_colors: [u8; 40],
+    /// The column whose color the chip has just tried to fetch without having
+    /// the bus. It gets whatever the processor puts on the wires instead.
+    pub missed_color: Option<u8>,
     /// Pixels on their way to being drawn. The last ones start as soon as the
     /// horizontal scroll says so.
     pub fetched: [Option<Cell>; 2],
@@ -148,9 +162,28 @@ pub struct Vic {
     pub border: bool,
     /// Whether the line is above or below the text area.
     pub vertical_border: bool,
+    /// Whether the chip has reached the bottom of the text area. The border
+    /// covers the picture from the next line, or from the left edge of the text
+    /// area if the chip hasn't got there yet on this one.
+    pub bottom_reached: bool,
+    /// The eight sprites.
+    pub sprites: [Sprite; 8],
+    /// The sprite, and which of its three bytes, that the chip has just tried to
+    /// fetch without having the bus. If the processor is reading or writing one
+    /// of the chip's own registers, it gets that instead.
+    pub missed_byte: Option<(u8, u8)>,
+    /// Which sprites have touched another one, with a bit for each. A program
+    /// clears this by reading it at `$D01E`; looking at it here doesn't.
+    pub touched_sprites: u8,
+    /// Which sprites have touched the picture, not counting its background. A
+    /// program clears this by reading it at `$D01F`.
+    pub touched_picture: u8,
     /// The registers as they were one cycle ago. A change takes a moment to
     /// reach the pixels being drawn; see `draw` in the source.
     pub last_registers: [u8; 64],
+    /// Memory forgets what isn't read for a while, so the chip reads five more
+    /// places on every line to remind it. This is the next one, from `$3F00`.
+    pub refresh: u8,
     /// The last byte the chip read. Reads from addresses where nothing is
     /// connected pick this up.
     pub last_read: u8,
@@ -166,6 +199,8 @@ impl Default for Vic {
             cycle: 0,
             frame: 0,
             last_text_frame: None,
+            last_bitmap_frame: None,
+            bitmap_rows: [false; 25],
             interrupts: 0,
             line_matched: false,
             screen_enabled: false,
@@ -178,6 +213,7 @@ impl Default for Vic {
             column: 0,
             row_characters: [0; 40],
             row_colors: [0; 40],
+            missed_color: None,
             fetched: [None; 2],
             scroll_right: 0,
             drawing: Cell::default(),
@@ -185,7 +221,13 @@ impl Default for Vic {
             second_of_pair: false,
             border: true,
             vertical_border: true,
+            bottom_reached: true,
+            sprites: [Sprite::default(); 8],
+            missed_byte: None,
+            touched_sprites: 0,
+            touched_picture: 0,
             last_registers: [0; 64],
+            refresh: 0,
             last_read: 0,
             picture: vec![0; WIDTH * HEIGHT],
         }
@@ -199,6 +241,8 @@ impl Vic {
     const MEMORY: usize = 0x18;
     const INTERRUPTS: usize = 0x19;
     const INTERRUPTS_ENABLED: usize = 0x1A;
+    const TOUCHED_SPRITES: usize = 0x1E;
+    const TOUCHED_PICTURE: usize = 0x1F;
     const BORDER_COLOR: usize = 0x20;
     const BACKGROUND: usize = 0x21;
 
@@ -214,6 +258,11 @@ impl Vic {
     /// Where the character shapes are, within the 16K the chip sees.
     pub fn character_memory(&self) -> u16 {
         (self.registers[Self::MEMORY] as u16 & 0x0E) << 10
+    }
+
+    /// Where the dots of a bitmap are, within the 16K the chip sees.
+    pub fn bitmap_memory(&self) -> u16 {
+        (self.registers[Self::MEMORY] as u16 & 0x08) << 10
     }
 
     /// The line to interrupt at.
@@ -250,8 +299,16 @@ impl Vic {
     /// Whether the picture has characters in it, from this frame or the one
     /// before. It has none if the program has switched the screen off.
     pub fn shows_text(&self) -> bool {
-        self.last_text_frame
-            .is_some_and(|frame| frame >= self.frame.saturating_sub(1))
+        self.is_recent(self.last_text_frame)
+    }
+
+    /// Whether any of the picture is a bitmap, from this frame or the one before.
+    pub fn shows_bitmap(&self) -> bool {
+        self.is_recent(self.last_bitmap_frame)
+    }
+
+    fn is_recent(&self, frame: Option<u64>) -> bool {
+        frame.is_some_and(|frame| frame >= self.frame.saturating_sub(1))
     }
 
     /// Where in the picture the next pixels will appear, as the x and y of the first
@@ -272,6 +329,7 @@ impl Vic {
                 self.line = 0;
                 self.screen_enabled = false;
                 self.row_start = 0;
+                self.refresh = 0xFF;
             }
         }
 
@@ -287,10 +345,28 @@ impl Vic {
         self.bad_line = self.screen_enabled
             && (0x30..=0xF7).contains(&self.line)
             && self.line as u8 & 0b111 == scroll_down;
-        self.displaying |= self.bad_line;
 
+        self.find_text_area();
+        if self.cycle == 1 {
+            self.vertical_border |= self.bottom_reached;
+        }
         self.draw();
         self.last_registers = self.registers;
+        if (16..=55).contains(&self.cycle) {
+            self.scroll_right = self.registers[Self::CONTROL_2] & 0b111;
+            self.fetch_pixels(memory);
+        } else {
+            let mut address = IDLE_ADDRESS;
+            if (11..=15).contains(&self.cycle) {
+                address = 0x3F00 | self.refresh as u16;
+                self.refresh = self.refresh.wrapping_sub(1);
+            }
+            self.last_read = memory.read(address);
+        }
+        // Only now: when a row starts partway along a line, the chip fetches its
+        // first character at once, but its first pixels a cycle later.
+        self.displaying |= self.bad_line;
+
         match self.cycle {
             14 => {
                 self.position = self.row_start;
@@ -308,60 +384,80 @@ impl Vic {
                     self.character_line = (self.character_line + 1) & 0b111;
                 }
             }
-            63 => {
-                self.check_vertical_border();
-                if self.line == LINES - 1 {
-                    self.frame += 1;
-                }
-            }
+            CYCLES_PER_LINE if self.line == LINES - 1 => self.frame += 1,
             _ => {}
         }
-        if (16..=55).contains(&self.cycle) {
-            self.scroll_right = self.registers[Self::CONTROL_2] & 0b111;
-            self.fetch_pixels(memory);
-        } else {
-            self.last_read = memory.read(0x3FFF);
-        }
 
-        if self.bad_line && (12..=54).contains(&self.cycle) {
+        self.count_sprite_rows();
+        let wants_row = self.bad_line && (12..=54).contains(&self.cycle);
+        if wants_row || self.wants_sprite() {
             self.bus_requested = self.bus_requested.saturating_add(1);
-            if self.cycle >= 15 {
-                self.fetch_character(memory);
-            }
         } else {
             self.bus_requested = 0;
         }
+        if wants_row && self.cycle >= 15 {
+            self.fetch_character(memory);
+        }
+        self.fetch_sprite(memory);
     }
 
     /// Fetch the next character of the row, and its color.
     fn fetch_character(&mut self, memory: &VideoMemory) {
         let column = self.column as usize % 40;
         if !self.has_bus() {
-            // The processor still has the bus, so the chip sees nothing.
+            // The processor still has the bus, so the chip sees nothing. The
+            // wires to color memory are different; see `overhear`.
             self.row_characters[column] = 0xFF;
-            self.row_colors[column] = 0x0F;
+            self.missed_color = Some(column as u8);
             return;
         }
         self.row_characters[column] = memory.read(self.screen_memory() | self.position);
         self.row_colors[column] = memory.colors[self.position as usize & 0x03FF] & 0x0F;
     }
 
-    /// Fetch one line of one character: 8 pixels.
+    /// Tell the chip what the processor has just read or written, and whether
+    /// that was one of the chip's own registers. If the chip was after a color or
+    /// part of a sprite and didn't have the bus, this is what it gets.
+    pub fn overhear(&mut self, value: u8, own_register: bool) {
+        if let Some(column) = self.missed_color.take() {
+            self.row_colors[column as usize % 40] = value & 0x0F;
+        }
+        if let Some((number, byte)) = self.missed_byte.take() {
+            if own_register {
+                self.sprites[number as usize % 8].fetched[byte as usize % 3] = value;
+            }
+        }
+    }
+
+    /// Fetch one line of one character, or 8 dots of a bitmap.
     fn fetch_pixels(&mut self, memory: &VideoMemory) {
-        let extended = self.control_1(0x40);
+        let (extended, bitmap) = (self.control_1(0x40), self.control_1(0x20));
         let mut cell = Cell::default();
         let address = if self.displaying {
-            if !self.vertical_border {
-                self.last_text_frame = Some(self.frame);
-            }
             let column = self.column as usize % 40;
             cell.character = self.row_characters[column];
             cell.color = self.row_colors[column];
+            let place = if bitmap {
+                self.bitmap_memory() | self.position << 3
+            } else {
+                self.character_memory() | (cell.character as u16) << 3
+            };
+            if !self.vertical_border {
+                let last_frame = if bitmap {
+                    &mut self.last_bitmap_frame
+                } else {
+                    &mut self.last_text_frame
+                };
+                *last_frame = Some(self.frame);
+            }
+            if let Some(row) = self.bitmap_rows.get_mut(self.position as usize / 40) {
+                *row = bitmap;
+            }
             self.position = (self.position + 1) & 0x03FF;
             self.column += 1;
-            self.character_memory() | (cell.character as u16) << 3 | self.character_line as u16
+            place | self.character_line as u16
         } else {
-            0x3FFF
+            IDLE_ADDRESS
         };
         let address = if extended { address & !0x0600 } else { address };
         cell.pixels = memory.read(address);
@@ -379,13 +475,13 @@ impl Vic {
     fn draw(&mut self) {
         let mut cell = self.fetched[1].take();
         self.fetched[1] = self.fetched[0].take();
-        let Some(x) = self.cycle.checked_sub(FIRST_VISIBLE_CYCLE) else {
+        let x = self.cycle.checked_sub(FIRST_VISIBLE_CYCLE);
+        let x = x.map(|x| x as usize * 8).filter(|&x| x < WIDTH);
+        let Some(x) = x else {
+            // Nobody can see this, but sprites can still touch here.
+            self.draw_sprites(&mut [0; 8], &[false; 8], &[true; 8]);
             return;
         };
-        let x = x as usize * 8;
-        if x >= WIDTH {
-            return;
-        }
         let (before, now) = (self.last_registers, self.registers);
         let modes = |registers: &[u8; 64]| {
             let multicolor = registers[Self::CONTROL_2] & 0x10;
@@ -394,23 +490,31 @@ impl Vic {
         let (mode_before, multicolor_before) = modes(&before);
         let (mode_now, multicolor_now) = modes(&now);
 
-        let wide = before[Self::CONTROL_2] & 0x08 != 0;
-        let (left, right) = if wide { (0, 320) } else { (7, 311) };
-        let (left, right) = (TEXT_LEFT + left, TEXT_LEFT + right);
+        let edges = |registers: &[u8; 64]| {
+            let wide = registers[Self::CONTROL_2] & 0x08 != 0;
+            let (left, right) = if wide { (0, 320) } else { (7, 311) };
+            (TEXT_LEFT + left, TEXT_LEFT + right)
+        };
 
         let mut pixels = [0; 8];
+        let (mut drawn, mut border) = ([false; 8], [false; 8]);
         for (offset, pixel) in pixels.iter_mut().enumerate() {
+            let (left, right) = edges(if offset < 7 { &before } else { &now });
             if x + offset == right {
                 self.border = true;
             } else if x + offset == left {
-                self.check_vertical_border();
+                self.vertical_border |= self.bottom_reached;
                 if !self.vertical_border {
                     self.border = false;
                 }
             }
             if offset == self.scroll_right as usize {
                 if let Some(cell) = cell.take() {
-                    self.drawing = cell;
+                    if self.vertical_border {
+                        self.drawing.pixels = 0;
+                    } else {
+                        self.drawing = cell;
+                    }
                     self.second_of_pair = false;
                 }
             }
@@ -419,20 +523,23 @@ impl Vic {
             } else {
                 multicolor_now
             };
-            self.next_color_bits(multicolor != 0);
             let colors = if offset == 0 { &before } else { &now };
             let mode = match offset {
                 0..=3 => mode_before | multicolor_before,
                 4..=5 => mode_before | mode_now | multicolor_now,
                 _ => mode_now | multicolor_now,
             };
+            self.next_color_bits(multicolor != 0, mode & 0x20 != 0);
             let color = if self.border {
                 colors[Self::BORDER_COLOR]
             } else {
                 self.text_color(mode, |number| colors[Self::BACKGROUND + number as usize])
             };
             *pixel = color & 0x0F;
+            drawn[offset] = !self.vertical_border && self.color_bits & 0b10 != 0;
+            border[offset] = self.border;
         }
+        self.draw_sprites(&mut pixels, &drawn, &border);
 
         let row = self.line.checked_sub(FIRST_VISIBLE_LINE);
         let start = row.map(|y| y as usize * WIDTH + x);
@@ -441,10 +548,11 @@ impl Vic {
         }
     }
 
-    /// Take the next pixel from the ones being drawn.
-    fn next_color_bits(&mut self, multicolor: bool) {
+    /// Take the next pixel from the ones being drawn. In multicolor, each
+    /// character's color says whether its pixels go in pairs. A bitmap's all do.
+    fn next_color_bits(&mut self, multicolor: bool, bitmap: bool) {
         let pixels = self.drawing.pixels;
-        if multicolor && self.drawing.color & 0x08 != 0 {
+        if multicolor && (bitmap || self.drawing.color & 0x08 != 0) {
             if !self.second_of_pair {
                 self.color_bits = pixels >> 6;
             }
@@ -459,9 +567,6 @@ impl Vic {
     /// The color of a pixel of the text area. The mode has bit 6 set for
     /// extended color, bit 5 for bitmap and bit 4 for multicolor.
     fn text_color(&self, mode: u8, background: impl Fn(u8) -> u8) -> u8 {
-        if self.vertical_border {
-            return background(0);
-        }
         let Cell {
             character, color, ..
         } = self.drawing;
@@ -475,20 +580,31 @@ impl Vic {
             },
             0x10 if foreground => color & 0x07,
             0x10 => background(0),
+            0x20 if foreground => character >> 4,
+            0x20 => character & 0x0F,
+            0x30 => match self.color_bits {
+                0b00 => background(0),
+                0b01 => character >> 4,
+                0b10 => character & 0x0F,
+                _ => color,
+            },
             0x40 if foreground => color,
             0x40 => background(character >> 6),
-            // Bitmap graphics are not emulated yet. The remaining
-            // combinations show black on a real C64 too.
+            // The chip has no use for the other combinations, and shows black.
             _ => 0,
         }
     }
 
-    fn check_vertical_border(&mut self) {
+    /// Look for the top and bottom of the text area. The chip does this on
+    /// every cycle, so switching between 24 and 25 rows for a moment, anywhere
+    /// along the right line, is enough to open or close the border.
+    fn find_text_area(&mut self) {
         let tall = self.control_1(0x08);
         let (top, bottom) = if tall { (51, 251) } else { (55, 247) };
         if self.line == bottom {
-            self.vertical_border = true;
+            self.bottom_reached = true;
         } else if self.line == top && self.control_1(0x10) {
+            self.bottom_reached = false;
             self.vertical_border = false;
         }
     }
@@ -500,17 +616,31 @@ impl Vic {
         match register {
             Self::CONTROL_1 => stored & 0x7F | (self.shown_line() >> 1) as u8 & 0x80,
             Self::LINE => self.shown_line() as u8,
-            // The light pen position, and which sprites have touched.
-            0x13 | 0x14 | 0x1E | 0x1F => 0,
+            // Where the light pen is.
+            0x13 | 0x14 => 0,
             // Bits that aren't connected read as 1.
             Self::CONTROL_2 => stored | 0xC0,
             Self::MEMORY => stored | 0x01,
             Self::INTERRUPTS => self.interrupts | 0x70 | (self.interrupting() as u8) << 7,
             Self::INTERRUPTS_ENABLED => stored | 0xF0,
+            Self::TOUCHED_SPRITES => self.touched_sprites,
+            Self::TOUCHED_PICTURE => self.touched_picture,
             0x20..=0x2E => stored | 0xF0,
             0x2F..=0x3F => 0xFF,
             _ => stored,
         }
+    }
+
+    /// Read a register as a program does. That clears the records of what sprites
+    /// have touched.
+    pub fn read(&mut self, register: u8) -> u8 {
+        let value = self.peek(register);
+        match register as usize & 0x3F {
+            Self::TOUCHED_SPRITES => self.touched_sprites = 0,
+            Self::TOUCHED_PICTURE => self.touched_picture = 0,
+            _ => {}
+        }
+        value
     }
 
     /// Write a register as a program does.
@@ -520,6 +650,9 @@ impl Vic {
         if register == Self::INTERRUPTS {
             // Writing a 1 clears that interrupt.
             self.interrupts &= !value;
+        }
+        if register == Self::TALL {
+            self.choose_tall(value);
         }
     }
 }

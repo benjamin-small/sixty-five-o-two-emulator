@@ -157,8 +157,8 @@ following the system. Panels have rounded corners and a hairline border.
 - **Two known bugs in Pellet Eater will be visible to visitors:** garbled pixels
   when animals overlap, and joystick 1 acting as keys. The page never uses
   joystick 1, so only the first matters here. Fix it before publishing.
-- **Most programs people load will need sprites or sound.** The page says which
-  missing part a program used, as soon as it uses it.
+- **Most programs people load will play sound.** The page says that it is missing as
+  soon as a program uses it.
 - **License of the Open ROMs.** They are LGPL and end up inside the page's
   download. An About panel names them and links to their license and source, and
   people can swap in their own.

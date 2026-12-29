@@ -253,17 +253,49 @@ fn other_programs_start_where_they_load() {
 
 #[test]
 fn unsupported_hardware_is_noted() {
-    // Turn a sprite on, then INC $02 forever
-    let mut c64 = with_code(&[0xA9, 1, 0x8D, 0x15, 0xD0, 0xE6, 2, 0x4C, 5, 0x10]);
-    assert_eq!(c64.unsupported.names().count(), 0);
+    // Turn a sprite on, start a note, then INC $02 forever
+    let code = [
+        0xA9, 0x11, 0x8D, 0x15, 0xD0, 0x8D, 0x04, 0xD4, 0xE6, 2, 0x4C, 8, 0x10,
+    ];
+    let mut c64 = with_code(&code);
+    c64.run_cycles(8);
+    assert_eq!(c64.peek(0xD015), 0x11);
+    assert_eq!(c64.unsupported.names().count(), 0, "sprites are drawn");
     c64.run_cycles(1_000);
-    assert!(c64.unsupported.sprites);
-    assert_eq!(c64.unsupported.names().collect::<Vec<_>>(), ["sprites"]);
+    assert!(c64.unsupported.sound);
+    assert_eq!(c64.unsupported.names().collect::<Vec<_>>(), ["sound"]);
     assert!(c64.ram[2] > 10, "it keeps running");
+}
 
+#[test]
+fn a_bitmap_is_not_text() {
+    let mut c64 = C64::new(open_roms());
+    assert!(c64.wait_for_prompt());
+    assert!(!c64.vic.shows_bitmap());
     c64.bus_write(0xD011, 0x3B);
-    c64.bus_write(0xD404, 0x11);
-    assert!(c64.unsupported.bitmap && c64.unsupported.sound);
+    for _ in 0..3 {
+        c64.run_frame(|_| false);
+    }
+    assert!(c64.vic.shows_bitmap() && !c64.vic.shows_text());
+    assert_eq!(c64.text(), vec![" ".repeat(40); 25]);
+    assert_eq!(c64.unsupported.names().count(), 0, "it is drawn");
+
+    // A picture above and words below. The numbers of A and B are colors above.
+    c64.ram[0x0400..0x07E8].fill(1);
+    c64.ram[0x0400 + 20 * 40..0x07E8].fill(2);
+    c64.run_frame(|c64| c64.vic.line == 150);
+    c64.bus_write(0xD011, 0x1B);
+    c64.run_frame(|_| false);
+    assert!(c64.vic.shows_bitmap() && c64.vic.shows_text());
+    let text = c64.text();
+    assert!(text[..12].iter().all(|row| *row == " ".repeat(40)));
+    assert_eq!(text[13], "A".repeat(40));
+    assert_eq!(text[24], "B".repeat(40));
+
+    // Then all of it is words again.
+    c64.run_frame(|_| false);
+    c64.run_frame(|_| false);
+    assert_eq!(c64.text()[0], "A".repeat(40));
 }
 
 #[test]
