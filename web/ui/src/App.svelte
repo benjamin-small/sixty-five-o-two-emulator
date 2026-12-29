@@ -169,7 +169,7 @@
 {#snippet box(card: Card)}
   <div class={["box", { deck: !card.panels.includes("screen"), grows: card.grow }]} style:--grow={card.grow}>
     {#if card.tabs}
-      <Tabs panels={card.panels} {panel} open={page.tab(card)} onopen={(name) => page.openTab(card, name)} />
+      <Tabs panels={card.panels} {panel} open={page.tab(card)} onopen={(name) => page.openTab(card, name)} running={machine.running} />
     {:else}
       {#each card.panels as name (name)}{@render panel(name)}{/each}
     {/if}

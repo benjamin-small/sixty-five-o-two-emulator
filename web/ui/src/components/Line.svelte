@@ -123,6 +123,16 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* Room for the longest, so that the buttons don't move to and fro. */
+  .where::after {
+    display: block;
+    height: 0;
+    overflow: hidden;
+    content: "Line 311, cycle 63 of 63";
+    content: "Line 311, cycle 63 of 63" / "";
+    visibility: hidden;
+  }
+
   .steps {
     display: flex;
     gap: 0.25rem;

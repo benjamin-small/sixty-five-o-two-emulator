@@ -141,6 +141,31 @@ test("Sprites and Line fit, and work by touch", async ({ page }) => {
   expect(await width()).toBe(375);
 });
 
+test("the page stays put while a panel's words change under a finger", async ({ page }) => {
+  await open(page, "inside");
+  await page.getByRole("tab", { name: "Line", exact: true }).tap();
+  // Letters are wider on some computers, such as many with Linux.
+  for (const letters of [null, "Verdana, 'DejaVu Sans'"]) {
+    const seen = await page.evaluate(async (letters) => {
+      document.documentElement.style.setProperty("--sans", letters);
+      await new Promise(requestAnimationFrame);
+      const strip = document.querySelector("[aria-label='Cycle of the line']")!;
+      const words = strip.closest("section")!.querySelector("dl")!;
+      const [places, pages, heights] = [new Set<number>(), [] as number[], new Set<number>()];
+      for (const start = performance.now(); performance.now() - start < 3000; ) {
+        await new Promise(requestAnimationFrame);
+        places.add(Math.round(strip.getBoundingClientRect().top + scrollY));
+        pages.push(document.documentElement.scrollHeight);
+        heights.add(words.offsetHeight);
+      }
+      // With the page scrolled to its end, everything moves if it gets shorter.
+      return { places: places.size, shorter: pages.filter((height, index) => height < pages[index - 1]).length, heights: heights.size };
+    }, letters);
+    expect(seen.heights, "the words did change").toBeGreaterThan(1);
+    expect(seen, `${letters}`).toMatchObject({ places: 1, shorter: 0 });
+  }
+});
+
 test("a phone on its side has the controls beside the screen", async ({ page }) => {
   await page.setViewportSize({ width: 812, height: 375 });
   await open(page);

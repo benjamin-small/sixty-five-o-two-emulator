@@ -144,6 +144,8 @@ test("the Tiles panel draws the shapes in view, and others when they change", as
 });
 
 test("what the games' guides say to type in the console works", async ({ page }) => {
+  // The game has to get there by itself, twice.
+  test.setTimeout(150_000);
   for (const [game, name] of [["night-train", "new_part"], ["deep-roots", "choose_bank"]] as const) {
     await page.goto("about:blank");
     await open(page, "inside", game);
