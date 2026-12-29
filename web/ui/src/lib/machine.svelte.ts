@@ -1,6 +1,7 @@
 import { untrack } from "svelte";
 import type {
   BoardState, Breakpoint, BusCycle, CpuState, FlagsState, Goal, Hit, NewBreakpoint, Program, RomFiles, RunResult,
+  SoundVoice,
 } from "emu6502-wasm";
 import { C64, Nes, programs } from "emu6502-wasm";
 import { isSame, type Range, type When } from "./breakpoints";
@@ -12,6 +13,7 @@ import { Input, type Mode } from "./input";
 import { Names } from "./names";
 import { Profile } from "./profile";
 import { Saves, type Store } from "./saves";
+import { Sound } from "./sound.svelte";
 
 /** How much of each refresh the machine may use before the page would stall. */
 const LONGEST_WORK_MS = 50;
@@ -42,6 +44,8 @@ const CALM_UPDATE_MS = 500;
  * routines. The rest runs at real speed.
  */
 const STEP_AT_ONCE = 2;
+/** Slower than this share of real speed there is no sound, as it would be too low to hear. */
+const SLOWEST_HEARD = 0.1;
 /** How often to look whether a cartridge has something new to keep. */
 const KEEP_MS = 1000;
 
@@ -129,7 +133,11 @@ export class Machine {
   /** Update panels gently, for people who ask for less motion. */
   calm = $state(false);
 
+  /** What this computer plays with. None if its sound isn't emulated. */
+  voices: SoundVoice[] = $state.raw([]);
+
   readonly input: Input;
+  readonly sound: Sound;
   readonly glow = new Glow();
   /** The same for every single byte. */
   readonly heat = new Glow(0x10000);
@@ -160,12 +168,15 @@ export class Machine {
   /** What the browser keeps of the cartridge's memory. */
   #saved: Uint8Array | null = null;
   #keptAt = 0;
+  /** How many samples a second it is making for the page, or 0. */
+  #soundRate = 0;
   /** The banks that showed when code was last marked by name. */
   #markedFor = "";
   /** Code that was known before any names. */
   #knownCode: Uint16Array | number[] = [];
 
-  constructor(time: () => number = () => performance.now(), store: Store | null = null) {
+  constructor(time: () => number = () => performance.now(), store: Store | null = null, sound = new Sound()) {
+    this.sound = sound;
     this.#time = time;
     this.#saves = new Saves(store);
     this.input = new Input({
@@ -310,6 +321,7 @@ export class Machine {
     this.#boardBefore = null;
     this.lookingAt = null;
     this.computer = computer;
+    this.voices = computer.voices;
     this.#launch = launch;
     this.#roms = roms;
     this.#saved = saved;
@@ -377,6 +389,7 @@ export class Machine {
   pressReset(): void {
     this.input.releaseAll();
     this.#putBack();
+    this.#hush();
     this.computer.reset();
     if (this.is("c64")) this.setMode("keyboard");
     this.lockedUp = false;
@@ -402,6 +415,27 @@ export class Machine {
     this.running = false;
     this.goal = null;
     this.computer.forgetGoal();
+    this.#hush();
+  }
+
+  // Sound
+
+  /** Before it runs: have it make as many samples as the speakers will need, if anyone listens. */
+  #listen(now: number): void {
+    const share = this.#pace / this.realTime;
+    const heard = this.running && !this.goal && this.voices.length > 0 && share >= SLOWEST_HEARD;
+    const rate = heard ? this.sound.rate(share, now) : 0;
+    if (rate === 0) this.#hush();
+    else if (rate !== this.#soundRate) this.computer.soundRate = this.#soundRate = rate;
+  }
+
+  /** Fade out, and drop what isn't played yet. */
+  #hush(): void {
+    this.sound.hush();
+    // Someone may be collecting samples from the browser's own console. Leave those.
+    if (this.#soundRate === 0) return;
+    this.computer.soundRate = this.#soundRate = 0;
+    this.computer.takeSamples();
   }
 
   // Cartridges
@@ -694,6 +728,7 @@ export class Machine {
   refresh(now: number): void {
     const started = this.#time();
     const wasRunning = this.running;
+    this.#listen(now);
     if (wasRunning) {
       let owed = this.#clock.advance(now, this.#pace) - this.#ahead;
       while (owed > 0) {
@@ -712,6 +747,8 @@ export class Machine {
         }
       }
       this.#ahead = Math.max(0, -owed);
+      if (!this.running) this.#hush();
+      else if (this.#soundRate > 0) this.sound.play(this.computer.takeSamples());
       this.#afterRunning();
     }
     this.#measure(now);

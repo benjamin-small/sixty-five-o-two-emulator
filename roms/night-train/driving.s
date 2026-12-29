@@ -12,6 +12,7 @@ start_journey:
         jsr go_dark
         lda #<FIRST_STOP
         sta position
+        sta beat_at
         lda #>FIRST_STOP
         sta position+1
         lda #0
@@ -149,6 +150,10 @@ arrive: lda #1
         lda #0
         sta door_clock
         jsr draw_doors
+        lda #OPEN
+        jsr play_effect
+        lda #CHIME
+        jsr play_effect
         ldx next_stop
         lda stop_time,x
         cmp minutes
@@ -165,6 +170,8 @@ arrive: lda #1
 leave:  lda #0
         sta doors
         jsr draw_doors
+        lda #SHUT
+        jsr play_effect
         inc next_stop
         jmp draw_status
 

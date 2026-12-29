@@ -5,7 +5,7 @@
 //! writes the same methods out for each.
 
 macro_rules! shared_methods {
-    ($Class:ident, $Machine:ident, $name:ident, $changes:literal, $unsupported:literal) => {
+    ($Class:ident, $Machine:ident, $name:ident, $changes:literal) => {
         #[wasm_bindgen(js_class = $name)]
         impl $Class {
             /// A separate copy, exactly as this one is now, except that it can't go
@@ -336,12 +336,6 @@ macro_rules! shared_methods {
                 self.part("cpu")
             }
 
-            /// What the program has tried to use that isn't emulated yet.
-            #[wasm_bindgen(getter, unchecked_return_type = $unsupported)]
-            pub fn unsupported(&self) -> JsValue {
-                self.part("unsupported")
-            }
-
             /// What the processor has been touching. This copies a lot; for just a
             /// piece of it, use `reads`, `writes`, `fetches` or `recentCycles`.
             #[wasm_bindgen(getter, unchecked_return_type = "ActivityState")]
@@ -502,6 +496,73 @@ macro_rules! shared_methods {
                 ] {
                     counts.fill(0);
                 }
+            }
+
+            // The sound
+
+            /// The voices the machine plays with, in the order `mute` counts them.
+            /// There are none on a machine whose sound isn't emulated.
+            #[wasm_bindgen(getter, unchecked_return_type = "SoundVoice[]")]
+            pub fn voices(&self) -> JsValue {
+                #[derive(Serialize)]
+                struct Named {
+                    name: &'static str,
+                    highest: u8,
+                }
+                let voices = self.it.voices().iter().map(|voice| Named {
+                    name: voice.name,
+                    highest: voice.highest,
+                });
+                to_js(&voices.collect::<Vec<_>>())
+            }
+
+            /// How many samples to make for each second of the machine's own time. It
+            /// is 0 until you ask for some, and always 0 without voices.
+            ///
+            /// Give the rate your speakers play at. To play a machine at half speed,
+            /// give twice that: everything then sounds an octave lower.
+            #[wasm_bindgen(getter, js_name = soundRate)]
+            pub fn sound_rate(&self) -> u32 {
+                match self.it.sound() {
+                    Some(sound) if sound.enabled => sound.rate,
+                    _ => 0,
+                }
+            }
+
+            // This and `mute` change the listener and not the machine, so going
+            // back needs no new copy for them.
+            #[allow(missing_docs)]
+            #[wasm_bindgen(setter, js_name = soundRate)]
+            pub fn set_sound_rate(&mut self, rate: u32) {
+                if let Some(sound) = self.it.sound_mut() {
+                    sound.enabled = rate > 0;
+                    if rate > 0 {
+                        sound.rate = rate;
+                    }
+                }
+            }
+
+            /// Take the samples that are ready, oldest first, each from -1 to 1. Take
+            /// them often: only the latest `sound.limit` are kept.
+            #[wasm_bindgen(js_name = takeSamples)]
+            pub fn take_samples(&mut self) -> Vec<f32> {
+                let Some(sound) = self.it.sound_mut() else {
+                    return Vec::new();
+                };
+                let part = |sample| f32::from(sample) / 32_768.0;
+                sound.samples.drain(..).map(part).collect()
+            }
+
+            /// Stop hearing one voice, or hear it again. The machine doesn't notice,
+            /// and `sound.recent` still has the voice's wave.
+            pub fn mute(&mut self, voice: usize, muted: bool) -> Result<(), JsError> {
+                if voice >= self.it.voices().len() {
+                    return Err(error(format!("there is no voice {voice}")));
+                }
+                if let Some(sound) = self.it.sound_mut() {
+                    sound.muted[voice] = muted;
+                }
+                Ok(())
             }
 
             // The picture

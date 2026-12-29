@@ -117,6 +117,9 @@
   ondrop={drop}
 />
 
+<!-- A hidden page isn't refreshed, so nothing else would stop the sound. -->
+<svelte:document onvisibilitychange={() => document.hidden && machine.sound.hush()} />
+
 <header>
   <h1>6502</h1>
   <button onclick={() => picker.open()} aria-haspopup="dialog">
@@ -281,7 +284,7 @@
   }
 
   .box {
-    width: min(100%, 58rem);
+    width: min(100%, 65rem);
   }
 
   .deck {

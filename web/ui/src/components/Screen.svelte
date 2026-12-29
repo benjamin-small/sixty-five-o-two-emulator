@@ -77,7 +77,7 @@
   };
 </script>
 
-<section class={{ fit, controller: machine.mode === "controller" }} aria-label="Screen" style:--shape={width / height}>
+<section class={{ fit, controller: machine.mode === "controller", sound: machine.voices.length > 0 }} aria-label="Screen" style:--shape={width / height}>
   <div class="space">
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <div
@@ -142,7 +142,7 @@
 
 <style>
   section {
-    width: min(100%, 58rem);
+    width: min(100%, 65rem);
   }
 
   .frame {
@@ -163,6 +163,13 @@
   /* Then the controls take two lines. */
   @media (max-width: 58rem) {
     .frame {
+      --above: 13rem;
+    }
+  }
+
+  /* With a button for sound, they do sooner. */
+  @media (max-width: 68rem) {
+    .sound .frame {
       --above: 13rem;
     }
   }

@@ -2,7 +2,12 @@
 
 use emu6502_c64::machine::{Call, Debugger, Goal, History};
 use emu6502_c64::{Joystick, Key, C64};
-use emu6502_roms::{open_roms, Program, KOI_POND, MICROSOFT_BASIC, PELLET_EATER, TURNIP_PATROL};
+use emu6502_nes::cartridge::Cartridge;
+use emu6502_nes::Nes;
+use emu6502_roms::{
+    open_roms, Program, DEEP_ROOTS, KOI_POND, MICROSOFT_BASIC, NIGHT_TRAIN, PELLET_EATER,
+    TURNIP_PATROL,
+};
 
 struct Bench {
     c64: C64,
@@ -145,4 +150,74 @@ fn copies_stay_small() {
         .map(|it| size(&it.machine))
         .sum();
     assert!(all < 25_000_000, "{all}");
+}
+
+/// Play an NES game with someone listening, and go back past all of it. The game
+/// must be as it was at each place, and whoever is listening must notice
+/// nothing.
+fn check_with_sound(program: &Program) {
+    let mut nes = Nes::new(Cartridge::from_file(program.file).unwrap());
+    let mut debugger = Debugger::default();
+    let mut history = History::default();
+    history.every = 30_000;
+    nes.sound.enabled = true;
+    nes.sound.rate = 44_100;
+    let step = |nes: &mut Nes, debugger: &mut Debugger, history: &mut History<Nes>| {
+        debugger.goal = Some(Goal::Instruction);
+        history.run(debugger, nes, 2_000);
+        debugger.goal = None;
+    };
+    // Everything but what belongs to the app.
+    let state = |nes: &Nes| {
+        let mut nes = nes.clone();
+        nes.sound = emu6502_nes::machine::Sound::new(0);
+        nes.activity.reads.clear();
+        nes.activity.writes.clear();
+        nes.activity.fetches.clear();
+        nes
+    };
+    history.run(&mut debugger, &mut nes, 3_000_000);
+    step(&mut nes, &mut debugger, &mut history);
+    let mut notes = Vec::new();
+    for at in 0..20_000 {
+        if at % 1_000 == 0 {
+            nes.controller1.buttons.start = at % 4_000 == 1_000;
+            nes.controller1.buttons.right = at % 3_000 == 0;
+            history.changed();
+            notes.push((at, state(&nes)));
+        }
+        step(&mut nes, &mut debugger, &mut history);
+    }
+    assert!(!nes.sound.samples.is_empty());
+    for copy in &history.copies {
+        let sound = &copy.machine.sound;
+        assert!(!sound.enabled && sound.samples.is_empty() && sound.recent.is_empty());
+    }
+
+    // Chosen just now, after every copy was made.
+    nes.sound.muted[2] = true;
+    nes.sound.rate = 48_000;
+    let sound = nes.sound.clone();
+    let mut now = 20_000;
+    for (at, then) in notes.iter().rev() {
+        let count = now - at;
+        assert_eq!(history.back(&mut debugger, &mut nes, count), count);
+        now = *at;
+        assert!(state(&nes) == *then, "{} at step {at}", program.id);
+        assert!(nes.sound == sound, "{}: the listener noticed", program.id);
+    }
+    // Then it plays on from there.
+    let before = nes.sound.samples.len();
+    history.run(&mut debugger, &mut nes, 100_000);
+    assert!(nes.sound.samples.len() > before);
+}
+
+#[test]
+fn deep_roots_goes_back_without_a_sound() {
+    check_with_sound(&DEEP_ROOTS);
+}
+
+#[test]
+fn night_train_goes_back_without_a_sound() {
+    check_with_sound(&NIGHT_TRAIN);
 }

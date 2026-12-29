@@ -51,9 +51,53 @@ The cartridge has two more chips worth knowing about:
 *The Legend of Zelda* is built the same way: the same kind of chip, 128 KB of
 program, memory for its shapes, and a battery.
 
+## How it sounds
+
+Each region has a tune, and it is in that region's bank with everything else. All of
+them were written for this game. They aren't based on any other music.
+
+**A tune** is up to four lists, one for each of the sound chip's voices: two pulses,
+a triangle and noise. This is the start of the garden's:
+
+```
+tune_melody:
+        tone HALF | STEADY | 5, 9       ; Fades one step every nine pictures
+        bar G4,3, B4,1, Fs4,2, A4,2
+```
+
+A note is a name and how many steps it lasts. 60 times a second, `play_sound` counts
+down what is left of each voice's note. When that gets to 0 it reads the next one and
+writes four numbers to the chip, which plays it without any more help. The last line of
+a list goes back to the first.
+
+**An effect** is the same kind of list, but it ends. `effects.s` has five: digging, a
+wall, a seed, and two at once for a creature. When the mole starts to dig, the game says
+`lda #DIG` and `jsr play_effect`, and gets on with its turn.
+
+**A borrowed voice** is how both fit in a chip with so few. A seed uses the second
+pulse, which every one of the tunes uses too. While the effect lasts, the tune still
+counts its notes on that voice, but doesn't write them to the chip. So when the effect
+is over, the tune is where it would have been, and its next note is heard on time.
+
+Three more things to look for:
+
+- The tune is played from the interrupt that comes with each picture. Drawing a
+  new screen takes the game several pictures, and the tune doesn't wait for it.
+- A tune must stop before its bank goes away. If not, the notes would be read from the
+  same place in the next bank, where something else is. See `change_region` in
+  `screens.s`.
+- The echo in the crystal caves is the melody's own list, read by a second voice a
+  little later.
+
+To hear it, press **Sound off** on the page. To save the garden's tune as a file, with the start of the demo over it:
+
+```sh
+cargo run -p emu6502-cli -- sound crates/roms/deep-roots/deep-roots.nes --seconds 15 --wav garden.wav
+```
+
 ## Reading the source
 
-It is about 2,900 lines, over a third of them maps and pictures. If you are new to
+It is about 3,100 lines, over a third of them maps and pictures. If you are new to
 assembly, read [Pellet Eater](../pellet-eater) first. Then this order works well:
 
 | File | What to look for |
@@ -63,11 +107,13 @@ assembly, read [Pellet Eater](../pellet-eater) first. Then this order works well
 | `region.inc` | Every region starts with the same table, so any of them will do |
 | `main.s` | Start-up, then `turn`: the whole game, 60 times a second |
 | `variables.inc` | Everything the game remembers, and what the battery keeps |
-| `garden.s` | A region: its maps and shapes drawn as text, and its snails |
+| `garden.s` | A region: its maps and shapes drawn as text, its snails, and its tune |
 | `screens.s` | Going somewhere new, in the dark |
 | `mole.s` | Walking, digging, and leaving by the edge of the screen |
 | `creatures.s` | Asking the bank in view to move its own creatures |
 | `saving.s` | Telling a saved game from the noise in new memory |
+| [`sound.inc`](../shared/sound.inc), `effects.s` | How a sound is written down, and five of them |
+| [`sound.s`](../shared/sound.s) | Playing them, a picture at a time. Night Train uses it too |
 | `sprites.s`, `title.s`, `demo.s`, `art.s` | Drawing, and the rest |
 
 ## Watching it run
@@ -82,6 +128,8 @@ break choose_bank
 
 It stops when the mole reaches the next region. Step through the five writes, and
 watch the code at `$8000` change under you after the last.
+
+`break start_note` stops each time a voice is about to play a note.
 
 ## Changing it
 
@@ -101,4 +149,6 @@ Things to try:
 1. Change a map in `garden.s`. A test checks that every seed can still be reached.
 2. Give a region different colors.
 3. Make the bats chase you. They have their own `move` in `caves.s`.
-4. Add a fifth region. Bank 4 is empty, and waiting for one.
+4. Write the garden another tune. A test checks that its voices are as long as each
+   other, and that every note is in its key.
+5. Add a fifth region. Bank 4 is empty, and waiting for one.

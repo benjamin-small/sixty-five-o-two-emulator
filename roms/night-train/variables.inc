@@ -38,6 +38,9 @@ people_stop:    .res 1          ; Which station that is
 puff_wait:      .res 1          ; Pixels to go until the next puff of smoke
 puff_next:      .res 1          ; Which one that will be
 
+beat_at:        .res 1          ; Where the train was when the engine last beat
+squealing:      .res 1          ; What the brakes sound like now
+
 from:           .res 2
 temp:           .res 1
 count:          .res 1

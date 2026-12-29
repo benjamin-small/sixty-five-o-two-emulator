@@ -4,6 +4,7 @@
 ; README.md says where to read next.
 
 .include "nes.inc"
+.include "sound.inc"
 .include "variables.inc"
 
 ; What an emulator needs to know about the cartridge. A real one has no need of it.
@@ -80,6 +81,7 @@ turn:   jsr wait_for_picture
         bne :+
         jsr choose_for_driver
 :       jsr drive
+        jsr make_noises
         jsr move_people
         jsr pass_time
 @draw:  jsr draw_ground
@@ -107,7 +109,8 @@ new_picture:
         jsr start_parts
         lda #%00011110          ; Show the background and sprites
         sta PICTURE_SHOW
-@dark:  inc frame
+@dark:  jsr play_sound          ; The picture is safe, so there is no more hurry
+        inc frame
         pla
         tay
         pla
@@ -172,3 +175,5 @@ new_game:
 .include "sky.s"
 .include "scene.s"
 .include "sprites.s"
+.include "noises.s"
+.include "sound.s"
