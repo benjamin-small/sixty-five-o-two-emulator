@@ -539,6 +539,22 @@ fn a_wall_is_knocked_on_once() {
 }
 
 #[test]
+fn turning_to_another_wall_knocks_on_that_one_too() {
+    let mut game = beside(2);
+    game.set_one("room", 8 * 16 + 5, 2); // And one below
+    game.nes.controller1.buttons.right = true;
+    game.frames(30);
+    assert_eq!(game.just_played(NOISE, 30), 1);
+    // Straight from one to the other, without letting go in between
+    game.nes.controller1.buttons.right = false;
+    game.nes.controller1.buttons.down = true;
+    game.frames(30);
+    assert_eq!(game.just_played(NOISE, 30), 1);
+    game.frames(30);
+    assert_eq!(game.just_played(NOISE, 30), 0, "and only once");
+}
+
+#[test]
 fn a_seed_is_three_notes_going_up() {
     let mut game = beside(5);
     game.nes.controller1.buttons.right = true;
