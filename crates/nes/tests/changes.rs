@@ -194,3 +194,31 @@ fn a_recording_stopped_while_the_processor_waits_leaves_nothing_behind() {
         assert_eq!(how_long(&mut nes), usual);
     }
 }
+
+/// The sound chip can use a byte in the cycle after it got it, and ask for the next at
+/// once. It has to wait as long for that one.
+#[test]
+fn a_byte_asked_for_straight_after_another_takes_as_long() {
+    /// How many cycles until it has read another byte.
+    fn next_byte(nes: &mut Nes) -> u32 {
+        let left = nes.apu.recording.left;
+        let mut cycles = 0;
+        while nes.apu.recording.left == left {
+            nes.tick();
+            cycles += 1;
+        }
+        cycles
+    }
+    let mut nes = running();
+    nes.bus_write(0x4013, 1);
+    nes.bus_write(0x4015, 0x10);
+    next_byte(&mut nes);
+    let uses_it_after = |cycles: u16| {
+        let mut nes = nes.clone();
+        nes.apu.recording.bits_left = 1;
+        nes.apu.recording.timer = cycles;
+        next_byte(&mut nes) - cycles as u32
+    };
+    // It reads only every other cycle, so compare those that begin on the same kind.
+    assert_eq!(uses_it_after(1), uses_it_after(101));
+}

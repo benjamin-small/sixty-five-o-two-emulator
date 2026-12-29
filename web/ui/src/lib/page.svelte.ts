@@ -93,19 +93,25 @@ export class Page {
    * Go to an address in the code, and remember the way back. If it is in a bank
    * that isn't showing, that pauses and shows it.
    */
-  goToCode(address: number, bank: number | null = null): void {
-    this.#showBankOf(address, bank);
+  goToCode(place: number, bank: number | null = null): void {
+    const address = this.#bringIntoView(place, bank);
     this.#back = [...this.#back, this.code].slice(-MOST_PLACES);
     this.#forward = [];
     this.choose(address);
     this.wanted = address;
   }
 
-  #showBankOf(address: number, bank: number | null): void {
-    if (this.#machine.names.isShowing({ address, bank })) return;
-    this.#machine.lookAtBank(bank!);
+  /**
+   * Show the bank that an address was in, and find the address there now. Some
+   * cartridges can have the same bank in more than one place.
+   */
+  #bringIntoView(address: number, bank: number | null): number {
+    if (bank === null || this.#machine.names.isShowing({ address, bank })) return address;
+    const start = this.#machine.lookAtBank(bank);
     // It just stopped, and would go to where the processor is.
     this.keepUp();
+    const window = this.#machine.nes?.programWindows().find((it) => it.start === start);
+    return window ? window.start + (address % window.size) : address;
   }
 
   /** Go to the start of one of the program's banks. */
@@ -188,8 +194,8 @@ export class Page {
   }
 
   /** Choose a byte, with its line at the top if it wasn't in view. */
-  goTo(address: number, bank: number | null = null): void {
-    this.#showBankOf(address, bank);
+  goTo(place: number, bank: number | null = null): void {
+    const address = this.#bringIntoView(place, bank);
     this.selected = address;
     if (address >= this.top && address < this.top + this.showing) return;
     this.top = Math.min(address - (address % LINE), ALL - this.showing);
