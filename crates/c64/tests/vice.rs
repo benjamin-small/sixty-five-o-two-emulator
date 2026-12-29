@@ -16,85 +16,17 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{env, fs, thread};
 
-use emu6502_c64::{Machine, Shown, C64};
+use emu6502_c64::{Machine, Shown, C64, HEIGHT, WIDTH};
 use emu6502_roms::open_roms;
 use sha2::{Digest, Sha256};
 
 /// Programs report here when they are done: 0 for a pass.
 const RESULT: u16 = 0xD7FF;
+/// The first line of the picture that shows.
+const FIRST_LINE: u16 = 16;
 
 /// The programs that don't match VICE, and why. `docs/testing.md` says more.
 const DIFFERENT: &[(&str, &[&str])] = &[
-    (
-        "need sprites",
-        &[
-            "border/border-250",
-            "border/border-bm-idle",
-            "border/border-bm-ysh",
-            "border/border-bm-ysh2",
-            "border/border-mcbm",
-            "border/hvborder1",
-            "border/hvborder2",
-            "sb_sprite_fetch/sbsprf24-163",
-            "sb_sprite_fetch/sbsprf24-164",
-            "sequencer-bug/bug",
-            "split-tests/spritescan/spritescan",
-            "spritebug/spritebug-104",
-            "spritebug/spritebug-105",
-            "spritebug/spritebug-106",
-            "spritecollclear/bug2135",
-            "spritecollisions/sprite-gfx-hi-hi",
-            "spritecollisions/sprite-gfx-hi-mc",
-            "spritecollisions/sprite-gfx-mc-hi",
-            "spritecollisions/sprite-gfx-mc-mc",
-            "spritecollisions/sprite-sprite",
-            "spritecollisions/sprite-sprite-hi-hi",
-            "spritecollisions/sprite-sprite-hi-mc",
-            "spritecollisions/sprite-sprite-mc-hi",
-            "spritecollisions/sprite-sprite-mc-mc",
-            "spritecrunch/spritecrunch2-07",
-            "spritecrunch/spritecrunch2-08",
-            "spritecrunch/spritecrunch2-09",
-            "spritecrunch/spritecrunch2-25",
-            "spritecrunch/spritecrunch2-26",
-            "spritecrunch/spritecrunch2-27",
-            "spritecrunch/spritecrunch2-28",
-            "spritecrunch/spritecrunch2-29",
-            "spritedma/d017-54",
-            "spritedma/d017-57",
-            "spriteenable/spriteenable1",
-            "spriteenable/spriteenable2",
-            "spriteenable/spriteenable3",
-            "spriteenable/spriteenable4",
-            "spriteenable/spriteenable5",
-            "spritefetchbug/test-136-2a",
-            "spritepriorities/test1",
-            "spriterestart/spriterestart",
-            "spritesplit/ss-exp-unexp-hires",
-            "spritesplit/ss-exp-unexp-mc",
-            "spritesplit/ss-hires-color",
-            "spritesplit/ss-hires-mc",
-            "spritesplit/ss-hires-mc-exp",
-            "spritesplit/ss-mc-color0",
-            "spritesplit/ss-mc-color1",
-            "spritesplit/ss-mc-color2",
-            "spritesplit/ss-mc-hires",
-            "spritesplit/ss-mc-hires-exp",
-            "spritesplit/ss-pri",
-            "spritesplit/ss-pri-exp",
-            "spritesplit/ss-pri-mc",
-            "spritesplit/ss-pri-mc-exp",
-            "spritesplit/ss-unexp-exp-hires",
-            "spritesplit/ss-unexp-exp-mc",
-            "spritesplit/ss-xpos",
-            "spritesteal/spritesteal",
-            "spritex/demusinterruptus",
-        ],
-    ),
-    (
-        "checks what the chip reads while it isn't drawing, sprites included",
-        &["phi1timing/phi1timing"],
-    ),
     (
         "line themselves up with the light pen, or test it",
         &[
@@ -105,6 +37,7 @@ const DIFFERENT: &[(&str, &[&str])] = &[
             "lp-trigger/test2",
             "lplatency/lplatency",
             "split-tests/lightpen/lightpen",
+            "spritefetchbug/test-136-2a",
         ],
     ),
     (
@@ -190,18 +123,31 @@ fn run(program: &Program) -> Result<(), String> {
             .step_by(6)
             .any(|wait| run_after(wait, program, &file).is_ok())
     };
-    if first.is_err() && matches_later() {
+    if first.is_err() && program.expected != "passes" && matches_later() {
         return Ok(());
     }
     first
 }
 
+/// Where in the picture the line being drawn starts, if it is one that shows.
+fn start_of_line(c64: &C64) -> Option<usize> {
+    let y = c64.vic.line.checked_sub(FIRST_LINE)? as usize;
+    (y < HEIGHT).then_some(y * WIDTH)
+}
+
 fn run_after(wait: u64, program: &Program, file: &[u8]) -> Result<(), String> {
     let mut c64 = start(file, wait);
     let mut result = None;
+    // The line being drawn, as it was in the picture before
+    let mut unfinished = (0, Vec::new());
     while result.is_none() && c64.cpu.cycles < program.cycles {
         let to_a_chip = c64.port.at_d000() == Shown::Chips;
         let cycle = c64.tick();
+        if c64.vic.cycle == 1 {
+            if let Some(start) = start_of_line(&c64) {
+                unfinished = (start, c64.vic.picture[start..start + WIDTH].to_vec());
+            }
+        }
         if cycle.is_write && cycle.address == RESULT && to_a_chip {
             result = Some(cycle.value);
         }
@@ -212,6 +158,11 @@ fn run_after(wait: u64, program: &Program, file: &[u8]) -> Result<(), String> {
             Some(code) => Err(format!("it reports ${code:02X}")),
             None => Err("it never finished".into()),
         };
+    }
+    // VICE only shows a line once it is finished.
+    let (start, line) = unfinished;
+    if start_of_line(&c64) == Some(start) {
+        c64.vic.picture[start..start + WIDTH].copy_from_slice(&line);
     }
     let picture = &c64.vic.picture;
     let checksum = format!("{:x}", Sha256::digest(picture));

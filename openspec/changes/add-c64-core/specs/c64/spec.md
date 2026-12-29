@@ -54,11 +54,11 @@ The C64 SHALL load a `.prg` at the address in its first two bytes and start it. 
 - **THEN** the processor runs the program and not the BASIC ROM
 
 ### Requirement: Report unsupported hardware
-The C64 SHALL record when a program uses sprites or sound, which this version does not emulate, and let apps read that record.
+The C64 SHALL record when a program uses sound, which this version does not emulate, and let apps read that record.
 
-#### Scenario: Program using sprites
-- **WHEN** a program turns on a sprite
-- **THEN** the program keeps running and the record says sprites were used
+#### Scenario: Program using sound
+- **WHEN** a program starts a note
+- **THEN** the program keeps running and the record says sound was used
 
 ### Requirement: Open chips
 Every chip register and internal counter SHALL be readable and changeable between cycles without side effects.

@@ -92,8 +92,7 @@ This is where running BASIC on an emulator pays off.
   `POKE` from 31744 to 40959 can break it. Restart puts it right.
 - **Small differences in what it prints.** `LIST` and `BREAK IN` put a space before the
   line number.
-- **No sprites or sound yet.** You can `POKE` those chips, but nothing
-  will show or play.
+- **No sound yet.** You can `POKE` the sound chip, but nothing will play. Sprites work.
 
 These are in the original too, and we left them:
 

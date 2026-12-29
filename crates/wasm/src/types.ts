@@ -246,7 +246,17 @@ export interface VicState {
   vertical_border: boolean;
   /** Whether the bottom of the text area is reached, so that the border is about to close. */
   bottom_reached: boolean;
+  /** All eight, in order. To change one, send the whole list. */
+  sprites: SpriteState[];
+  /** The sprite, and which of its three bytes, that the chip has just missed. */
+  missed_byte: [number, number] | null;
+  /** Which sprites have touched another one, with a bit for each. */
+  touched_sprites: number;
+  /** Which have touched the picture, not counting its background. */
+  touched_picture: number;
   last_registers: Uint8Array;
+  /** The next address it reads just so that memory doesn't forget it, from $3F00. */
+  refresh: number;
   last_read: number;
   /** One color number per pixel, row by row. */
   picture: Uint8Array;
@@ -256,6 +266,33 @@ export interface CellState {
   pixels: number;
   character: number;
   color: number;
+}
+
+/** One sprite, partway through being fetched and drawn. */
+export interface SpriteState {
+  /** Whether the chip fetches it on each line, which takes time from the processor. */
+  fetching: boolean;
+  showing: boolean;
+  /** Which of its 63 bytes this line starts at. */
+  row_start: number;
+  /** Which byte is fetched next. */
+  position: number;
+  /** Whether the next line moves on to the next row. */
+  next_row: boolean;
+  /** Where its shape is, in steps of 64 bytes, within the 16K the chip sees. */
+  pointer: number;
+  /** The three bytes of the row fetched last. */
+  fetched: [number, number, number];
+  /** The dots still to be drawn on this line, from the top bit down. */
+  pixels: number;
+  pixels_left: number;
+  /** Whether the beam is at the sprite. */
+  drawing: boolean;
+  /** Whether drawing is held up because it is being fetched. */
+  held: boolean;
+  color_bits: number;
+  second_of_wide: boolean;
+  second_of_pair: boolean;
 }
 
 /** The sound chip. It makes no sound yet. */
@@ -329,7 +366,6 @@ export interface RomFiles {
 }
 
 export interface UnsupportedState {
-  sprites: boolean;
   sound: boolean;
 }
 

@@ -437,12 +437,16 @@ fn screen_saves_a_png() {
 
 #[test]
 fn screen_warns_about_hardware_we_do_not_have() {
-    let file = c64_program("sprites.prg", &[0x8D, 0x15, 0xD0]);
+    // STA $D015 turns on sprites, and STA $D404 starts a note.
+    let file = c64_program(
+        "notes.prg",
+        &[0xA9, 0x11, 0x8D, 0x15, 0xD0, 0x8D, 0x04, 0xD4],
+    );
     let output = emu6502(&["screen", &file], "");
     assert!(output.status.success());
     let warning = String::from_utf8(output.stderr).unwrap();
     assert!(
-        warning.contains("sprites") && !warning.contains("sound"),
+        warning.contains("sound") && !warning.contains("sprites"),
         "{warning}"
     );
     let quiet = emu6502(&["screen", &c64_program("plain.prg", &[])], "");

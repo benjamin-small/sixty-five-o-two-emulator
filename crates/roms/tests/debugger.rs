@@ -194,6 +194,44 @@ fn a_read_that_clears_the_interrupt_register_is_named() {
     }
 }
 
+#[test]
+fn a_read_that_clears_what_sprites_have_touched_is_named() {
+    // It shows in several places, like the rest of the video chip. The other of
+    // the two records isn't cleared.
+    for (read, watched) in [(0xD01Eu16, 0xD01Eu16), (0xD05E, 0xD01E), (0xD01E, 0xD3DE)] {
+        let mut c64 = C64::new(open_roms());
+        let [low, high] = read.to_le_bytes();
+        let program = [0x78, 0xAD, low, high, 0xEA, 0xEA, 0x4C, 0x01, 0xC0];
+        c64.load(0xC000, &program).unwrap();
+        c64.cpu.jump_to(0xC000);
+        c64.bus_write(0xD018, 0x14); // The screen is at $0400
+        for sprite in 0..2 {
+            c64.ram[0x07F8 + sprite] = 0xF0; // The shape is at $3C00
+            c64.bus_write(0xD000 + sprite as u16 * 2, 100);
+            c64.bus_write(0xD001 + sprite as u16 * 2, 100);
+        }
+        c64.ram[0x3C00..0x3C40].fill(0xFF);
+        c64.bus_write(0xD015, 3);
+        let mut debugger = Debugger::default();
+        debugger.add(Breakpoint::new(watched, When::Changed));
+        for stop in 0..10 {
+            let (_, pause) = debugger.run(&mut c64, 100_000);
+            let Pause::Touched { by, touch, .. } = pause else {
+                panic!("stop {stop} for {watched:04X}: {pause:?}");
+            };
+            let expected = match touch.to {
+                0 => Cause::Instruction(0xC001),
+                _ => Cause::Hardware,
+            };
+            assert_eq!(by, expected, "stop {stop} for {watched:04X}: {touch:?}");
+        }
+        assert!(!c64.read_changes(read, read ^ 1));
+        // Writing there does nothing, so what shows isn't what was written.
+        assert!(!c64.shows_writes(watched));
+        assert!(c64.shows_writes(0xD015));
+    }
+}
+
 /// A timer that goes off while the video chip holds the processor up, before an
 /// instruction can begin. Nothing clears its sign, so there is one chance to
 /// see it change.
