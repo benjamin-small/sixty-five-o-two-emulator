@@ -65,7 +65,8 @@ test("the guide's sprite can be made and watched as it says", async ({ page }) =
   };
   await at(11, "doesn't forget");
   await at(16, "Reads 8 dots of the picture");
-  await at(55, "The chip needs the bus for sprite 0. It asks three cycles early");
+  // It may be in the middle of writing, and finishes that first.
+  await at(55, /The chip needs the bus for sprite 0\. It asks three cycles early|Has been asked to wait, but may finish writing first/);
   await at(58, "Reads where sprite 0's shape is, from 07F8", "Reads 8 dots of sprite 0");
   await at(59, /First half Reads 8 dots of sprite 0.*Second half Reads 8 dots of sprite 0/);
   await at(60, /Processor (Reads|Writes|Runs)/);
