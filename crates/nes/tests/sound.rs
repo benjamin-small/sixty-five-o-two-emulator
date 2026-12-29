@@ -490,9 +490,21 @@ fn the_latest_writes_say_who_made_them() {
         .collect();
     assert_eq!(
         writes,
-        [(0x8002, None, 0x4015, 0x0F), (0x8007, None, 0x4003, 0x21)]
+        [
+            (Some(0x8002), None, 0x4015, 0x0F),
+            (Some(0x8007), None, 0x4003, 0x21)
+        ]
     );
     assert!(nes.apu.writes[0].cycle < nes.apu.writes[1].cycle);
+}
+
+#[test]
+fn an_apps_own_writes_dont_blame_an_instruction() {
+    let mut nes = playing(&[(0x4015, 1)]);
+    nes.bus_write(0x4003, 0x21);
+    let write = nes.apu.writes.back().unwrap();
+    assert_eq!((write.address, write.value), (0x4003, 0x21));
+    assert_eq!((write.instruction, write.instruction_bank), (None, None));
 }
 
 #[test]

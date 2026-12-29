@@ -135,7 +135,8 @@ impl Nes {
         value
     }
 
-    fn write_at(&mut self, address: u16, value: u8, cycle: u64) {
+    /// `by` is the instruction that does it, and its bank. An app has none.
+    fn write_at(&mut self, address: u16, value: u8, cycle: u64, by: Option<(u16, Option<u16>)>) {
         self.bus = value;
         match address {
             0x0000..=0x1FFF => self.ram[address as usize & 0x7FF] = value,
@@ -146,11 +147,10 @@ impl Nes {
                 self.controller2.set_looking(value & 1 != 0);
             }
             0x4000..=0x4017 => {
-                let (instruction, instruction_bank) = self.instruction;
                 self.apu.remember(RegisterWrite {
                     cycle,
-                    instruction,
-                    instruction_bank,
+                    instruction: by.map(|(instruction, _)| instruction),
+                    instruction_bank: by.and_then(|(_, bank)| bank),
                     address,
                     value,
                 });
@@ -234,7 +234,7 @@ impl Nes {
             });
         }
         let value = self.copier.byte.take()?;
-        self.write_at(0x2004, value, cycle);
+        self.write_at(0x2004, value, cycle, None);
         self.copier.done = self.copier.done.saturating_add(1);
         if self.copier.done >= 256 {
             (self.copier.page, self.copier.done) = (None, 0);
@@ -259,7 +259,8 @@ impl Bus for Wires<'_> {
     }
 
     fn write(&mut self, address: u16, value: u8) {
-        self.nes.write_at(address, value, self.cycle);
+        let by = Some(self.nes.instruction);
+        self.nes.write_at(address, value, self.cycle, by);
     }
 }
 
@@ -375,7 +376,7 @@ impl Machine for Nes {
     }
 
     fn bus_write(&mut self, address: u16, value: u8) {
-        self.write_at(address, value, self.cpu.cycles);
+        self.write_at(address, value, self.cpu.cycles, None);
     }
 
     fn bank_at(&self, address: u16) -> Option<u16> {

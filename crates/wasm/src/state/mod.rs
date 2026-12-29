@@ -395,12 +395,12 @@ enum CutName {
     Above,
 }
 
-/// A program telling a chip something.
+/// Telling a chip something.
 #[derive(Serialize, Deserialize)]
 #[serde(remote = "RegisterWrite")]
 struct RegisterWriteState {
     cycle: u64,
-    instruction: u16,
+    instruction: Option<u16>,
     instruction_bank: Option<u16>,
     address: u16,
     value: u8,

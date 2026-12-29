@@ -245,7 +245,7 @@ test("collects sound when asked, and going back leaves it alone", () => {
   for (const [address, value] of [[0x4015, 1], [0x4000, 0xbf], [0x4002, 253], [0x4003, 0]]) {
     nes.busWrite(address, value);
   }
-  assert.deepEqual(nes.apu.writes.slice(-1).map(({ address, value }) => [address, value]), [[0x4003, 0]]);
+  assert.deepEqual(nes.apu.writes.slice(-1).map(({ address, value, instruction }) => [address, value, instruction]), [[0x4003, 0, null]]);
   nes.runFrame();
   nes.runFrame();
   const { samples, recent } = nes.sound;

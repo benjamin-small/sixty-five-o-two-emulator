@@ -39,6 +39,10 @@ The chip SHALL remember the latest writes to it: when, which address and value, 
 - **WHEN** someone pauses just after a note starts
 - **THEN** the latest writes name the instruction that started it
 
+#### Scenario: An app writes to the chip
+- **WHEN** an app writes to it as the processor would
+- **THEN** the latest writes have it, and name no instruction
+
 #### Scenario: Changing it by hand
 - **WHEN** someone pauses during a note, changes the pitch stored in the chip, and runs on
 - **THEN** the note goes on at the new pitch

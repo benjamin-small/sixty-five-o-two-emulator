@@ -524,16 +524,16 @@ export interface ApuState {
   restart_in: number;
   interrupting: boolean;
   can_read: boolean;
-  /** What programs last wrote to it, oldest first. */
+  /** What was last written to it, oldest first. */
   writes: RegisterWrite[];
   most_writes: number;
 }
 
-/** A program telling a chip something, by writing to one of its registers. */
+/** Telling a chip something, by writing to one of its registers. */
 export interface RegisterWrite {
   cycle: number;
-  /** Where the instruction that did it is. */
-  instruction: number;
+  /** Where the instruction that did it is, or null if a script did it with `busWrite`. */
+  instruction: number | null;
   instruction_bank: number | null;
   address: number;
   value: number;

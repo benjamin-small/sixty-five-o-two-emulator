@@ -281,7 +281,7 @@ pub struct Apu {
     pub interrupting: bool,
     /// Every other cycle is one in which it can read from memory.
     pub can_read: bool,
-    /// What programs last wrote to it, oldest first.
+    /// What was last written to it, oldest first.
     pub writes: VecDeque<RegisterWrite>,
     /// How many writes to keep.
     pub most_writes: usize,

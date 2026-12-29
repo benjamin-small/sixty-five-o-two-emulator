@@ -25,13 +25,14 @@ pub struct SoundVoice {
     pub highest: u8,
 }
 
-/// A program telling a chip something, by writing to one of its registers.
+/// Telling a chip something, by writing to one of its registers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RegisterWrite {
     /// The clock cycle it happened in.
     pub cycle: u64,
-    /// Where the instruction that did it is.
-    pub instruction: u16,
+    /// Where the instruction that did it is, or `None` if an app did it with
+    /// [`Machine::bus_write`](crate::Machine::bus_write).
+    pub instruction: Option<u16>,
     /// The bank that instruction is in, if there are several.
     pub instruction_bank: Option<u16>,
     /// The address it wrote to.

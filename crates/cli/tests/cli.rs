@@ -1,7 +1,7 @@
 //! Runs the real `emu6502` program, as a person or script would.
 
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -828,6 +828,27 @@ fn sound_can_leave_voices_out() {
     let problem = failure(&["sound", &file, "--mute", "drums", "--wav", &wav]);
     let expected = "no voice called 'drums'. It has pulse-1, pulse-2, triangle, noise, recording";
     assert!(problem.contains(expected), "{problem}");
+}
+
+#[test]
+fn saving_never_replaces_the_program_itself() {
+    let game = tune();
+    let before = std::fs::read(&game).unwrap();
+    // The same file by another path, too.
+    let path = Path::new(&game);
+    let folder = path.parent().unwrap();
+    let roundabout = folder.join(".").join(path.file_name().unwrap());
+    for file in [path, &roundabout] {
+        let file = file.to_str().unwrap();
+        for save in [["sound", "--wav"], ["screen", "--png"]] {
+            let problem = failure(&[save[0], &game, save[1], file]);
+            assert!(problem.contains("is the program itself"), "{problem}");
+            assert!(std::fs::read(&game).unwrap() == before, "{save:?} {file}");
+        }
+    }
+    let prg = fibonacci();
+    let problem = failure(&["screen", &prg, "--png", &prg]);
+    assert!(problem.contains("is the program itself"), "{problem}");
 }
 
 #[test]

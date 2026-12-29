@@ -267,6 +267,9 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
             frames,
             png,
         } => {
+            if let Some(file) = &png {
+                program::check_not_replaced(&program.file, file)?;
+            }
             if program::is_nes(&program.file) {
                 let file = png.ok_or(
                     "an NES has no text to print. Save its picture with --png picture.png",
@@ -294,6 +297,7 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
             if !program::is_nes(&program.file) {
                 return Err("this needs a .nes file, as the C64 has no sound yet".into());
             }
+            program::check_not_replaced(&program.file, &wav)?;
             let mut nes = program::load_nes(&program)?;
             sound::save(&mut nes, &wav, seconds, rate, &mute)?;
         }
