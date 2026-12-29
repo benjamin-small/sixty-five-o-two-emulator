@@ -36,8 +36,12 @@ Collecting sound, changing its rate, or muting voices SHALL NOT change what the 
 - **THEN** its choices are as they were, and going back added no samples
 
 ### Requirement: Voices one by one
-An app SHALL be able to read the name of each voice and its recent levels, mute any of them, and hear one alone.
+An app SHALL be able to read the name of each voice and its recent levels, mute any of them, and hear one alone. It SHALL be able to read the levels that each voice would have next, without collecting sound or changing the machine.
 
 #### Scenario: One voice
 - **WHEN** an app mutes every voice but the triangle
 - **THEN** the samples hold only the triangle, and the other voices' recent levels still show what they play
+
+#### Scenario: Drawing a wave while paused
+- **WHEN** an app asks a paused machine for its voices' next levels, with sound off
+- **THEN** it gets the levels they have once the machine runs on, if the program changes nothing, and the machine is as it was

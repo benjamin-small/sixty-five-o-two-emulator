@@ -131,11 +131,33 @@ Latest writes
 4002  1C  Pulse 1's pitch: 392 waves a second                         by play_tune
 ```
 
-- **Waves** are lined up so that a steady note stands still. They show with sound off, and when you slow
-  down you see each one drawn.
+- **Waves** are lined up so that a steady note stands still, and show with sound off. When you slow
+  down, a line on each shows where the chip is now.
 - **Writes** come from `apu.writes`, which works as `cartridge.switches` does and goes back in time with the
   machine. Choosing one shows the code.
-- In Inside there is less room, so the volume goes and the buttons are icons.
+- In Inside there is less room, so the volume and the words go and the buttons are icons.
+
+**Built, with these changes:**
+
+- **Waves come from the chip's next moments, not from `recent`.** `Machine::levels_ahead` lets a copy of the chip play on.
+  `recent` needs sound to be collected, and is out of date after a step back or a change by hand. A
+  60th of a second for all five voices takes about 1.5 ms, four times a second at most. `recent` stays for other apps.
+- **`Apu::note` says what a voice plays, or why it is silent.** The panel, **Chips**, the console and the
+  debugger all use it, so they can't disagree. JavaScript has it as `nes.notes`.
+- **Writes are worded as orders,** as in "Pulse 1: start a note, G4". What an order leads to depends on the rest
+  of the chip. The sketch's "lasts until it is told to stop" comes from another write.
+- **A write made by hand** says "by hand", and leads to no code.
+- **The console has `voices` and `writes`,** as it has `banks` and `switches`. In `emu6502 debug`, `voices`
+  shows both. That has no names, so it gives addresses.
+- **Muted voices stay muted** when the same program restarts, but not for another one.
+
+Changing the chip by hand found three mistakes, now fixed. A new "until told to stop" was undone a
+cycle later. A volume above the highest took ages to come down. Stopping a recording while the
+processor waited for it made the next read too short. `Voice::next_holds` became optional to fix the first, which
+breaks programs that use it.
+
+**Slowed four times** in Chromium with the panel open and sound on, both games kept real speed for ten seconds with no gaps.
+The panel costs no more than Cartridge or Map, which it takes turns with.
 
 **Chips** already describes the voices in words, and will add how each fades and slides. A roll of past
 notes and a chart of frequencies were left out, to keep the panel readable.

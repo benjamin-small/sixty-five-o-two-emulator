@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Sound in JavaScript
-JavaScript SHALL be able to choose a rate, take samples in the form browsers play, mute voices, and read every part of the sound chip and its latest writes. Both classes SHALL have the same methods for this, and one without sound SHALL list no voices.
+JavaScript SHALL be able to choose a rate, take samples in the form browsers play, mute voices, read what each one plays or why it is silent, and read every part of the sound chip and its latest writes. Both classes SHALL have the same methods for this, and one without sound SHALL list no voices.
 
 #### Scenario: Taking samples
 - **WHEN** a script turns sound on, runs an NES for one picture and takes the samples

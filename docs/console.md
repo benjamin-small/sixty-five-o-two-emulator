@@ -123,6 +123,16 @@ break choose_bank
 `out` finishes the switch, `switches` lists it, and `dis 8000` shows code that wasn't there
 before.
 
+**Catch a note.** `voices` lists what is playing. This pauses when the game is about to
+start another:
+
+```
+break start_note
+```
+
+`out` finishes the job, and `writes` lists the numbers it gave the sound chip, in words.
+[How the NES makes sound](sound.md) explains them.
+
 **Look for one bank only.** `8000` is a different place in each. This one waits for the
 crystal caves:
 
@@ -191,6 +201,8 @@ Several have a one-letter short form, shown in brackets.
 | `names [text]` | Routines and variables, or those with some text in their name |
 | `banks` | NES only: which bank of each of the cartridge's chips is where |
 | `switches` | NES only: the latest times the cartridge changed what is where, latest first |
+| `voices` | NES only: what each voice of the sound chip plays, or why it is silent |
+| `writes` | NES only: what the sound chip was told, latest first |
 | `set <name> <value>` | Change `a`, `x`, `y`, `sp` or `pc`, or a flag: `n`, `v`, `d`, `i`, `z`, `c` |
 | `poke <address> <byte>...` | Change memory, one byte or several in a row |
 | `break` (`b`) | List what will pause it |

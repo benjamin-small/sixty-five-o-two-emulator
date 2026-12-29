@@ -150,6 +150,9 @@ those by hand has no lasting effect there.
 On an NES, `banks` shows what the cartridge has in view and the latest switches. `break
 3:8123` pauses at `8123` only while bank 3 is there.
 
+`voices` shows what each of an NES's voices plays, or why it is silent, and the latest writes to
+the sound chip. [How the NES makes sound](sound.md) explains them. Try it on `examples/note.nes`.
+
 ## screen
 
 Runs a C64 or NES program for a while, then prints the text on its screen. The NES has

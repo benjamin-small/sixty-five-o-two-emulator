@@ -52,7 +52,7 @@
   <span class="by">by {describeMaker(machine, write)}</span>
 {/snippet}
 
-<section class="panel" aria-label="Sound">
+<section class={["panel", { brief: page.view === "inside" }]} aria-label="Sound">
   <div class="heading">
     <h2>Sound</h2>
     <p>Each wave: 1/{PART} second{showsNow ? ". The line is now" : ""}</p>
@@ -279,18 +279,18 @@
     color: var(--muted);
   }
 
-  /* Beside other panels there is little height, so only what fits on one line. Chips has the words. */
+  /* Inside has little height for it, so only what fits on one line. Chips, beside it, has the words. */
   @container (max-width: 32.99rem) {
-    :global(.wide) .voice {
+    :global(.wide) .brief .voice {
       grid-template: "name wave note buttons" / 4.25rem 1fr minmax(1.75rem, auto) auto;
       margin-bottom: 0.25rem;
     }
 
-    :global(.wide) .voice > svg {
+    :global(.wide) .brief .voice > svg {
       height: 1.5rem;
     }
 
-    :global(.wide) :is(.words, .pitch, .volume-text) {
+    :global(.wide) .brief :is(.words, .pitch, .volume-text) {
       display: none;
     }
   }

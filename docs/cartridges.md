@@ -19,7 +19,7 @@ for some of them, and the cartridge for the rest:
 | Addresses | Who answers |
 |---|---|
 | `$0000`–`$1FFF` | The console: 2 KB of memory, which shows up four times |
-| `$2000`–`$401F` | The console: the video chip, sound and controllers |
+| `$2000`–`$401F` | The console: the video chip, [sound](sound.md) and controllers |
 | `$4020`–`$5FFF` | The cartridge, though most leave it empty |
 | `$6000`–`$7FFF` | The cartridge: extra memory, if it has any |
 | `$8000`–`$FFFF` | The cartridge: the program |
