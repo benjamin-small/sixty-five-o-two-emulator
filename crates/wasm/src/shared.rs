@@ -565,6 +565,33 @@ macro_rules! shared_methods {
                 Ok(())
             }
 
+            /// Which voices nobody hears, in the order of `voices`.
+            #[wasm_bindgen(getter, unchecked_return_type = "boolean[]")]
+            pub fn muted(&self) -> JsValue {
+                let muted = self.it.sound().map_or(&[][..], |sound| &sound.muted);
+                to_js(
+                    &muted
+                        .iter()
+                        .take(self.it.voices().len())
+                        .collect::<Vec<_>>(),
+                )
+            }
+
+            /// The levels each voice will have if the program leaves the sound chip
+            /// alone, for drawing their waves. There is a list for each voice, of
+            /// `count` levels: the first as it is now, and the rest `apart` cycles after
+            /// each other.
+            ///
+            /// The machine stays where it is. This works with sound off too, and while
+            /// paused.
+            #[wasm_bindgen(js_name = wavesAhead, unchecked_return_type = "Uint8Array[]")]
+            pub fn waves_ahead(&self, apart: u32, count: usize) -> Vec<js_sys::Uint8Array> {
+                let ahead = self.it.levels_ahead(apart, count);
+                let wave = |voice| ahead.iter().map(|levels| levels[voice]).collect::<Vec<_>>();
+                let voices = 0..self.it.voices().len();
+                voices.map(|voice| wave(voice).as_slice().into()).collect()
+            }
+
             // The picture
 
             /// How many pixels wide the picture is.

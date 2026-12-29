@@ -4,17 +4,17 @@ export type PanelName =
   | "screen" | "processor" | "ribbon" | "controls"
   | "code" | "trail" | "breakpoints" | "variables" | "routines"
   | "map" | "bytes" | "bus" | "stack" | "chips"
-  | "cartridge" | "tiles"
+  | "cartridge" | "tiles" | "sound"
   | "sprites" | "line";
 
 /** Panels about something that only one of the computers has. */
 const ONLY_ON: Partial<Record<PanelName, ComputerName>> = {
-  cartridge: "nes", tiles: "nes",
+  cartridge: "nes", tiles: "nes", sound: "nes",
   sprites: "c64", line: "c64",
 };
 
 /** Those that come first in their card, with more room. Many C64 programs have no sprites, so there Memory does. */
-const LEADING: PanelName[] = ["cartridge", "tiles"];
+const LEADING: PanelName[] = ["cartridge", "tiles", "sound"];
 
 /** What a panel's tab says, for those that can be in one. */
 export const TABS: Partial<Record<PanelName, string>> = {
@@ -28,6 +28,7 @@ export const TABS: Partial<Record<PanelName, string>> = {
   chips: "Chips",
   cartridge: "Cartridge",
   tiles: "Tiles",
+  sound: "Sound",
   sprites: "Sprites",
   line: "Line",
 };
@@ -107,7 +108,7 @@ export const VIEWS: Record<ViewId, View> = {
   split: {
     name: "Split",
     columns: [
-      { width: 1, cards: [{ panels: ["screen"], grow: 5 }, { panels: ["bytes", "map", "sprites", "cartridge", "tiles"], tabs: true, grow: 3 }] },
+      { width: 1, cards: [{ panels: ["screen"], grow: 5 }, { panels: ["bytes", "map", "sprites", "cartridge", "tiles", "sound"], tabs: true, grow: 3 }] },
       {
         width: 1,
         cards: [
@@ -132,7 +133,7 @@ export const VIEWS: Record<ViewId, View> = {
         cards: [
           { panels: ["screen"], grow: 3 },
           { panels: ["variables"], grow: 4 },
-          { panels: ["bytes", "map", "sprites", "line", "bus", "stack", "chips", "routines", "cartridge", "tiles"], tabs: true, grow: 4 },
+          { panels: ["bytes", "map", "sprites", "line", "bus", "stack", "chips", "routines", "cartridge", "tiles", "sound"], tabs: true, grow: 4 },
         ],
       },
     ],

@@ -5,7 +5,7 @@ use core::fmt;
 
 use emu6502_cpu::{BusCycle, Cpu, Instruction};
 
-use crate::{Activity, Sound, SoundVoice};
+use crate::{Activity, Levels, Sound, SoundVoice};
 
 /// A named stretch of memory, for labelling addresses in an app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -191,6 +191,16 @@ pub trait Machine {
     /// Empty if it has none.
     fn voices(&self) -> &[SoundVoice] {
         &[]
+    }
+
+    /// The levels each voice will have if the program leaves the sound chip alone,
+    /// for drawing their waves: `count` of them, the first as it is now and the rest
+    /// `apart` cycles after each other. Empty if it has no sound chip.
+    ///
+    /// Nothing moves on. This also works while nobody collects [`Sound`], and while
+    /// the machine is paused.
+    fn levels_ahead(&self, _apart: u32, _count: usize) -> Vec<Levels> {
+        Vec::new()
     }
 
     /// Copy a program into memory. Changes nothing if it doesn't fit.

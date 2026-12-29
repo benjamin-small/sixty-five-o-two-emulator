@@ -15,6 +15,8 @@ use alloc::collections::VecDeque;
 
 use emu6502_machine::{Levels, RegisterWrite, SoundVoice};
 
+use crate::CYCLES_PER_SECOND;
+
 /// The voices, in the order of [`Apu::levels`].
 pub const VOICES: [SoundVoice; 5] = [
     voice("Pulse 1", 15),
@@ -70,7 +72,7 @@ pub struct Voice {
     /// Whether its note goes on until it is told to stop.
     pub holds: bool,
     /// A change to `holds` that takes effect after this cycle.
-    pub next_holds: bool,
+    pub next_holds: Option<bool>,
     /// A new length that takes effect after this cycle, unless it was just
     /// counting.
     pub next_length: Option<u8>,
@@ -108,12 +110,53 @@ impl Voice {
         }
     }
 
+    /// Whether a pulse is told to slide.
+    fn slides(&self) -> bool {
+        self.registers[1] & 0x80 != 0 && self.registers[1] & 7 != 0
+    }
+
     /// Count down, and say whether it is time for a step.
     fn is_due(&mut self, period: u16) -> bool {
         let is_due = self.timer == 0;
         self.timer = if is_due { period } else { self.timer - 1 };
         is_due
     }
+}
+
+/// What a voice is playing, from [`Apu::note`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Note {
+    /// How many waves a second, which is its pitch. Noise has none.
+    pub hertz: Option<f32>,
+    /// How loud it is, from 1 to 15.
+    pub volume: u8,
+    /// Whether it goes on until a program stops it. Otherwise it ends by itself.
+    pub holds: bool,
+    /// How many waves a second it will have after its next slide, if it is sliding.
+    pub slides_to: Option<f32>,
+}
+
+/// Why nothing is heard from a voice, from [`Apu::note`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Silence {
+    /// It is switched off, at `$4015`.
+    Off,
+    /// Its note has ended, or none has begun.
+    Over,
+    /// A program has just started a note, and the chip hasn't got to it yet. That takes it
+    /// a cycle for some parts of a note, and up to a quarter of a picture for others.
+    Starting,
+    /// The triangle's second timer has run out.
+    Stopped,
+    /// A pulse can't play so high.
+    TooHigh,
+    /// Where a pulse would slide to is too low for the chip to count. It is silent
+    /// even if it isn't sliding.
+    TooLow,
+    /// Its volume is 0. It may have faded that far.
+    Quiet,
+    /// The bits behind the noise are all 0, so nothing can come of them.
+    Stuck,
 }
 
 /// Makes a note fade away. (Known as the envelope)
@@ -138,7 +181,7 @@ impl Fade {
             self.timer -= 1;
             return;
         } else if self.volume > 0 {
-            self.volume -= 1;
+            self.volume = self.volume.min(15) - 1;
         } else if control & 0x20 != 0 {
             self.volume = 15;
         }
@@ -234,6 +277,7 @@ impl Recording {
             return;
         }
         self.timer = RATES[self.registers[0] as usize & 0x0F];
+        self.level = self.level.min(127);
         if !self.silent {
             if self.bits & 1 != 0 && self.level <= 125 {
                 self.level += 2;
@@ -329,14 +373,85 @@ impl Apu {
         let voice = &self.voices[number];
         let shape = SHAPES[voice.registers[0] as usize >> 6];
         let is_high = shape << (voice.step & 7) & 0x80 != 0;
-        // It works out where it would slide to even when it isn't sliding.
-        let can_play =
-            voice.period() >= SHORTEST_PERIOD && self.slides_to(number) <= LONGEST_PERIOD;
-        if is_high && voice.length > 0 && can_play {
+        if is_high && voice.length > 0 && self.out_of_range(number).is_none() {
             voice.volume()
         } else {
             0
         }
+    }
+
+    /// Why a pulse can't play its pitch, if it can't.
+    fn out_of_range(&self, pulse: usize) -> Option<Silence> {
+        // It works out where it would slide to even when it isn't sliding.
+        if self.voices[pulse].period() < SHORTEST_PERIOD {
+            Some(Silence::TooHigh)
+        } else if self.slides_to(pulse) > LONGEST_PERIOD {
+            Some(Silence::TooLow)
+        } else {
+            None
+        }
+    }
+
+    /// What one of the four voices in `voices` is playing, or why it is silent. This
+    /// is worked out from its registers and counters, as the chip does it.
+    pub fn note(&self, voice: usize) -> Result<Note, Silence> {
+        let it = &self.voices[voice];
+        let mut note = Note {
+            hertz: None,
+            volume: it.volume(),
+            holds: it.holds,
+            slides_to: None,
+        };
+        if it.length == 0 {
+            return Err(if it.next_length.is_some() {
+                Silence::Starting
+            } else if it.enabled {
+                Silence::Over
+            } else {
+                Silence::Off
+            });
+        }
+        // A wave of the triangle has 32 steps. One of a pulse has 8, of 2 cycles each.
+        let hertz =
+            |steps: f32, period: u16| CYCLES_PER_SECOND as f32 / (steps * (period as f32 + 1.0));
+        if voice == TRIANGLE {
+            if self.triangle_left == 0 {
+                let starts = self.triangle_restarts && it.registers[0] & 0x7F != 0;
+                return Err(if starts {
+                    Silence::Starting
+                } else {
+                    Silence::Stopped
+                });
+            }
+            note.volume = 15;
+            note.hertz = Some(hertz(32.0, it.period()));
+            // Its second timer ends it too, unless that keeps starting over.
+            note.holds &= self.triangle_restarts;
+            return Ok(note);
+        }
+        if voice == NOISE {
+            if self.noise == 0 {
+                return Err(Silence::Stuck);
+            }
+        } else {
+            if let Some(why) = self.out_of_range(voice) {
+                return Err(why);
+            }
+            note.hertz = Some(hertz(16.0, it.period()));
+            let target = self.slides_to(voice);
+            if it.slides() && target != it.period() {
+                note.slides_to = Some(hertz(16.0, target));
+            }
+        }
+        if note.volume == 0 {
+            let starts = it.fade.restarts && it.registers[0] & 0x10 == 0;
+            return Err(if starts {
+                Silence::Starting
+            } else {
+                Silence::Quiet
+            });
+        }
+        Ok(note)
     }
 
     /// The period a pulse would slide to next, 0 for the first and 1 for the
@@ -370,7 +485,9 @@ impl Apu {
         self.tick_frame();
         self.tick_waves();
         for voice in &mut self.voices {
-            voice.holds = voice.next_holds;
+            if let Some(holds) = voice.next_holds.take() {
+                voice.holds = holds;
+            }
             if let Some(length) = voice.next_length.take() {
                 voice.length = length;
             }
@@ -465,12 +582,11 @@ impl Apu {
 
     fn count_slide(&mut self, number: usize) {
         let target = self.slides_to(number);
+        let can_play = self.out_of_range(number).is_none();
         let voice = &mut self.voices[number];
         let slide = &mut self.slides[number];
         let how = voice.registers[1];
-        let slides = how & 0x80 != 0 && how & 7 != 0;
-        let can_play = voice.period() >= SHORTEST_PERIOD && target <= LONGEST_PERIOD;
-        if slide.timer == 0 && slides && can_play {
+        if slide.timer == 0 && voice.slides() && can_play {
             voice.set_period(target);
         }
         if slide.timer == 0 || slide.restarts {
@@ -527,7 +643,7 @@ impl Apu {
                     // The triangle keeps this in another bit.
                     0 => {
                         let holds = if number == TRIANGLE { 0x80 } else { 0x20 };
-                        voice.next_holds = value & holds != 0;
+                        voice.next_holds = Some(value & holds != 0);
                     }
                     1 if number < 2 => self.slides[number].restarts = true,
                     // Writing the last one starts a note.

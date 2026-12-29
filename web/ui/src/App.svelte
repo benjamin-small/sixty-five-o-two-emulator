@@ -19,6 +19,7 @@
   import Processor from "./components/Processor.svelte";
   import Routines from "./components/Routines.svelte";
   import Screen from "./components/Screen.svelte";
+  import SoundChip from "./components/SoundChip.svelte";
   import Sprites from "./components/Sprites.svelte";
   import Stack from "./components/Stack.svelte";
   import Tabs from "./components/Tabs.svelte";
@@ -161,6 +162,7 @@
   {:else if name === "tiles" && machine.nes}<Tiles {machine} {page} />
   {:else if name === "sprites" && machine.is("c64")}<Sprites {machine} {page} />
   {:else if name === "line" && machine.is("c64")}<Line {machine} />
+  {:else if name === "sound" && machine.nes}<SoundChip {machine} {page} />
   {/if}
 {/snippet}
 

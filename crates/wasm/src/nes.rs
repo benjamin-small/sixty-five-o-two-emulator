@@ -78,6 +78,13 @@ impl JsNes {
         self.part("apu")
     }
 
+    /// What each of the four voices that play notes is playing, or why it is silent,
+    /// as the chip itself works it out.
+    #[wasm_bindgen(getter, unchecked_return_type = "NoteState[]")]
+    pub fn notes(&self) -> JsValue {
+        state::notes(&self.it.machine.apu)
+    }
+
     /// Copies sprites and reads recorded sound while the processor is paused.
     #[wasm_bindgen(getter, unchecked_return_type = "CopierState")]
     pub fn copier(&self) -> JsValue {

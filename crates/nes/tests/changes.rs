@@ -120,3 +120,77 @@ fn the_beam_is_where_the_next_dots_go() {
     (nes.ppu.line, nes.ppu.dot) = (240, 5);
     assert_eq!(nes.ppu.beam(), None, "the picture is finished");
 }
+
+// Some fields have a neighbor that says what happens to them next. A change to one of
+// those must still last, whenever it is made.
+
+#[test]
+fn a_note_can_be_held_and_let_go_by_hand() {
+    let mut nes = running();
+    nes.bus_write(0x4015, 1);
+    nes.bus_write(0x4000, 0x9F);
+    nes.bus_write(0x4003, 0);
+    nes.run_cycles(2);
+    nes.apu.voices[0].holds = true;
+    nes.run_cycles(400_000);
+    assert!(nes.apu.voices[0].holds, "it stays as it was put");
+    assert!(nes.apu.voices[0].length > 0, "so the note goes on");
+    nes.apu.voices[0].holds = false;
+    nes.run_cycles(400_000);
+    assert_eq!(nes.apu.voices[0].length, 0);
+}
+
+#[test]
+fn too_much_volume_is_put_right_at_the_next_step() {
+    let mut nes = running();
+    nes.bus_write(0x4015, 9);
+    nes.bus_write(0x4000, 0x80); // Fades, a step each quarter
+    nes.bus_write(0x4003, 8);
+    nes.run_cycles(10_000);
+    nes.apu.voices[0].fade.volume = 200;
+    nes.run_cycles(2 * 7_458);
+    assert!(nes.apu.voices[0].fade.volume < 15);
+
+    nes.apu.recording.level = 255;
+    nes.apu.recording.silent = false;
+    nes.apu.recording.bits = 0;
+    nes.run_cycles(2 * 428);
+    assert!(nes.apu.levels()[4] < 127);
+}
+
+/// Reading recorded sound takes a few cycles, and the processor waits. Someone can stop
+/// the recording in the middle of that. The next one must take as long as ever.
+#[test]
+fn a_recording_stopped_while_the_processor_waits_leaves_nothing_behind() {
+    let start = |nes: &mut Nes| {
+        // It reads every other cycle, so begin on the same kind.
+        nes.run_cycles(nes.apu.can_read as u64);
+        nes.bus_write(0x4013, 0);
+        nes.bus_write(0x4015, 0x10);
+    };
+    let how_long = |nes: &mut Nes| {
+        start(nes);
+        let mut waited = 0;
+        while nes.apu.recording.left > 0 {
+            nes.tick();
+            waited += (nes.copier.sound_waited > 0) as u32;
+        }
+        waited
+    };
+    let usual = how_long(&mut running());
+    for writes in [true, false] {
+        let mut nes = running();
+        start(&mut nes);
+        while nes.copier.sound_waited == 0 {
+            nes.tick();
+        }
+        if writes {
+            nes.bus_write(0x4015, 0);
+        } else {
+            nes.apu.recording.left = 0;
+        }
+        nes.run_cycles(1_000);
+        assert_eq!(nes.copier.sound_waited, 0);
+        assert_eq!(how_long(&mut nes), usual);
+    }
+}

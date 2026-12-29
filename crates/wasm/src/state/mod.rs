@@ -9,7 +9,7 @@ mod c64;
 mod nes;
 
 pub use c64::{key, key_name, list_sprites};
-pub use nes::{board, mirroring, switches, windows};
+pub use nes::{board, mirroring, notes, switches, windows};
 
 use std::collections::VecDeque;
 

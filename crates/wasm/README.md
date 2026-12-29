@@ -99,7 +99,17 @@ twice as many: the speakers then always have enough, and everything sounds an oc
 Take them often, as only the latest 96,000 are kept.
 
 This is about listening, and the machine doesn't notice any of it. The sound chip itself is
-`nes.apu`, with the latest writes to it in `nes.apu.writes`. The C64's sound chip isn't
+`nes.apu`, with the latest writes to it in `nes.apu.writes`. A write made by hand has `null` as its
+`instruction`.
+
+```js
+nes.notes[2];                             // { hertz: 98.1, volume: 15, silent: null, ... }
+nes.muted;                                // [false, false, true, false, false]
+nes.wavesAhead(16, 1864)[2];              // the triangle's next 60th of a second, every 16 cycles
+```
+
+`notes` has the four voices that play notes, and `silent` says why one doesn't. `wavesAhead` is for drawing.
+A copy of the chip plays on, so it works while paused and with `soundRate` at 0. The C64's sound chip isn't
 emulated yet, so a `C64` has no voices and makes no samples.
 
 ## Breakpoints
