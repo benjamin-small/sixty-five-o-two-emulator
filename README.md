@@ -18,6 +18,7 @@ parts of itself in and out.
 That is Turnip Patrol, our own C64 game. The page also has:
 
 - **Pellet Eater**, a C64 maze game about a hamster and three owls
+- **Koi Pond**, a C64 picture that moves, with twelve koi from only eight sprites
 - **[BASIC](docs/basic.md)**, for writing C64 programs of your own
 - **Deep Roots**, an NES game whose world is four times bigger than the console has room for
 - **Night Train**, an NES game whose cartridge counts lines to split the picture in five

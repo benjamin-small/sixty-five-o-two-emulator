@@ -3,7 +3,7 @@
 ; The picture is a bitmap: every dot has bits of its own. In multicolor, two bits
 ; make a dot that is two pixels wide, so there are 160 across and 200 down, and
 ; that takes 8,000 bytes. Storing a picture like that would make this program
-; twice the size. Drawing it takes less than a second.
+; almost three times the size. Drawing it takes less than a second.
 ;
 ; The bits don't hold a color. They say where to look one up:
 ;

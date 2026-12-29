@@ -45,9 +45,8 @@ prepare_interrupt:
         sta VIC_INTERRUPTS
         rts
 
-; Give six sprites the places, shapes and colors of six koi, from `first` on. It
-; is written out six times instead of looping, which saves time. If only the lower
-; koi have to hurry, the same way does for both.
+; Give six sprites the places, shapes and colors of six koi, from `first` on. This
+; is written out six times instead of looping, as `change_koi` has to be quick.
 .macro place_six first
         .repeat KOI_EACH_HALF, i
             lda koi_x + first + i
@@ -136,8 +135,9 @@ ripple_reflection:
         iny
         cpx #STEPS
         bne @step
-        lda #BLUE               ; The sky has black here, and the pond is blue.
-        sta VIC_BACKGROUND      ; The reflection has neither, so there is no rush
+        lda #BLUE               ; The background is black in the sky and blue in the
+        sta VIC_BACKGROUND      ; pond. The reflection doesn't show it, so it can
+                                ; change anywhere in there
 
         lda #<change_koi        ; Next time, the other job
         sta IRQ_VECTOR
@@ -156,6 +156,9 @@ ripple_reflection:
 
 ; The beam has passed the upper koi, so use their sprites for the lower ones. It
 ; takes about 300 cycles, and there are nine lines to do it in.
+;
+; The main loop has moved the lower koi since `show_pond` placed the upper ones, so
+; they are a turn ahead. That is a pixel or two, which nobody can tell.
 change_koi:
         pha
         lda VIC_SPRITES_TOUCHED ; What touched in the upper half
