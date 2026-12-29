@@ -5,7 +5,7 @@ Each step starts with a failing test. Each part can land by itself, with its own
 ## 1. A chip that plays, and a file to hear
 
 - [ ] 1.1 Download `apu_mixer` and `volume_tests`, with tests that measure them and fail for now
-- [ ] 1.2 `Sound` in `crates/machine`, tested with made-up waves: rates, false notes, limit, muting, filters
+- [x] 1.2 `Sound` in `crates/machine`, tested with made-up waves: rates, false notes, limit, muting, filters
 - [ ] 1.3 Pulses, then the triangle, noise and recorded sound, each tested against published descriptions
 - [ ] 1.4 Mixing, until 1.1's tests pass and all the older ones still do
 - [ ] 1.5 The chip's latest writes, and pokes that are heard
