@@ -1,0 +1,82 @@
+> voices
+Pulse 1    silent: it is switched off
+Pulse 2    silent: it is switched off
+Triangle   silent: it is switched off
+Noise      silent: it is switched off
+Recording  silent
+> step 10
+A=01 X=00 Y=00 SP=FD ---I--
+C019  A9 FF     LDA #$FF
+> voices
+Pulse 1    silent: its note is about to begin
+Pulse 2    silent: it has no note to play
+Triangle   silent: it has no note to play
+Noise      silent: it has no note to play
+Recording  silent
+The latest writes, by clock cycle:
+          12  4015 = 0F, by C002
+          18  4000 = B9, by C007
+          24  4001 = 08, by C00C
+          30  4002 = 1C, by C011
+          36  4003 = 01, by C016
+> break c037
+Will stop at $C037.
+> continue
+Breakpoint.
+A=08 X=00 Y=00 SP=FD ---I--
+C037  4C 37 C0  JMP $C037
+> delete c037
+Will no longer stop at $C037.
+> step 3000
+A=08 X=00 Y=00 SP=FD ---I--
+C037  4C 37 C0  JMP $C037
+> voices
+Pulse 1    G4     392 Hz  volume 9
+Pulse 2    silent: it has no note to play
+Triangle   G2      98 Hz  volume 15
+Noise      no note        volume 15
+Recording  silent
+The latest writes, by clock cycle:
+          30  4002 = 1C, by C011
+          36  4003 = 01, by C016
+          42  4008 = FF, by C01B
+          48  400A = 39, by C020
+          54  400B = 02, by C025
+          60  400C = 07, by C02A
+          66  400E = 03, by C02F
+          72  400F = 08, by C034
+> poke 4002 8e
+4002  C0                                               .
+> voices
+Pulse 1    C#4    280 Hz  volume 9
+Pulse 2    silent: it has no note to play
+Triangle   G2      98 Hz  volume 15
+Noise      no note        volume 15
+Recording  silent
+The latest writes, by clock cycle:
+          30  4002 = 1C, by C011
+          36  4003 = 01, by C016
+          42  4008 = FF, by C01B
+          48  400A = 39, by C020
+          54  400B = 02, by C025
+          60  400C = 07, by C02A
+          66  400E = 03, by C02F
+          72  400F = 08, by C034
+> back 3000
+A=08 X=00 Y=00 SP=FD ---I--
+C037  4C 37 C0  JMP $C037
+> voices
+Pulse 1    G4     392 Hz  volume 9
+Pulse 2    silent: it has no note to play
+Triangle   silent: its note is about to begin
+Noise      silent: its note is about to begin
+Recording  silent
+The latest writes, by clock cycle:
+          30  4002 = 1C, by C011
+          36  4003 = 01, by C016
+          42  4008 = FF, by C01B
+          48  400A = 39, by C020
+          54  400B = 02, by C025
+          60  400C = 07, by C02A
+          66  400E = 03, by C02F
+          72  400F = 08, by C034

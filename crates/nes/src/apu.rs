@@ -143,6 +143,9 @@ pub enum Silence {
     Off,
     /// Its note has ended, or none has begun.
     Over,
+    /// A program has just started a note, and the chip hasn't got to it yet. That takes it
+    /// a cycle for some parts of a note, and up to a quarter of a picture for others.
+    Starting,
     /// The triangle's second timer has run out.
     Stopped,
     /// A pulse can't play so high.
@@ -400,7 +403,9 @@ impl Apu {
             slides_to: None,
         };
         if it.length == 0 {
-            return Err(if it.enabled {
+            return Err(if it.next_length.is_some() {
+                Silence::Starting
+            } else if it.enabled {
                 Silence::Over
             } else {
                 Silence::Off
@@ -411,7 +416,12 @@ impl Apu {
             |steps: f32, period: u16| CYCLES_PER_SECOND as f32 / (steps * (period as f32 + 1.0));
         if voice == TRIANGLE {
             if self.triangle_left == 0 {
-                return Err(Silence::Stopped);
+                let starts = self.triangle_restarts && it.registers[0] & 0x7F != 0;
+                return Err(if starts {
+                    Silence::Starting
+                } else {
+                    Silence::Stopped
+                });
             }
             note.volume = 15;
             note.hertz = Some(hertz(32.0, it.period()));
@@ -434,7 +444,12 @@ impl Apu {
             }
         }
         if note.volume == 0 {
-            return Err(Silence::Quiet);
+            let starts = it.fade.restarts && it.registers[0] & 0x10 == 0;
+            return Err(if starts {
+                Silence::Starting
+            } else {
+                Silence::Quiet
+            });
         }
         Ok(note)
     }

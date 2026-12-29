@@ -552,11 +552,11 @@ export interface NoteState {
 }
 
 /**
- * Off: it is switched off. Over: its note has ended. Stopped: the triangle's second timer
- * ran out. TooHigh and TooLow: a pulse can't play that, or slide there. Quiet: its volume
+ * Off: it is switched off. Over: its note has ended. Starting: a note was just started, and
+ * will be heard in a moment. Stopped: the triangle's second timer ran out. TooHigh and TooLow: a pulse can't play that, or slide there. Quiet: its volume
  * is 0. Stuck: the noise has nothing but zeros left.
  */
-export type SilenceName = "Off" | "Over" | "Stopped" | "TooHigh" | "TooLow" | "Quiet" | "Stuck";
+export type SilenceName = "Off" | "Over" | "Starting" | "Stopped" | "TooHigh" | "TooLow" | "Quiet" | "Stuck";
 
 /** Telling a chip something, by writing to one of its registers. */
 export interface RegisterWrite {

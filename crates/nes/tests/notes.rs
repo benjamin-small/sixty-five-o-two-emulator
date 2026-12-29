@@ -61,6 +61,32 @@ fn says_why_a_voice_is_silent() {
     assert_eq!(nes.apu.note(NOISE), Err(Silence::Stuck));
 }
 
+/// A write takes effect a little later: a note's length after a cycle, and its volume, or
+/// the triangle's second timer, at the next quarter of a picture. Someone who pauses in
+/// between shouldn't be told that the note is over.
+#[test]
+fn says_when_a_note_is_about_to_begin() {
+    let voices = [
+        (PULSE1, 0x4000, 0x81),
+        (TRIANGLE, 0x4008, 0x20),
+        (NOISE, 0x400C, 1),
+    ];
+    for (voice, address, control) in voices {
+        let mut nes = playing(&[(0x4015, 15), (address, control), (address + 2, 200)]);
+        assert_eq!(nes.apu.note(voice), Err(Silence::Over));
+        nes.bus_write(address + 3, 8);
+        assert_eq!(nes.apu.note(voice), Err(Silence::Starting));
+        nes.run_cycles(10);
+        assert_eq!(nes.apu.note(voice), Err(Silence::Starting));
+        nes.run_cycles(8_000);
+        assert!(nes.apu.note(voice).is_ok());
+    }
+    // One that is told to stop at once isn't.
+    let mut nes = playing(&[(0x4015, 15), (0x4008, 0x80), (0x400B, 8)]);
+    nes.run_cycles(10);
+    assert_eq!(nes.apu.note(TRIANGLE), Err(Silence::Stopped));
+}
+
 #[test]
 fn says_where_a_note_slides() {
     let slides_to = |how: u8, low: u8| {

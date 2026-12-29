@@ -373,8 +373,8 @@ test("the sound chip goes on whenever it is changed by hand", () => {
         // Before the next fade, a voice is as loud as it says or as silent.
         const wave = nes.wavesAhead(1, 200)[voice];
         assert.ok(Math.max(...wave) <= 15);
-        if (silent) assert.equal(new Set(wave).size, 1, `${change} at ${moment}, voice ${voice}: ${silent}`);
-        else assert.ok(volume > 0);
+        if (silent && silent !== "Starting") assert.equal(new Set(wave).size, 1, `${change} at ${moment}, voice ${voice}: ${silent}`);
+        assert.equal(volume > 0, silent === null);
       });
       nes.run(30_000);
       // Whatever it was, a new note is heard.

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Switch } from "emu6502-wasm";
+  import { describeMaker } from "../lib/breakpoints";
   import { mapChips, sizeInWords, type ChipMap, type Window } from "../lib/cartridge";
   import { hex4 } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
@@ -59,15 +59,6 @@
   function goToWindow(map: ChipMap, { start, offset }: Window) {
     if (map.chip === "ProgramRom") page.goToCode(start);
     else goToBank(map, offset / map.bankSize);
-  }
-
-  /** What made a switch: a routine if it has a name, or an address. */
-  function maker({ instruction, instruction_bank: bank }: Switch): string {
-    const { names, computer } = machine;
-    if (names.isShowing({ address: instruction, bank }) && names.routineStart(instruction) !== null) {
-      return names.whereIs(instruction, computer.regions());
-    }
-    return `${bank === null ? "" : `${bank}:`}${hex4(instruction)}`;
   }
 </script>
 
@@ -133,7 +124,7 @@
           <button title="Show the instruction that did it" onclick={() => page.goToCode(it.instruction, it.instruction_bank)}>
             <span class="address">{hex4(it.window.start)}</span>
             <span>{it.from} to {it.window.bank}</span>
-            <span class="address">by {maker(it)}</span>
+            <span class="address">by {describeMaker(machine, it)}</span>
           </button>
         </li>
       {:else}

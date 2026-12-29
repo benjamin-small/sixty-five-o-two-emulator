@@ -17,7 +17,7 @@ interface Description {
 /** To add a computer, describe it here. */
 export const COMPUTERS: Record<ComputerName, Description> = {
   c64: { name: "C64", pictureCycles: 312 * 63, suggestions: ["regs", "mem d020 1"] },
-  nes: { name: "NES", pictureCycles: Math.ceil((262 * 341) / 3), suggestions: ["regs", "banks", "switches"] },
+  nes: { name: "NES", pictureCycles: Math.ceil((262 * 341) / 3), suggestions: ["regs", "banks", "voices"] },
 };
 
 export const nameOf = (computer: Computer): ComputerName => (computer instanceof Nes ? "nes" : "c64");

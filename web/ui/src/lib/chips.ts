@@ -1,7 +1,8 @@
-import { type ApuState, type CiaState, type ControllerState, Nes, type PpuState, type TimerState, type VicState } from "emu6502-wasm";
+import { type CiaState, type ControllerState, Nes, type PpuState, type TimerState, type VicState } from "emu6502-wasm";
 import { describeBoard, SCREENS } from "./cartridge";
 import type { Computer } from "./computers";
 import { hex2, hex4 } from "./hex";
+import { describeVoices } from "./sound-chip";
 
 /** Something a chip is doing, in words. */
 export interface Fact {
@@ -29,7 +30,7 @@ export function describeChips(computer: Computer): Chip[] {
   if (computer instanceof Nes) {
     return [
       { name: "Video chip", facts: describePpu(computer.ppu, SCREENS[computer.mirroring]) },
-      { name: "Sound chip", facts: describeApu(computer.apu) },
+      { name: "Sound chip", facts: describeSound(computer) },
       { name: "Cartridge", facts: describeBoard(computer) },
       { name: "Controller", facts: describeController(computer.controller1) },
     ];
@@ -139,24 +140,14 @@ function countSprites(sprites: Uint8Array): number {
   return count;
 }
 
-const VOICES = ["Pulse 1", "Pulse 2", "Triangle", "Noise"];
-/** How fast the sound chip's timers run. */
-const NES_CLOCK = 1_789_773;
-
-/** Nothing plays it yet, but programs also use this chip to keep time. */
-function describeApu({ voices, recording, frame_control, interrupting }: ApuState): Fact[] {
-  const facts = VOICES.map((name, index): Fact => {
-    const { enabled, length, registers } = voices[index];
-    if (!enabled || length === 0) return { name, text: "Silent" };
-    if (index === 3) return { name, text: "Playing" };
-    const period = (registers[2] | ((registers[3] & 7) << 8)) + 1;
-    const pitch = NES_CLOCK / ((index === 2 ? 32 : 16) * period);
-    return { name, text: `Playing, at ${Math.round(pitch).toLocaleString("en-US")} waves a second` };
+/** What each voice plays, as in the Sound panel, and what else programs use this chip for: keeping time. */
+function describeSound(nes: Nes): Fact[] {
+  const { recording, frame_control, interrupting } = nes.apu;
+  const facts = describeVoices(nes).map(({ name, note, pitch, words }): Fact => {
+    const sound = [note, pitch].filter(Boolean).join(", ");
+    return { name, text: sound ? `${sound}. ${words}` : words };
   });
-  facts.push(
-    { name: "Recording", text: recording.left > 0 ? `${recording.left} bytes left` : "Silent" },
-    { name: "Interrupts", text: frame_control & 0xc0 ? "Not allowed" : "60 times a second" },
-  );
+  facts.push({ name: "Interrupts", text: frame_control & 0xc0 ? "Not allowed" : "60 times a second" });
   if (interrupting || recording.interrupting) facts.push({ name: "Waiting", text: "An interrupt" });
   return facts;
 }

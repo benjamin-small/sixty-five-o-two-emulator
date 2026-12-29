@@ -541,18 +541,37 @@ fn debug_can_keep_nothing_to_go_back_to() {
 }
 
 /// The web page's console has the same commands, and its tests read the same
-/// session, so that what people learn in one works in the other.
+/// sessions, so that what people learn in one works in the other.
 #[test]
 fn debug_answers_as_in_the_session_shared_with_the_web_page() {
-    let session = include_str!("debug-session.txt").replace('\r', "");
+    let arguments = ["debug", &fibonacci(), "--machine", "c64"];
+    answers_as_in(include_str!("debug-session.txt"), &arguments);
+}
+
+#[test]
+fn debug_answers_about_sound_as_in_the_session_shared_with_the_web_page() {
+    let note = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/note.nes");
+    answers_as_in(include_str!("debug-session-nes.txt"), &["debug", note]);
+}
+
+#[test]
+fn voices_are_only_for_machines_with_sound() {
+    let output = debug(&fibonacci(), "voices\n");
+    assert!(
+        output.contains("This machine has no sound yet."),
+        "{output}"
+    );
+}
+
+/// Type a session's commands, and compare every answer.
+#[track_caller]
+fn answers_as_in(session: &str, arguments: &[&str]) {
+    let session = session.replace('\r', "");
     let commands: Vec<&str> = session
         .lines()
         .filter_map(|line| line.strip_prefix("> "))
         .collect();
-    let output = emu6502(
-        &["debug", &fibonacci(), "--machine", "c64"],
-        &(commands.join("\n") + "\n"),
-    );
+    let output = emu6502(arguments, &(commands.join("\n") + "\n"));
     let output = String::from_utf8(output.stdout).unwrap();
     let replies = output.split("\n> ").skip(1);
     let answers: String = commands
