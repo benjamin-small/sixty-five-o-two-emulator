@@ -33,7 +33,7 @@ Below real speed the sound SHALL be lower by as much, down to a tenth of it, and
 - **THEN** the sound has no gaps, and the NES keeps within 2% of real speed
 
 ### Requirement: Sound panel
-In Split and Inside, the page SHALL show each voice's wave as it plays, with its note and volume where there is room, and the latest writes in words with the routine that made them. It SHALL work with sound off. People SHALL be able to mute a voice, hear one alone, and go to the code behind a write.
+In Split and Inside, the page SHALL show each voice's wave as it plays, with its note and volume where there is room, and the latest writes in words with the routine that made them. It SHALL work with sound off. People SHALL be able to mute a voice, hear one alone, and go to the code behind a write. A write made by hand SHALL say so.
 
 #### Scenario: Which routine did that
 - **WHEN** someone pauses as a sound begins, and chooses the write that began it

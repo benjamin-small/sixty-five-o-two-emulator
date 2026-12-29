@@ -54,7 +54,8 @@ cargo llvm-cov --workspace --summary-only
   changed to anything at all without breaking it.
 - **The NES's sound chip**, against published descriptions: the pitch and shape of each
   voice, notes that fade, slide or end, and how voices are mixed. Listening for a minute with
-  a voice muted must change nothing else. Whether it sounds right needs a person.
+  a voice muted must change nothing else. What it says each voice plays must be so, and changing it
+  by hand at any moment must leave it working. Whether it sounds right needs a person.
 - **Collecting sound**, with made-up waves: any rate, limits, muting and filters. A high note must
   add nothing people could hear that wasn't played: all of that is at least 60 dB quieter.
 - **Every kind of cartridge**: which bank each write puts where, on all six boards,
@@ -108,9 +109,11 @@ tools in [`web/ui`](../web/ui/README.md):
   pauses, steps, goes back, restarts or changes game, and when the browser refuses sound or takes it
   away. A held note must fade within 5 ms with no click, and nothing old may be
   heard late. The page's clock and the sound card's are kept together for twenty made-up minutes.
-- **The console's commands**, without a browser. One session in
-  `crates/cli/tests/debug-session.txt` is run through both `emu6502 debug` and
-  the console, and both must give the answers in it.
+- **The Sound panel's words and waves**, without a browser: what each voice and each write is said to
+  do, and that a steady note stands still.
+- **The console's commands**, without a browser. Two sessions, `debug-session.txt` and
+  `debug-session-nes.txt` in `crates/cli/tests`, are run through both `emu6502 debug` and
+  the console, and both must give the answers in them.
 - **The page itself**, in Chromium, Firefox and Safari's engine, WebKit, and on
   simulated Android and iPhone screens. It opens on a moving game, starts one
   with Space or a touch, steps, takes your own files, and asks no other site
@@ -118,10 +121,10 @@ tools in [`web/ui`](../web/ui/README.md):
   paused, breakpoints and steps, reading and scrolling through all of memory,
   the cartridge's banks as they switch, playing with two fingers at once, use by keyboard alone, names for screen readers, reduced motion, and large
   areas flashing more than three times a second. The guides to
-  [debugging](debugging.md) and to [sprites](sprites.md) are followed step by step. Each view must also keep, for either computer, within
+  [debugging](debugging.md), to [sprites](sprites.md) and to [sound](sound.md) are followed step by step. Each view must also keep, for either computer, within
   2% of real speed for ten seconds with the browser slowed down four times, and
   so must watching a byte from the console, and having a hundred breakpoints. An NES
-  must do so with sound on, without a gap. The Sprites and Line panels must too, with as many
+  must do so with sound on, without a gap, and with the Sound panel open too. The Sprites and Line panels must too, with as many
   sprites as there can be, in all three browsers. Only Chromium can be slowed down from
   outside, so in the others the test keeps the page busy for longer. A recorder in front of
   the speakers hears what each browser is really given. The console, and the part that plays

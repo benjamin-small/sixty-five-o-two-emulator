@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 
 use emu6502_machine::cpu::{Bus, BusCycle, Cpu, OtherAccess};
 use emu6502_machine::{
-    Activity, Filter, Machine, Region, RegisterWrite, Screen, Sound, SoundVoice,
+    Activity, Filter, Levels, Machine, Region, RegisterWrite, Screen, Sound, SoundVoice,
 };
 
 use crate::apu::{self, Apu};
@@ -177,6 +177,9 @@ impl Nes {
     /// Run the processor for a cycle.
     fn tick_cpu(&mut self) -> BusCycle {
         let sound_waits = self.apu.recording.wants_byte();
+        if !sound_waits {
+            self.copier.sound_waited = 0;
+        }
         let copies = self.copier.page.is_some();
         self.cpu.rdy = !(sound_waits || copies);
         let is_reading = self.cpu.next_access().write.is_none();
@@ -189,10 +192,10 @@ impl Nes {
             self.copier.has_paused = true;
             self.copier.sound_waited = self.copier.sound_waited.saturating_add(sound_waits as u8);
         }
-        if self.apu.recording.wants_byte() != sound_waits {
+        // It has its byte. By the next cycle it may already want another.
+        if !self.apu.recording.wants_byte() {
             self.copier.sound_waited = 0;
         }
-
         // To the processor, the rest of the machine is its bus. Take it out
         // for a moment so that both can be changed.
         let mut cpu = core::mem::take(&mut self.cpu);
@@ -427,6 +430,22 @@ impl Machine for Nes {
 
     fn voices(&self) -> &[SoundVoice] {
         &apu::VOICES
+    }
+
+    fn levels_ahead(&self, apart: u32, count: usize) -> Vec<Levels> {
+        let mut apu = self.apu.clone();
+        let mut ahead = Vec::new();
+        for _ in 0..count {
+            ahead.push(apu.levels());
+            for _ in 0..apart {
+                apu.tick();
+                if apu.recording.wants_byte() {
+                    let byte = self.peek(apu.recording.address);
+                    apu.recording.take(byte);
+                }
+            }
+        }
+        ahead
     }
 
     fn screen(&self) -> Option<Screen<'_>> {

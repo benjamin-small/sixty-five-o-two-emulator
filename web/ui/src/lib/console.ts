@@ -1,13 +1,14 @@
 import type { CommandCtx, CommandSpec, PosArg, Value } from "@benjamin-small/browser-terminal";
 import type { BankWindow, Breakpoint, BusCycle, C64, ChipName, FlagsState, Line, Nes } from "emu6502-wasm";
 import {
-  describeCondition, describeGoal, describePlace, describeRange, promise, readCondition, readRange, WHENS, type When,
+  describeCondition, describeGoal, describeMaker, describePlace, describeRange, promise, readCondition, readRange, WHENS, type When,
 } from "./breakpoints";
 import { SCREENS, sizeInWords } from "./cartridge";
 import { describe } from "./computers";
 import { hex2, hex4, parseHex } from "./hex";
 import { named } from "./listing";
 import type { Machine, RegisterName } from "./machine.svelte";
+import { describeVoices, describeWrites } from "./sound-chip";
 import { stackEntries } from "./stack";
 import { blocksOf, CYCLES, describeShowing, spritesNow, type Block } from "./video";
 
@@ -266,6 +267,23 @@ export function commands(machine: Machine): Command[] {
         }));
       },
     },
+    {
+      name: "voices", summary: "NES only: what each voice of the sound chip plays now",
+      run: () =>
+        describeVoices(soundOf(machine)).map(({ name, note, pitch, volume, words }) => ({
+          voice: name, note, pitch, volume: volume ?? "", doing: words,
+        })),
+    },
+    {
+      name: "writes", summary: "NES only: the latest things the sound chip was told, and by what, latest first",
+      run(_, { say }) {
+        const orders = describeWrites(soundOf(machine).apu.writes);
+        if (orders.length === 0) say("Nothing has been written to it yet.");
+        return orders.map(({ write, words }) => ({
+          cycle: write.cycle, address: hex4(write.address), value: hex2(write.value), told: words, by: describeMaker(machine, write),
+        }));
+      },
+    },
 
     // The C64's video chip
     {
@@ -494,6 +512,11 @@ function findAddress(machine: Machine, text: string): number {
 const CHIPS: Record<ChipName, string> = {
   ProgramRom: "program ROM", ProgramRam: "program RAM", PictureRom: "picture ROM", PictureRam: "picture RAM",
 };
+
+function soundOf({ nes }: Machine): Nes {
+  if (!nes) throw new Error("A C64 is running. Its sound chip isn't emulated yet.");
+  return nes;
+}
 
 function cartridgeOf({ nes }: Machine): Nes {
   if (!nes) throw new Error("A C64 is running. This is about the cartridge in an NES.");

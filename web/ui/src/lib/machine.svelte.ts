@@ -312,7 +312,10 @@ export class Machine {
     if (this.computer) {
       this.keepMemory();
       this.input.releaseAll();
-      if (launch === this.#launch) computer.breakpoints = this.computer.breakpoints;
+      if (launch === this.#launch) {
+        computer.breakpoints = this.computer.breakpoints;
+        this.computer.muted.forEach((muted, voice) => computer.mute(voice, muted));
+      }
       if (this.speed >= this.realTime) this.speed = computer.cyclesPerSecond;
       // The browser may keep the old one for a while, and these are large.
       this.computer.mostCopies = 0;
@@ -419,6 +422,30 @@ export class Machine {
   }
 
   // Sound
+
+  /** Which voices nobody hears, in the order of `voices`. */
+  get muted(): boolean[] {
+    this.steady;
+    return this.computer.muted;
+  }
+
+  /** Stop hearing a voice, or hear it again. The program can't tell. */
+  mute(voice: number, muted: boolean): void {
+    this.computer.mute(voice, muted);
+    this.steady++;
+  }
+
+  /** Whether this voice is the only one that isn't muted. */
+  hearsOnly(voice: number): boolean {
+    return this.muted.every((muted, other) => muted === (other !== voice));
+  }
+
+  /** Mute every voice but one. If they are already, hear them all again. */
+  hearOnly(voice: number): void {
+    const isAlone = this.hearsOnly(voice);
+    this.voices.forEach((_, other) => this.computer.mute(other, !isAlone && other !== voice));
+    this.steady++;
+  }
 
   /** Before it runs: have it make as many samples as the speakers will need, if anyone listens. */
   #listen(now: number): void {

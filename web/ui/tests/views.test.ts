@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { stacked, TABS, viewOn, VIEWS } from "../src/lib/views";
+import { stacked, TABS, VIEWS, viewOn } from "../src/lib/views";
 
 const panels = (id: keyof typeof VIEWS) =>
   [...VIEWS[id].columns, { cards: VIEWS[id].bar }].flatMap(({ cards }) => cards.flatMap((card) => card.panels));
@@ -50,7 +50,17 @@ test("only a C64 has the panels about its video chip, and Memory still opens fir
   expect(tabs("inside", "c64").panels).toEqual(["bytes", "map", "sprites", "line", "bus", "stack", "chips", "routines"]);
   expect(tabs("split", "c64").grow).toBe(VIEWS.split.columns[0].cards[1].grow);
   // The NES's own go first, as before.
-  expect(tabs("split", "nes").panels).toEqual(["cartridge", "tiles", "bytes", "map"]);
-  expect(tabs("inside", "nes").panels).toEqual(["cartridge", "tiles", "bytes", "map", "bus", "stack", "chips", "routines"]);
+  expect(tabs("split", "nes").panels).toEqual(["cartridge", "tiles", "sound", "bytes", "map"]);
+  expect(tabs("inside", "nes").panels).toEqual(["cartridge", "tiles", "sound", "bytes", "map", "bus", "stack", "chips", "routines"]);
   expect([tabs("split", "nes").grow, tabs("inside", "nes").grow]).toEqual([5, 6]);
+});
+
+test("the Sound panel is beside the cartridge's on an NES, and nowhere on a C64", () => {
+  const tabs = (id: keyof typeof VIEWS, computer: "c64" | "nes") =>
+    viewOn(id, computer).columns.flatMap(({ cards }) => cards).filter(({ tabs }) => tabs).at(-1)!.panels;
+  expect(viewOn("split", "nes").columns[0].cards[1].panels).toEqual(["cartridge", "tiles", "sound", "bytes", "map"]);
+  expect(tabs("inside", "nes").slice(0, 3)).toEqual(["cartridge", "tiles", "sound"]);
+  for (const id of Object.keys(VIEWS) as (keyof typeof VIEWS)[]) {
+    expect(viewOn(id, "c64").columns.flatMap(({ cards }) => cards.flatMap(({ panels }) => panels))).not.toContain("sound");
+  }
 });

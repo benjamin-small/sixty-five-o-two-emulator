@@ -42,7 +42,7 @@ test("has the commands agreed on", () => {
   expect(commands(machine).map(({ name }) => name)).toEqual([
     "step", "tick", "over", "out", "until", "back", "continue", "pause", "jump", "reset",
     "regs", "mem", "dis", "stack", "calls", "hot", "names",
-    "banks", "switches", "line", "sprites",
+    "banks", "switches", "voices", "writes", "line", "sprites",
     "set", "poke", "break", "watch", "off", "on", "delete",
   ]);
 });
@@ -96,6 +96,45 @@ test("answers as `emu6502 debug` does", async () => {
       expect(said.at(-1), command).toContain(found);
     }
   }
+});
+
+test("answers about sound as `emu6502 debug` does", async () => {
+  const cartridge = readFileSync("../../examples/note.nes");
+  await machine.openFile(new File([cartridge], "note.nes"));
+  machine.pause();
+  // It has just been switched on. The tool gets it to its first instruction before asking.
+  await type("step");
+  const session = readFileSync("../../crates/cli/tests/debug-session-nes.txt", "utf8").replaceAll("\r", "");
+  for (const part of session.split(/^> /m).slice(1)) {
+    const [command, ...reply] = part.trimEnd().split("\n");
+    const result = await type(command);
+    if (command === "continue") untilPaused(1);
+    if (command !== "voices") continue;
+    const voices = reply.slice(0, 5);
+    const writes = reply.slice(6);
+    for (const [index, { voice, note, pitch, volume, doing }] of (result as Row[]).entries()) {
+      const line = voices[index];
+      expect(line, command).toContain(String(voice));
+      expect(String(doing).startsWith("Silent") || doing === "No recording is playing.", line).toBe(line.includes("silent"));
+      if (line.includes("silent")) continue;
+      expect(line.slice(11).split(/\s+/).join(" "), line).toBe(`${note ? `${note} ${pitch}` : "no note"} volume ${volume}`);
+    }
+    const listed = ((await type("writes")) as Row[]).slice(0, writes.length).reverse();
+    expect(listed.map(({ cycle, address, value, by }) => `${cycle}  ${address} = ${value}, by ${by}`)).toEqual(
+      writes.map((line) => line.trim()),
+    );
+  }
+});
+
+test("the console's writes say what they told the chip", async () => {
+  machine.start(bundled("night-train"));
+  const { nes } = machine;
+  nes!.busWrite(0x4015, 1);
+  const [latest, ...others] = await rows("writes");
+  expect(latest).toMatchObject({ address: "4015", value: "01", told: "Switch on Pulse 1, and the rest off", by: "hand" });
+  expect(others.map(({ by }) => by)).toContain("start_note");
+  machine.start(bundled("pellet-eater"));
+  await expect(type("voices")).rejects.toThrow("A C64 is running.");
 });
 
 /** A row of a table, laid out as the command line tool would. */
@@ -301,7 +340,7 @@ test("short names do the same", () => {
   const names: string[] = [];
   register({ registerCommand: ({ name }) => names.push(name) }, machine);
   expect(names.filter((name) => name.length === 1).sort()).toEqual(["b", "c", "d", "j", "m", "o", "r", "s", "t", "u"]);
-  expect(names).toHaveLength(28 + 10);
+  expect(names).toHaveLength(30 + 10);
 });
 
 test("Tab offers what fits", () => {

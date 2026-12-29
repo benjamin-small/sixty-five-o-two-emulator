@@ -55,6 +55,32 @@ pub fn switches(cartridge: &Cartridge) -> JsValue {
     to_js(&switches.map(OneSwitch).collect::<Vec<_>>())
 }
 
+/// What each voice plays, or why it is silent.
+pub fn notes(apu: &Apu) -> JsValue {
+    #[derive(Default, Serialize)]
+    struct NoteState {
+        hertz: Option<f32>,
+        volume: u8,
+        holds: bool,
+        slides_to: Option<f32>,
+        silent: Option<String>,
+    }
+    let notes = (0..apu.voices.len()).map(|voice| match apu.note(voice) {
+        Ok(note) => NoteState {
+            hertz: note.hertz,
+            volume: note.volume,
+            holds: note.holds,
+            slides_to: note.slides_to,
+            silent: None,
+        },
+        Err(why) => NoteState {
+            silent: Some(format!("{why:?}")),
+            ..Default::default()
+        },
+    });
+    to_js(&notes.collect::<Vec<_>>())
+}
+
 /// The name of an arrangement of screens.
 pub fn mirroring(mirroring: Mirroring) -> JsValue {
     MirroringName::serialize(&mirroring, &serializer()).expect("a name converts")
@@ -172,7 +198,7 @@ struct VoiceState {
     enabled: bool,
     length: u8,
     holds: bool,
-    next_holds: bool,
+    next_holds: Option<bool>,
     next_length: Option<u8>,
     timer: u16,
     step: u8,

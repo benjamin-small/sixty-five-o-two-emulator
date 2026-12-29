@@ -79,6 +79,11 @@ sound card's never quite agree. So the page looks at how much is waiting, and as
 going back leaves the samples alone. `Machine::voices` names the voices, and `Sound` has room for
 eight, so a machine with another sound chip needs only the chip.
 
+To draw waves, `Machine::levels_ahead` lets a copy of the sound chip play on for a while and says how
+high each wave would be. So a wave can be drawn while the machine is paused, with sound off, and
+without changing anything. On the NES, `nes.apu.note(voice)` says what a voice plays, or why it is
+silent. The panel, the console and `emu6502 debug` all get their answers from it.
+
 ## The debugger
 
 `Debugger`, in `crates/machine`, runs any machine for you and pauses for a

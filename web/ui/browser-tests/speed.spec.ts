@@ -8,10 +8,18 @@ for (const view of VIEWS) test(`${view} keeps real speed for ten seconds on a co
   expect(Math.abs((await speed(page)) - 1)).toBeLessThan(0.02);
 });
 
-for (const view of VIEWS) test(`an NES in ${view} keeps real speed on a computer ${SLOWDOWN} times slower, and its sound has no gaps`, async ({ page }) => {
+// Night Train is the busier of the two, and switches banks several times a picture. Deep Roots has
+// more to show in the Sound panel, as it plays a tune.
+for (const [where, view, game, panel] of [
+  ["play", "play", "night-train", ""],
+  ["split", "split", "night-train", ""],
+  ["inside", "inside", "night-train", ""],
+  ["split with the Sound panel open", "split", "deep-roots", "Sound"],
+  ["inside with the Sound panel open", "inside", "night-train", "Sound"],
+] as const) test(`an NES in ${where} keeps real speed on a computer ${SLOWDOWN} times slower, and its sound has no gaps`, async ({ page }) => {
   await putEarsIn(page);
-  // The busier of the two, which switches banks several times a picture.
-  await open(page, view, "night-train");
+  await open(page, view, game);
+  if (panel) await page.getByRole("tab", { name: panel, exact: true }).click();
   await page.getByRole("button", { name: "Sound off" }).click();
   await expect.poll(() => page.evaluate(() => window.ears.waiting.at(-1) ?? 0)).toBeGreaterThan(0);
   // Not while the computer is only now becoming slower.

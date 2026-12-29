@@ -41,12 +41,12 @@ Each step starts with a failing test. Each part can land by itself, with its own
 
 ## 4. Seeing it
 
-- [ ] 4.1 Voices and writes in words, tested without a browser
-- [ ] 4.2 The Sound panel, tested by keyboard, for screen readers, with less motion and at every size
-- [ ] 4.3 `voices` in `emu6502 debug` and the console, tested by the session they share
-- [ ] 4.4 The page keeps real speed with the panel open, slowed four times
-- [ ] 4.5 Docs: a guide to the sound chip, like the one to cartridges, whose steps a test follows
-- [ ] 4.6 The validation commands in `AGENTS.md`, and the full suites
+- [x] 4.1 Voices and writes in words, tested without a browser
+- [x] 4.2 The Sound panel, tested by keyboard, for screen readers, with less motion and at every size
+- [x] 4.3 `voices` in `emu6502 debug` and the console, tested by the session they share
+- [x] 4.4 The page keeps real speed with the panel open, slowed four times
+- [x] 4.5 Docs: a guide to the sound chip, like the one to cartridges, whose steps a test follows
+- [x] 4.6 The validation commands in `AGENTS.md`, and the full suites
 - [ ] 4.7 A person has used the panel to find which routine plays a sound
 
 **Try it:** hear only the triangle in Deep Roots, then walk into another region.

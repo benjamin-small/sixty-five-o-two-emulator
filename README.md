@@ -24,7 +24,8 @@ That is Turnip Patrol, our own C64 game. The page also has:
 - **Night Train**, an NES game whose cartridge counts lines to split the picture in five
 
 The [source of them all](roms) is there to read. [The hardware inside a
-cartridge](docs/cartridges.md) explains what the NES games are up to.
+cartridge](docs/cartridges.md) explains what the NES games are up to, and
+[How the NES makes sound](docs/sound.md) how they play.
 
 **Status: public beta.** The processor works and matches the real chip on every
 clock cycle of 2.5 million public test cases. The Commodore 64 draws nearly everything a
@@ -140,6 +141,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 - [Finding a bug on the page](docs/debugging.md)
 - [Watching a sprite take its time](docs/sprites.md)
 - [The hardware inside a cartridge](docs/cartridges.md)
+- [How the NES makes sound](docs/sound.md)
 - [Writing programs in BASIC](docs/basic.md)
 - [Command line tool](docs/cli.md)
 - [JavaScript API](crates/wasm/README.md)

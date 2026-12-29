@@ -110,6 +110,18 @@ export function describePlace({ names, computer }: Machine, address: number): st
   return area ? `${hex4(address)} (in ${area})` : hex4(address);
 }
 
+/** What an instruction was part of: a routine if that has a name, or else its address. */
+export function describeMaker(
+  { names, computer }: Machine,
+  { instruction, instruction_bank: bank }: { instruction: number | null; instruction_bank: number | null },
+): string {
+  if (instruction === null) return "hand";
+  if (names.isShowing({ address: instruction, bank }) && names.routineStart(instruction) !== null) {
+    return names.whereIs(instruction, computer.regions());
+  }
+  return `${bank === null ? "" : `${bank}:`}${hex4(instruction)}`;
+}
+
 /** Why it paused by itself. */
 export function describeStop(machine: Machine, stop: Stop): string {
   const { computer, names } = machine;

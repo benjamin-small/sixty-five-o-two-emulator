@@ -12,6 +12,7 @@ use crate::format;
 use crate::program::{parse_address, Target};
 use crate::run::is_endless_loop;
 use crate::video::Video;
+use crate::voices::Voices;
 
 const HELP: &str = "\
 Moving:
@@ -33,6 +34,7 @@ Looking:
   banks                 what a cartridge shows, and its latest switches
   line                  what the C64's video chip does on each cycle of a line
   sprites               each sprite in the C64's picture, and where
+  voices                what an NES plays, and the latest writes to its sound chip
 Changing:
   set <name> <value>    a x y sp pc, or n v d i z c irq nmi rdy as 0 or 1
   poke <address> <byte> [byte...]
@@ -66,7 +68,7 @@ pub struct Debugger<M> {
 /// What a command prints, or what was wrong with it.
 type Reply = Result<String, String>;
 
-impl<M: Video + Clone + Banks> Debugger<M> {
+impl<M: Video + Clone + Banks + Voices> Debugger<M> {
     /// Keeps up to `copies` moments to go back to.
     pub fn new(target: Target<M>, copies: usize) -> Self {
         let mut history = History::default();
@@ -222,6 +224,10 @@ impl<M: Video + Clone + Banks> Debugger<M> {
             ("banks", _) => {
                 let banks = self.target.machine.banks();
                 banks.ok_or("This machine has no banks to switch.".into())
+            }
+            ("voices", _) => {
+                let voices = self.target.machine.describe_voices();
+                voices.ok_or("This machine has no sound yet.".into())
             }
 
             ("line", _) => self.target.machine.line().ok_or(NOT_A_C64.into()),

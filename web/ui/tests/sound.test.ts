@@ -342,3 +342,51 @@ test("leaves the sound alone that someone collects from the browser's console", 
   expect(machine.nes!.soundRate).toBe(8000);
   expect(machine.nes!.takeSamples().length).toBeGreaterThan(3500);
 });
+
+// One voice at a time
+
+test("only the triangle is heard, and everything again after that", async () => {
+  await withNote();
+  machine.nes!.busWrite(0x4015, 5);
+  for (const [address, value] of [[0x4000, 0xbf], [0x4001, 8], [0x4002, 253], [0x4003, 0]]) machine.nes!.busWrite(address, value);
+  pass(0.2);
+  const both = peak(pass(0.1));
+  machine.hearOnly(2);
+  expect(machine.muted).toEqual([true, true, false, true, true]);
+  pass(0.2);
+  const one = peak(pass(0.1));
+  expect(one).toBeGreaterThan(0.05);
+  expect(one).toBeLessThan(both * 0.8);
+  // Nothing about the chip changed.
+  expect(machine.nes!.notes[0].silent).toBeNull();
+  machine.hearOnly(2);
+  expect(machine.muted).toEqual([false, false, false, false, false]);
+});
+
+test("asking for one that is muted brings it back", () => {
+  machine.start(bundled("night-train"));
+  machine.mute(3, true);
+  machine.mute(0, true);
+  expect(machine.muted).toEqual([true, false, false, true, false]);
+  machine.hearOnly(3);
+  expect(machine.muted).toEqual([true, true, true, false, true]);
+  machine.mute(0, false);
+  expect(machine.muted).toEqual([false, true, true, false, true]);
+});
+
+test("what is muted stays so when a game starts over, and not in another", () => {
+  machine.start(bundled("night-train"));
+  machine.mute(3, true);
+  machine.restart();
+  expect(machine.muted).toEqual([false, false, false, true, false]);
+  machine.start(bundled("deep-roots"));
+  expect(machine.muted).toEqual([false, false, false, false, false]);
+  machine.start(bundled("pellet-eater"));
+  expect(machine.muted).toEqual([]);
+});
+
+test("a voice muted from the browser's console counts too", () => {
+  machine.start(bundled("night-train"));
+  machine.nes!.mute(1, true);
+  expect(machine.muted[1]).toBe(true);
+});

@@ -8,6 +8,7 @@ mod run;
 mod screen;
 mod sound;
 mod video;
+mod voices;
 
 use std::error::Error;
 use std::io::{self, ErrorKind, Write};
