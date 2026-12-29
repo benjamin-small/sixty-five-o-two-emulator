@@ -150,14 +150,27 @@ export function silences(samples: Float32Array, samplesPerSecond: number): [numb
   return found;
 }
 
-/** How many times a second a wave comes up from well below its middle to well above. */
+/**
+ * How many waves a second it plays, going by how long a typical one takes. So a gap,
+ * which a slow computer may have, makes no difference. Nothing plays if it is 0.
+ */
 export function pitch(samples: Float32Array, samplesPerSecond: number): number {
-  let [low, waves] = [false, 0];
-  for (const sample of samples) {
+  let [low, last] = [false, NaN];
+  const lengths: number[] = [];
+  samples.forEach((sample, at) => {
     if (sample < -0.03) low = true;
-    else if (low && sample > 0.03) [low, waves] = [false, waves + 1];
-  }
-  return waves / (samples.length / samplesPerSecond);
+    else if (low && sample > 0.03) {
+      // Where a wave comes up, between this sample and the one before.
+      const rise = at - (sample - 0.03) / (sample - samples[at - 1]);
+      if (at > 0 && !Number.isNaN(last)) lengths.push(rise - last);
+      [low, last] = [false, rise];
+    }
+  });
+  if (lengths.length < 10) return 0;
+  // Leave out the shortest and longest quarters, as a gap makes a wave longer or shorter.
+  lengths.sort((one, other) => one - other);
+  const typical = lengths.slice(lengths.length >> 2, -(lengths.length >> 2));
+  return (samplesPerSecond * typical.length) / typical.reduce((sum, length) => sum + length, 0);
 }
 
 /** Have the NES hold a note of 440 waves a second on its triangle, and do nothing else. */
