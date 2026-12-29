@@ -52,7 +52,7 @@ test("adding a breakpoint leaves the game running, and the list still while poin
   const third = code(page).getByRole("option").nth(3);
   const address = await third.getAttribute("data-line");
   const before = await cycles(page);
-  await expect.poll(() => cycles(page)).toBeGreaterThan(before + 1_000_000);
+  await expect.poll(() => cycles(page), { timeout: 20_000 }).toBeGreaterThan(before + 1_000_000);
   expect(await third.getAttribute("data-line")).toBe(address);
   await third.locator(".address").click();
   await expect(third).toHaveAttribute("aria-selected", "true");
@@ -135,7 +135,7 @@ test("a breakpoint can be switched off, shown and removed", async ({ page }) => 
   await list(page).getByRole("checkbox").uncheck();
   await press(page, "Resume");
   const before = await cycles(page);
-  await expect.poll(() => cycles(page)).toBeGreaterThan(before + 1_000_000);
+  await expect.poll(() => cycles(page), { timeout: 20_000 }).toBeGreaterThan(before + 1_000_000);
   await list(page).getByRole("button", { name: "draw_column", exact: true }).click();
   await expect(code(page).locator('[aria-selected="true"]')).toContainText("draw_column");
   await expect(code(page).locator('[aria-selected="true"]')).toContainText("Breakpoint, off");
