@@ -301,6 +301,13 @@
     }
   }
 
+  /* Always two lines, so that the buttons further down don't move away from a finger. */
+  @container (max-width: 32.99rem) {
+    :global(main:not(.wide)) .words {
+      min-height: 2.7em;
+    }
+  }
+
   /* Room for the volume too, and the buttons in words. */
   @container (min-width: 33rem) {
     .voice {

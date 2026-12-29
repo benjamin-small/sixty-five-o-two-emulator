@@ -143,6 +143,25 @@ for (const [name, size] of [["a phone", { width: 375, height: 812 }], ["a small 
   });
 }
 
+test("on a phone, the buttons stay put while the words change", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await open(page, "split", "deep-roots");
+  await openPanel(page);
+  const seen = await page.evaluate(async () => {
+    const all = document.querySelector("[aria-label='What each voice plays']")!;
+    const last = [...all.querySelectorAll("button[title='Mute']")].at(-1)!;
+    const [places, words] = [new Set<number>(), new Set<string>()];
+    for (const start = performance.now(); performance.now() - start < 5000; ) {
+      await new Promise(requestAnimationFrame);
+      places.add(Math.round(last.getBoundingClientRect().top + scrollY));
+      words.add([...all.querySelectorAll(".words")].map((it) => it.textContent).join());
+    }
+    return { places: places.size, words: words.size };
+  });
+  expect(seen.words, "the words did change").toBeGreaterThan(1);
+  expect(seen.places).toBe(1);
+});
+
 test("with less motion asked for, it changes half as often", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page, "split", "night-train");
