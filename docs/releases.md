@@ -12,7 +12,7 @@ not on crates.io, so people install from the tag.
 
 ## Not released yet
 
-What has changed on the C64's screen since 0.1.0. This is on the page already.
+What has changed since 0.1.0. This is on the page already.
 
 - **Sprites and bitmaps work**, and so do the tricks that depend on when a program changes
   something: using a sprite again further down, rows forced on any line, and opened borders.
@@ -23,6 +23,9 @@ What has changed on the C64's screen since 0.1.0. This is on the page already.
   of a line's 63 cycles, and why the processor had to wait. [A guide](sprites.md) goes through both.
 - **Koi Pond**, a small program of ours that uses all this. Its [source](../roms/koi-pond) is
   there to read.
+- **The NES has sound.** Press **Sound off** on the page to turn it on. It starts off on every
+  visit. Deep Roots and Night Train have tunes and effects, and `emu6502 sound` writes what
+  any NES program plays to a file.
 - **To upgrade:** the C64's `unsupported` now has only `sound`, as nothing else is missing. If
   your code read the others, take that out.
 
