@@ -89,6 +89,7 @@ mod debugger;
 mod flat;
 mod history;
 mod machine;
+mod sound;
 
 pub use activity::Activity;
 pub use code::{ByteKind, CodeMap};
@@ -98,3 +99,4 @@ pub use emu6502_cpu as cpu;
 pub use flat::FlatMachine;
 pub use history::{History, Moment};
 pub use machine::{LoadError, Machine, Region, Screen, Stop, LONGEST_STEP};
+pub use sound::{Cut, Filter, Levels, RegisterWrite, Sound, SoundVoice, MOST_VOICES};

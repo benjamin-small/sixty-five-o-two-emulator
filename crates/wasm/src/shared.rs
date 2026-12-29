@@ -5,7 +5,7 @@
 //! writes the same methods out for each.
 
 macro_rules! shared_methods {
-    ($Class:ident, $Machine:ident, $name:ident, $changes:literal, $unsupported:literal) => {
+    ($Class:ident, $Machine:ident, $name:ident, $changes:literal) => {
         #[wasm_bindgen(js_class = $name)]
         impl $Class {
             /// A separate copy, exactly as this one is now, except that it can't go
@@ -334,12 +334,6 @@ macro_rules! shared_methods {
             #[wasm_bindgen(getter, unchecked_return_type = "CpuState")]
             pub fn cpu(&self) -> JsValue {
                 self.part("cpu")
-            }
-
-            /// What the program has tried to use that isn't emulated yet.
-            #[wasm_bindgen(getter, unchecked_return_type = $unsupported)]
-            pub fn unsupported(&self) -> JsValue {
-                self.part("unsupported")
             }
 
             /// What the processor has been touching. This copies a lot; for just a

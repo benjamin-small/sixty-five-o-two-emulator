@@ -1,7 +1,7 @@
 //! Runs the real `emu6502` program, as a person or script would.
 
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -735,4 +735,131 @@ fn an_nes_picture_is_saved() {
     let info = decoder.read_info().unwrap();
     assert_eq!((info.info().width, info.info().height), (256, 240));
     assert!(failure(&["screen", &file]).contains("--png"));
+}
+
+/// A cartridge that plays 440 waves a second on its first pulse, and 220 on its
+/// triangle, forever.
+fn tune() -> String {
+    let mut code = Vec::new();
+    for (register, value) in [
+        (0x15, 0x05),
+        (0x00, 0xBF),
+        (0x02, 253),
+        (0x03, 0x00),
+        (0x08, 0xFF),
+        (0x0A, 253),
+        (0x0B, 0x00),
+    ] {
+        code.extend([0xA9, value, 0x8D, register, 0x40]); // LDA, STA
+    }
+    let end = 0xC000 + code.len() as u16;
+    code.push(0x4C); // JMP to itself
+    code.extend(end.to_le_bytes());
+    let mut file = b"NES\x1A\x01\x01".to_vec();
+    file.resize(16 + 0x6000, 0);
+    file[16..16 + code.len()].copy_from_slice(&code);
+    file[16 + 0x3FFC..16 + 0x3FFE].copy_from_slice(&[0x00, 0xC0]);
+    program("tune.nes", &file)
+}
+
+/// The rate and the samples in a WAV file, once its header has been checked.
+fn read_wav(path: &str) -> (u32, Vec<i16>) {
+    let file = std::fs::read(path).unwrap();
+    let two = |at: usize| u16::from_le_bytes([file[at], file[at + 1]]);
+    let four = |at: usize| two(at) as u32 | (two(at + 2) as u32) << 16;
+    assert_eq!(&file[0..4], b"RIFF");
+    assert_eq!(four(4) as usize, file.len() - 8);
+    assert_eq!(&file[8..16], b"WAVEfmt ");
+    assert_eq!(
+        (four(16), two(20), two(22)),
+        (16, 1, 1),
+        "plain, one channel"
+    );
+    let rate = four(24);
+    assert_eq!((four(28), two(32), two(34)), (rate * 2, 2, 16));
+    assert_eq!(&file[36..40], b"data");
+    assert_eq!(four(40) as usize, file.len() - 44);
+    let samples = file[44..].chunks(2);
+    let samples = samples.map(|pair| i16::from_le_bytes([pair[0], pair[1]]));
+    (rate, samples.collect())
+}
+
+/// How many waves there are, by how often they go from below the middle to above.
+fn waves(samples: &[i16]) -> usize {
+    let rises = samples.windows(2).filter(|it| it[0] < 0 && it[1] >= 0);
+    rises.count()
+}
+
+#[test]
+fn sound_saves_what_a_program_plays() {
+    let (file, wav) = (tune(), program("tune.wav", &[]));
+    let output = text(&["sound", &file, "--seconds", "2", "--wav", &wav]);
+    assert!(output.is_empty(), "{output}");
+    let (rate, samples) = read_wav(&wav);
+    assert_eq!((rate, samples.len()), (48_000, 96_000));
+    assert!(samples.iter().any(|&sample| sample > 2_000));
+
+    // Ten seconds unless told otherwise, and any rate.
+    text(&["sound", &file, "--rate", "44100", "--wav", &wav]);
+    let (rate, samples) = read_wav(&wav);
+    assert_eq!((rate, samples.len()), (44_100, 441_000));
+}
+
+#[test]
+fn sound_can_leave_voices_out() {
+    let (file, wav) = (tune(), program("voices.wav", &[]));
+    let listen = |mute: &str| {
+        text(&[
+            "sound",
+            &file,
+            "--seconds",
+            "2",
+            "--mute",
+            mute,
+            "--wav",
+            &wav,
+        ]);
+        read_wav(&wav).1[48_000..].to_vec()
+    };
+    assert!(waves(&listen("triangle")).abs_diff(440) <= 1);
+    assert!(waves(&listen("pulse-1,noise")).abs_diff(220) <= 1);
+    assert!(listen("Pulse-1,TRIANGLE").iter().all(|&sample| sample == 0));
+
+    let problem = failure(&["sound", &file, "--mute", "drums", "--wav", &wav]);
+    let expected = "no voice called 'drums'. It has pulse-1, pulse-2, triangle, noise, recording";
+    assert!(problem.contains(expected), "{problem}");
+}
+
+#[test]
+fn saving_never_replaces_the_program_itself() {
+    let game = tune();
+    let before = std::fs::read(&game).unwrap();
+    // The same file by another path, too.
+    let path = Path::new(&game);
+    let folder = path.parent().unwrap();
+    let roundabout = folder.join(".").join(path.file_name().unwrap());
+    for file in [path, &roundabout] {
+        let file = file.to_str().unwrap();
+        for save in [["sound", "--wav"], ["screen", "--png"]] {
+            let problem = failure(&[save[0], &game, save[1], file]);
+            assert!(problem.contains("is the program itself"), "{problem}");
+            assert!(std::fs::read(&game).unwrap() == before, "{save:?} {file}");
+        }
+    }
+    let prg = fibonacci();
+    let problem = failure(&["screen", &prg, "--png", &prg]);
+    assert!(problem.contains("is the program itself"), "{problem}");
+}
+
+#[test]
+fn sound_needs_a_machine_that_has_some() {
+    let wav = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("never-written.wav");
+    let name = wav.to_str().unwrap();
+    let problem = failure(&["sound", &fibonacci(), "--wav", name]);
+    assert!(problem.contains("the C64 has no sound yet"), "{problem}");
+    assert!(!wav.exists());
+    let raw = program("raw.bin", &[0xEA]);
+    let problem = failure(&["sound", &raw, "--wav", name]);
+    assert!(problem.contains("needs a .nes file"), "{problem}");
+    assert!(!wav.exists());
 }

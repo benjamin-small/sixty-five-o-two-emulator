@@ -14,6 +14,19 @@ use crate::{MachineArgs, MachineKind, ProgramArgs, RomArgs};
 
 const DEFAULT_LOAD_ADDRESS: u16 = 0x0600;
 
+/// Refuse to save a picture or sound over the program it comes from, whichever way
+/// its path is written.
+pub fn check_not_replaced(program: &Path, output: &Path) -> Result<(), Box<dyn Error>> {
+    match (fs::canonicalize(program), fs::canonicalize(output)) {
+        (Ok(program), Ok(same)) if program == same => Err(format!(
+            "{} is the program itself. Save to another file",
+            output.display()
+        )
+        .into()),
+        _ => Ok(()),
+    }
+}
+
 /// A machine with a program ready to run, whichever kind it is.
 pub struct Target<M: ?Sized = dyn Machine> {
     pub machine: Box<M>,

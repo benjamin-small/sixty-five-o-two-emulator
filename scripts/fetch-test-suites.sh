@@ -19,6 +19,7 @@ LORENZ_TESTS="cia1pb6 cia1pb7 cia1ta cia1tab cia1tb cia1tb123 cia2pb6 cia2pb7
 # https://github.com/christopherpow/nes-test-roms
 NES_COMMIT=95d8f621ae55cee0d09b91519a8989ae0e64753b
 NES_TESTS="
+apu_mixer: dmc noise square triangle
 apu_reset: 4015_cleared 4017_timing 4017_written irq_flag_cleared len_ctrs_enabled works_immediately
 apu_test/rom_singles: 1-len_ctr 2-len_table 3-irq_flag 4-jitter 5-len_timing 6-irq_flag_timing 7-dmc_basics 8-dmc_rates
 blargg_apu_2005.07.30: 01.len_ctr 02.len_table 03.irq_flag 04.clock_jitter 05.len_timing_mode0 06.len_timing_mode1 07.irq_flag_timing 08.irq_timing 09.reset_timing 10.len_halt_timing 11.len_reload_timing
@@ -43,6 +44,7 @@ sprdma_and_dmc_dma: sprdma_and_dmc_dma sprdma_and_dmc_dma_512
 sprite_hit_tests_2005.10.05: 01.basics 02.alignment 03.corners 04.flip 05.left_clip 06.right_edge 07.screen_bottom 08.double_height 09.timing_basics 10.timing_order 11.edge_timing
 sprite_overflow_tests: 1.Basics 2.Details 3.Timing 4.Obscure 5.Emulator
 vbl_nmi_timing: 1.frame_basics 2.vbl_timing 3.even_odd_frames 4.vbl_clear_timing 5.nmi_suppression 6.nmi_disable 7.nmi_timing
+volume_tests: volumes
 "
 # zlib licensed: https://github.com/pinobatch/holy-mapperel
 HOLY_URL=https://github.com/pinobatch/holy-mapperel/releases/download/v0.02/holy-mapperel-bin-0.02.7z

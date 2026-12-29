@@ -23,7 +23,7 @@ pub struct JsC64 {
     history: History<Filmed<C64>>,
 }
 
-shared_methods!(JsC64, C64, C64, "Changes<C64State>", "UnsupportedState");
+shared_methods!(JsC64, C64, C64, "Changes<C64State>");
 
 #[wasm_bindgen(js_class = C64)]
 impl JsC64 {
@@ -79,6 +79,12 @@ impl JsC64 {
     #[wasm_bindgen(getter, unchecked_return_type = "Uint8Array")]
     pub fn color_memory(&self) -> JsValue {
         self.part("color_memory")
+    }
+
+    /// What the program has tried to use that isn't emulated yet.
+    #[wasm_bindgen(getter, unchecked_return_type = "UnsupportedState")]
+    pub fn unsupported(&self) -> JsValue {
+        self.part("unsupported")
     }
 
     /// The processor's own pins, which choose what it sees in memory.

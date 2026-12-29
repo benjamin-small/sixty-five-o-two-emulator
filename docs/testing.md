@@ -42,8 +42,13 @@ cargo llvm-cov --workspace --summary-only
   cover every text mode, scrolling, borders, and changes made partway across a
   line. Two of them change colors as fast as they can, which shows to the cycle
   when the processor is paused.
-- **The NES**, with small programs: memory, controllers, copying sprites, the sound
-  chip's timing, and its state changed to anything at all without breaking it.
+- **The NES**, with small programs: memory, controllers, copying sprites, and its state
+  changed to anything at all without breaking it.
+- **The NES's sound chip**, against published descriptions: the pitch and shape of each
+  voice, notes that fade, slide or end, and how voices are mixed. Listening for a minute with
+  a voice muted must change nothing else. Whether it sounds right needs a person.
+- **Collecting sound**, with made-up waves: any rate, limits, muting and filters. A high note must
+  add nothing people could hear that wasn't played: all of that is at least 60 dB quieter.
 - **Every kind of cartridge**: which bank each write puts where, on all six boards,
   files that can't work, and a breakpoint that waits for one bank.
 - **The bundled ROMs** are unmodified, by checksum.
@@ -135,10 +140,17 @@ cargo test --release -p emu6502-nes --test suites -- --ignored
   [nes-test-roms](https://github.com/christopherpow/nes-test-roms) collection. They cover
   the timing of the processor, the video chip and the sound chip, interrupts, and the MMC3's line
   counter. They have no license, so they are downloaded and never committed. We use 117 of
-  the collection's programs, and all but three must pass. Those three are left
+  the collection's programs for this, and all but three must pass. Those three are left
   out: one expects the colors its author's own console started with, one tests an
   instruction that differs between chips, and one is for a later MMC3 that counts
   differently.
+- **Two more from that collection, for how sound is mixed.** Shay Green's `apu_mixer` plays a voice
+  against its exact opposite, which leaves silence if both are mixed as in a real NES. For
+  three of its programs, what is left must be under 3% of a beep. It is 1.3 to 1.7%. The fourth is for
+  listening to. Damian Yerrick's `volume_tests` plays twelve tones, whose loudness is
+  compared with a recording of a real NES that comes with it. Once the average difference is
+  taken away, each must be within 2 dB, and the furthest is 1.6. That program has the zlib license, but the recording may not, so only
+  measurements of it are here.
 - **[Holy Mapperel](https://github.com/pinobatch/holy-mapperel)** (zlib license), which was
   written to check newly made cartridges, on 24 combinations of board and size.
 
@@ -161,9 +173,17 @@ That is the flat machine. The whole C64, which also runs its chips and draws:
 | Native | 31 times a real C64 | 32 times |
 | WebAssembly, in Node.js | 25 times | 26 times |
 
+A real NES runs about 1,790,000 cycles a second. Measured on 2026-12-29:
+
+| Build | Sound off | Four voices | The worst a program could ask for |
+|---|---|---|---|
+| Native | 11 times a real NES | 10 times | 8.5 times |
+| WebAssembly, in Node.js | 8.7 times | 7.4 times | 6.1 times |
+
 The WebAssembly figures come from a throwaway harness. For the native ones:
 
 ```sh
 cargo run --release -p emu6502-machine --example speed
 cargo run --release -p emu6502-c64 --example speed
+cargo test --release -p emu6502-nes --test speed -- --ignored --nocapture
 ```

@@ -23,7 +23,7 @@ pub struct JsNes {
     history: History<Filmed<Nes>>,
 }
 
-shared_methods!(JsNes, Nes, Nes, "Changes<NesState>", "NesUnsupportedState");
+shared_methods!(JsNes, Nes, Nes, "Changes<NesState>");
 
 #[wasm_bindgen(js_class = Nes)]
 impl JsNes {
@@ -52,6 +52,13 @@ impl JsNes {
     }
 
     // Its parts
+
+    /// What it plays, for a script to take. Nothing is collected until
+    /// `change({ sound: { enabled: true } })`.
+    #[wasm_bindgen(getter, unchecked_return_type = "SoundState")]
+    pub fn sound(&self) -> JsValue {
+        self.part("sound")
+    }
 
     /// A copy of the console's 2 KB of memory.
     #[wasm_bindgen(getter, unchecked_return_type = "Uint8Array")]

@@ -45,7 +45,9 @@ pub struct History<M> {
 #[derive(Debug, Clone)]
 pub struct Moment<M> {
     /// The machine as it was. Its [`Activity`](crate::Activity) has no counts,
-    /// which would take up more room than all the rest.
+    /// which would take up more room than all the rest. Its
+    /// [`Sound`](crate::Sound) is off and has no samples, so nothing is heard
+    /// when it runs again.
     pub machine: M,
     trail: Trail,
     /// The cycle count up to which running this copy gives what happened.
@@ -88,9 +90,19 @@ impl<M: Machine + Clone> Moment<M> {
             ]
         };
         let kept = counts(machine);
+        let heard = machine.sound_mut().map(|sound| {
+            (
+                take(&mut sound.enabled),
+                take(&mut sound.samples),
+                take(&mut sound.recent),
+            )
+        });
         let copy = machine.clone();
         let activity = machine.activity_mut();
         [activity.reads, activity.writes, activity.fetches] = kept;
+        if let (Some(sound), Some(heard)) = (machine.sound_mut(), heard) {
+            (sound.enabled, sound.samples, sound.recent) = heard;
+        }
         Self {
             until: copy.cpu().cycles,
             machine: copy,
@@ -213,8 +225,8 @@ impl<M: Machine + Clone> History<M> {
     /// that far. With 0, nothing has changed.
     ///
     /// The machine and the debugger's record of calls are as they were then.
-    /// The machine's counts of what it touched stay as they are now, as do the
-    /// breakpoints. A step that isn't finished is given up.
+    /// The machine's counts of what it touched stay as they are now, as do its
+    /// sound and the breakpoints. A step that isn't finished is given up.
     pub fn back(&mut self, debugger: &mut Debugger, machine: &mut M, count: usize) -> usize {
         let Some((mut there, went)) = self.find(count) else {
             return 0;
@@ -227,6 +239,9 @@ impl<M: Machine + Clone> History<M> {
         swap(&mut then.fetches, &mut now.fetches);
         then.enabled = now.enabled;
         then.recent_limit = now.recent_limit;
+        if let (Some(then), Some(now)) = (there.machine.sound_mut(), machine.sound_mut()) {
+            swap(then, now);
+        }
         *machine = there.machine;
         went
     }
