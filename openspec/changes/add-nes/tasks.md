@@ -36,5 +36,5 @@ Each step starts with a failing test.
 ## 5. Check it
 
 - [x] 5.1 Docs: architecture, testing, README, roadmap, and a guide to cartridges
-- [ ] 5.2 The validation commands in `AGENTS.md`, and screenshots at every size
+- [x] 5.2 The validation commands in `AGENTS.md`, and screenshots at every size
 - [ ] 5.3 A person has played both and used the Cartridge panel
