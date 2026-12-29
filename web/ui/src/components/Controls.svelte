@@ -21,6 +21,7 @@
     { name: "Frame", meaning: "Until the picture is finished", command: "frame" },
   ];
 
+  const { sound } = $derived(machine);
   const speed = $derived(describeSpeed(machine.speed, machine.realTime));
 </script>
 
@@ -35,6 +36,16 @@
       {machine.running ? "Pause" : "Resume"}
     </button>
     <button onclick={() => machine.restart()}>Restart</button>
+    {#if machine.voices.length > 0}
+      <!-- Pressing it with a mouse leaves the keys with the game. -->
+      <button
+        class="sound"
+        title={sound.problem ? `${sound.problem} Click to try again.` : sound.on ? "Click for silence" : "Click to hear the game"}
+        onmousedown={(event) => event.preventDefault()}
+        onclick={() => sound.toggle()}>
+        {sound.problem ? "Can't play sound" : sound.on ? "Sound on" : "Sound off"}
+      </button>
+    {/if}
   </div>
 
   <div class="group" role="group" aria-labelledby="step">
@@ -96,6 +107,11 @@
     border-color: var(--accent);
     background: var(--accent);
     color: var(--on-accent);
+  }
+
+  /* The same for on and off, so that nothing moves. */
+  .sound {
+    min-width: 5.75rem;
   }
 
   .run:hover {
