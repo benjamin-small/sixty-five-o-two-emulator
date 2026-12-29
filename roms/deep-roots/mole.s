@@ -13,9 +13,9 @@ move_mole:
         lda digging
         beq @walk
         dec digging
-        bne place_mole
+        bne @place
         jsr dug_through
-        jmp place_mole
+@place: jmp place_mole
 @walk:  lda walked
         beq @decide
         clc
@@ -59,7 +59,11 @@ move_mole:
         lda #0                  ; None of them
         sta stuck
         jmp place_mole
-@found: stx facing
+@found: cpx facing
+        beq :+
+        lda #0                  ; Whatever is that way hasn't been knocked on
+        sta stuck
+:       stx facing
         jsr find_next
         bcs leave_screen
         lda room,y
@@ -110,8 +114,8 @@ place_mole:
         sta mole_y
         rts
 
-; Something is in the way. Knock on it once, and not again until the mole has done
-; something else.
+; Something is in the way. Knock on it once, and not again until the mole has turned
+; or done something else.
 is_stuck:
         lda stuck
         bne place_mole
