@@ -16,26 +16,14 @@ fi
 shift
 
 video=crates/c64/tests/video
-roms=crates/roms/open-roms
 games=crates/roms
 work="$(mktemp -d)"
-
-# Our palette, in VICE's format.
-grep -E '^    \[0x' crates/c64/src/vic.rs |
-  sed -E 's/.*0x(..), 0x(..), 0x(..).*/\1 \2 \3 0/' >"$work/palette.vpl"
-[ "$(wc -l <"$work/palette.vpl")" = 16 ] || { echo "expected 16 colors" >&2; exit 1; }
 
 # Run $work/<name>.prg, and copy the picture it ends with to a folder. The
 # programs end VICE themselves by writing to its debug cartridge.
 picture() {
   local name="$1" folder="$2"
-  if ! xvfb-run --auto-servernum x64sc -default -pal -VICIImodel 6569 -ciamodel 0 \
-    -kernal "$PWD/$roms/kernal_generic.rom" -basic "$PWD/$roms/basic_generic.rom" \
-    -chargen "$PWD/$roms/chargen_openroms.rom" \
-    -VICIIfilter 0 -VICIIborders 0 -VICIIextpal -VICIIpalette "$work/palette.vpl" \
-    -VICIIbrightness 1000 -VICIIcontrast 1000 -VICIIsaturation 1000 -VICIIgamma 1000 -VICIItint 1000 \
-    +sound -warp -debugcart -limitcycles 200000000 -autostartprgmode 1 \
-    -exitscreenshot "$work/$name.png" -autostart "$work/$name.prg" \
+  if ! scripts/vice/run-vice.sh "$work/$name.prg" "$work/$name.png" 200000000 \
     >"$work/$name.log" 2>&1; then
     echo "$name: failed" >&2
     tail -20 "$work/$name.log" >&2
@@ -78,7 +66,7 @@ basic() {
   picture basic crates/roms/tests
 }
 export -f picture video_test game basic
-export video roms games work
+export video games work
 
 # All of them, or those asked for.
 wanted() {

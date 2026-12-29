@@ -66,6 +66,7 @@ struct VicState {
     row_characters: [u8; 40],
     #[serde(with = "serde_bytes")]
     row_colors: [u8; 40],
+    missed_color: Option<u8>,
     #[serde(with = "fetched")]
     fetched: [Option<Cell>; 2],
     scroll_right: u8,
@@ -75,6 +76,7 @@ struct VicState {
     second_of_pair: bool,
     border: bool,
     vertical_border: bool,
+    bottom_reached: bool,
     #[serde(with = "serde_bytes")]
     last_registers: [u8; 64],
     last_read: u8,

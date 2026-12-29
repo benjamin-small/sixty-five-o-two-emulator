@@ -122,7 +122,7 @@ pub struct Vic {
     pub position: u16,
     /// The place where the current row starts ("VCBASE").
     pub row_start: u16,
-    /// Which of the 8 lines of the characters is being drawn ("RC").
+    /// Which of the 8 lines of the row is being drawn ("RC").
     pub character_line: u8,
     /// How far along the row the chip is ("VMLI").
     pub column: u8,
@@ -130,6 +130,9 @@ pub struct Vic {
     pub row_characters: [u8; 40],
     /// Their colors.
     pub row_colors: [u8; 40],
+    /// The column whose color the chip has just tried to fetch without having
+    /// the bus. It gets whatever the processor puts on the wires instead.
+    pub missed_color: Option<u8>,
     /// Pixels on their way to being drawn. The last ones start as soon as the
     /// horizontal scroll says so.
     pub fetched: [Option<Cell>; 2],
@@ -148,6 +151,10 @@ pub struct Vic {
     pub border: bool,
     /// Whether the line is above or below the text area.
     pub vertical_border: bool,
+    /// Whether the chip has reached the bottom of the text area. The border
+    /// covers the picture from the next line, or from the left edge of the text
+    /// area if the chip hasn't got there yet on this one.
+    pub bottom_reached: bool,
     /// The registers as they were one cycle ago. A change takes a moment to
     /// reach the pixels being drawn; see `draw` in the source.
     pub last_registers: [u8; 64],
@@ -178,6 +185,7 @@ impl Default for Vic {
             column: 0,
             row_characters: [0; 40],
             row_colors: [0; 40],
+            missed_color: None,
             fetched: [None; 2],
             scroll_right: 0,
             drawing: Cell::default(),
@@ -185,6 +193,7 @@ impl Default for Vic {
             second_of_pair: false,
             border: true,
             vertical_border: true,
+            bottom_reached: true,
             last_registers: [0; 64],
             last_read: 0,
             picture: vec![0; WIDTH * HEIGHT],
@@ -250,8 +259,11 @@ impl Vic {
     /// Whether the picture has characters in it, from this frame or the one
     /// before. It has none if the program has switched the screen off.
     pub fn shows_text(&self) -> bool {
-        self.last_text_frame
-            .is_some_and(|frame| frame >= self.frame.saturating_sub(1))
+        self.is_recent(self.last_text_frame)
+    }
+
+    fn is_recent(&self, frame: Option<u64>) -> bool {
+        frame.is_some_and(|frame| frame >= self.frame.saturating_sub(1))
     }
 
     /// Where in the picture the next pixels will appear, as the x and y of the first
@@ -287,10 +299,23 @@ impl Vic {
         self.bad_line = self.screen_enabled
             && (0x30..=0xF7).contains(&self.line)
             && self.line as u8 & 0b111 == scroll_down;
-        self.displaying |= self.bad_line;
 
+        self.find_text_area();
+        if self.cycle == 1 {
+            self.vertical_border |= self.bottom_reached;
+        }
         self.draw();
         self.last_registers = self.registers;
+        if (16..=55).contains(&self.cycle) {
+            self.scroll_right = self.registers[Self::CONTROL_2] & 0b111;
+            self.fetch_pixels(memory);
+        } else {
+            self.last_read = memory.read(0x3FFF);
+        }
+        // Only now: when a row starts partway along a line, the chip fetches its
+        // first character at once, but its first pixels a cycle later.
+        self.displaying |= self.bad_line;
+
         match self.cycle {
             14 => {
                 self.position = self.row_start;
@@ -308,19 +333,8 @@ impl Vic {
                     self.character_line = (self.character_line + 1) & 0b111;
                 }
             }
-            63 => {
-                self.check_vertical_border();
-                if self.line == LINES - 1 {
-                    self.frame += 1;
-                }
-            }
+            CYCLES_PER_LINE if self.line == LINES - 1 => self.frame += 1,
             _ => {}
-        }
-        if (16..=55).contains(&self.cycle) {
-            self.scroll_right = self.registers[Self::CONTROL_2] & 0b111;
-            self.fetch_pixels(memory);
-        } else {
-            self.last_read = memory.read(0x3FFF);
         }
 
         if self.bad_line && (12..=54).contains(&self.cycle) {
@@ -337,13 +351,22 @@ impl Vic {
     fn fetch_character(&mut self, memory: &VideoMemory) {
         let column = self.column as usize % 40;
         if !self.has_bus() {
-            // The processor still has the bus, so the chip sees nothing.
+            // The processor still has the bus, so the chip sees nothing. The
+            // wires to color memory are different; see `overhear`.
             self.row_characters[column] = 0xFF;
-            self.row_colors[column] = 0x0F;
+            self.missed_color = Some(column as u8);
             return;
         }
         self.row_characters[column] = memory.read(self.screen_memory() | self.position);
         self.row_colors[column] = memory.colors[self.position as usize & 0x03FF] & 0x0F;
+    }
+
+    /// Tell the chip what the processor has just read or written. If the chip
+    /// was after a color and didn't have the bus, this is what it gets.
+    pub fn overhear(&mut self, value: u8) {
+        if let Some(column) = self.missed_color.take() {
+            self.row_colors[column as usize % 40] = value & 0x0F;
+        }
     }
 
     /// Fetch one line of one character: 8 pixels.
@@ -351,12 +374,12 @@ impl Vic {
         let extended = self.control_1(0x40);
         let mut cell = Cell::default();
         let address = if self.displaying {
-            if !self.vertical_border {
-                self.last_text_frame = Some(self.frame);
-            }
             let column = self.column as usize % 40;
             cell.character = self.row_characters[column];
             cell.color = self.row_colors[column];
+            if !self.vertical_border {
+                self.last_text_frame = Some(self.frame);
+            }
             self.position = (self.position + 1) & 0x03FF;
             self.column += 1;
             self.character_memory() | (cell.character as u16) << 3 | self.character_line as u16
@@ -394,16 +417,19 @@ impl Vic {
         let (mode_before, multicolor_before) = modes(&before);
         let (mode_now, multicolor_now) = modes(&now);
 
-        let wide = before[Self::CONTROL_2] & 0x08 != 0;
-        let (left, right) = if wide { (0, 320) } else { (7, 311) };
-        let (left, right) = (TEXT_LEFT + left, TEXT_LEFT + right);
+        let edges = |registers: &[u8; 64]| {
+            let wide = registers[Self::CONTROL_2] & 0x08 != 0;
+            let (left, right) = if wide { (0, 320) } else { (7, 311) };
+            (TEXT_LEFT + left, TEXT_LEFT + right)
+        };
 
         let mut pixels = [0; 8];
         for (offset, pixel) in pixels.iter_mut().enumerate() {
+            let (left, right) = edges(if offset < 7 { &before } else { &now });
             if x + offset == right {
                 self.border = true;
             } else if x + offset == left {
-                self.check_vertical_border();
+                self.vertical_border |= self.bottom_reached;
                 if !self.vertical_border {
                     self.border = false;
                 }
@@ -419,13 +445,13 @@ impl Vic {
             } else {
                 multicolor_now
             };
-            self.next_color_bits(multicolor != 0);
             let colors = if offset == 0 { &before } else { &now };
             let mode = match offset {
                 0..=3 => mode_before | multicolor_before,
                 4..=5 => mode_before | mode_now | multicolor_now,
                 _ => mode_now | multicolor_now,
             };
+            self.next_color_bits(multicolor != 0);
             let color = if self.border {
                 colors[Self::BORDER_COLOR]
             } else {
@@ -483,12 +509,16 @@ impl Vic {
         }
     }
 
-    fn check_vertical_border(&mut self) {
+    /// Look for the top and bottom of the text area. The chip does this on
+    /// every cycle, so switching between 24 and 25 rows for a moment, anywhere
+    /// along the right line, is enough to open or close the border.
+    fn find_text_area(&mut self) {
         let tall = self.control_1(0x08);
         let (top, bottom) = if tall { (51, 251) } else { (55, 247) };
         if self.line == bottom {
-            self.vertical_border = true;
+            self.bottom_reached = true;
         } else if self.line == top && self.control_1(0x10) {
+            self.bottom_reached = false;
             self.vertical_border = false;
         }
     }

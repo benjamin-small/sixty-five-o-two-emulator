@@ -217,6 +217,7 @@ export interface VicState {
   cycle: number;
   /** How many frames have been finished. */
   frame: number;
+  /** The value of `frame` when characters were last drawn in view. */
   last_text_frame: number | null;
   interrupts: number;
   line_matched: boolean;
@@ -230,6 +231,8 @@ export interface VicState {
   column: number;
   row_characters: Uint8Array;
   row_colors: Uint8Array;
+  /** The column whose color the chip has just missed, as the processor had the bus. */
+  missed_color: number | null;
   fetched: [CellState | null, CellState | null];
   scroll_right: number;
   drawing: CellState;
@@ -237,6 +240,8 @@ export interface VicState {
   second_of_pair: boolean;
   border: boolean;
   vertical_border: boolean;
+  /** Whether the bottom of the text area is reached, so that the border is about to close. */
+  bottom_reached: boolean;
   last_registers: Uint8Array;
   last_read: number;
   /** One color number per pixel, row by row. */

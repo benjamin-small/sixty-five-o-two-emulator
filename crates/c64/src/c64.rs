@@ -277,6 +277,7 @@ impl Machine for C64 {
             cpu.tick(self)
         };
         self.cpu = cpu;
+        self.vic.overhear(cycle.value);
         self.activity.record(cycle);
         cycle
     }
