@@ -168,7 +168,8 @@ test("a breakpoint does too", async () => {
   const heard = pass(0.5);
   expect(machine.running).toBe(false);
   noClick(heard);
-  expect(lastHeard(heard)).toBeLessThan(0.006 + 1 / 60);
+  // It gets there within the first refresh.
+  expect(lastHeard(heard)).toBeLessThan(0.006);
 });
 
 test("steps are silent, forwards and back, even one that takes a while", async () => {

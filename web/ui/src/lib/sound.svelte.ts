@@ -69,14 +69,13 @@ export class Sound {
 
   /**
    * How many samples to make for each second of the machine's time until the next
-   * refresh, or 0 for none. `share` is its speed as a share of a real one's.
+   * refresh, or 0 for none, and then call `hush`. `share` is its speed as a share of a real one's.
    */
   rate(share: number, now: number): number {
     if (!this.on) return 0;
     const passed = (now - this.#askedAt) / 1000;
     this.#askedAt = now;
     if (!this.#speakers?.running) {
-      this.hush();
       this.#wake(now);
       return 0;
     }
