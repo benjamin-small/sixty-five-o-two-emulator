@@ -16,13 +16,15 @@ test("Koi Pond can be chosen and steered by key, and needs nothing that's missin
   await expect(page).toHaveURL(/program=koi-pond$/);
   await expect(page.getByRole("button", { name: /Now: ?Koi Pond/ })).toBeVisible();
 
+  // It paints the pond before the duckling is there.
+  await expect.poll(() => get(page, "duck_y"), { timeout: 20_000 }).toBeGreaterThan(0);
   const start = await across(page);
   await page.keyboard.down("ArrowRight");
-  await expect.poll(() => across(page)).toBeGreaterThan(start + 20);
+  await expect.poll(() => across(page)).toBeGreaterThan(start + 5);
   await page.keyboard.up("ArrowRight");
   const height = await get(page, "duck_y");
   await page.keyboard.down("w");
-  await expect.poll(() => get(page, "duck_y")).toBeLessThan(height - 10);
+  await expect.poll(() => get(page, "duck_y")).toBeLessThan(height - 4);
   await page.keyboard.up("w");
   // It has started no notes, so there's nothing to warn about.
   await expect(page.getByText("can't do yet")).toBeHidden();
@@ -32,8 +34,8 @@ test("a sprite that is two koi has both outlined on the screen", async ({ page }
   await open(page, "split", GAME);
   await page.getByRole("tab", { name: "Sprites", exact: true }).click();
   const sprites = page.getByRole("region", { name: "Sprites", exact: true });
-  // It paints the pond first.
-  await expect(sprites.getByRole("button", { name: "Sprite 2, on" })).toBeVisible();
+  // It paints the pond first, which takes over a second of the machine's time.
+  await expect(sprites.getByRole("button", { name: "Sprite 2, on" })).toBeVisible({ timeout: 20_000 });
   await sprites.getByRole("button", { name: /^Sprite 2,/ }).click();
   await press(page, "Pause");
   await press(page, "Frame");

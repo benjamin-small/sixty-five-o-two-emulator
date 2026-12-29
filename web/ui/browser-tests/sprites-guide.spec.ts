@@ -117,6 +117,6 @@ test("the guide's twelve koi are six sprites, as it says", async ({ page }) => {
   await expect(shown).toContainText("break change_koi");
   await page.keyboard.type("break change_koi");
   await page.keyboard.press("Enter");
-  await expect(shown).toContainText(/Paused at [0-9A-F]{4} \(change_koi\)/);
+  await expect(shown).toContainText(/Paused at [0-9A-F]{4} \(change_koi\)/, { timeout: 20_000 });
   expect(await page.evaluate(() => window.c64.vic.line)).toBe(190);
 });
