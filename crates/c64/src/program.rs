@@ -128,9 +128,8 @@ impl C64 {
     }
 
     /// The text on the screen: 25 rows of 40 characters, all spaces if the
-    /// screen is switched off or shows a bitmap. Programs with their own
-    /// character shapes may not read as text, and neither do the rows of a
-    /// bitmap on a screen that is only partly one.
+    /// screen is switched off. Rows that show a bitmap are spaces too. Programs
+    /// with their own character shapes may not read as text.
     pub fn text(&self) -> Vec<String> {
         if !self.vic.shows_text() {
             return vec![" ".repeat(40); 25];
@@ -139,8 +138,17 @@ impl C64 {
         let lower = self.vic.character_memory() & 0x0800 != 0;
         self.ram[start as usize..]
             .chunks(40)
-            .take(25)
-            .map(|row| row.iter().map(|&code| character(code, lower)).collect())
+            .zip(self.vic.bitmap_rows)
+            .map(|(row, is_bitmap)| {
+                let read = |&code| {
+                    if is_bitmap {
+                        ' '
+                    } else {
+                        character(code, lower)
+                    }
+                };
+                row.iter().map(read).collect()
+            })
             .collect()
     }
 }

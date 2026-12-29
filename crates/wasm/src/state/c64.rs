@@ -53,6 +53,7 @@ struct VicState {
     frame: u64,
     last_text_frame: Option<u64>,
     last_bitmap_frame: Option<u64>,
+    bitmap_rows: [bool; 25],
     interrupts: u8,
     line_matched: bool,
     screen_enabled: bool,

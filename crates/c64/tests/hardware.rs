@@ -278,11 +278,22 @@ fn a_bitmap_is_not_text() {
     assert_eq!(c64.text(), vec![" ".repeat(40); 25]);
     assert_eq!(c64.unsupported.names().count(), 0, "it is drawn");
 
-    // The top half a bitmap, and the bottom half characters
+    // A picture above and words below. The numbers of A and B are colors above.
+    c64.ram[0x0400..0x07E8].fill(1);
+    c64.ram[0x0400 + 20 * 40..0x07E8].fill(2);
     c64.run_frame(|c64| c64.vic.line == 150);
     c64.bus_write(0xD011, 0x1B);
     c64.run_frame(|_| false);
     assert!(c64.vic.shows_bitmap() && c64.vic.shows_text());
+    let text = c64.text();
+    assert!(text[..12].iter().all(|row| *row == " ".repeat(40)));
+    assert_eq!(text[13], "A".repeat(40));
+    assert_eq!(text[24], "B".repeat(40));
+
+    // Then all of it is words again.
+    c64.run_frame(|_| false);
+    c64.run_frame(|_| false);
+    assert_eq!(c64.text()[0], "A".repeat(40));
 }
 
 #[test]

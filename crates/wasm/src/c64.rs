@@ -145,7 +145,7 @@ impl JsC64 {
         Ok(())
     }
 
-    /// The text on the screen: 25 rows of 40 characters, all spaces while it shows a bitmap.
+    /// The text on the screen: 25 rows of 40 characters, with spaces for those that show a bitmap.
     pub fn text(&self) -> Vec<String> {
         self.it.machine.text()
     }

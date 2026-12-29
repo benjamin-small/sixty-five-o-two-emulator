@@ -221,6 +221,8 @@ export interface VicState {
   last_text_frame: number | null;
   /** The same for a bitmap. */
   last_bitmap_frame: number | null;
+  /** Which of the 25 rows were a bitmap when they were last drawn. */
+  bitmap_rows: boolean[];
   interrupts: number;
   line_matched: boolean;
   screen_enabled: boolean;

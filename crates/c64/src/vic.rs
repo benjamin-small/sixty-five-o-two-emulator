@@ -105,6 +105,8 @@ pub struct Vic {
     pub last_text_frame: Option<u64>,
     /// The same for a bitmap.
     pub last_bitmap_frame: Option<u64>,
+    /// Which of the 25 rows were a bitmap when they were last drawn.
+    pub bitmap_rows: [bool; 25],
     /// Interrupts that have happened and not been cleared. Bit 0 is for
     /// reaching the chosen line; the others need sprites or a light pen.
     pub interrupts: u8,
@@ -177,6 +179,7 @@ impl Default for Vic {
             frame: 0,
             last_text_frame: None,
             last_bitmap_frame: None,
+            bitmap_rows: [false; 25],
             interrupts: 0,
             line_matched: false,
             screen_enabled: false,
@@ -403,6 +406,9 @@ impl Vic {
                     &mut self.last_text_frame
                 };
                 *last_frame = Some(self.frame);
+            }
+            if let Some(row) = self.bitmap_rows.get_mut(self.position as usize / 40) {
+                *row = bitmap;
             }
             self.position = (self.position + 1) & 0x03FF;
             self.column += 1;
