@@ -158,6 +158,8 @@ breaks programs that use it.
 
 **Slowed four times** in Chromium with the panel open and sound on, both games kept real speed for ten seconds with no gaps.
 The panel costs no more than Cartridge or Map, which it takes turns with.
+In Safari's engine, wasting time as before, one of seven runs had 3 gaps. Firefox had none in three of four runs and
+7 in the other on a quiet computer, and up to several hundred on a very busy one, with the panel closed too.
 
 **Chips** already describes the voices in words, and will add how each fades and slides. A roll of past
 notes and a chart of frequencies were left out, to keep the panel readable.
