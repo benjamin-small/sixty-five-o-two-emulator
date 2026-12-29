@@ -45,20 +45,20 @@ test("says so if it can't be downloaded, and can be tried again", async ({ page 
 });
 
 test("changes the game as it runs", async ({ page }) => {
-  await open(page);
+  await open(page, "play", "pellet-eater");
   await page.keyboard.press("Space");
-  await playBegins(page);
+  await playBegins(page, "pellet-eater");
   await openConsole(page);
   await type(page, "poke lives 9");
   await expect(shown(page)).toContainText("000A");
-  expect(await variable(page, "lives")).toBe(9);
+  expect(await variable(page, "lives", "pellet-eater")).toBe(9);
   const before = await cycles(page);
   await expect.poll(() => cycles(page)).toBeGreaterThan(before);
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
 });
 
 test("a breakpoint shows in the console, the code and the pause button", async ({ page }) => {
-  await open(page, "split");
+  await open(page, "split", "pellet-eater");
   await openConsole(page);
   await type(page, "break draw_column");
   await expect(shown(page)).toContainText("Paused at 1417 (draw_column): LDA strip");
@@ -77,7 +77,7 @@ test("watching a byte says what changed it", async ({ page }) => {
 });
 
 test("results go through the console's own filters", async ({ page }) => {
-  await open(page);
+  await open(page, "play", "pellet-eater");
   await openConsole(page);
   await type(page, "hot | head 5 | length");
   await expect(shown(page).locator("> div").filter({ hasText: /^\s*5\s*$/ })).toBeVisible();
@@ -100,7 +100,7 @@ test("every byte can be typed, whatever it looks like", async ({ page }) => {
 });
 
 test("Tab finishes a name, and Escape leaves", async ({ page }) => {
-  await open(page);
+  await open(page, "play", "pellet-eater");
   await openConsole(page);
   await page.keyboard.type("break bank");
   await page.keyboard.press("Tab");
@@ -120,7 +120,7 @@ test("Tab finishes a name, and Escape leaves", async ({ page }) => {
 });
 
 test("comes back after its own hide command", async ({ page }) => {
-  await open(page);
+  await open(page, "play", "pellet-eater");
   await openConsole(page);
   await type(page, "mux hide");
   await expect(shown(page)).toBeHidden();
@@ -140,7 +140,7 @@ test("typing in it doesn't reach the game", async ({ page }) => {
 });
 
 test("opening, closing and changing view leave the C64 and the console alone", async ({ page }) => {
-  await open(page);
+  await open(page, "play", "pellet-eater");
   await openConsole(page);
   await type(page, "names lives");
   let before = await cycles(page);

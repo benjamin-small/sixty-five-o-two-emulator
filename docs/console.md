@@ -11,7 +11,8 @@ Escape closes it. Everything is still there when you open it again.
 
 ## Try it on Pellet Eater
 
-Start a game first: click the screen and press Space.
+Choose it with the button at the top of the page that names what is running. Then
+start a game: click the screen and press Space.
 
 **Give yourself nine lives.** `lives` is the name the game's source gives to a
 byte of memory. The game doesn't even pause.
@@ -73,7 +74,7 @@ So it is a routine called `arrive`. You can read it in
 
 ## Try it on Turnip Patrol
 
-Choose it with the button at the top of the page that names what is running.
+The page opens on this one. Choose it as before if something else is running.
 
 **Hurry the fleet.** `fleet_speed` is how often it moves, up to `ff`. The next
 fleet sets it again.
@@ -119,6 +120,9 @@ watch lives if 'lives < 2'
 It compares a register, a flag or a byte with a hexadecimal number, using `=`,
 `<>`, `<` or `>`.
 
+**Go back.** Went too far? `back` undoes the last instruction and `back 100` the last
+hundred. Everything is as it was then, so you can look around and go on from there.
+
 **Go by routines.** Once paused, `over` runs a whole routine as one step, and
 `out` finishes the one you are in. `calls` shows how it got there:
 
@@ -141,6 +145,7 @@ Several have a one-letter short form, shown in brackets.
 | `over` (`o`) | Pause, then run one instruction, or a whole routine if it calls one |
 | `out` | Pause, then run until the current routine returns |
 | `until <address>` (`u`) | Pause, then run to an address |
+| `back [count]` | Pause, then go back one instruction or several |
 | `continue` (`c`) | Carry on. You can keep typing while it runs |
 | `pause` | Pause |
 | `jump <address>` (`j`) | Carry on from another address |

@@ -6,6 +6,7 @@ import { describeStop } from "../src/lib/breakpoints";
 import { commands, complete, greeting, register } from "../src/lib/console";
 import { hex4 } from "../src/lib/hex";
 import { Machine } from "../src/lib/machine.svelte";
+import { bundled } from "./bundled";
 
 type Row = Record<string, string | number>;
 let machine: Machine;
@@ -15,6 +16,7 @@ let said: string[];
 beforeEach(() => {
   now = 0;
   machine = new Machine(() => 0);
+  machine.start(bundled("pellet-eater"));
   machine.refresh(now);
   said = [];
 });
@@ -37,7 +39,7 @@ const address = (name: string) => machine.names.find(name)!;
 
 test("has the commands agreed on", () => {
   expect(commands(machine).map(({ name }) => name)).toEqual([
-    "step", "tick", "over", "out", "until", "continue", "pause", "jump", "reset",
+    "step", "tick", "over", "out", "until", "back", "continue", "pause", "jump", "reset",
     "regs", "mem", "dis", "stack", "calls", "hot", "names",
     "set", "poke", "break", "watch", "off", "on", "delete",
   ]);
@@ -62,6 +64,7 @@ test("answers as `emu6502 debug` does", async () => {
       result = await type("regs");
       reply.shift(); // "Breakpoint."
     }
+    if (reply[0].startsWith("Went back")) expect(said.at(-1), command).toBe(reply.shift());
     if (!Array.isArray(result)) {
       const { a, x, y, sp, flags, next } = result as Row;
       expect(`A=${a} X=${x} Y=${y} SP=${sp} ${flags}`, command).toBe(reply[0]);
@@ -267,7 +270,7 @@ test("explains a change that can't be seen, and mistakes", async () => {
   machine.startAtPrompt();
   await type("poke e000 1 2");
   expect(said.at(-1)).toContain("which can't change");
-  machine.start(programs()[0]);
+  machine.start(bundled("pellet-eater"));
   const before = machine.c64.peek(address("lives"));
   for (const [line, problem] of [
     ["mem pizza", "'pizza' is not a name or a hexadecimal address"],
@@ -296,7 +299,7 @@ test("short names do the same", () => {
   const names: string[] = [];
   register({ registerCommand: ({ name }) => names.push(name) }, machine);
   expect(names.filter((name) => name.length === 1).sort()).toEqual(["b", "c", "d", "j", "m", "o", "r", "s", "t", "u"]);
-  expect(names).toHaveLength(23 + 10);
+  expect(names).toHaveLength(24 + 10);
 });
 
 test("Tab offers what fits", () => {

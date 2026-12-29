@@ -116,3 +116,23 @@ Will no longer stop at $0002.
 > over
 A=00 X=00 Y=A0 SP=FF ---IZC
 FCFF  20 8A FF  JSR $FF8A
+> back
+A=00 X=00 Y=A0 SP=FD ---IZC
+FD87  60        RTS
+> back 12
+A=00 X=04 Y=00 SP=FD ---I--
+FD6A  8E 88 02  STX $0288
+> calls
+FCFC  20 87 FF  JSR $FF87
+> step 12
+A=00 X=00 Y=A0 SP=FD ---IZC
+FD87  60        RTS
+> back 100000
+Went back 1582, which is as far as it goes.
+A=00 X=00 Y=08 SP=F9 ----Z-
+0600  A9 00     LDA #$00
+> back
+There is nothing further back.
+> step 200
+A=F2 X=30 Y=0C SP=F1 ---I--
+FBFA  B1 C3     LDA ($C3),Y

@@ -11,6 +11,7 @@ test("Ctrl and a key works anywhere", () => {
   expect(commandFor(ctrl("\\", "Backslash"))).toBe("run");
   expect(commandFor(ctrl("'", "Quote"))).toBe("over");
   expect(commandFor(ctrl(";", "Semicolon"))).toBe("instruction");
+  expect(commandFor(ctrl(",", "Comma"))).toBe("back");
   expect(commandFor(ctrl(":", "Semicolon", { shiftKey: true }))).toBe("out");
 });
 
@@ -29,6 +30,9 @@ test("other keyboard layouts have them where the key is, or by place", () => {
   // French: the semicolon is elsewhere, and its usual place types an M.
   expect(commandFor(ctrl(";", "Comma"))).toBe("instruction");
   expect(commandFor(ctrl("m", "Semicolon"))).toBeNull();
+  expect(commandFor(ctrl(",", "KeyM"))).toBe("back");
+  // Dvorak: a W where the US comma is.
+  expect(commandFor(ctrl("w", "Comma"))).toBeNull();
   // German: letters with dots, and a number sign, where these three are.
   expect(commandFor(ctrl("ö", "Semicolon"))).toBe("instruction");
   expect(commandFor(ctrl("ä", "Quote"))).toBe("over");
@@ -51,7 +55,7 @@ test("the C64 has no use for any that work anywhere", () => {
   const input = new Input({ joystick() {}, press() {}, release() {} });
   for (const mode of ["joystick", "keyboard"] as const) {
     input.setMode(mode);
-    for (const [key, code] of [["\\", "Backslash"], ["'", "Quote"], [";", "Semicolon"]]) {
+    for (const [key, code] of [["\\", "Backslash"], ["'", "Quote"], [";", "Semicolon"], [",", "Comma"]]) {
       expect(input.keyDown(ctrl(key, code), 0)).toBe(false);
     }
   }
@@ -60,6 +64,7 @@ test("the C64 has no use for any that work anywhere", () => {
 test("letters in the code are the ones that emu6502 debug has", () => {
   expect(letterFor(press("c", "KeyC"))).toBe("run");
   expect(letterFor(press("s", "KeyS"))).toBe("instruction");
+  expect(letterFor(press("S", "KeyS", { shiftKey: true }))).toBe("back");
   expect(letterFor(press("t", "KeyT"))).toBe("cycle");
   expect(letterFor(press("o", "KeyO"))).toBe("over");
   expect(letterFor(press("O", "KeyO", { shiftKey: true }))).toBe("out");
@@ -107,6 +112,23 @@ test("holding a key steps again, but never undoes a pause or cuts a long step sh
   const start = machine.c64.cpu.cycles;
   act(machine, "instruction", true);
   expect(machine.c64.cpu.cycles).toBeGreaterThan(start);
+});
+
+test("stepping back says so when there is nothing further back", () => {
+  machine.restart();
+  machine.pause();
+  const start = machine.c64.cpu.cycles;
+  act(machine, "instruction");
+  act(machine, "instruction");
+  const at = machine.c64.cpu.cycles;
+  act(machine, "instruction");
+  act(machine, "back");
+  expect(machine.c64.cpu.cycles).toBe(at);
+  expect(at).toBeGreaterThan(start);
+  expect(machine.problem).toBe("");
+  machine.back(1_000_000);
+  act(machine, "back");
+  expect(machine.problem).toContain("nothing further back");
 });
 
 test("a processor that locked up can't be resumed", () => {

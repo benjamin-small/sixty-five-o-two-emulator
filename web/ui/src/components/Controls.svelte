@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Machine } from "../lib/machine.svelte";
-  import { act, ariaKey, keyFor, type Command } from "../lib/shortcuts";
+  import { act, ariaKey, keyFor, NOTHING_BACK, type Command } from "../lib/shortcuts";
   import { describeSpeed, positionOf, SLIDER_MAX, speedAt } from "../lib/speed";
 
   interface Props {
@@ -39,6 +39,14 @@
 
   <div class="group" role="group" aria-labelledby="step">
     <span id="step">Step</span>
+    {#if routines}
+      <!-- Not disabled, or nobody could find out why. -->
+      <button
+        title={machine.canGoBack ? `To before the last instruction (${keyFor("back")})` : NOTHING_BACK}
+        aria-keyshortcuts={ariaKey("back")}
+        aria-disabled={!machine.canGoBack}
+        onclick={() => act(machine, "back")}>Back</button>
+    {/if}
     {#each STEPS.filter(({ byRoutine }) => routines || !byRoutine) as { name, meaning, command } (name)}
       <button title="{meaning} ({keyFor(command)})" aria-keyshortcuts={ariaKey(command)} onclick={() => act(machine, command)}>{name}</button>
     {/each}

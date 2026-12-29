@@ -57,6 +57,27 @@ cycles. If `stop` is then `"cycles"`, call `run` to go on, or `forgetGoal()` to
 give up. `goal` says what it is still heading for, and `calls` which calls led
 here.
 
+## Going back
+
+`back()` goes back to where the last instruction began, and `back(count)` to
+several before that. It returns how many it went back, which is 0 at the start.
+Everything is as it was then, down to the pixels.
+
+```js
+c64.stepInstruction();
+c64.cpu;                 // too far?
+c64.back();
+```
+
+The same start always gives the same result, so this runs the C64 again from a
+copy it kept earlier. It keeps one for each second, and one after each key and
+each change you make. `mostCopies` is how many it keeps, 120 to begin with,
+at about 0.2 MB each. With 0 there is no going back. `cyclesPerCopy` is how far
+apart they are, `copies` when each was made, and `canGoBack` whether there is
+anything to go back to.
+
+Whatever came after that moment is forgotten, keys included.
+
 ## Breakpoints
 
 Set `breakpoints` to a list of addresses, and running stops early before the

@@ -20,7 +20,7 @@ mod types;
 
 use debug::{Filmed, RunResult};
 use emu6502_c64::machine::cpu::{Instruction, NextAccess};
-use emu6502_c64::machine::{ByteKind, CodeMap, Condition, Debugger, Goal};
+use emu6502_c64::machine::{ByteKind, CodeMap, Condition, Debugger, Goal, History, Moment};
 use emu6502_c64::{Key, Machine, Roms, C64, CYCLES_PER_SECOND, HEIGHT, PALETTE, WIDTH};
 use emu6502_roms::{open_roms, Controls, PROGRAMS};
 use js_sys::{Reflect, Uint8Array};
@@ -42,10 +42,10 @@ fn error(message: impl ToString) -> JsError {
 
 /// An emulated Commodore 64.
 #[wasm_bindgen(js_name = C64)]
-#[derive(Clone)]
 pub struct JsC64 {
     it: Filmed,
     debugger: Debugger,
+    history: History<Filmed>,
 }
 
 #[wasm_bindgen(js_class = C64)]
@@ -63,13 +63,25 @@ impl JsC64 {
                 last: None,
             },
             debugger: Debugger::default(),
+            history: History::default(),
         })
     }
 
-    /// A separate copy, exactly as this one is now. Keep one to go back to.
+    /// A separate copy, exactly as this one is now, except that it can't go
+    /// back to before now.
     #[wasm_bindgen(js_name = clone)]
     pub fn copy(&self) -> Self {
-        self.clone()
+        let mut history = History::default();
+        history.limit = self.history.limit;
+        history.every = self.history.every;
+        Self {
+            it: Filmed {
+                whole: self.it.whole.clone(),
+                ..self.it.clone()
+            },
+            debugger: self.debugger.clone(),
+            history,
+        }
     }
 
     // Getting a program running
@@ -81,7 +93,7 @@ impl JsC64 {
         // Loading lets the machine start up first. Try the file on a spare
         // one, so that a bad file doesn't get that far.
         C64::new(Roms::default()).load_program(prg).map_err(error)?;
-        self.forget_calls();
+        self.forget_past();
         if self.it.c64.roms.kernal.is_some() {
             self.wait_for_prompt();
         }
@@ -95,21 +107,32 @@ impl JsC64 {
     /// seconds of its time. Returns whether it did.
     #[wasm_bindgen(js_name = waitForPrompt)]
     pub fn wait_for_prompt(&mut self) -> bool {
-        self.forget_calls();
+        self.forget_past();
         // It stops as a frame finishes, so the picture is a whole one.
         self.it.watch(C64::wait_for_prompt)
     }
 
     /// The machine is about to run without the debugger seeing it.
+    fn forget_past(&mut self) {
+        self.forget_calls();
+        self.history.clear();
+    }
+
     fn forget_calls(&mut self) {
         self.debugger.calls.clear();
         self.debugger.goal = None;
     }
 
+    /// The C64, to change something about it.
+    fn touch(&mut self) -> &mut C64 {
+        self.history.changed();
+        &mut self.it.c64
+    }
+
     /// Press the reset button. Memory keeps its contents.
     pub fn reset(&mut self) {
         self.forget_calls();
-        self.it.c64.reset();
+        self.touch().reset();
     }
 
     // Running
@@ -117,7 +140,7 @@ impl JsC64 {
     /// Run one clock cycle and say what happened on the bus.
     #[wasm_bindgen(unchecked_return_type = "BusCycle")]
     pub fn tick(&mut self) -> JsValue {
-        self.debugger.run(&mut self.it, 1);
+        self.history.run(&mut self.debugger, &mut self.it, 1);
         to_js(&self.it.last.as_ref().map(CycleState::from))
     }
 
@@ -178,8 +201,75 @@ impl JsC64 {
     }
 
     fn go(&mut self, cycles: u32, finished: &'static str) -> JsValue {
-        let ran = self.debugger.run(&mut self.it, cycles.into());
+        let ran = self
+            .history
+            .run(&mut self.debugger, &mut self.it, cycles.into());
         to_js(&RunResult::new(ran, finished))
+    }
+
+    // Going back
+
+    /// Go back one instruction, or several, to exactly how things were then.
+    /// Partway through an instruction, its own start is the first. Returns how
+    /// many it went back: fewer if it can't go that far, and 0 if it stayed.
+    ///
+    /// Keys pressed and changes made since then are forgotten. Breakpoints and
+    /// the counts of `reads`, `writes` and `fetches` stay as they are.
+    pub fn back(&mut self, count: Option<u32>) -> u32 {
+        let count = count.unwrap_or(1) as usize;
+        let went = self.history.back(&mut self.debugger, &mut self.it, count);
+        if went > 0 && self.it.whole.is_empty() {
+            // No picture was finished on the way there, and only the part of
+            // the last one below the beam is left.
+            self.it.whole.clone_from(&self.it.c64.vic.picture);
+        }
+        went as u32
+    }
+
+    /// Whether there is anything to go back to.
+    #[wasm_bindgen(getter, js_name = canGoBack)]
+    pub fn can_go_back(&self) -> bool {
+        self.history.can_go_back()
+    }
+
+    /// The most copies of the C64 to keep for going back, 120 unless you change
+    /// it. Each takes about 0.2 MB. When there are more, the oldest go. With 0
+    /// it keeps none, and can't go back.
+    #[wasm_bindgen(getter, js_name = mostCopies)]
+    pub fn most_copies(&self) -> usize {
+        self.history.limit
+    }
+
+    #[wasm_bindgen(setter, js_name = mostCopies)]
+    #[allow(missing_docs)]
+    pub fn set_most_copies(&mut self, most: usize) {
+        self.history.limit = most;
+        while self.history.copies.len() > most {
+            self.history.copies.pop_front();
+        }
+        if most == 0 {
+            self.history.clear();
+        }
+    }
+
+    /// How many cycles to run from one copy to the next: a second's worth
+    /// unless you change it. It also makes one after each key and each change.
+    #[wasm_bindgen(getter, js_name = cyclesPerCopy)]
+    pub fn cycles_per_copy(&self) -> f64 {
+        self.history.every as f64
+    }
+
+    #[wasm_bindgen(setter, js_name = cyclesPerCopy)]
+    #[allow(missing_docs)]
+    pub fn set_cycles_per_copy(&mut self, cycles: f64) {
+        self.history.every = cycles as u64;
+    }
+
+    /// The cycle count each copy was made at, oldest first.
+    #[wasm_bindgen(getter)]
+    pub fn copies(&self) -> Vec<f64> {
+        let cycles = |copy: &Moment<Filmed>| copy.machine.c64.cpu.cycles as f64;
+        self.history.copies.iter().map(cycles).collect()
     }
 
     /// Where a step that isn't finished will end, or `null`.
@@ -228,6 +318,7 @@ impl JsC64 {
         #[wasm_bindgen(unchecked_param_type = "Call[]")] list: JsValue,
     ) -> Result<(), JsError> {
         self.debugger.calls = debug::calls_from_js(list).map_err(error)?;
+        self.history.changed();
         Ok(())
     }
 
@@ -317,7 +408,7 @@ impl JsC64 {
         &mut self,
         #[wasm_bindgen(unchecked_param_type = "Changes<C64State>")] changes: &JsValue,
     ) -> Result<(), JsError> {
-        state::change(&mut self.it.c64, changes).map_err(error)
+        state::change(self.touch(), changes).map_err(error)
     }
 
     fn part(&self, name: &str) -> JsValue {
@@ -416,7 +507,7 @@ impl JsC64 {
     /// a processor that has locked up.
     #[wasm_bindgen(js_name = jumpTo)]
     pub fn jump_to(&mut self, address: u16) {
-        self.it.c64.cpu.jump_to(address);
+        self.touch().cpu.jump_to(address);
     }
 
     /// The address of the instruction about to begin, or `undefined` in the
@@ -473,26 +564,26 @@ impl JsC64 {
 
     /// Change a byte directly, without the side effects of a real write.
     pub fn poke(&mut self, address: u16, value: u8) {
-        self.it.c64.poke(address, value);
+        self.touch().poke(address, value);
     }
 
     /// Read as the processor would, side effects included.
     #[wasm_bindgen(js_name = busRead)]
     pub fn bus_read(&mut self, address: u16) -> u8 {
-        self.it.c64.bus_read(address)
+        self.touch().bus_read(address)
     }
 
     /// Write as the processor would, side effects included.
     #[wasm_bindgen(js_name = busWrite)]
     pub fn bus_write(&mut self, address: u16, value: u8) {
-        self.it.c64.bus_write(address, value);
+        self.touch().bus_write(address, value);
     }
 
     /// Write straight into RAM, whatever is showing in front of it.
     #[wasm_bindgen(js_name = writeRam)]
     pub fn write_ram(&mut self, address: u16, bytes: &[u8]) -> Result<(), JsError> {
         let start = address as usize;
-        let room = self.it.c64.ram.get_mut(start..start + bytes.len());
+        let room = self.touch().ram.get_mut(start..start + bytes.len());
         room.ok_or_else(|| error("that would run past the end of memory at $FFFF"))?
             .copy_from_slice(bytes);
         Ok(())
@@ -631,7 +722,8 @@ impl JsC64 {
         &mut self,
         #[wasm_bindgen(unchecked_param_type = "KeyName")] key: &str,
     ) -> Result<(), JsError> {
-        self.it.c64.keyboard.press(state::key(key).map_err(error)?);
+        let key = state::key(key).map_err(error)?;
+        self.touch().keyboard.press(key);
         Ok(())
     }
 
@@ -640,17 +732,15 @@ impl JsC64 {
         &mut self,
         #[wasm_bindgen(unchecked_param_type = "KeyName")] key: &str,
     ) -> Result<(), JsError> {
-        self.it
-            .c64
-            .keyboard
-            .release(state::key(key).map_err(error)?);
+        let key = state::key(key).map_err(error)?;
+        self.touch().keyboard.release(key);
         Ok(())
     }
 
     /// Let every key go.
     #[wasm_bindgen(js_name = releaseAllKeys)]
     pub fn release_all_keys(&mut self) {
-        self.it.c64.keyboard.release_all();
+        self.touch().keyboard.release_all();
     }
 }
 

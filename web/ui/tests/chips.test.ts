@@ -1,7 +1,7 @@
-import { programs } from "emu6502-wasm";
 import { expect, test } from "vitest";
 import { describeChips } from "../src/lib/chips";
 import { Machine } from "../src/lib/machine.svelte";
+import { bundled } from "./bundled";
 
 /** What each chip says, by the names of the facts. */
 const facts = ({ c64 }: Machine) =>
@@ -9,7 +9,7 @@ const facts = ({ c64 }: Machine) =>
 
 test("says where a game splits its screen, and what the timers do", () => {
   const machine = new Machine();
-  machine.start(programs()[1]);
+  machine.start(bundled("turnip-patrol"));
   machine.pause();
   const { c64 } = machine;
   const [video, first, second] = facts(machine);

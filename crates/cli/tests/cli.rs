@@ -497,6 +497,49 @@ fn trace_leaves_out_instructions_an_interrupt_put_off() {
     assert!(ours.len() >= 10_000);
 }
 
+#[test]
+fn debug_goes_back() {
+    let output = debug(
+        &fibonacci(),
+        "break 0616\ncontinue\nback 3\nset x 5\nstep\nback\nback\nback 1000\nback\n",
+    );
+    let replies: Vec<&str> = output.split("\n> ").skip(3).collect();
+    assert!(replies[0].contains("060D  BD 00 02"), "{output}");
+    assert!(replies[2].contains("X=05"), "{output}");
+    // The change is part of what happened, so it goes too.
+    assert!(
+        replies[3].contains("X=05") && replies[3].contains("060D"),
+        "{output}"
+    );
+    assert!(
+        replies[4].contains("X=00") && replies[4].contains("060C"),
+        "{output}"
+    );
+    assert!(
+        replies[5].starts_with("Went back 5, which is as far as it goes."),
+        "{output}"
+    );
+    assert!(replies[5].contains("0600  A9 00"), "{output}");
+    assert!(
+        replies[6].starts_with("There is nothing further back."),
+        "{output}"
+    );
+}
+
+#[test]
+fn debug_can_keep_nothing_to_go_back_to() {
+    let output = emu6502(
+        &["debug", &fibonacci(), "--copies", "0"],
+        "step\nback\nregs\n",
+    );
+    let output = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        output.contains("With --copies 0, nothing is kept"),
+        "{output}"
+    );
+    assert!(output.contains("0602  8D 00 02"), "{output}");
+}
+
 /// The web page's console has the same commands, and its tests read the same
 /// session, so that what people learn in one works in the other.
 #[test]

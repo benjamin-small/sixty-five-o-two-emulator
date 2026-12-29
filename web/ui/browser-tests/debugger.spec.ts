@@ -26,7 +26,7 @@ async function pauseIn(page: Page, routine: string) {
 
 for (const view of ["split", "inside"] as const) {
   test(`${view}: clicking beside a line pauses there, and clicking again doesn't`, async ({ page }) => {
-    await open(page, view);
+    await open(page, view, "pellet-eater");
     await pauseIn(page, "draw_column");
     await expect(code(page).locator("[aria-current]")).toContainText("draw_column");
     await expect(code(page).locator("[aria-current]")).toContainText("Breakpoint");
@@ -66,7 +66,7 @@ test("adding a breakpoint leaves the game running, and the list still while poin
 });
 
 test("lines can be chosen and marked with the keyboard, and it says so", async ({ page }) => {
-  await open(page, "split");
+  await open(page, "split", "pellet-eater");
   await pauseIn(page, "draw_column");
   await code(page).getByRole("listbox").focus();
   await page.keyboard.press("ArrowDown");
@@ -97,7 +97,7 @@ test("lines can be chosen and marked with the keyboard, and it says so", async (
 });
 
 test("a condition with a variable's name", async ({ page }) => {
-  await open(page, "split");
+  await open(page, "split", "pellet-eater");
   await add(page, "lives", "When it changes", "lives < 2");
   await expect(list(page).getByRole("listitem")).toContainText("When it changes, if lives < 02");
   const lives = (count: number) => page.evaluate((count) => {
@@ -108,7 +108,7 @@ test("a condition with a variable's name", async ({ page }) => {
     window.c64.jumpTo(0xc000);
   }, count);
   await lives(3);
-  await expect.poll(() => variable(page, "lives")).toBe(2);
+  await expect.poll(() => variable(page, "lives", "pellet-eater")).toBe(2);
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   await lives(2);
   await paused(page);
@@ -116,7 +116,7 @@ test("a condition with a variable's name", async ({ page }) => {
 });
 
 test("mistakes are explained beside the box, and keep what was typed", async ({ page }) => {
-  await open(page, "split");
+  await open(page, "split", "pellet-eater");
   await add(page, "pizza");
   const place = list(page).getByLabel("Name or address");
   await expect(list(page).getByRole("alert")).toContainText("'pizza' is not a name or a hexadecimal address");
@@ -130,7 +130,7 @@ test("mistakes are explained beside the box, and keep what was typed", async ({ 
 });
 
 test("a breakpoint can be switched off, shown and removed", async ({ page }) => {
-  await open(page, "split");
+  await open(page, "split", "pellet-eater");
   await pauseIn(page, "draw_column");
   await list(page).getByRole("checkbox").uncheck();
   await press(page, "Resume");
@@ -172,6 +172,48 @@ test("over, out and run to here", async ({ page }) => {
   await expect(why(page)).toHaveText("");
 });
 
+for (const view of ["split", "inside"] as const) {
+  test(`${view}: Back shows how things were, in every panel and on the screen`, async ({ page }) => {
+    await open(page, view, "pellet-eater");
+    await pauseIn(page, "draw_column");
+    const shown = async () => [
+      // The code scrolls only when it has to, so other lines may be in view.
+      ...(await page.locator('section:not([aria-label="Code"])').allInnerTexts()),
+      await code(page).locator("[aria-current]").innerText(),
+      ...(await page.getByRole("tabpanel").allInnerTexts()),
+      await page.evaluate(() => document.querySelector<HTMLCanvasElement>("[role=application] canvas, canvas")!.toDataURL()),
+    ];
+    for (let step = 0; step < 6; step++) await press(page, "Instruction");
+    const before = await shown();
+    const at = await cycles(page);
+    for (let step = 0; step < 3; step++) await press(page, "Instruction");
+    expect(await shown()).not.toEqual(before);
+    for (let step = 0; step < 3; step++) await press(page, "Back");
+    expect(await cycles(page)).toBe(at);
+    // Except for the breakpoints, which keep their counts, all of it is back.
+    expect(await shown()).toEqual(before);
+    await press(page, "Resume");
+    await paused(page);
+    expect(await cycles(page)).toBeGreaterThan(at);
+  });
+}
+
+test("Back says when there is nothing further back, and works again after a step", async ({ page }) => {
+  await open(page, "split");
+  await press(page, "Pause");
+  const back = page.getByRole("button", { name: "Back", exact: true });
+  await expect(back).toHaveAttribute("aria-disabled", "false");
+  await page.evaluate(() => { window.c64.back(10_000_000); });
+  await expect(back).toHaveAttribute("aria-disabled", "true");
+  await expect(back).toHaveAttribute("title", /nothing further back/);
+  const at = await cycles(page);
+  await back.click({ force: true }); // Playwright waits for it to be available.
+  await expect(page.getByRole("alert")).toContainText("nothing further back");
+  expect(await cycles(page)).toBe(at);
+  await press(page, "Instruction");
+  await expect(back).toHaveAttribute("aria-disabled", "false");
+});
+
 test("breakpoints from the console are in the list, and tabs work by keyboard", async ({ page }) => {
   await open(page, "split");
   await page.evaluate(() => (window.c64.breakpoints = [{ address: 0x0400, last: 0x07e7, when: "read", condition: "x = 5", enabled: false }]));
@@ -200,8 +242,8 @@ test("another program starts with no breakpoints or chosen line, and Restart kee
   await list(page).getByRole("button", { name: "9000", exact: true }).click();
   await press(page, "Restart");
   await expect(list(page).getByRole("checkbox")).toHaveCount(1);
-  await page.evaluate(() => (location.hash = "#view=split&program=turnip-patrol"));
-  await expect(page.getByRole("button", { name: /Now: ?Turnip Patrol/ })).toBeVisible();
+  await page.evaluate(() => (location.hash = "#view=split&program=pellet-eater"));
+  await expect(page.getByRole("button", { name: /Now: ?Pellet Eater/ })).toBeVisible();
   await expect(list(page).getByRole("checkbox")).toHaveCount(0);
   await expect(code(page).getByRole("button", { name: "Follow" })).toHaveAttribute("aria-pressed", "true");
 });

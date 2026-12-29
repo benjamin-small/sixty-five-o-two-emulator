@@ -5,7 +5,7 @@ const GAME = "turnip-patrol";
 const get = (page: Page, name: string) => variable(page, name, GAME);
 
 test("Turnip Patrol can be chosen, linked to and played by key", async ({ page }) => {
-  await open(page);
+  await open(page, "play", "pellet-eater");
   await page.getByRole("button", { name: /Choose what runs/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: /Turnip Patrol/ }).click();
   await expect(page).toHaveURL(/program=turnip-patrol$/);
@@ -24,7 +24,7 @@ test("Turnip Patrol can be chosen, linked to and played by key", async ({ page }
 });
 
 test("the console suggests the new game's commands after switching", async ({ page }) => {
-  await open(page);
+  await open(page, "play", "pellet-eater");
   await page.getByRole("button", { name: "Console" }).click();
   const shown = page.locator(".xterm-rows");
   await expect(shown).toContainText("break bank_pellets");

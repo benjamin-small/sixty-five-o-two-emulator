@@ -140,6 +140,11 @@ button:hover,
   color: var(--muted);
 }
 
+button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* Buttons and boxes that fit on that line. */
 .small {
   min-height: 1.875rem;

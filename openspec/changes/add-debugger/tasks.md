@@ -30,10 +30,10 @@ Each step starts with a failing test.
 
 ## 3. Third pull request: going back
 
-- [ ] 3.1 Copies in the library: every second, after every key and edit, with a limit
-- [ ] 3.2 Step back, compared with the whole state of a machine that was never moved
-- [ ] 3.3 The same in the command line, the JavaScript API, the console and the page
-- [ ] 3.4 The slowed-down speed test passes while copies are kept, and memory stays within the limit
+- [x] 3.1 Copies in the library: every second, after every key and edit, with a limit
+- [x] 3.2 Step back, compared with the whole state of a machine that was never moved
+- [x] 3.3 The same in the command line, the JavaScript API, the console and the page
+- [x] 3.4 The slowed-down speed test passes while copies are kept, and memory stays within the limit
 
 ## 4. A pull request of its own: keys, and the controls at the top
 

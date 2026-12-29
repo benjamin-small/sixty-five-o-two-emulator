@@ -1,6 +1,7 @@
-import { C64, programs } from "emu6502-wasm";
+import { C64 } from "emu6502-wasm";
 import { beforeEach, expect, test } from "vitest";
 import { Machine } from "../src/lib/machine.svelte";
+import { bundled } from "./bundled";
 
 const REAL_TIME = 985_248;
 let machine: Machine;
@@ -17,8 +18,8 @@ function pass(seconds: number) {
   for (let i = 0; i < seconds * 60; i++) machine.refresh((now += 1000 / 60));
 }
 
-test("opens on the game, already past its preparations", () => {
-  expect(machine.program?.id).toBe("pellet-eater");
+test("opens on Turnip Patrol, already past its preparations", () => {
+  expect(machine.program?.id).toBe("turnip-patrol");
   expect(machine.running).toBe(true);
   const colors = new Set(new Uint32Array(machine.c64.wholePicture().buffer));
   expect(colors.size).toBeGreaterThan(5);
@@ -31,7 +32,7 @@ test("runs at real speed", () => {
 });
 
 test("Space starts a real game", () => {
-  const demo = programs()[0].labels.find((label) => label.name === "demo")!.address;
+  const demo = bundled("turnip-patrol").labels.find((label) => label.name === "demo")!.address;
   pass(1);
   expect(machine.c64.peek(demo)).not.toBe(0);
   machine.input.push("fire", machine.c64.cpu.cycles);
@@ -75,7 +76,7 @@ test("a wrong file says why and leaves the game running", async () => {
   await machine.openFile(new File([new Uint8Array(1)], "tiny.prg"));
   expect(machine.problem).toMatch(/tiny\.prg.*too short/);
   expect(machine.c64).toBe(c64);
-  expect(machine.program?.id).toBe("pellet-eater");
+  expect(machine.program?.id).toBe("turnip-patrol");
 
   await machine.openFile(new File([new Uint8Array(174_848)], "disk.d64"));
   expect(machine.problem).toMatch(/disk\.d64.*disk image/);
@@ -98,7 +99,7 @@ test("notices when the processor locks up", async () => {
   pass(0.1);
   expect(machine.running).toBe(false);
   expect(machine.lockedUp).toBe(true);
-  machine.start(programs()[0]);
+  machine.start(bundled("pellet-eater"));
   expect(machine.lockedUp).toBe(false);
   expect(machine.running).toBe(true);
 });
@@ -108,19 +109,18 @@ test("starts the C64 at its prompt, with keys that type", () => {
   expect(machine.title).toBe("C64 prompt");
   expect(machine.input.mode).toBe("keyboard");
   expect(machine.c64.text().some((row) => row.startsWith("READY."))).toBe(true);
-  machine.start(programs()[0]);
+  machine.start(bundled("pellet-eater"));
   expect(machine.input.mode).toBe("joystick");
 });
 
 test("each program starts with the controls it is meant for", () => {
-  const named = (id: string) => programs().find((program) => program.id === id)!;
-  machine.start(named("basic"));
+  machine.start(bundled("basic"));
   expect(machine.mode).toBe("keyboard");
   expect(machine.input.mode).toBe("keyboard");
   machine.setMode("joystick");
   machine.restart();
   expect(machine.mode).toBe("keyboard");
-  machine.start(named("pellet-eater"));
+  machine.start(bundled("pellet-eater"));
   expect(machine.mode).toBe("joystick");
 });
 
@@ -130,7 +130,7 @@ test("uses someone's own ROMs, and can go back", async () => {
   expect(machine.problem).toBe("");
   expect(machine.romNames.characters).toBe("chargen.bin");
   expect(machine.c64.roms.characters![0]).toBe(0xaa);
-  expect(machine.program?.id).toBe("pellet-eater");
+  expect(machine.program?.id).toBe("turnip-patrol");
 
   const c64 = machine.c64;
   await machine.useRom("kernal", new File([new Uint8Array(3)], "bad.bin"));
@@ -163,7 +163,7 @@ test("a game is already moving when the page opens", () => {
 });
 
 test("stops at a breakpoint, and Resume goes on from it", () => {
-  const { address } = programs()[0].labels.find((label) => label.name === "draw_column")!;
+  const { address } = bundled("pellet-eater").labels.find((label) => label.name === "draw_column")!;
   machine.c64.breakpoints = [address];
   for (let i = 1; i <= 30 && machine.running; i++) machine.refresh((now += 1000 / 60));
   expect(machine.running).toBe(false);
@@ -248,6 +248,7 @@ test("says so when a changed byte is hidden behind a ROM", () => {
 });
 
 test("knows which routines are busiest", () => {
+  machine.start(bundled("pellet-eater"));
   for (let i = 0; i < 120; i++) machine.refresh((now += 1000 / 60));
   const busiest = machine.profile.busiest(5);
   expect(busiest.length).toBe(5);
@@ -304,6 +305,7 @@ test("stepping counts towards the busiest routines too", () => {
 });
 
 test("stepping a frame still stops at a breakpoint", () => {
+  machine.start(bundled("pellet-eater"));
   machine.pause();
   const { address } = machine.program!.labels.find(({ name }) => name === "draw_column")!;
   machine.c64.breakpoints = [address];
@@ -542,4 +544,144 @@ test("adding one again replaces it", () => {
   machine.addBreakpoint({ address: 0x0a, when: "changed" });
   machine.addBreakpoint({ first: 0x0a, when: "changed", condition: "a = 5" });
   expect(machine.breakpoints).toMatchObject([{ first: 0x0a, last: 0x0a, condition: { subject: "a", value: 5 } }]);
+});
+
+/** Everything about the C64 but the counts, which the page clears. */
+function moment() {
+  const { cpu, ram, color_memory, port, vic, sid, cia1, cia2, keyboard, joystick2, calls } = machine.c64;
+  return { cpu, ram, color_memory, port, vic, sid, cia1, cia2, keyboard, joystick2, calls };
+}
+
+test("steps back to exactly how things were, and on again", () => {
+  pass(1);
+  machine.step("instruction");
+  const moments = [];
+  for (let step = 0; step < 12; step++) {
+    moments.push({ ...moment(), look: machine.look });
+    machine.step("instruction");
+  }
+  const end = moment();
+  expect(machine.back()).toBe(1);
+  expect({ ...moment(), look: machine.look }).toEqual(moments[11]);
+  expect(machine.back(9)).toBe(9);
+  expect({ ...moment(), look: machine.look }).toEqual(moments[2]);
+  machine.step("instruction", 10);
+  expect(moment()).toEqual(end);
+});
+
+test("knows when there is nothing further back", () => {
+  machine.pause();
+  expect(machine.canGoBack).toBe(true);
+  expect(machine.back(1_000_000)).toBeGreaterThan(1000);
+  expect(machine.canGoBack).toBe(false);
+  const { cycles } = machine.c64.cpu;
+  expect(machine.back()).toBe(0);
+  expect(machine.c64.cpu.cycles).toBe(cycles);
+  machine.step("instruction");
+  expect(machine.canGoBack).toBe(true);
+});
+
+test("stepping back pauses first, and undoes a lock-up", async () => {
+  // NOP; JAM
+  await machine.openFile(new File([new Uint8Array([0x00, 0xc0, 0xea, 0x02])], "jam.prg"));
+  pass(0.1);
+  expect(machine.lockedUp).toBe(true);
+  expect(machine.back()).toBe(1);
+  expect(machine.lockedUp).toBe(false);
+  expect(machine.stop).toBeNull();
+  expect(machine.c64.nextInstruction()).toBe(0xc001);
+  machine.c64.poke(0xc001, 0xea);
+  machine.resume();
+  expect(machine.running).toBe(true);
+  machine.back();
+  expect(machine.running).toBe(false);
+});
+
+test("a key held in the past doesn't stick when the game goes on", () => {
+  pass(0.5);
+  machine.input.push("left", machine.c64.cpu.cycles);
+  pass(0.1);
+  machine.pause();
+  machine.step("instruction");
+  const held = machine.c64.joystick2;
+  expect(held.left).toBe(true);
+  machine.resume();
+  machine.input.letGo("left", machine.c64.cpu.cycles);
+  pass(0.1);
+  machine.pause();
+  expect(machine.c64.joystick2.left).toBe(false);
+  while (!machine.c64.joystick2.left) expect(machine.back(200)).toBe(200);
+  // As it was then, for as long as we are looking around.
+  machine.step("instruction");
+  expect(machine.c64.joystick2.left).toBe(true);
+  machine.resume();
+  expect(machine.c64.joystick2.left).toBe(false);
+});
+
+test("a key still held goes on being held, and typing works again at once", () => {
+  pass(0.5);
+  machine.input.push("right", machine.c64.cpu.cycles);
+  pass(0.1);
+  machine.back(30_000);
+  expect(machine.c64.joystick2.right).toBe(false);
+  machine.resume();
+  expect(machine.c64.joystick2.right).toBe(true);
+  machine.input.letGo("right", machine.c64.cpu.cycles);
+  pass(0.1);
+  expect(machine.c64.joystick2.right).toBe(false);
+
+  machine.startAtPrompt();
+  machine.input.type("AB", machine.c64.cpu.cycles);
+  pass(0.5);
+  machine.back(100_000);
+  machine.input.type("X", machine.c64.cpu.cycles);
+  machine.resume();
+  pass(0.5);
+  expect(machine.c64.text().join("")).toContain("X");
+});
+
+test("memory glows for what ran just before the moment gone back to", () => {
+  pass(0.5);
+  machine.step("instruction");
+  const at = machine.c64.currentInstruction();
+  machine.step("instruction");
+  machine.step("instruction", 2000);
+  const { fetches } = machine.heat;
+  machine.back(2000);
+  expect(fetches[at]).toBe(1);
+  expect(fetches.filter((level) => level === 1).length).toBe(1);
+});
+
+test("a machine that is replaced gives up its copies", () => {
+  pass(1.5);
+  const old = machine.c64;
+  expect(old.copies.length).toBeGreaterThan(1);
+  machine.restart();
+  expect(old.copies.length).toBe(0);
+});
+
+test("typing works at once after going back from the browser's own console", () => {
+  machine.startAtPrompt();
+  pass(1);
+  machine.input.type("A", machine.c64.cpu.cycles);
+  pass(0.5);
+  machine.c64.back(300_000);
+  machine.input.type("X", machine.c64.cpu.cycles);
+  pass(0.4);
+  expect(machine.c64.text().join("")).toContain("X");
+});
+
+test("a key held in the past doesn't stick during a long step either", () => {
+  pass(0.5);
+  machine.input.push("left", machine.c64.cpu.cycles);
+  pass(0.1);
+  machine.input.letGo("left", machine.c64.cpu.cycles);
+  pass(0.1);
+  while (!machine.c64.joystick2.left) expect(machine.back(200)).toBe(200);
+  // Nothing ever runs here.
+  machine.runTo(0xc000);
+  expect(machine.goal).not.toBeNull();
+  expect(machine.running).toBe(true);
+  expect(machine.c64.joystick2.left).toBe(false);
+  expect(machine.c64.goal).not.toBeNull();
 });

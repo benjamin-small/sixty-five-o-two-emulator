@@ -3,7 +3,9 @@
 use std::io::{self, BufRead, Write};
 
 use emu6502_machine::cpu::disassemble;
-use emu6502_machine::{Breakpoint, CallKind, Cause, Condition, Goal, Pause, Touch, When};
+use emu6502_machine::{
+    Breakpoint, CallKind, Cause, Condition, Goal, History, Machine, Pause, Touch, When,
+};
 
 use crate::format;
 use crate::program::{parse_address, Target};
@@ -16,6 +18,7 @@ Moving:
   over                  run one instruction, or a whole routine if it calls one (o)
   out                   run until this routine returns
   until <address>       run to an address, or once around (u)
+  back [count]          go back one instruction, or several
   continue              run to a breakpoint               (c)
   jump <address>        continue from another address     (j)
   reset                 press the reset button
@@ -46,9 +49,10 @@ Numbers are hexadecimal, except counts. Enter repeats the last command.";
 /// The most cycles `continue` runs before handing back the prompt.
 const CONTINUE_LIMIT: u64 = 100_000_000;
 
-pub struct Debugger {
-    target: Target,
+pub struct Debugger<M> {
+    target: Target<M>,
     debugger: emu6502_machine::Debugger,
+    history: History<M>,
 }
 
 /// Longer than any instruction, even if other hardware holds the processor up.
@@ -57,11 +61,15 @@ const MOST_FOR_ONE_INSTRUCTION: u64 = 256;
 /// What a command prints, or what was wrong with it.
 type Reply = Result<String, String>;
 
-impl Debugger {
-    pub fn new(target: Target) -> Self {
+impl<M: Machine + Clone> Debugger<M> {
+    /// Keeps up to `copies` moments to go back to.
+    pub fn new(target: Target<M>, copies: usize) -> Self {
+        let mut history = History::default();
+        history.limit = copies;
         Self {
             target,
             debugger: emu6502_machine::Debugger::default(),
+            history,
         }
     }
 
@@ -130,16 +138,35 @@ impl Debugger {
             ("until" | "u", [target]) => {
                 Ok(self.resume(Some(Goal::Address(parse_address(target)?))))
             }
+            ("back", _) => {
+                let count = count(arguments.first(), 1)?;
+                let went = self
+                    .history
+                    .back(&mut self.debugger, &mut self.target.machine, count);
+                match went {
+                    _ if went == count => Ok(self.position()),
+                    0 if self.history.limit == 0 => {
+                        Err("With --copies 0, nothing is kept to go back to.".into())
+                    }
+                    0 => Err("There is nothing further back.".into()),
+                    _ => Ok(format!(
+                        "Went back {went}, which is as far as it goes.\n{}",
+                        self.position()
+                    )),
+                }
+            }
             ("continue" | "c", _) => Ok(self.resume(None)),
             ("jump" | "j", [target]) => {
                 self.target
                     .machine
                     .cpu_mut()
                     .jump_to(parse_address(target)?);
+                self.history.changed();
                 Ok(self.position())
             }
             ("reset", _) => {
                 self.target.machine.reset();
+                self.history.changed();
                 self.debugger.goal = Some(Goal::Instruction);
                 self.go(MOST_FOR_ONE_INSTRUCTION);
                 Ok(self.position())
@@ -189,6 +216,7 @@ impl Debugger {
 
             ("set", [name, value]) => {
                 self.set(&name.to_lowercase(), value)?;
+                self.history.changed();
                 Ok(self.position())
             }
             ("poke", [start, bytes @ ..]) if !bytes.is_empty() => {
@@ -201,6 +229,7 @@ impl Debugger {
                     .machine
                     .load(start, &bytes)
                     .map_err(|error| error.to_string())?;
+                self.history.changed();
                 Ok(self.memory(start, bytes.len()))
             }
 
@@ -295,7 +324,9 @@ impl Debugger {
     }
 
     fn go(&mut self, cycles: u64) -> Pause {
-        self.debugger.run(self.target.machine.as_mut(), cycles).1
+        self.history
+            .run(&mut self.debugger, &mut self.target.machine, cycles)
+            .1
     }
 
     /// Run to a goal or a breakpoint, but not for ever.

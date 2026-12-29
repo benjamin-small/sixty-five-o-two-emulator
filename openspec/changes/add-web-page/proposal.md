@@ -11,7 +11,7 @@ change builds the page and puts it online.
 
 - Add a **JavaScript version of the library**, compiled to WebAssembly, with the
   same access Rust code has.
-- Add the **web page**, written in Svelte. It opens with Pellet Eater playing
+- Add the **web page**, written in Svelte. It opens with a game playing
   itself, at real speed, with the processor's insides changing live around it.
 - Three **views** of the same running machine: Play, Split and Inside. Switching
   never restarts the game.

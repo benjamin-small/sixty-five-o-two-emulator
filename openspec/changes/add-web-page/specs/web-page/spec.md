@@ -7,7 +7,7 @@ Defines the web page where people play C64 programs and watch the processor run 
 ## ADDED Requirements
 
 ### Requirement: Opens on a running game
-The page SHALL open with Pellet Eater playing itself at real speed in the Play view, with live registers, flags and memory beside it, and no click needed.
+The page SHALL open with Turnip Patrol playing itself at real speed in the Play view, with live registers, flags and memory beside it, and no click needed.
 
 #### Scenario: First visit
 - **WHEN** someone opens the page
@@ -15,7 +15,7 @@ The page SHALL open with Pellet Eater playing itself at real speed in the Play v
 
 #### Scenario: Starting to play
 - **WHEN** they press Space without clicking anything first
-- **THEN** a real game starts, and the arrow keys and WASD move the hamster
+- **THEN** a real game starts, and the arrow keys and WASD move the mole
 
 ### Requirement: Real speed
 At its fastest setting the C64 SHALL run at the speed of a real one whatever the screen's refresh rate. After the page has been hidden, it SHALL carry on from where it was without rushing.

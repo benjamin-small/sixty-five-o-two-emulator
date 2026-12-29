@@ -17,7 +17,7 @@ test("BASIC can be chosen, takes every letter, and gives way to a game", async (
 
   await choose(/Pellet Eater/);
   await page.keyboard.press("Space");
-  await playBegins(page);
+  await playBegins(page, "pellet-eater");
 });
 
 test("the program that is there runs, and Escape stops it", async ({ page }) => {

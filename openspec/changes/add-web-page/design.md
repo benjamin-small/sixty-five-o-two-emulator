@@ -88,7 +88,8 @@ choose. A quick tap is held for three frames, because a C64 program only looks
 at the keyboard now and then. In the throwaway page, a tap without this was
 missed.
 
-**The first thing people see is the game.** Pellet Eater spends its first half
+**The first thing people see is the game.** That was Pellet Eater at first, and is
+now Turnip Patrol. Pellet Eater spends its first half
 second preparing its graphics, with the C64's start-up text still showing. The
 page runs through that before it draws anything, which takes a few hundredths of
 a second.

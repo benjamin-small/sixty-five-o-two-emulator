@@ -14,7 +14,6 @@ use crate::state::{get, is_plain_object, keys, to_js};
 
 /// A C64 that keeps the last picture it finished. The debugger runs this one,
 /// so that no picture is missed however it is run.
-#[derive(Clone)]
 pub struct Filmed {
     pub c64: C64,
     /// The last frame that was finished, as color numbers.
@@ -23,13 +22,25 @@ pub struct Filmed {
     pub last: Option<BusCycle>,
 }
 
+/// Leaves out the finished picture. The history keeps many of these, and can
+/// find that again by running one.
+impl Clone for Filmed {
+    fn clone(&self) -> Self {
+        Self {
+            c64: self.c64.clone(),
+            whole: Vec::new(),
+            last: self.last,
+        }
+    }
+}
+
 impl Filmed {
     /// Do something that may finish frames, and keep the last one.
     pub fn watch<T>(&mut self, act: impl FnOnce(&mut C64) -> T) -> T {
         let frame = self.c64.vic.frame;
         let result = act(&mut self.c64);
         if self.c64.vic.frame != frame {
-            self.whole.copy_from_slice(&self.c64.vic.picture);
+            self.whole.clone_from(&self.c64.vic.picture);
         }
         result
     }

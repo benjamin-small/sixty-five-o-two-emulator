@@ -11,10 +11,10 @@ and byte of memory open to read and change while it runs.
 You land on a game already running on an emulated Commodore 64. Slow it down
 until you are watching the processor think, one clock cycle at a time.
 
-![Pellet Eater, a maze game about a hamster and three owls](crates/roms/tests/pellet-eater.png)
+![Turnip Patrol, in which a mole defends its turnips from aliens](docs/turnip-patrol.png)
 
-That is Pellet Eater, our own C64 game. The page also has Turnip Patrol, in which
-a mole defends its turnips from aliens, and [BASIC](docs/basic.md), for writing
+That is Turnip Patrol, our own C64 game. The page also has Pellet Eater, a maze
+game about a hamster and three owls, and [BASIC](docs/basic.md), for writing
 programs of your own. The [source of all three](roms) is there to read.
 
 **Status: early.** The processor works and matches the real chip on every

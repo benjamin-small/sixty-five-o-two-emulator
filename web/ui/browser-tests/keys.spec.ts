@@ -29,6 +29,8 @@ for (const view of VIEWS) {
     const step = (await cycles(page)) - before;
     expect(step).toBeGreaterThan(1);
     expect(step).toBeLessThan(60); // The video chip can hold the processor up.
+    await page.keyboard.press("Control+Comma");
+    expect(await cycles(page)).toBe(before);
     await expect(page.getByRole("application")).toBeFocused();
     await page.keyboard.press("Control+Backslash");
     await running(page);
@@ -60,7 +62,7 @@ for (const [width, height] of [[1280, 600], [1280, 720], [800, 640]]) {
 }
 
 test("Ctrl and a key steps over a routine and out of one", async ({ page }) => {
-  await open(page, "split");
+  await open(page, "split", "pellet-eater");
   await pauseIn(page, "draw_column");
   const deep = await depth(page);
   await page.keyboard.press("Control+Shift+Semicolon");
@@ -78,7 +80,7 @@ test("Ctrl and a key steps over a routine and out of one", async ({ page }) => {
 });
 
 test("letters work in the code, and only there", async ({ page }) => {
-  await open(page, "inside");
+  await open(page, "inside", "pellet-eater");
   await list(page).focus();
   await page.keyboard.press("c");
   await paused(page);
@@ -86,7 +88,11 @@ test("letters work in the code, and only there", async ({ page }) => {
   await page.keyboard.press("t");
   expect(await cycles(page)).toBe(before + 1);
   await page.keyboard.press("s");
-  expect(await cycles(page)).toBeGreaterThan(before + 1);
+  const after = await cycles(page);
+  expect(after).toBeGreaterThan(before + 1);
+  await page.keyboard.press("s");
+  await page.keyboard.press("Shift+S");
+  expect(await cycles(page)).toBe(after);
 
   // Go to a line by name, then on with the keys: pause there, and run to it.
   await page.keyboard.press("g");

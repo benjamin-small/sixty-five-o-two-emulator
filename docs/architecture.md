@@ -54,6 +54,13 @@ follows every jump, call and branch from there. The rest is data. For our own
 programs, the assembler says which names are code and which are data, and tests
 compare the map with the assembler's own answers.
 
+To go back, `History` keeps copies of the machine as it runs: one for each second,
+and one after each key or change from outside. The same start always gives the
+same result, so running the last copy from before a moment gets to exactly that
+moment. An app says when it has changed the machine, as that wouldn't happen
+again by itself. Copies leave out the activity counts, which are most of a
+machine's size. The oldest go once there are 120, or however many an app allows.
+
 ## The web page
 
 `crates/wasm` turns the C64 into a JavaScript class. It copies each chip's state

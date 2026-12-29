@@ -14,10 +14,10 @@ beforeEach(() => {
 test("opening an address leaves a program that is already running alone", () => {
   machine.c64.run(1000);
   const before = machine.c64.cpu.cycles;
-  page.open("#view=inside&program=pellet-eater");
+  page.open("#view=inside&program=turnip-patrol");
   expect(page.view).toBe("inside");
   expect(machine.c64.cpu.cycles).toBe(before);
-  expect(page.address).toBe("#view=inside&program=pellet-eater");
+  expect(page.address).toBe("#view=inside&program=turnip-patrol");
 });
 
 test("opening an address starts its program if another one is running", () => {

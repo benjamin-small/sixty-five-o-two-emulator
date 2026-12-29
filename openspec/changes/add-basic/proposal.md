@@ -21,7 +21,7 @@ its 1978 BASIC in 2025 under the MIT license, so we can bundle one that works.
 - Let people type on a phone. Today a touch screen has only a joystick.
 - Add a guide with programs to try, and what to watch the processor do meanwhile.
 
-The web page still opens on Pellet Eater.
+The web page still opens on a game.
 
 ![A sketch: a two-line program on the left, and the maze it draws on the right](sketch.png)
 

@@ -206,8 +206,19 @@ pub struct Debugger {
     doing: Doing,
     /// The cycle count and stack pointer when it last stopped running.
     left_at: (u64, u8),
+    /// Whether it stopped between two instructions.
+    left_between: bool,
     /// What the instruction in progress has done to flagged bytes.
     touches: Vec<(When, Touch, bool)>,
+}
+
+/// What a debugger knows about how the machine got to where it is. It takes
+/// this from what ran, so going back has to bring it along.
+#[derive(Debug, Clone)]
+pub(crate) struct Trail {
+    pub(crate) calls: Vec<Call>,
+    doing: Doing,
+    left_at: (u64, u8),
 }
 
 /// The instruction in progress, from when it began.
@@ -253,6 +264,7 @@ impl Debugger {
         let result = self.run_prepared(machine, max_cycles);
         let cpu = machine.cpu();
         self.left_at = (cpu.cycles, cpu.sp);
+        self.left_between = cpu.is_between_instructions();
         result
     }
 
@@ -296,6 +308,9 @@ impl Debugger {
                 self.doing = Doing::now(machine);
             }
             if let Some(pause) = pause {
+                if !ended {
+                    self.note_changes(machine, false, None);
+                }
                 self.goal = None;
                 return (ran, pause);
             }
@@ -367,6 +382,23 @@ impl Debugger {
         })
     }
 
+    pub(crate) fn trail(&self) -> Trail {
+        Trail {
+            calls: self.calls.clone(),
+            doing: self.doing,
+            left_at: self.left_at,
+        }
+    }
+
+    /// Carry on from another moment, giving up on any step.
+    pub(crate) fn follow(&mut self, trail: Trail) {
+        self.calls = trail.calls;
+        self.doing = trail.doing;
+        self.left_at = trail.left_at;
+        self.touches.clear();
+        self.goal = None;
+    }
+
     /// Get ready to run a machine that may have been changed since last time.
     fn prepare<M: Machine + ?Sized>(&mut self, machine: &M) {
         let wanted = self
@@ -404,7 +436,11 @@ impl Debugger {
         // Partway through one, it is the one we know, unless someone else has
         // run the machine since.
         if cpu.is_between_instructions() {
-            self.touches.clear();
+            // While the processor is held up there, chips can still have done
+            // something that nobody has heard of yet.
+            if !self.left_between || left_at != cpu.cycles {
+                self.touches.clear();
+            }
             self.doing = Doing::now(machine);
         } else if left_at != cpu.cycles {
             self.doing = Doing::now(machine);

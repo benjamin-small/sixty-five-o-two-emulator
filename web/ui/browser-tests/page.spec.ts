@@ -21,13 +21,13 @@ test("Space starts a game straight away, and the arrows and WASD move", async ({
   expect(await variable(page, "demo")).not.toBe(0);
   await page.keyboard.press("Space");
   await playBegins(page);
-  const RIGHT = 1;
-  const LEFT = 3;
+  const start = await variable(page, "mole_x");
   await page.keyboard.down("d");
-  await expect.poll(() => variable(page, "heading")).toBe(RIGHT);
+  await expect.poll(() => variable(page, "mole_x")).toBeGreaterThan(start + 5);
   await page.keyboard.up("d");
-  await page.keyboard.press("ArrowLeft");
-  await expect.poll(() => variable(page, "heading")).toBe(LEFT);
+  await page.keyboard.down("ArrowLeft");
+  await expect.poll(() => variable(page, "mole_x")).toBeLessThan(start - 5);
+  await page.keyboard.up("ArrowLeft");
 });
 
 test("Tab leaves the game, and further keys don't reach it", async ({ page }) => {
@@ -99,8 +99,10 @@ test("a file that can't be used says why, and the game goes on", async ({ page }
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("alert")).toContainText("empty.prg can't be used: too short");
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: /Pellet Eater/ })).toBeVisible();
-  expect(await variable(page, "lives")).toBe(3);
+  await expect(page.getByRole("button", { name: /Turnip Patrol/ })).toBeVisible();
+  expect(await variable(page, "demo")).not.toBe(0);
+  const before = await cycles(page);
+  await expect.poll(() => cycles(page)).toBeGreaterThan(before);
 });
 
 test("a dropped file runs", async ({ page }) => {

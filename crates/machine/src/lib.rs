@@ -64,6 +64,20 @@
 //! assert_eq!(machine.cpu.x, 1);
 //! # Ok::<(), emu6502_machine::LoadError>(())
 //! ```
+//!
+//! Go back through what ran, with a [`History`]:
+//!
+//! ```
+//! # use emu6502_machine::{Debugger, FlatMachine, History, Machine};
+//! # let mut machine = FlatMachine::with_program(0x0600, &[0xA2, 0x03, 0xCA, 0xD0, 0xFD, 0x00])?;
+//! let mut debugger = Debugger::default();
+//! let mut history = History::default();
+//! history.run(&mut debugger, &mut machine, 4); // LDX, then DEX
+//! assert_eq!(machine.cpu.x, 2);
+//! history.back(&mut debugger, &mut machine, 1);
+//! assert_eq!(machine.cpu.x, 3);
+//! # Ok::<(), emu6502_machine::LoadError>(())
+//! ```
 #![no_std]
 
 extern crate alloc;
@@ -73,6 +87,7 @@ mod code;
 mod condition;
 mod debugger;
 mod flat;
+mod history;
 mod machine;
 
 pub use activity::Activity;
@@ -81,4 +96,5 @@ pub use condition::{Comparison, Condition, ConditionError, Subject};
 pub use debugger::{Breakpoint, Call, CallKind, Cause, Debugger, Goal, Pause, Touch, When};
 pub use emu6502_cpu as cpu;
 pub use flat::FlatMachine;
+pub use history::{History, Moment};
 pub use machine::{LoadError, Machine, Region, Screen, Stop};

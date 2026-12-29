@@ -5,7 +5,7 @@ use emu6502_roms::{Controls, Program, MICROSOFT_BASIC, PELLET_EATER, PROGRAMS, T
 
 #[test]
 fn every_program_can_be_shown_and_loaded() {
-    assert_eq!(PROGRAMS, [PELLET_EATER, TURNIP_PATROL, MICROSOFT_BASIC]);
+    assert_eq!(PROGRAMS, [TURNIP_PATROL, PELLET_EATER, MICROSOFT_BASIC]);
     for program in PROGRAMS {
         assert!(!program.name.is_empty() && !program.description.is_empty());
         assert!(program
