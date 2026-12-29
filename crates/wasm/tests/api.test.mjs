@@ -654,7 +654,7 @@ test("lists every sprite in a picture, and where each was", () => {
   assert.deepEqual(rest, {
     number: 0, x: 100, line: 100, lines: 21, address: 0x3c00, colors: [1, 0, 0],
     multicolor: false, wide: false, tall: false, behind: false,
-    seen: true, touched_sprites: 0b10, touched_picture: false, changed: false,
+    seen: true, touched_sprites: 0b10, touched_picture: false, begun: true, changed: false,
   });
   assert.equal(shown[1].seen, false, "sprite 0 covers it");
 

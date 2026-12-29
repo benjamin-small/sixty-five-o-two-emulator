@@ -220,7 +220,7 @@ on the cycle:
 |---|---|
 | `line`, `cycle` | Where it is: a line from 0 to 311, and a cycle from 1 to 63 |
 | `first`, `second` | What it read in each half: `purpose`, `sprite`, `address` and `value`. `second` is `null` when the processor has it |
-| `purpose` | `nothing`, `refresh`, `character`, `dots`, `sprite_pointer` or `sprite_shape` |
+| `purpose` | `nothing`, `refresh`, `character`, `bitmap_colors`, `dots`, `sprite_pointer` or `sprite_shape` |
 | `asked_to_wait` | Whether the chip asked the processor to wait |
 | `waited` | Whether it did. It may finish writing first |
 

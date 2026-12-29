@@ -437,7 +437,12 @@ impl Vic {
             return None;
         }
         let address = self.screen_memory() | self.position;
-        let read = memory.look(address, Purpose::Character, None);
+        let purpose = if self.control_1(0x20) {
+            Purpose::BitmapColors
+        } else {
+            Purpose::Character
+        };
+        let read = memory.look(address, purpose, None);
         self.row_characters[column] = read.value;
         self.row_colors[column] = memory.colors[self.position as usize & 0x03FF] & 0x0F;
         Some(read)

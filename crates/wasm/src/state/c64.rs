@@ -127,6 +127,7 @@ enum PurposeName {
     Nothing,
     Refresh,
     Character,
+    BitmapColors,
     Dots,
     SpritePointer,
     SpriteShape,
@@ -150,6 +151,7 @@ struct SpriteShownState {
     seen: bool,
     touched_sprites: u8,
     touched_picture: bool,
+    begun: bool,
     changed: bool,
 }
 

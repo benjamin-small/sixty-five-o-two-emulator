@@ -170,9 +170,6 @@ impl Vic {
     pub(crate) const SHARED_COLORS: usize = 0x25;
     pub(crate) const SPRITE_COLORS: usize = 0x27;
 
-    /// The first of the two cycles on which a sprite can start.
-    pub(crate) const FIRST_START: u8 = 55;
-
     /// How far from the left a sprite is.
     pub(crate) fn sprite_place(registers: &[u8; 64], number: usize) -> u16 {
         let high = registers[Self::HIGH_PLACES] >> number & 1;
@@ -206,10 +203,7 @@ impl Vic {
                     }
                 }
             }
-            Self::FIRST_START | 56 => {
-                if self.cycle == Self::FIRST_START {
-                    self.note_looks();
-                }
+            55 | 56 => {
                 for number in 0..8 {
                     let has = |register: usize| self.registers[register] >> number & 1 != 0;
                     let (on, tall) = (has(Self::SPRITES_ON), has(Self::TALL));
@@ -346,6 +340,7 @@ impl Vic {
         let mut present = [0u8; 8];
         let mut front = [(0, 0); 8];
         for number in (0..8).rev() {
+            let mut begins_at = None;
             if !self.sprites[number].in_use() {
                 continue;
             }
@@ -375,6 +370,7 @@ impl Vic {
                 }
                 if x == place && sprite.showing && !sprite.held && sprite.pixels_left > 0 {
                     sprite.start_drawing();
+                    begins_at = Some(offset);
                 }
                 if sprite.drawing && !sprite.held {
                     let wide = has(from(offset, 6), Self::WIDE, number);
@@ -385,6 +381,16 @@ impl Vic {
                     present[offset] |= 1 << number;
                     front[offset] = (number, sprite.color_bits);
                 }
+            }
+            if let Some(offset) = begins_at {
+                // What has just changed counts only if it is in time.
+                let mut registers = before;
+                registers[Self::BEHIND] = from(offset, 6)[Self::BEHIND];
+                registers[Self::WIDE] = from(offset, 6)[Self::WIDE];
+                registers[Self::MULTICOLOR] = from(offset, 7)[Self::MULTICOLOR];
+                let colors = Self::SHARED_COLORS..Self::SPRITE_COLORS + 8;
+                registers[colors.clone()].copy_from_slice(&from(offset, 1)[colors]);
+                self.note_looks(number, &registers);
             }
         }
         if present == [0; 8] {

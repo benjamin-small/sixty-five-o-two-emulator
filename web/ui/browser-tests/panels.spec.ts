@@ -102,6 +102,34 @@ test("a sprite can be moved, colored and switched off by keyboard, which pauses"
   await expect(page.locator(".outline")).toHaveCount(0);
 });
 
+test("a switch leaves alone what the program has just changed for other sprites", async ({ page }) => {
+  await openSprites(page, "inside");
+  await sprite(page, 0).click();
+  await press(page, "Pause");
+  // The panel hasn't seen this yet.
+  await page.evaluate(() => window.c64.busWrite(0xd015, window.c64.peek(0xd015) | 0b10));
+  const before = await page.evaluate(() => window.c64.peek(0xd015));
+  await panel(page, "Sprites").getByLabel("On", { exact: true }).uncheck();
+  expect(await page.evaluate(() => window.c64.peek(0xd015))).toBe(before & ~1);
+});
+
+test("a shape that the processor can't see has no link to what it sees instead", async ({ page }) => {
+  await openSprites(page, "inside");
+  // The chip sees the last 16K, where the processor has a ROM from E000.
+  await page.evaluate(() => {
+    const { c64 } = window;
+    c64.busWrite(0xdd00, 0);
+    c64.writeRam(0xc7f8, new Uint8Array(8).fill(0x80));
+    c64.writeRam(0xe000, new Uint8Array(64).fill(0xff));
+  });
+  await press(page, "Frame");
+  await press(page, "Frame");
+  await sprite(page, 0).click();
+  await expect(panel(page, "Sprites")).toContainText(/From E000, in RAM hidden from the processor by the KERNAL/i);
+  await expect(panel(page, "Sprites").getByRole("button", { name: "Memory at E000" })).toHaveCount(0);
+  await expect(panel(page, "Sprites").getByRole("button", { name: "C7F8" })).toBeVisible();
+});
+
 test("Turnip Patrol has no sprites, and says so", async ({ page }) => {
   await open(page, "split", "turnip-patrol");
   await openTab(page, "Sprites");

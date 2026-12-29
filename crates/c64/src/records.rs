@@ -16,10 +16,12 @@ pub enum Purpose {
     /// To keep memory from forgetting. A byte that isn't read for a while is
     /// lost, so the chip reads five places on every line, whatever is in them.
     Refresh,
-    /// To find out which character goes at a place on the screen, or which two
-    /// colors if it shows a bitmap. Color memory has wires of its own, and gives
-    /// the chip that place's color at the same time.
+    /// To find out which character goes at a place on the screen. Color memory has
+    /// wires of its own, and gives the chip that place's color at the same time.
     Character,
+    /// For two of the colors at a place in a bitmap. Color memory gives a third, which
+    /// only a bitmap in multicolor uses.
+    BitmapColors,
     /// For eight dots of a character or a bitmap.
     Dots,
     /// To find out where a sprite's shape is.
@@ -56,6 +58,7 @@ impl VideoRead {
             Purpose::Nothing => "nothing it needs".into(),
             Purpose::Refresh => "to keep memory from forgetting".into(),
             Purpose::Character => "a character for the next row".into(),
+            Purpose::BitmapColors => "colors for the next row".into(),
             Purpose::Dots => "dots of the picture".into(),
             Purpose::SpritePointer => format!("where {} is", of_sprite("'s shape")),
             Purpose::SpriteShape => format!("dots of {}", of_sprite("")),
@@ -82,7 +85,7 @@ pub struct LineCycle {
 /// One time that a sprite was shown. A program can move a sprite that is done
 /// further down and have it again, so a picture can have the same one many times.
 ///
-/// How it looks is taken from the first line it is drawn on.
+/// How it looks is taken from when the beam first gets to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SpriteShown {
     /// Which sprite it was, from 0 to 7.
@@ -117,8 +120,11 @@ pub struct SpriteShown {
     pub touched_sprites: u8,
     /// Whether it has touched the picture, not counting its background.
     pub touched_picture: bool,
-    /// Whether its place, shape, colors or size changed after its first line, so
-    /// that some of it looked different.
+    /// Whether the beam has got to it. Until then a program can still change how all
+    /// of it looks.
+    pub begun: bool,
+    /// Whether its place, shape, colors or size changed after that, so that some of it
+    /// looked different.
     pub changed: bool,
 }
 
@@ -138,16 +144,34 @@ impl VideoMemory<'_> {
     }
 }
 
+impl SpriteShown {
+    /// Whether both are the same sprite, in places that overlap. The second may still
+    /// be under way.
+    fn is_replaced_by(&self, newer: &SpriteShown) -> bool {
+        let width = |it: &Self| if it.wide { 48 } else { 24 };
+        let height = if newer.tall { 42 } else { 21 };
+        self.number == newer.number
+            && self.x < newer.x + width(newer)
+            && newer.x < self.x + width(self)
+            && self.line < newer.line + height
+            && newer.line < self.line + self.lines as u16
+    }
+}
+
 impl Vic {
     /// Every time a sprite was shown in [`picture`](Self::picture) as it is now.
     /// Above the beam that is this frame, and below it still the one before.
+    ///
+    /// One that the beam is partway down can have some rows from each. If they are at
+    /// different places, both are listed, until the beam gets to the last row of the
+    /// older one.
     pub fn sprites_in_picture(&self) -> impl Iterator<Item = &SpriteShown> {
         // The last cycle finishes the picture, and nothing of the next one is there.
         let is_whole = self.line == LINES - 1 && self.cycle == CYCLES_PER_LINE;
         let still_there = move |shown: &&SpriteShown| {
             is_whole
-                || shown.line > self.line
-                || shown.line == self.line && self.cycle < Self::FIRST_START
+                || shown.line + shown.lines as u16 > self.line
+                    && !self.sprites_shown.iter().any(|it| shown.is_replaced_by(it))
         };
         let before = self.last_sprites_shown.iter().filter(still_there);
         self.sprites_shown.iter().chain(before)
@@ -204,41 +228,34 @@ impl Vic {
             seen: false,
             touched_sprites: 0,
             touched_picture: false,
+            begun: false,
             changed: false,
         };
-        self.sprites_shown.push(self.with_looks(shown));
+        self.sprites_shown
+            .push(Self::with_looks(shown, &self.registers));
     }
 
-    /// Another line of a sprite has been drawn. Programs often choose how one
-    /// looks just after it starts, so the first line is what counts.
-    pub(crate) fn note_looks(&mut self) {
-        for number in 0..self.sprites.len() {
-            if !self.sprites[number].fetching {
-                continue;
-            }
-            let Some(&mut before) = self.latest(number) else {
-                continue;
-            };
-            let mut now = self.with_looks(before);
-            if before.lines > 1 && now != before {
-                now = SpriteShown {
-                    changed: true,
-                    ..before
-                };
-            }
-            if let Some(shown) = self.latest(number) {
-                *shown = now;
+    /// The beam has got to a row of a sprite, with the registers as they count there.
+    /// Programs often choose how one looks just after it starts, so the first time is
+    /// what matters.
+    pub(crate) fn note_looks(&mut self, number: usize, registers: &[u8; 64]) {
+        if let Some(shown) = self.latest(number) {
+            let now = Self::with_looks(*shown, registers);
+            if !shown.begun {
+                *shown = SpriteShown { begun: true, ..now };
+            } else if now != *shown {
+                shown.changed = true;
             }
         }
     }
 
-    /// The same, but looking as the registers say now.
-    fn with_looks(&self, shown: SpriteShown) -> SpriteShown {
+    /// The same, but looking as some registers say.
+    fn with_looks(shown: SpriteShown, registers: &[u8; 64]) -> SpriteShown {
         let number = shown.number as usize;
-        let has = |register: usize| self.registers[register] >> number & 1 != 0;
-        let color = |register: usize| self.registers[register] & 0x0F;
+        let has = |register: usize| registers[register] >> number & 1 != 0;
+        let color = |register: usize| registers[register] & 0x0F;
         SpriteShown {
-            x: Self::sprite_place(&self.registers, number),
+            x: Self::sprite_place(registers, number),
             colors: [
                 color(Self::SPRITE_COLORS + number),
                 color(Self::SHARED_COLORS),

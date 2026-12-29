@@ -124,6 +124,7 @@ fn name(purpose: Purpose) -> &'static str {
         Purpose::Nothing => "nothing",
         Purpose::Refresh => "refresh",
         Purpose::Character => "character",
+        Purpose::BitmapColors => "bitmap_colors",
         Purpose::Dots => "dots",
         Purpose::SpritePointer => "sprite_pointer",
         Purpose::SpriteShape => "sprite_shape",

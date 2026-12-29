@@ -715,10 +715,13 @@ export class Machine {
     this.pause();
   }
 
-  /** Change one of the registers of the C64's video chip, even if the processor can't reach it just now. */
-  setVideoRegister(register: number, value: number): void {
+  /**
+   * Change one of the registers of the C64's video chip, even if the processor can't reach
+   * it just now. Only the bits in `mask` change, as many registers have one for each sprite.
+   */
+  setVideoRegister(register: number, value: number, mask = 0xff): void {
     const { registers } = this.c64.vic;
-    registers[register] = value;
+    registers[register] = (registers[register] & ~mask) | (value & mask);
     this.c64.change({ vic: { registers } });
     this.#showChange();
     this.pause();
