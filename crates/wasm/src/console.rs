@@ -1,7 +1,9 @@
 //! What the two computers have in common, and keeping their pictures.
 
 use emu6502_c64::machine::cpu::{BusCycle, Cpu};
-use emu6502_c64::machine::{Activity, LoadError, Machine, Region, Screen, Sound, SoundVoice};
+use emu6502_c64::machine::{
+    Activity, Levels, LoadError, Machine, Region, Screen, Sound, SoundVoice,
+};
 use emu6502_c64::C64;
 use emu6502_nes::Nes;
 use wasm_bindgen::Clamped;
@@ -208,6 +210,9 @@ impl<M: Console> Machine for Filmed<M> {
     }
     fn voices(&self) -> &[SoundVoice] {
         self.machine.voices()
+    }
+    fn levels_ahead(&self, apart: u32, count: usize) -> Vec<Levels> {
+        self.machine.levels_ahead(apart, count)
     }
     fn load(&mut self, address: u16, program: &[u8]) -> Result<(), LoadError> {
         self.machine.load(address, program)

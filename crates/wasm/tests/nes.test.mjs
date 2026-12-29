@@ -317,6 +317,77 @@ test("names the voices, and mutes them one by one", () => {
   assert.throws(() => nes.mute(5, true), /no voice 5/);
 });
 
+test("says which voices are muted", () => {
+  const nes = holdingANote();
+  assert.deepEqual(nes.muted, [false, false, false, false, false]);
+  nes.mute(2, true);
+  assert.deepEqual(nes.muted, [false, false, true, false, false]);
+  assert.deepEqual(new C64().muted, []);
+});
+
+test("says what each voice plays, or why it is silent", () => {
+  const nes = holdingANote();
+  nes.run(1);
+  const [pulse1, ...others] = nes.notes;
+  assert.ok(Math.abs(pulse1.hertz - 440.4) < 0.1, `${pulse1.hertz}`);
+  assert.deepEqual({ ...pulse1, hertz: 440 }, { hertz: 440, volume: 15, holds: true, slides_to: null, silent: null });
+  assert.deepEqual(others.map(({ silent }) => silent), ["Off", "Off", "Off"]);
+  assert.deepEqual(others[0], { hertz: null, volume: 0, holds: false, slides_to: null, silent: "Off" });
+});
+
+test("shows each voice's wave with sound off, and stays where it is", () => {
+  const nes = holdingANote();
+  nes.run(1);
+  const before = nes.cpu.cycles;
+  const ahead = nes.wavesAhead(10, 1_000);
+  assert.equal(nes.soundRate, 0);
+  assert.equal(nes.cpu.cycles, before);
+  assert.equal(ahead.length, 5);
+  assert.ok(ahead.every((wave) => wave instanceof Uint8Array && wave.length === 1_000));
+  // 10,000 cycles are two waves and a half, each high for half its time.
+  const rises = ahead[0].filter((level, at) => level > 0 && ahead[0][at - 1] === 0).length;
+  assert.ok(rises === 2 || rises === 3, `${rises}`);
+  assert.deepEqual([...new Set(ahead[0])].sort((a, b) => a - b), [0, 15]);
+  assert.ok(ahead[1].every((level) => level === 0));
+  assert.deepEqual(new C64().wavesAhead(10, 1_000), []);
+});
+
+/** Changes made by hand while paused, at every point of a note, by each way there is. */
+test("the sound chip goes on whenever it is changed by hand", () => {
+  const start = after(deepRoots, 40);
+  for (let moment = 0; moment < 60; moment++) {
+    start.run(997);
+    for (const change of [
+      (nes) => nes.busWrite(0x4015, 0),
+      (nes) => nes.busWrite(0x4003, 0xff),
+      (nes) => nes.busWrite(0x4017, 0xc0),
+      (nes) => nes.poke(0x4000, 0x30),
+      (nes) => nes.poke(0x4003, 0x07),
+      (nes) => nes.change({ apu: { triangle_left: 0, noise: 0x7fff, frame_cycle: 29_829 } }),
+      (nes) => nes.change({ apu: { voices: nes.apu.voices.map((voice) => ({ ...voice, length: 0, holds: true })) } }),
+    ]) {
+      const nes = start.clone();
+      change(nes);
+      nes.run(2);
+      nes.notes.forEach(({ silent, volume }, voice) => {
+        // Before the next fade, a voice is as loud as it says or as silent.
+        const wave = nes.wavesAhead(1, 200)[voice];
+        assert.ok(Math.max(...wave) <= 15);
+        if (silent) assert.equal(new Set(wave).size, 1, `${change} at ${moment}, voice ${voice}: ${silent}`);
+        else assert.ok(volume > 0);
+      });
+      nes.run(30_000);
+      // Whatever it was, a new note is heard.
+      for (const [address, value] of [[0x4015, 1], [0x4000, 0xbf], [0x4001, 0x08], [0x4002, 253], [0x4003, 0]]) {
+        nes.busWrite(address, value);
+      }
+      nes.run(1);
+      assert.equal(Math.round(nes.notes[0].hertz), 440);
+      nes.free();
+    }
+  }
+});
+
 test("listening leaves the machine and its past alone", () => {
   const [quiet, heard] = [after(deepRoots, 30), after(deepRoots, 30)];
   const copies = heard.copies.length;

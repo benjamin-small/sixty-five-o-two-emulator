@@ -537,6 +537,27 @@ export interface ApuState {
   most_writes: number;
 }
 
+/** What a voice of the NES is playing. */
+export interface NoteState {
+  /** How many waves a second. Null for noise, which has no pitch, and in silence. */
+  hertz: number | null;
+  /** How loud it is, from 0 to 15. */
+  volume: number;
+  /** Whether it goes on until a program stops it. Otherwise it ends by itself. */
+  holds: boolean;
+  /** How many waves a second it will have after its next slide, or null if it isn't sliding. */
+  slides_to: number | null;
+  /** Why nothing is heard from it, or null if something is. */
+  silent: SilenceName | null;
+}
+
+/**
+ * Off: it is switched off. Over: its note has ended. Stopped: the triangle's second timer
+ * ran out. TooHigh and TooLow: a pulse can't play that, or slide there. Quiet: its volume
+ * is 0. Stuck: the noise has nothing but zeros left.
+ */
+export type SilenceName = "Off" | "Over" | "Stopped" | "TooHigh" | "TooLow" | "Quiet" | "Stuck";
+
 /** Telling a chip something, by writing to one of its registers. */
 export interface RegisterWrite {
   cycle: number;
@@ -552,7 +573,7 @@ export interface VoiceState {
   enabled: boolean;
   length: number;
   holds: boolean;
-  next_holds: boolean;
+  next_holds: boolean | null;
   next_length: number | null;
   timer: number;
   step: number;
