@@ -179,4 +179,7 @@ test("everything fits on a laptop's screen without scrolling", async ({ page }) 
   await open(page, "play", "deep-roots");
   await expect(page.getByRole("button", { name: "Sound off" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(720);
+  // Letters are wider on some computers, such as many with Linux.
+  await page.evaluate(() => document.documentElement.style.setProperty("--sans", "Verdana, 'DejaVu Sans'"));
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(720);
 });

@@ -282,7 +282,7 @@
   }
 
   .box {
-    width: min(100%, 63rem);
+    width: min(100%, 65rem);
   }
 
   .deck {

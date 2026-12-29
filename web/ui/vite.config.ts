@@ -25,5 +25,12 @@ export default defineConfig({
   plugins: [svelte(), onlyThisSite],
   build: { license: { fileName: "licenses.md" } },
   server: { fs: { allow: ["../.."] } },
-  test: { environment: "node", include: ["tests/**/*.test.ts"], setupFiles: "tests/setup.ts" },
+  test: {
+    environment: "node",
+    include: ["tests/**/*.test.ts"],
+    setupFiles: "tests/setup.ts",
+    // Some run a computer for many seconds of its own time, and CI's machines can take twice as
+    // long as usual.
+    testTimeout: 20_000,
+  },
 });
