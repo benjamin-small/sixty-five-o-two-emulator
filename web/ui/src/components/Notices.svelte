@@ -43,7 +43,7 @@
       </div>
     {/if}
     {#if machine.running && machine.actualSpeed < KEEPING_UP}
-      <div class="notice">
+      <div class="notice passing">
         <p>This computer is managing {Math.round(machine.actualSpeed * 100)}% of the chosen speed.</p>
       </div>
     {/if}
@@ -72,6 +72,11 @@
     background: var(--surface);
     box-shadow: var(--shadow);
     pointer-events: auto;
+  }
+
+  /* It has nothing to press, and stays for as long as the computer is slow. */
+  .passing {
+    pointer-events: none;
   }
 
   p {

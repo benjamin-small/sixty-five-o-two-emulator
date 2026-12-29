@@ -116,6 +116,7 @@
 <style>
   .heading {
     align-items: center;
+    column-gap: 0.5rem;
   }
 
   .where {
@@ -136,6 +137,11 @@
   .steps {
     display: flex;
     gap: 0.25rem;
+  }
+
+  /* So that all of it fits on one row with wide letters. */
+  .steps button {
+    padding: 0 0.5rem;
   }
 
   :global(.wide) .scrolls {
