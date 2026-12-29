@@ -57,6 +57,19 @@ test("lists the bundled programs with their labels, and runs one", () => {
   assert.equal(c64.peek(lives), 3);
 });
 
+test("shows the same sprite twice in a picture, as Koi Pond does", () => {
+  const c64 = new C64();
+  c64.loadProgram(bundled("koi-pond").file);
+  for (let i = 0; i < 100; i++) c64.runFrame();
+  const koi = c64.spritesInPicture().filter(({ number }) => number >= 2);
+  assert.equal(koi.length, 12);
+  for (let number = 2; number < 8; number++) {
+    const [upper, lower] = koi.filter((it) => it.number === number);
+    assert.ok(upper.behind && lower.behind);
+    assert.ok(upper.line + 21 < lower.line);
+  }
+});
+
 test("reads a chip as a plain object with Rust's names", () => {
   const timer = new C64().cia1.timer_a;
   assert.equal(Object.getPrototypeOf(timer), Object.prototype);

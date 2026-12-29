@@ -35,6 +35,16 @@ test("Turnip Patrol can be played by touch, ducking included", async ({ page }) 
   await expect.poll(() => variable(page, "ducking", "turnip-patrol")).toBe(0);
 });
 
+test("the duckling in Koi Pond can be steered by touch", async ({ page }) => {
+  await open(page, "play", "koi-pond");
+  const start = await variable(page, "duck_y", "koi-pond");
+  const up = (await page.getByRole("button", { name: "Up", exact: true }).boundingBox())!;
+  await page.mouse.move(up.x + up.width / 2, up.y + up.height / 2);
+  await page.mouse.down();
+  await expect.poll(() => variable(page, "duck_y", "koi-pond")).toBeLessThan(start - 10);
+  await page.mouse.up();
+});
+
 test("an NES controller is under the screen, and takes two buttons at once", async ({ page, context, browserName }) => {
   await open(page, "play", "deep-roots");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
