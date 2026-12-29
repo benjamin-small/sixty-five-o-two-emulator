@@ -31,11 +31,20 @@ pub fn flags(flags: Flags) -> String {
     .collect()
 }
 
+/// `3:8123` for an address in bank 3, or `0600` where nothing switches.
+pub fn place(bank: Option<u16>, address: u16) -> String {
+    match bank {
+        Some(bank) => format!("{bank}:{address:04X}"),
+        None => format!("{address:04X}"),
+    }
+}
+
 /// `0600  A9 05     LDA #$05`, with undocumented opcodes marked `*`.
-pub fn instruction(line: &Instruction) -> String {
+pub fn instruction(bank: Option<u16>, line: &Instruction) -> String {
     let bytes: Vec<String> = line.bytes().map(|byte| format!("{byte:02X}")).collect();
     let mark = if line.opcode.undocumented { '*' } else { ' ' };
-    format!("{:04X}  {:<8} {mark}{line}", line.address, bytes.join(" "))
+    let place = place(bank, line.address);
+    format!("{place}  {:<8} {mark}{line}", bytes.join(" "))
 }
 
 /// `0601  AD 34     .byte $AD, $34`, for bytes that aren't a whole instruction.
@@ -79,13 +88,17 @@ pub fn registers_json(cpu: &Cpu) -> Value {
     })
 }
 
-pub fn instruction_json(line: &Instruction) -> Value {
-    json!({
+pub fn instruction_json(bank: Option<u16>, line: &Instruction) -> Value {
+    let mut entry = json!({
         "address": line.address,
         "bytes": line.bytes().collect::<Vec<u8>>(),
         "text": line.to_string(),
         "undocumented": line.opcode.undocumented,
-    })
+    });
+    if let Some(bank) = bank {
+        entry["bank"] = bank.into();
+    }
+    entry
 }
 
 pub fn data_json(address: u16, bytes: &[u8]) -> Value {

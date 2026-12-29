@@ -588,3 +588,138 @@ fn debug_continues_from_a_breakpoint_while_the_video_chip_has_the_bus() {
         &output[output.len() - 200..]
     );
 }
+
+/// An MMC1 cartridge with 8 banks. The last one's program switches to bank 2,
+/// whose routine at $8000 puts 2 in memory, then to bank 1, where the same
+/// address puts 1 there. Then it waits.
+fn cartridge() -> String {
+    let mut rom = vec![0u8; 8 * 0x4000];
+    rom[0x4000..0x4005].copy_from_slice(&[0xA9, 0x01, 0x85, 0x10, 0x60]);
+    rom[0x8000..0x8005].copy_from_slice(&[0xA9, 0x02, 0x85, 0x10, 0x60]);
+    let last = 7 * 0x4000;
+    #[rustfmt::skip]
+    let program = [
+        0xA9, 0x02, 0x20, 0x10, 0xC0,       // C000 LDA #2, JSR switch
+        0xA9, 0x01, 0x20, 0x10, 0xC0,       // C005 LDA #1, JSR switch
+        0x4C, 0x0A, 0xC0, 0, 0, 0,          // C00A JMP to itself
+        0x8D, 0x00, 0xE0, 0x4A,             // C010 five writes, a bit at a time
+        0x8D, 0x00, 0xE0, 0x4A,
+        0x8D, 0x00, 0xE0, 0x4A,
+        0x8D, 0x00, 0xE0, 0x4A,
+        0x8D, 0x00, 0xE0,
+        0x4C, 0x00, 0x80,                   // JMP $8000, which returns
+    ];
+    rom[last..last + program.len()].copy_from_slice(&program);
+    rom[last + 0x3FFC..last + 0x3FFE].copy_from_slice(&[0x00, 0xC0]);
+    let header = [
+        b'N', b'E', b'S', 0x1A, 8, 0, 0x12, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    self::program("game.nes", &[&header[..], &rom].concat())
+}
+
+#[test]
+fn nes_files_run_on_an_nes_without_being_told() {
+    let file = cartridge();
+    let result: Value =
+        serde_json::from_str(&text(&["run", &file, "--json", "--max-cycles", "2000"])).unwrap();
+    assert_eq!(result["stop"], "cycle_limit");
+    // It waits in a jump to itself, which has three bytes.
+    let pc = result["registers"]["pc"].as_u64().unwrap();
+    assert!((0xC00A..=0xC00C).contains(&pc), "{pc:04X}");
+    let trace = text(&["trace", &file, "--max-cycles", "200"]);
+    assert!(trace.contains("7:C000  A9 02     LDA #$02"), "{trace}");
+    assert!(trace.contains("2:8000  A9 02     LDA #$02"), "{trace}");
+    assert!(trace.contains("1:8000  A9 01     LDA #$01"), "{trace}");
+}
+
+#[test]
+fn a_cartridge_is_described() {
+    let file = cartridge();
+    let output = text(&["cartridge", &file]);
+    for expected in [
+        "MMC1 board (mapper 1)",
+        "128 KB of program ROM, in 8 banks of 16 KB",
+        "8 KB of program RAM, kept by a battery",
+        "8 KB of picture RAM, in 2 banks of 4 KB",
+        "8000-BFFF  program ROM, bank 0 of 0-7",
+        "C000-FFFF  program ROM, bank 7 of 0-7, always",
+    ] {
+        assert!(output.contains(expected), "{expected}\n{output}");
+    }
+    let facts: Value = serde_json::from_str(&text(&["cartridge", &file, "--json"])).unwrap();
+    assert_eq!(facts["mapper"], 1);
+    assert_eq!(facts["battery"], true);
+    assert_eq!(facts["program_rom"], 0x20000);
+    assert_eq!(facts["program_windows"][2]["bank"], 7);
+    assert_eq!(facts["program_windows"][2]["fixed"], true);
+
+    let problem = failure(&["cartridge", &fibonacci()]);
+    assert!(problem.contains("not an NES cartridge"), "{problem}");
+}
+
+#[test]
+fn debug_shows_banks_and_stops_in_one_of_them() {
+    let file = cartridge();
+    let output = debug(
+        &file,
+        "break 1:8000\ncontinue\nbanks\nbreak\ndelete 1:8000\nbreak\n",
+    );
+    // Bank 2 comes first, and goes by.
+    assert!(output.contains("Will stop at 1:$8000."), "{output}");
+    assert!(output.contains("1:8000  A9 01     LDA #$01"), "{output}");
+    assert!(!output.contains("2:8000"), "{output}");
+    assert!(
+        output.contains("8000-BFFF  program ROM, bank 1 of 0-7"),
+        "{output}"
+    );
+    assert!(
+        output.contains("bank 2 to 1 at 8000, by 7:C020"),
+        "{output}"
+    );
+    assert!(
+        output.contains("Will no longer stop at 1:$8000."),
+        "{output}"
+    );
+    assert!(output.contains("No breakpoints."), "{output}");
+}
+
+#[test]
+fn banks_are_only_for_machines_that_have_them() {
+    let output = debug(&fibonacci(), "banks\n");
+    assert!(
+        output.contains("This machine has no banks to switch."),
+        "{output}"
+    );
+}
+
+#[test]
+fn disasm_lists_what_is_in_view_or_one_bank() {
+    let file = cartridge();
+    let output = text(&["disasm", &file]);
+    assert!(output.starts_with("0:8000"), "{output}");
+    assert!(output.contains("7:C000  A9 02     LDA #$02"));
+    let output = text(&["disasm", &file, "--bank", "2"]);
+    assert!(output.starts_with("2:8000  A9 02     LDA #$02"), "{output}");
+    assert!(!output.contains("7:C000"));
+    let line: Value = serde_json::from_str(
+        text(&["disasm", &file, "--bank", "2", "--json"])
+            .lines()
+            .next()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(line["bank"], 2);
+    assert!(failure(&["disasm", &file, "--bank", "8"]).contains("banks 0 to 7"));
+    assert!(failure(&["disasm", &fibonacci(), "--bank", "1"]).contains(".nes"));
+}
+
+#[test]
+fn an_nes_picture_is_saved() {
+    let file = cartridge();
+    let png = program("nes.png", &[]);
+    text(&["screen", &file, "--frames", "3", "--png", &png]);
+    let decoder = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(&png).unwrap()));
+    let info = decoder.read_info().unwrap();
+    assert_eq!((info.info().width, info.info().height), (256, 240));
+    assert!(failure(&["screen", &file]).contains("--png"));
+}

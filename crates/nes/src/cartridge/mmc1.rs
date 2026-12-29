@@ -86,6 +86,15 @@ impl Mmc1 {
         (half | bank, fixed)
     }
 
+    /// Put a bank at `$8000`, with the last one after it.
+    pub(super) fn show_program_bank(&mut self, bank: usize) {
+        self.control |= 0x0C;
+        self.program = self.program & 0x10 | (bank & 0x0F) as u8;
+        if bank & 0x10 != self.picture_low as usize & 0x10 {
+            self.picture_low ^= 0x10;
+        }
+    }
+
     pub(super) fn picture_bank(&self, window: usize) -> usize {
         match (self.control & 0x10 != 0, window) {
             // Both at once.

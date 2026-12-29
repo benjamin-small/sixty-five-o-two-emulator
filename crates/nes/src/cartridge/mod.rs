@@ -337,6 +337,34 @@ impl Cartridge {
         Some((self.board.program_bank(window, banks).0 % banks) as u16)
     }
 
+    /// Set the board up so that a bank of the program is in view, as the program
+    /// could have done itself. Returns the window it is in, or `None` if there is
+    /// no such bank. If it is in view already, nothing changes.
+    pub fn show_bank(&mut self, bank: u16) -> Option<Window> {
+        let bank = bank as usize;
+        if bank >= self.program_banks() {
+            return None;
+        }
+        let showing = |cartridge: &Self| {
+            cartridge
+                .program_windows()
+                .into_iter()
+                .find(|window| window.chip == Chip::ProgramRom && window.bank == bank)
+        };
+        if let Some(window) = showing(self) {
+            return Some(window);
+        }
+        match &mut self.board {
+            Board::Nrom | Board::Cnrom { .. } => {}
+            Board::Mmc1(chip) => chip.show_program_bank(bank),
+            Board::Uxrom { bank: register } | Board::Axrom { bank: register, .. } => {
+                *register = bank as u8;
+            }
+            Board::Mmc3(chip) => chip.banks[7] = bank as u8,
+        }
+        showing(self)
+    }
+
     /// How the screens are arranged now.
     pub fn mirroring(&self) -> Mirroring {
         if self.wiring == Mirroring::FourScreens {

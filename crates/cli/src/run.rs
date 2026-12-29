@@ -7,7 +7,7 @@ use emu6502_machine::Machine;
 use serde_json::json;
 
 use crate::format;
-use crate::program::{Loaded, Target};
+use crate::program::{Listed, Target};
 use crate::Limits;
 
 /// Why a program stopped.
@@ -168,24 +168,26 @@ pub fn trace(
             continue;
         };
         let line = machine.disassemble(pc);
+        let bank = machine.bank_at(pc);
         if json {
-            let mut entry = format::instruction_json(&line);
+            let mut entry = format::instruction_json(bank, &line);
             entry["cycle"] = machine.cpu().cycles.into();
             entry["registers"] = format::registers_json(machine.cpu());
             writeln!(out, "{entry}")?;
         } else {
             let registers = format::registers(machine.cpu());
-            writeln!(out, "{:<32}{registers}", format::instruction(&line))?;
+            let instruction = format::instruction(bank, &line);
+            writeln!(out, "{instruction:<32}{registers}")?;
         }
         step_until(machine, watcher.end);
     }
     Ok(())
 }
 
-pub fn disasm(loaded: &Loaded, json: bool, out: &mut impl Write) -> io::Result<()> {
-    let machine = &loaded.machine;
-    let mut remaining = loaded.len;
-    for line in disassemble(loaded.address, |address| machine.peek(address)) {
+pub fn disasm(listed: &Listed, json: bool, out: &mut impl Write) -> io::Result<()> {
+    let machine = &listed.machine;
+    let mut remaining = listed.len;
+    for line in disassemble(listed.address, |address| machine.peek(address)) {
         if remaining == 0 {
             break;
         }
@@ -201,10 +203,11 @@ pub fn disasm(loaded: &Loaded, json: bool, out: &mut impl Write) -> io::Result<(
             break;
         }
         remaining -= len;
+        let bank = machine.bank_at(line.address);
         if json {
-            writeln!(out, "{}", format::instruction_json(&line))?;
+            writeln!(out, "{}", format::instruction_json(bank, &line))?;
         } else {
-            writeln!(out, "{}", format::instruction(&line))?;
+            writeln!(out, "{}", format::instruction(bank, &line))?;
         }
     }
     Ok(())

@@ -321,3 +321,25 @@ fn switches_say_who_did_it() {
     assert_eq!(switches[1].instruction_bank, Some(3));
     assert_eq!((switches[1].address, switches[1].value), (0x8000, 2));
 }
+
+#[test]
+fn any_bank_can_be_put_in_view() {
+    for (mapper, program_kb) in [
+        (0, 32),
+        (0, 16),
+        (1, 128),
+        (1, 512),
+        (2, 128),
+        (4, 256),
+        (7, 128),
+    ] {
+        let mut cartridge = numbered(mapper, program_kb, 8);
+        for bank in 0..cartridge.program_banks() as u16 {
+            let window = cartridge.show_bank(bank).unwrap();
+            assert_eq!(window.bank, bank as usize, "mapper {mapper}");
+            assert_eq!(cartridge.peek(window.start), Some(bank as u8));
+        }
+        let banks = cartridge.program_banks() as u16;
+        assert_eq!(cartridge.show_bank(banks), None);
+    }
+}

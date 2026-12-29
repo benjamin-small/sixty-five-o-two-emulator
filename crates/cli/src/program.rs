@@ -6,6 +6,8 @@ use std::path::Path;
 
 use emu6502_c64::{Roms, C64};
 use emu6502_machine::{FlatMachine, Machine};
+use emu6502_nes::cartridge::Cartridge;
+use emu6502_nes::Nes;
 use emu6502_roms::open_roms;
 
 use crate::{MachineArgs, MachineKind, ProgramArgs, RomArgs};
@@ -20,29 +22,22 @@ pub struct Target<M: ?Sized = dyn Machine> {
     pub interrupts: bool,
 }
 
+/// Forget which kind of machine it is.
+impl<M: Machine + 'static> From<Target<M>> for Target {
+    fn from(target: Target<M>) -> Self {
+        Target {
+            machine: target.machine,
+            interrupts: target.interrupts,
+        }
+    }
+}
+
 /// Start the machine the user chose and load a program into it.
 pub fn start(program: &ProgramArgs, args: &MachineArgs) -> Result<Target, Box<dyn Error>> {
-    Ok(match args.machine {
-        MachineKind::Flat => {
-            let Target {
-                machine,
-                interrupts,
-            } = start_flat(program, args)?;
-            Target {
-                machine,
-                interrupts,
-            }
-        }
-        MachineKind::C64 => {
-            let Target {
-                machine,
-                interrupts,
-            } = start_c64(program, args)?;
-            Target {
-                machine,
-                interrupts,
-            }
-        }
+    Ok(match args.kind(program) {
+        MachineKind::Flat => start_flat(program, args)?.into(),
+        MachineKind::C64 => start_c64(program, args)?.into(),
+        MachineKind::Nes => start_nes(program, args)?.into(),
     })
 }
 
@@ -65,6 +60,73 @@ pub fn start_c64(program: &ProgramArgs, args: &MachineArgs) -> Result<Target<C64
     Ok(Target {
         machine: Box::new(load_c64(program, &args.roms)?),
         interrupts: true,
+    })
+}
+
+/// Start an NES with a cartridge in it.
+pub fn start_nes(program: &ProgramArgs, args: &MachineArgs) -> Result<Target<Nes>, Box<dyn Error>> {
+    if args.roms.any() {
+        return Err("ROM files are only for the C64. Add --machine c64".into());
+    }
+    Ok(Target {
+        machine: Box::new(load_nes(program)?),
+        interrupts: true,
+    })
+}
+
+/// Read a `.nes` file.
+pub fn cartridge(file: &Path) -> Result<Cartridge, Box<dyn Error>> {
+    let cartridge = Cartridge::from_file(&read(file)?);
+    cartridge.map_err(|error| format!("cannot use {}: {error}", file.display()).into())
+}
+
+/// Switch on an NES, up to its cartridge's first instruction.
+pub fn load_nes(args: &ProgramArgs) -> Result<Nes, Box<dyn Error>> {
+    if args.load.is_some() {
+        return Err("a cartridge is always in the same place, so --load can't move it".into());
+    }
+    let mut nes = Nes::new(cartridge(&args.file)?);
+    nes.step_instruction();
+    if let Some(start) = args.start {
+        nes.cpu.jump_to(start);
+    }
+    Ok(nes)
+}
+
+/// Part of a machine's memory, to list as assembly.
+pub struct Listed {
+    pub machine: Box<dyn Machine>,
+    /// Where it starts.
+    pub address: u16,
+    /// How many bytes it has.
+    pub len: usize,
+}
+
+/// Find what `disasm` lists: a whole program, or what is in view of one bank.
+pub fn list(args: &ProgramArgs, bank: Option<u16>) -> Result<Listed, Box<dyn Error>> {
+    if !is_nes(&args.file) {
+        if bank.is_some() {
+            return Err("only .nes files have banks".into());
+        }
+        let loaded = load(args)?;
+        return Ok(Listed {
+            machine: Box::new(loaded.machine),
+            address: loaded.address,
+            len: loaded.len,
+        });
+    }
+    let mut nes = load_nes(args)?;
+    let mut listed = (0x8000, 0x8000);
+    if let Some(bank) = bank {
+        let last = nes.cartridge.program_banks() - 1;
+        let window = nes.cartridge.show_bank(bank);
+        let window = window.ok_or(format!("this cartridge has banks 0 to {last}"))?;
+        listed = (window.start, window.size);
+    }
+    Ok(Listed {
+        machine: Box::new(nes),
+        address: listed.0,
+        len: listed.1,
     })
 }
 
@@ -158,8 +220,17 @@ fn read(file: &Path) -> Result<Vec<u8>, String> {
 }
 
 fn is_prg(file: &Path) -> bool {
+    has_extension(file, "prg")
+}
+
+/// Whether a file is an NES cartridge, going by its name.
+pub fn is_nes(file: &Path) -> bool {
+    has_extension(file, "nes")
+}
+
+fn has_extension(file: &Path, expected: &str) -> bool {
     file.extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("prg"))
+        .is_some_and(|extension| extension.eq_ignore_ascii_case(expected))
 }
 
 /// A hexadecimal address, with or without `$` or `0x`.
