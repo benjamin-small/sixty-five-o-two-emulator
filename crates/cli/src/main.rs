@@ -6,6 +6,7 @@ mod format;
 mod program;
 mod run;
 mod screen;
+mod sound;
 mod video;
 
 use std::error::Error;
@@ -97,6 +98,26 @@ enum Command {
         /// no text to print, so it needs this
         #[arg(long, value_name = "FILE")]
         png: Option<PathBuf>,
+    },
+    /// Run an NES program and save what it plays as a WAV file
+    Sound {
+        #[command(flatten)]
+        program: ProgramArgs,
+        /// The file to save it in
+        #[arg(long, value_name = "FILE")]
+        wav: PathBuf,
+        /// How many seconds of the machine's time to run
+        #[arg(long, value_name = "COUNT", default_value_t = 10,
+              value_parser = clap::value_parser!(u32).range(1..=3600))]
+        seconds: u32,
+        /// How many samples to save for each second
+        #[arg(long, value_name = "COUNT", default_value_t = 48_000,
+              value_parser = clap::value_parser!(u32).range(8_000..=192_000))]
+        rate: u32,
+        /// Voices to leave out: pulse-1, pulse-2, triangle, noise or recording. Put
+        /// commas between several
+        #[arg(long, value_name = "VOICES", value_delimiter = ',')]
+        mute: Vec<String>,
     },
 }
 
@@ -247,6 +268,9 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
             frames,
             png,
         } => {
+            if let Some(file) = &png {
+                program::check_not_replaced(&program.file, file)?;
+            }
             if program::is_nes(&program.file) {
                 let file = png.ok_or(
                     "an NES has no text to print. Save its picture with --png picture.png",
@@ -263,6 +287,20 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
                 Some(file) => screen::save(&c64, &file)?,
                 None => screen::print(&c64, &mut out)?,
             }
+        }
+        Command::Sound {
+            program,
+            wav,
+            seconds,
+            rate,
+            mute,
+        } => {
+            if !program::is_nes(&program.file) {
+                return Err("this needs a .nes file, as the C64 has no sound yet".into());
+            }
+            program::check_not_replaced(&program.file, &wav)?;
+            let mut nes = program::load_nes(&program)?;
+            sound::save(&mut nes, &wav, seconds, rate, &mute)?;
         }
     }
     out.flush()?;

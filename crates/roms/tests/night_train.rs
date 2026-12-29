@@ -337,5 +337,4 @@ fn never_disturbs_the_picture() {
             assert!(!drawing, "line {} at cycle {}", ppu.line, done.cycle);
         }
     }
-    assert!(!game.0.unsupported.sound);
 }

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { open, mazeBegins, openBasic, openBusy, playBegins, text, variable } from "./helpers";
+import { open, mazeBegins, openBasic, openBusy, playBegins, text, variable, VIEWS } from "./helpers";
+import { putEarsIn } from "./speakers";
 
 test("fits a phone, and a game can be started and played by touch", async ({ page }) => {
   await open(page);
@@ -73,6 +74,21 @@ test("a phone on its side has the whole NES controller around the screen", async
   await expect(page.getByRole("application")).toBeInViewport({ ratio: 1 });
   for (const name of ["Down", "A", "B", "Start", "Select"]) {
     await expect(page.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test("sound can be turned on by touch, in every view", async ({ page }) => {
+  await putEarsIn(page);
+  for (const view of VIEWS) {
+    await open(page, view, "night-train");
+    const button = page.getByRole("button", { name: "Sound off" });
+    // Room for a thumb.
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    await button.tap();
+    await expect(page.getByRole("button", { name: "Sound on" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.ears.waiting.at(-1) ?? 0)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+    await page.reload();
   }
 });
 

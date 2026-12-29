@@ -34,6 +34,9 @@ pnpm test:browser   # the real page, in three browsers
 | `src/lib/machine.svelte.ts` | The running C64 or NES, and everything about how it runs. Start here. |
 | `src/lib/computers.ts` | What differs between the two computers |
 | `src/lib/clock.ts` | How many cycles are due |
+| `src/lib/sound.svelte.ts` | Whether someone wants sound, and what to send to the speakers |
+| `src/lib/speakers.ts`, `speakers.worklet.ts` | The speakers, and the small program that feeds them beside the page |
+| `src/lib/sound-queue.ts`, `sound-clock.ts` | What is waiting to be played, how it fades, and keeping two clocks together |
 | `src/lib/input.ts` | Keys and touches into a joystick, C64 keys and an NES controller |
 | `src/lib/shortcuts.ts` | The debugger's keys, and what each does. Add one here. |
 | `src/lib/touch-typing.ts` | What someone typed on a phone, from what its keyboard did to a text box |
@@ -81,6 +84,19 @@ To add a panel, write a component that takes `machine`, add its name to
 shows one of its panels at a time; give each a name in `TABS`. If only one of the
 computers has it, say so in `ONLY_ON`. If it shows a lot
 to read, have it follow `machine.steady`, which changes at a readable pace.
+
+## Sound
+
+It is off on every visit. **Sound off**, beside Restart, turns it on, and is only there for a computer whose
+sound is emulated: the NES, for now. Below real speed everything sounds lower by as
+much, and below a tenth of it there is nothing to hear. Steps are silent.
+
+On each refresh `Machine` says how fast it is going, and `Sound` answers with how many samples to make. They go to
+`speakers.worklet.ts`, which runs in the browser's sound thread and keeps 50 ms waiting. A sound is heard
+about 75 ms after its cause, of which the browser takes about 20. It must stay a file of its own,
+imported with `?worker&url`, as the page's rules refuse scripts from anywhere else.
+
+`browser-tests/speakers.ts` puts a recorder in front of the speakers, and lets nobody hear the tests.
 
 ## The console
 

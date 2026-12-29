@@ -9,6 +9,14 @@ PICTURE_SCROLL  = $2005         ; Written twice: across, then down
 PICTURE_ADDRESS = $2006         ; Written twice: the high byte, then the low
 PICTURE_DATA    = $2007         ; The video chip's memory, a byte at a time
 
+; The sound chip. These are the first voice's registers, and the others' come after
+; them, four for each.
+VOICE_TONE      = $4000         ; How it sounds and how loud, or how long
+VOICE_SLIDE     = $4001         ; Whether the chip bends the pitch
+VOICE_PITCH     = $4002         ; The low byte of the pitch
+VOICE_START     = $4003         ; Its high bits. A write here starts a note
+VOICES_ON       = $4015         ; A bit for each voice
+
 ; The rest
 SPRITE_COPY     = $4014         ; Copies a page of memory to the sprites
 CONTROLLER      = $4016

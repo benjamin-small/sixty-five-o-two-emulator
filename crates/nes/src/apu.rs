@@ -1,11 +1,51 @@
 //! The sound part of the processor's chip, which Nintendo calls the APU.
 //!
-//! It makes no sound yet. It does keep time, as games rely on that: notes have a
-//! length and end by themselves, and two of its parts can interrupt the
-//! processor. One of those plays recorded sound, and pauses the processor to
-//! read it.
+//! It has five voices: two pulses, a triangle, noise, and recorded sound. Each is
+//! a few counters. A timer counts down over and over, and each time it runs
+//! out, the voice takes the next step of its wave. So a higher number in the timer
+//! gives a lower note.
+//!
+//! The chip also keeps slower time, four beats to a picture, to end notes, fade
+//! them and slide them. Two of its parts can interrupt the processor. One of
+//! those plays recorded sound, and pauses the processor to read it.
+//!
+//! What it plays is collected in [`Nes::sound`](crate::Nes::sound).
 
-/// How many quarters of a picture each kind of note lasts, by the number
+use alloc::collections::VecDeque;
+
+use emu6502_machine::{Levels, RegisterWrite, SoundVoice};
+
+/// The voices, in the order of [`Apu::levels`].
+pub const VOICES: [SoundVoice; 5] = [
+    voice("Pulse 1", 15),
+    voice("Pulse 2", 15),
+    voice("Triangle", 15),
+    voice("Noise", 15),
+    voice("Recording", 127),
+];
+
+const fn voice(name: &'static str, highest: u8) -> SoundVoice {
+    SoundVoice { name, highest }
+}
+
+const TRIANGLE: usize = 2;
+const NOISE: usize = 3;
+
+/// The four shapes a pulse can have. Each is 8 steps, high or low, and the
+/// highest bit is the first. (Known as its duty)
+const SHAPES: [u8; 4] = [0b0100_0000, 0b0110_0000, 0b0111_1000, 0b1001_1111];
+
+/// How many cycles each step of the noise lasts, by the number programs give.
+const NOISE_PERIODS: [u16; 16] = [
+    4, 8, 16, 32, 64, 96, 128, 160, 202, 254, 380, 508, 762, 1016, 2034, 4068,
+];
+
+/// The lowest pitch a pulse can play, as its period.
+const LONGEST_PERIOD: u16 = 0x7FF;
+/// The highest. The chip leaves out anything higher.
+const SHORTEST_PERIOD: u16 = 8;
+
+/// How many halves of a picture each kind of note lasts, by the number
 /// programs give.
 const LENGTHS: [u8; 32] = [
     10, 254, 20, 2, 40, 4, 80, 6, 160, 8, 60, 10, 14, 12, 26, 14, 12, 16, 24, 18, 48, 20, 96, 22,
@@ -20,11 +60,12 @@ const RATES: [u16; 16] = [
 /// One of the four parts that play notes: two pulses, a triangle and noise.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Voice {
-    /// Its four registers, as programs last wrote them.
+    /// Its four registers, as programs last wrote them. A slide changes the pitch
+    /// here too, in the last two.
     pub registers: [u8; 4],
     /// Whether it is switched on.
     pub enabled: bool,
-    /// How much longer its note lasts. It is silent at 0.
+    /// How many halves of a picture its note has left. It is silent at 0.
     pub length: u8,
     /// Whether its note goes on until it is told to stop.
     pub holds: bool,
@@ -33,6 +74,86 @@ pub struct Voice {
     /// A new length that takes effect after this cycle, unless it was just
     /// counting.
     pub next_length: Option<u8>,
+    /// How long until its wave takes a step. The pulses count this every other
+    /// cycle, and the rest every cycle.
+    pub timer: u16,
+    /// Which step of its wave it is at: one of 8 for a pulse, or of 32 for the
+    /// triangle. Noise has none, and uses [`Apu::noise`].
+    pub step: u8,
+    /// How its note fades. The triangle can't.
+    pub fade: Fade,
+}
+
+impl Voice {
+    /// The 11-bit number that sets its pitch. Its timer starts from there, so a
+    /// higher number is a lower note. Noise doesn't use this.
+    pub fn period(&self) -> u16 {
+        u16::from_le_bytes([self.registers[2], self.registers[3] & 0x07])
+    }
+
+    fn set_period(&mut self, period: u16) {
+        let [low, high] = period.to_le_bytes();
+        self.registers[2] = low;
+        self.registers[3] = self.registers[3] & 0xF8 | high & 0x07;
+    }
+
+    /// How loud its note is now, from 0 to 15: a fixed volume, or wherever its fade
+    /// has got to. The triangle has only one volume.
+    pub fn volume(&self) -> u8 {
+        let control = self.registers[0];
+        if control & 0x10 != 0 {
+            control & 0x0F
+        } else {
+            self.fade.volume.min(15)
+        }
+    }
+
+    /// Count down, and say whether it is time for a step.
+    fn is_due(&mut self, period: u16) -> bool {
+        let is_due = self.timer == 0;
+        self.timer = if is_due { period } else { self.timer - 1 };
+        is_due
+    }
+}
+
+/// Makes a note fade away. (Known as the envelope)
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Fade {
+    /// How loud the note still is, from 15 down to 0.
+    pub volume: u8,
+    /// How many quarters of a picture until it gets quieter.
+    pub timer: u8,
+    /// A new note has begun, so the next quarter starts again from 15.
+    pub restarts: bool,
+}
+
+impl Fade {
+    /// Count a quarter of a picture. `control` is the voice's first register,
+    /// which says how fast to fade and whether to do it again.
+    fn count(&mut self, control: u8) {
+        if self.restarts {
+            self.restarts = false;
+            self.volume = 15;
+        } else if self.timer > 0 {
+            self.timer -= 1;
+            return;
+        } else if self.volume > 0 {
+            self.volume -= 1;
+        } else if control & 0x20 != 0 {
+            self.volume = 15;
+        }
+        self.timer = control & 0x0F;
+    }
+}
+
+/// Slides a pulse's pitch up or down. (Known as the sweep)
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Slide {
+    /// How many halves of a picture until the pitch changes again.
+    pub timer: u8,
+    /// A program has just changed how it slides, so the next half starts its
+    /// timer over.
+    pub restarts: bool,
 }
 
 /// Plays recorded sound, one bit at a time. (Known as the DMC)
@@ -132,10 +253,21 @@ impl Recording {
 }
 
 /// The sound chip.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Apu {
     /// Two pulses, a triangle and noise.
     pub voices: [Voice; 4],
+    /// How each of the pulses slides.
+    pub slides: [Slide; 2],
+    /// The triangle's second timer: how many quarters of a picture until it stops.
+    /// It has this in place of a fade. (Known as its linear counter)
+    pub triangle_left: u8,
+    /// The next quarter starts that timer over.
+    pub triangle_restarts: bool,
+    /// The 15 bits behind the noise, whose lowest says whether it is silent. Each
+    /// step moves them along and makes a new one out of two of them. It is never 0
+    /// in a real one, and would stay 0. (Known as its shift register)
+    pub noise: u16,
     /// The recorded sound.
     pub recording: Recording,
     /// The register at `$4017`: how it divides up time, and whether it may
@@ -149,9 +281,81 @@ pub struct Apu {
     pub interrupting: bool,
     /// Every other cycle is one in which it can read from memory.
     pub can_read: bool,
+    /// What was last written to it, oldest first.
+    pub writes: VecDeque<RegisterWrite>,
+    /// How many writes to keep.
+    pub most_writes: usize,
+}
+
+impl Default for Apu {
+    fn default() -> Self {
+        Self {
+            voices: Default::default(),
+            slides: Default::default(),
+            triangle_left: 0,
+            triangle_restarts: false,
+            noise: 1,
+            recording: Recording::default(),
+            frame_control: 0,
+            frame_cycle: 0,
+            restart_in: 0,
+            interrupting: false,
+            can_read: false,
+            writes: VecDeque::new(),
+            most_writes: 64,
+        }
+    }
 }
 
 impl Apu {
+    /// How high each voice's wave is right now, in the order of [`VOICES`].
+    pub fn levels(&self) -> Levels {
+        let mut levels = Levels::default();
+        levels[0] = self.pulse(0);
+        levels[1] = self.pulse(1);
+        // Down from 15 to 0, then up again. When its note ends it stays where
+        // it is, which makes no click.
+        let step = self.voices[TRIANGLE].step & 31;
+        levels[TRIANGLE] = if step < 16 { 15 - step } else { step - 16 };
+        let noise = &self.voices[NOISE];
+        if noise.length > 0 && self.noise & 1 == 0 {
+            levels[NOISE] = noise.volume();
+        }
+        levels[4] = self.recording.level.min(127);
+        levels
+    }
+
+    fn pulse(&self, number: usize) -> u8 {
+        let voice = &self.voices[number];
+        let shape = SHAPES[voice.registers[0] as usize >> 6];
+        let is_high = shape << (voice.step & 7) & 0x80 != 0;
+        // It works out where it would slide to even when it isn't sliding.
+        let can_play =
+            voice.period() >= SHORTEST_PERIOD && self.slides_to(number) <= LONGEST_PERIOD;
+        if is_high && voice.length > 0 && can_play {
+            voice.volume()
+        } else {
+            0
+        }
+    }
+
+    /// The period a pulse would slide to next, 0 for the first and 1 for the
+    /// second. If it is over `$7FF`, which is too low to play, the pulse is
+    /// silent.
+    pub fn slides_to(&self, pulse: usize) -> u16 {
+        let voice = &self.voices[pulse];
+        let how = voice.registers[1];
+        let period = voice.period();
+        let change = period >> (how & 7);
+        if how & 8 == 0 {
+            period + change
+        } else {
+            // The first pulse takes away one more, as its adder is wired
+            // differently.
+            period.saturating_sub(change + (pulse == 0) as u16)
+        }
+    }
+
     /// Press the reset button. Everything stops, and time starts over.
     pub fn reset(&mut self) {
         self.write_status(0);
@@ -164,11 +368,35 @@ impl Apu {
         self.can_read = !self.can_read;
         self.recording.tick();
         self.tick_frame();
+        self.tick_waves();
         for voice in &mut self.voices {
             voice.holds = voice.next_holds;
             if let Some(length) = voice.next_length.take() {
                 voice.length = length;
             }
+        }
+    }
+
+    /// Move each voice's wave along.
+    fn tick_waves(&mut self) {
+        let [pulse1, pulse2, triangle, noise] = &mut self.voices;
+        if self.can_read {
+            for pulse in [pulse1, pulse2] {
+                if pulse.is_due(pulse.period()) {
+                    pulse.step = pulse.step.wrapping_add(1) & 7;
+                }
+            }
+        }
+        let is_playing = triangle.length > 0 && self.triangle_left > 0;
+        if triangle.is_due(triangle.period()) && is_playing {
+            triangle.step = triangle.step.wrapping_add(1) & 31;
+        }
+        let how = noise.registers[2];
+        if noise.is_due(NOISE_PERIODS[how as usize & 0x0F] - 1) {
+            // Using the seventh bit makes a pattern so short that it hums.
+            let other = if how & 0x80 != 0 { 6 } else { 1 };
+            let new = (self.noise ^ self.noise >> other) & 1;
+            self.noise = self.noise >> 1 | new << 14;
         }
     }
 
@@ -178,7 +406,8 @@ impl Apu {
             if self.restart_in == 0 {
                 self.frame_cycle = 0;
                 if self.is_longer() {
-                    self.count_lengths();
+                    self.count_quarter();
+                    self.count_half();
                 }
                 return;
             }
@@ -186,9 +415,15 @@ impl Apu {
         self.frame_cycle = self.frame_cycle.saturating_add(1);
         let ends_at = if self.is_longer() { 37_282 } else { 29_830 };
         match self.frame_cycle {
-            14_913 => self.count_lengths(),
-            29_829 if !self.is_longer() => self.count_lengths(),
-            37_281 => self.count_lengths(),
+            7_457 | 22_371 => self.count_quarter(),
+            14_913 | 37_281 => {
+                self.count_quarter();
+                self.count_half();
+            }
+            29_829 if !self.is_longer() => {
+                self.count_quarter();
+                self.count_half();
+            }
             _ => {}
         }
         if !self.is_longer() && self.frame_cycle >= 29_828 && self.frame_control & 0x40 == 0 {
@@ -201,6 +436,49 @@ impl Apu {
 
     fn is_longer(&self) -> bool {
         self.frame_control & 0x80 != 0
+    }
+
+    /// Fade notes, and count the triangle's second timer.
+    fn count_quarter(&mut self) {
+        for number in [0, 1, NOISE] {
+            let voice = &mut self.voices[number];
+            voice.fade.count(voice.registers[0]);
+        }
+        let control = self.voices[TRIANGLE].registers[0];
+        if self.triangle_restarts {
+            self.triangle_left = control & 0x7F;
+        } else {
+            self.triangle_left = self.triangle_left.saturating_sub(1);
+        }
+        if control & 0x80 == 0 {
+            self.triangle_restarts = false;
+        }
+    }
+
+    /// Slide notes, and count how long they have left.
+    fn count_half(&mut self) {
+        for number in 0..self.slides.len() {
+            self.count_slide(number);
+        }
+        self.count_lengths();
+    }
+
+    fn count_slide(&mut self, number: usize) {
+        let target = self.slides_to(number);
+        let voice = &mut self.voices[number];
+        let slide = &mut self.slides[number];
+        let how = voice.registers[1];
+        let slides = how & 0x80 != 0 && how & 7 != 0;
+        let can_play = voice.period() >= SHORTEST_PERIOD && target <= LONGEST_PERIOD;
+        if slide.timer == 0 && slides && can_play {
+            voice.set_period(target);
+        }
+        if slide.timer == 0 || slide.restarts {
+            slide.timer = how >> 4 & 7;
+            slide.restarts = false;
+        } else {
+            slide.timer -= 1;
+        }
     }
 
     fn count_lengths(&mut self) {
@@ -231,6 +509,14 @@ impl Apu {
         status
     }
 
+    /// Note a write, and forget the oldest one if there are too many.
+    pub fn remember(&mut self, write: RegisterWrite) {
+        self.writes.push_back(write);
+        while self.writes.len() > self.most_writes {
+            self.writes.pop_front();
+        }
+    }
+
     pub(crate) fn write(&mut self, address: u16, value: u8) {
         let (number, register) = ((address as usize - 0x4000) / 4, address as usize % 4);
         match address {
@@ -239,9 +525,22 @@ impl Apu {
                 voice.registers[register] = value;
                 match register {
                     // The triangle keeps this in another bit.
-                    0 => voice.next_holds = value & if number == 2 { 0x80 } else { 0x20 } != 0,
-                    3 if voice.enabled => {
-                        voice.next_length = Some(LENGTHS[value as usize >> 3]);
+                    0 => {
+                        let holds = if number == TRIANGLE { 0x80 } else { 0x20 };
+                        voice.next_holds = value & holds != 0;
+                    }
+                    1 if number < 2 => self.slides[number].restarts = true,
+                    // Writing the last one starts a note.
+                    3 => {
+                        if voice.enabled {
+                            voice.next_length = Some(LENGTHS[value as usize >> 3]);
+                        }
+                        voice.fade.restarts = true;
+                        if number < 2 {
+                            voice.step = 0;
+                        } else if number == TRIANGLE {
+                            self.triangle_restarts = true;
+                        }
                     }
                     _ => {}
                 }
@@ -284,15 +583,30 @@ impl Apu {
         }
         self.restart_in = if self.can_read { 4 } else { 3 };
     }
+}
 
-    /// Whether writing this value there starts a note or a recording.
-    pub(crate) fn plays(&self, address: u16, value: u8) -> bool {
-        match address {
-            0x4003 | 0x4007 | 0x400B | 0x400F => {
-                self.voices[(address as usize - 0x4000) / 4].enabled
-            }
-            0x4015 => value & 0x10 != 0,
-            _ => false,
-        }
-    }
+/// Mix the voices into one level, from 0 to 32,767, as the console's wiring does.
+///
+/// It has one wire for the pulses and one for the rest, and what is on a wire
+/// already holds down whatever is added. So two voices together are less than
+/// twice as loud. These are the usual formulas for it, in whole numbers:
+///
+/// ```text
+/// pulses = 95.88 / (8128 / (pulse 1 + pulse 2) + 100)
+/// rest   = 159.79 / (1 / (triangle / 8227 + noise / 12241 + recording / 22638) + 100)
+/// ```
+pub fn mix(levels: Levels) -> i32 {
+    /// What a level of 1 in the formulas is here.
+    const LOUDEST: u64 = 32_767;
+    /// So that a small part of 1 is a whole number.
+    const ONE: u64 = 1 << 32;
+    let [pulse1, pulse2, triangle, noise, recording, ..] = levels.map(u64::from);
+
+    let both = pulse1 + pulse2;
+    let pulses = 9588 * LOUDEST * both / (100 * (8128 + 100 * both));
+
+    let sum = triangle * ONE / 8227 + noise * ONE / 12241 + recording * ONE / 22638;
+    let rest = 15979 * LOUDEST * sum / (100 * (ONE + 100 * sum));
+
+    (pulses + rest) as i32
 }

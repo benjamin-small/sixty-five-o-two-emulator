@@ -452,6 +452,45 @@ export interface ActivityState {
   recent_limit: number;
 }
 
+/** One of the voices a sound chip plays with. */
+export interface SoundVoice {
+  /** What to call it, such as "Triangle". */
+  name: string;
+  /** The highest level it can have, for drawing its wave. */
+  highest: number;
+}
+
+/** What a machine plays. The Rust documentation for `Sound` explains each field. */
+export interface SoundState {
+  /** While false, nothing is collected. */
+  enabled: boolean;
+  /** How many samples to make for each second of the machine's own time. */
+  rate: number;
+  clock: number;
+  /** What is ready, oldest first. */
+  samples: Int16Array;
+  /** The most samples to keep. */
+  limit: number;
+  /** One for each voice, up to eight. */
+  muted: boolean[];
+  /** Every voice's level at each of the latest samples, oldest first. */
+  recent: number[][];
+  recent_limit: number;
+  filters: FilterState[];
+  heard: [number[], boolean[]] | null;
+  level: number;
+  progress: number;
+  wave: number;
+  coming: number[];
+}
+
+export interface FilterState {
+  /** Which side of `hertz` it takes away. */
+  cuts: "Below" | "Above";
+  hertz: number;
+  smooth: number;
+}
+
 /** One instruction, ready to print. */
 export interface Line {
   address: number;
@@ -521,7 +560,8 @@ export interface NesState {
   cartridge: CartridgeState;
   bus: number;
   instruction: [number, number | null];
-  unsupported: NesUnsupportedState;
+  /** What it plays, for a script to take. Off until `enabled` is set. */
+  sound: SoundState;
   activity: ActivityState;
 }
 
@@ -593,16 +633,34 @@ export interface BackgroundState {
   high_colors: number;
 }
 
-/** The NES's sound chip. It makes no sound yet. */
+/** The NES's sound chip. The Rust documentation for `Apu` explains each field. */
 export interface ApuState {
   /** Two pulses, a triangle and noise. */
   voices: VoiceState[];
+  /** How each of the pulses slides. */
+  slides: SlideState[];
+  triangle_left: number;
+  triangle_restarts: boolean;
+  noise: number;
   recording: RecordingState;
   frame_control: number;
   frame_cycle: number;
   restart_in: number;
   interrupting: boolean;
   can_read: boolean;
+  /** What was last written to it, oldest first. */
+  writes: RegisterWrite[];
+  most_writes: number;
+}
+
+/** Telling a chip something, by writing to one of its registers. */
+export interface RegisterWrite {
+  cycle: number;
+  /** Where the instruction that did it is, or null if a script did it with `busWrite`. */
+  instruction: number | null;
+  instruction_bank: number | null;
+  address: number;
+  value: number;
 }
 
 export interface VoiceState {
@@ -612,6 +670,22 @@ export interface VoiceState {
   holds: boolean;
   next_holds: boolean;
   next_length: number | null;
+  timer: number;
+  step: number;
+  fade: FadeState;
+}
+
+/** How a note fades away. */
+export interface FadeState {
+  volume: number;
+  timer: number;
+  restarts: boolean;
+}
+
+/** How a pulse's pitch slides. */
+export interface SlideState {
+  timer: number;
+  restarts: boolean;
 }
 
 export interface RecordingState {
@@ -655,10 +729,6 @@ export interface ButtonsState {
   down: boolean;
   left: boolean;
   right: boolean;
-}
-
-export interface NesUnsupportedState {
-  sound: boolean;
 }
 
 /** A cartridge: its chips, and how they are set up now. */
