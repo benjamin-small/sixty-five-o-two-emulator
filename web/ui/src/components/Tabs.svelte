@@ -8,12 +8,32 @@
     panel: Snippet<[PanelName]>;
     open: PanelName;
     onopen: (panel: PanelName) => void;
+    /** What the panel says may change at any time. */
+    running: boolean;
   }
 
-  let { panels, panel, open, onopen }: Props = $props();
+  let { panels, panel, open, onopen, running }: Props = $props();
 
   const id = $props.id();
   const buttons: Partial<Record<PanelName, HTMLButtonElement>> = $state({});
+  let body: HTMLDivElement;
+  /** The most height the open panel has needed, in pixels. */
+  let tallest = $state(0);
+
+  // Where the page scrolls, a panel that gives back height can move everything on
+  // the screen, and a finger misses. So it keeps the most it had while the program runs.
+  $effect(() => {
+    void open;
+    tallest = 0;
+    if (!running) return;
+    let width = body.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (body.clientWidth === width) tallest = Math.max(tallest, body.offsetHeight);
+      else [width, tallest] = [body.clientWidth, 0];
+    });
+    observer.observe(body);
+    return () => observer.disconnect();
+  });
 
   /** The arrow keys go from tab to tab, and Tab goes on to the panel. */
   function keyDown(event: KeyboardEvent) {
@@ -38,7 +58,7 @@
       onclick={() => onopen(name)}>{TABS[name]}</button>
   {/each}
 </div>
-<div class="open" id="{id}-panel" role="tabpanel" aria-labelledby="{id}-{open}">
+<div class="open" bind:this={body} style:--tallest="{tallest}px" id="{id}-panel" role="tabpanel" aria-labelledby="{id}-{open}">
   {@render panel(open)}
 </div>
 
@@ -73,6 +93,10 @@
     min-height: 0;
     /* The box draws a line above everything but its first part. */
     border-top: 0 !important;
+  }
+
+  :global(main:not(.wide)) .open {
+    min-height: var(--tallest);
   }
 
   /* The tab already says what the panel is. */
