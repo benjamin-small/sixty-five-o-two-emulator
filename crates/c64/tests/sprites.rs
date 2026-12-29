@@ -383,3 +383,52 @@ fn a_sprite_can_get_more_colors_partway() {
         [9, 9, 9, 9, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10, 6, 6]
     );
 }
+
+#[test]
+fn a_tall_sprite_made_normal_by_hand_still_ends() {
+    let mut c64 = c64();
+    place(&mut c64, 0, 100, 100);
+    c64.bus_write(TALL, 1);
+    c64.bus_write(ON, 1);
+    frames(&mut c64, 2);
+    // Partway through showing a row for the first of two times
+    c64.run_frame(|c64| c64.vic.line == 110 && !c64.vic.sprites[0].next_row);
+    assert!(!c64.vic.sprites[0].next_row);
+    c64.poke(TALL, 0);
+    c64.run_frame(|c64| c64.vic.line == 130);
+    assert!(!c64.vic.sprites[0].fetching, "it has shown all its rows");
+}
+
+#[test]
+fn a_processor_without_the_bus_gives_a_sprite_nothing() {
+    let mut c64 = c64();
+    // LDA $D012, forever
+    c64.ram[0x8000..0x8006].copy_from_slice(&[0xAD, 0x12, 0xD0, 0x4C, 0x00, 0x80]);
+    c64.cpu.jump_to(0x8000);
+    // The chip keeps the bus from the first sprite to the third, and has no use
+    // for its time for the second.
+    for number in [0, 2] {
+        place(&mut c64, number, 100, 100);
+    }
+    c64.bus_write(ON, 0b101);
+    frames(&mut c64, 2);
+    for line in 101..=119 {
+        c64.run_frame(|c64| (c64.vic.line, c64.vic.cycle) == (line, 62));
+        let [first, _, third] = c64.vic.sprites[1].fetched;
+        assert_eq!((first, third), (0xFF, 0xFF), "line {line}");
+    }
+}
+
+#[test]
+fn being_fetched_doesnt_hold_up_a_sprites_next_use() {
+    let mut c64 = c64();
+    // Its last dot is drawn just before the chip would fetch it again.
+    place(&mut c64, 1, 345, 100);
+    c64.bus_write(ON, 0b10);
+    frames(&mut c64, 2);
+    c64.run_frame(|c64| c64.vic.line == 130);
+    place(&mut c64, 1, 360, 150);
+    // The beam gets to it after it starts, and before its first row is fetched.
+    c64.run_frame(|c64| (c64.vic.line, c64.vic.cycle) == (150, 60));
+    assert!(c64.vic.sprites[1].drawing);
+}
