@@ -5,7 +5,7 @@
   import { hex4 } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
-  import { bestOf, describeShowing, isInCharacterRom, isInSight, paintSprite, SPRITE, spritesOnScreen, summarize } from "../lib/video";
+  import { bestOf, describeShowing, hiddenBy, isInCharacterRom, isInSight, paintSprite, SPRITE, spritesOnScreen, summarize } from "../lib/video";
 
   let { machine, page }: { machine: Machine; page: Page } = $props();
 
@@ -54,6 +54,9 @@
     }),
   );
 
+  /** The chip sees all of the RAM, but Memory shows what the processor sees. */
+  const hidden = (address: number) => `RAM hidden from the processor by the ${hiddenBy(machine.c64, address)}`;
+
   /** Draw a sprite's shape in its own colors, over the color of the background. */
   const draw = (shown: SpriteShown | undefined): Attachment<HTMLCanvasElement> => (canvas) => {
     const context = canvas.getContext("2d")!;
@@ -66,8 +69,8 @@
     context.putImageData(picture, 0, 0);
   };
 
-  function flip(register: number, sprite: number) {
-    machine.setVideoRegister(register, now.registers[register] ^ (1 << sprite));
+  function turn(register: number, sprite: number, on: boolean) {
+    machine.setVideoRegister(register, on ? 0xff : 0, 1 << sprite);
   }
 
   /** Take a place as soon as it is one. Until then, what someone typed can stay. */
@@ -78,7 +81,7 @@
 
   function moveAcross(sprite: number, x: number) {
     machine.setVideoRegister(sprite * 2, x & 0xff);
-    if (x > 0xff !== isOn(HIGH_PLACES, sprite)) flip(HIGH_PLACES, sprite);
+    turn(HIGH_PLACES, sprite, x > 0xff);
   }
 
   /** Put back what the chip has, if what was typed can't be used. */
@@ -129,6 +132,7 @@
             <dt>Shape</dt>
             <dd>
               {#if isInCharacterRom(shown.address)}From {hex4(shown.address)} in the ROM of character shapes
+              {:else if hiddenBy(machine.c64, shown.address)}From {hex4(shown.address)}, in {hidden(shown.address)}
               {:else}From <button class="link" onclick={() => page.showByte(shown.address)}>Memory at {hex4(shown.address)}</button>
               {/if}
             </dd>
@@ -151,12 +155,13 @@
             </select>
           </label>
           {#each SWITCHES as { register, name } (register)}
-            <label><input type="checkbox" checked={isOn(register, chosen)} onchange={() => flip(register, chosen)} /> {name}</label>
+            <label><input type="checkbox" checked={isOn(register, chosen)} onchange={(event) => turn(register, chosen, event.currentTarget.checked)} /> {name}</label>
           {/each}
         </div>
         <p class="hint">
           Where its shape is comes from the byte at
-          <button class="link" onclick={() => page.showByte(now.pointers + chosen)}>{hex4(now.pointers + chosen)}</button>,
+          {#if hiddenBy(machine.c64, now.pointers + chosen)}{hex4(now.pointers + chosen)}, in {hidden(now.pointers + chosen)}{:else}<button
+            class="link" onclick={() => page.showByte(now.pointers + chosen)}>{hex4(now.pointers + chosen)}</button>{/if},
           its “pointer”. A change here pauses, and shows once the picture is drawn again: press Frame.
           The program may then set its own again.
         </p>

@@ -285,10 +285,10 @@ export interface LineCycle {
 
 /**
  * Why the video chip reads a byte: for nothing, as it can't leave its turn out;
- * to keep memory from forgetting; for a character or a bitmap's colors, or its
- * dots; or for where a sprite's shape is, or the shape itself.
+ * to keep memory from forgetting; for a character, two of a bitmap's colors, or the
+ * dots of either; or for where a sprite's shape is, or the shape itself.
  */
-export type VideoPurpose = "Nothing" | "Refresh" | "Character" | "Dots" | "SpritePointer" | "SpriteShape";
+export type VideoPurpose = "Nothing" | "Refresh" | "Character" | "BitmapColors" | "Dots" | "SpritePointer" | "SpriteShape";
 
 /** One byte that the video chip read. */
 export interface VideoRead {
@@ -302,7 +302,7 @@ export interface VideoRead {
   from_character_rom: boolean;
 }
 
-/** One time that a sprite was shown. How it looks is from the first line it is drawn on. */
+/** One time that a sprite was shown. How it looks is from when the beam first got to it. */
 export interface SpriteShown {
   /** Which sprite it was, from 0 to 7. */
   number: number;
@@ -330,7 +330,9 @@ export interface SpriteShown {
   /** Which other sprites it has touched, with a bit for each. */
   touched_sprites: number;
   touched_picture: boolean;
-  /** Whether its place, shape, colors or size changed after its first line. */
+  /** Whether the beam has got to it. Until then how it looks can still change. */
+  begun: boolean;
+  /** Whether its place, shape, colors or size changed after that. */
   changed: boolean;
 }
 

@@ -314,6 +314,77 @@ fn a_change_partway_down_is_noted() {
 }
 
 #[test]
+fn it_began_as_its_first_row_was_drawn() {
+    // Its first row is drawn on cycles 27 to 29 of line 101.
+    let recolored = |line, cycle| {
+        let mut c64 = c64();
+        place(&mut c64, 0, 100, 100);
+        c64.bus_write(ON, 1);
+        frames(&mut c64, 2);
+        run_to(&mut c64, line, cycle);
+        c64.bus_write(0xD027, 5);
+        c64.run_frame(|_| false);
+        let shown = c64.vic.last_sprites_shown[0];
+        assert_eq!(shown.colors[0], color(&c64, 101, 100), "{line}, {cycle}");
+        (shown.colors[0], shown.changed)
+    };
+    assert_eq!(recolored(101, 20), (5, false));
+    assert_eq!(recolored(101, 40), (1, true));
+    assert_eq!(recolored(120, 40), (1, true));
+    // Only the next one would look different.
+    assert_eq!(recolored(121, 40), (1, false));
+}
+
+#[test]
+fn what_is_left_of_the_last_picture_is_listed_until_the_beam_is_past_it() {
+    let mut before = c64();
+    place(&mut before, 0, 100, 100);
+    before.bus_write(ON, 1);
+    frames(&mut before, 2);
+    run_to(&mut before, 50, 1);
+    let there = |c64: &C64| places(&c64.vic.sprites_in_picture().copied().collect::<Vec<_>>());
+
+    // Switched off, its old rows go one by one. The last is on line 121.
+    let mut c64 = before.clone();
+    c64.bus_write(ON, 0);
+    for line in [100, 101, 110, 120] {
+        run_to(&mut c64, line, 60);
+        assert_eq!(color(&c64, 110, 120), 1);
+        assert_eq!(there(&c64), [(0, 100, 100)], "line {line}");
+    }
+    run_to(&mut c64, 121, 60);
+    assert_eq!(there(&c64), []);
+
+    // Moved away, some of both is there. Moved a little, it is one and the same.
+    for (x, expected) in [
+        (200, vec![(0, 200, 100), (0, 100, 100)]),
+        (110, vec![(0, 110, 100)]),
+    ] {
+        let mut c64 = before.clone();
+        place(&mut c64, 0, x, 100);
+        run_to(&mut c64, 110, 60);
+        assert_eq!(there(&c64), expected);
+        run_to(&mut c64, 121, 60);
+        assert_eq!(there(&c64), expected[..1]);
+    }
+}
+
+#[test]
+fn a_bitmaps_colors_are_told_from_characters_as_they_are_read() {
+    let mut c64 = c64();
+    c64.ram[0x0400 + 82] = 0x5A;
+    frames(&mut c64, 2);
+    run_to(&mut c64, 67, 10);
+    c64.bus_write(CONTROL_1, 0x3B);
+    run_to(&mut c64, 67, 40);
+    c64.bus_write(CONTROL_1, 0x1B);
+    run_to(&mut c64, 67, 63);
+    let colors = read(Purpose::BitmapColors, 0x0400 + 82, 0x5A);
+    assert_eq!(at(&c64, 17).second, Some(colors));
+    assert_eq!(at(&c64, 50).second.unwrap().purpose, Purpose::Character);
+}
+
+#[test]
 fn sprites_out_of_sight_say_so() {
     let mut c64 = c64();
     place(&mut c64, 0, 400, 100); // Beyond the right edge

@@ -54,24 +54,22 @@ export function describeCycle(c64: C64, cycle: number): CycleInWords {
   const { vic } = c64;
   const it = vic.line_cycles[cycle - 1];
   return {
-    first: describeRead(vic, it.first),
+    first: describeRead(it.first),
     second: describeSecond(vic, cycle),
     processor: describeProcessor(c64, vic, cycle),
   };
 }
 
-function describeRead({ registers }: VicState, { purpose, sprite, address, from_character_rom }: VideoRead): string {
+function describeRead({ purpose, sprite, address, from_character_rom }: VideoRead): string {
+  const color = `from ${hex4(0xd800 | (address & 0x03ff))}`;
   const from = `from ${hex4(address)}${from_character_rom ? " in the ROM of character shapes" : ""}`;
   switch (purpose) {
     case "Nothing": return `Has nothing to read, but can't skip its turn, so it reads ${hex4(address)} (an “idle” read).`;
     case "Refresh": return `Reads ${hex4(address)} so that memory doesn't forget what is there (“refresh”).`;
     case "Dots": return `Reads 8 dots of the picture, ${from}.`;
-    case "Character": {
-      const color = `its color from ${hex4(0xd800 | (address & 0x03ff))}`;
-      return registers[0x11] & 0x20
-        ? `Reads two colors for the bitmap, ${from}, and a third, ${color}.`
-        : `Reads the next character of the new row, ${from}, and ${color}.`;
-    }
+    case "Character": return `Reads the next character of the new row, ${from}, and its color ${color}.`;
+    case "BitmapColors":
+      return `Reads two colors for the bitmap, ${from}, and a third, ${color}, that only one in multicolor uses.`;
     case "SpritePointer":
       return `Reads where sprite ${sprite}'s shape is, ${from} (its “pointer”).`;
     case "SpriteShape": return `Reads 8 dots of sprite ${sprite}, ${from}.`;
@@ -80,7 +78,7 @@ function describeRead({ registers }: VicState, { purpose, sprite, address, from_
 
 function describeSecond(vic: VicState, cycle: number): string {
   const { first, second, asked_to_wait: asked, waited } = vic.line_cycles[cycle - 1];
-  if (second) return describeRead(vic, second);
+  if (second) return describeRead(second);
   // The chip looks up all eight sprites, and only then reads the shapes of those it needs.
   if (first.purpose === "SpritePointer" && waited === asked && awaited(vic, cycle) !== first.sprite) {
     const isFor = waited ? "Not used, though the processor has to wait" : "Is the processor's";
@@ -90,7 +88,7 @@ function describeSecond(vic: VicState, cycle: number): string {
 }
 
 function describeProcessor(c64: C64, vic: VicState, cycle: number): string {
-  const { asked_to_wait: asked, waited } = vic.line_cycles[cycle - 1];
+  const { asked_to_wait: asked, waited, second } = vic.line_cycles[cycle - 1];
   if (!waited) {
     const did = processorOn(c64, vic, cycle);
     return asked ? `Has been asked to wait, but may finish writing first.${did && ` ${did}`}` : did || "Runs.";
@@ -99,13 +97,12 @@ function describeProcessor(c64: C64, vic: VicState, cycle: number): string {
   const since = waitedSince(vic, cycle);
   const start = since ? `Has waited since cycle ${since}.` : "Waits.";
   if (why === "row") {
-    return cycle < ROW.first + EARLY
-      ? `${start} The chip is about to fetch a new row. It asks three cycles early, as the processor may be in the middle of writing.`
-      : `${start} The chip fetches a new row, 40 characters and their colors, so this is a “bad line”.`;
+    return second
+      ? `${start} The chip fetches a new row, 40 characters and their colors, so this is a “bad line”.`
+      : `${start} The chip is about to fetch a new row. It asks three cycles early, as the processor may be in the middle of writing.`;
   }
   if (why === null) return start;
-  const isFetching = (cycle + CYCLES - SPRITES) % CYCLES >= EARLY + why * EACH;
-  if (isFetching) return `${start} The chip fetches sprite ${why}.`;
+  if (second?.sprite === why) return `${start} The chip fetches sprite ${why}.`;
   return `${start} The chip needs the bus for sprite ${why}. It asks three cycles early, as the processor may be in the middle of writing.`;
 }
 
@@ -170,7 +167,8 @@ export function blocksOf({ line_cycles, cycle: now }: VicState): Record<"first" 
 function sortRead({ purpose, sprite }: VideoRead): [BlockKind, string] {
   switch (purpose) {
     case "Dots": return ["dots", "dots"];
-    case "Character": return ["row", "new row"];
+    case "Character":
+    case "BitmapColors": return ["row", "new row"];
     case "Refresh": return ["refresh", "r"];
     case "Nothing": return ["nothing", ""];
     default: return ["sprite", `${sprite}`];
@@ -188,9 +186,10 @@ export interface Showing extends SpriteShown {
 /** Each time a sprite is shown in the picture as it is now. */
 export function spritesNow(c64: C64): Showing[] {
   const { sprites, sprites_shown: begun } = c64.vic;
-  return c64.spritesInPicture().map((it) => {
-    const latest = begun.findLast(({ number }) => number === it.number);
-    return { ...it, underWay: sprites[it.number].fetching && it.line === latest?.line };
+  // Those that began in this picture come first.
+  return c64.spritesInPicture().map((it, index) => {
+    const latest = begun.findLastIndex(({ number }) => number === it.number);
+    return { ...it, underWay: index === latest && sprites[it.number].fetching };
   });
 }
 
@@ -212,6 +211,12 @@ export function bestOf(vic: VicState, shown: Showing[], sprite: number): Showing
   const [all, before] = [shown, vic.last_sprites_shown].map((list) => list.filter(({ number }) => number === sprite));
   if (all.length === 0) return undefined;
   return [all[0], before[0], ...all].find((it) => it && it.lines >= linesOf(it)) ?? all[0];
+}
+
+/** What the processor has at an address in place of the RAM that the chip sees there, if anything. */
+export function hiddenBy(c64: C64, address: number): string | null {
+  const area = c64.regions().find(({ start, end }) => address >= start && address <= end);
+  return address >= 0xa000 && area && area.name !== "RAM" ? area.name : null;
 }
 
 /** Whether the chip sees the ROM of character shapes at an address, and not RAM. */

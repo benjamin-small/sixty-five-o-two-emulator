@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from "vitest";
 import { Machine } from "../src/lib/machine.svelte";
 import { describeChips } from "../src/lib/chips";
 import { describeWait } from "../src/lib/computers";
-import { awaited, bestOf, blocksOf, describeCycle, describeShowing, outlines, paintSprite, spritesNow, summarize } from "../src/lib/video";
+import { awaited, bestOf, blocksOf, describeCycle, describeShowing, hiddenBy, outlines, paintSprite, spritesNow, summarize } from "../src/lib/video";
 import { spritesOn, stopAt } from "./sprites";
 
 let machine: Machine;
@@ -45,6 +45,31 @@ test("says why the chip asks early, and what a bad line is", () => {
   expect(describeCycle(machine.c64, 11).first).toMatch(/^Reads 3F[0-9A-F]{2} so that memory doesn't forget/);
   expect(describeCycle(machine.c64, 11).second).toBe("Is the processor's.");
   expect(describeCycle(machine.c64, 11).processor).toMatch(/^(Reads|Writes) /);
+});
+
+test("a row that a program asks for late isn't fetched until the chip has the bus", () => {
+  // Line 102 isn't a bad line, until the program says so.
+  stopAt(machine, 102, 29);
+  machine.c64.busWrite(0xd011, 0x18 | (102 & 7));
+  stopAt(machine, 102, 50);
+  const processor = (cycle: number) => describeCycle(machine.c64, cycle).processor;
+  const { line_cycles } = machine.c64.vic;
+  expect(line_cycles.findIndex(({ second }) => second !== null)).toBe(32);
+  for (const cycle of [30, 31, 32]) if (line_cycles[cycle - 1].waited) expect(processor(cycle)).toMatch(/is about to fetch a new row/);
+  expect(line_cycles[31].waited).toBe(true);
+  expect(processor(33)).toMatch(/The chip fetches a new row/);
+});
+
+test("a read is described as what it was for then, whatever the chip shows now", () => {
+  const { c64 } = machine;
+  c64.busWrite(0xd011, 0x3b);
+  stopAt(machine, 107, 63);
+  c64.busWrite(0xd011, 0x1b);
+  // Only some bitmaps use the color memory, and which isn't settled yet when it is read.
+  expect(describeCycle(c64, 40).second).toMatch(/^Reads two colors for the bitmap, from 05[0-9A-F]{2}, and a third, from D9[0-9A-F]{2}, that only one in multicolor uses\.$/);
+  stopAt(machine, 115, 63);
+  c64.busWrite(0xd011, 0x3b);
+  expect(describeCycle(c64, 40).second).toMatch(/^Reads the next character of the new row/);
 });
 
 test("counts how long the processor has waited only within one line", () => {
@@ -104,6 +129,23 @@ test("names a sprite's colors, order and touches", () => {
     Order: "Behind the picture",
     Size: "24 by 21 dots",
   });
+});
+
+test("knows when Memory has something else than what the chip sees", () => {
+  const { c64 } = machine;
+  expect([0x07f8, 0x0340, 0xc000].map((address) => hiddenBy(c64, address))).toEqual([null, null, null]);
+  expect(hiddenBy(c64, 0xe000)).toMatch(/KERNAL/i);
+  expect(hiddenBy(c64, 0xd800)).not.toBeNull();
+  // The program takes the ROMs and the chips out of the way.
+  c64.busWrite(1, 0x30);
+  expect([0xa000, 0xd800, 0xe000].map((address) => hiddenBy(c64, address))).toEqual([null, null, null]);
+});
+
+test("a switch changes one sprite, whatever the program has done to the others since", () => {
+  const { c64 } = machine;
+  c64.busWrite(0xd015, 0b11);
+  machine.setVideoRegister(0xd015 & 0x3f, 0, 0b01);
+  expect(c64.vic.registers[0x15]).toBe(0b10);
 });
 
 test("counts what is on and what is seen", () => {

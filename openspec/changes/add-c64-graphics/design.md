@@ -108,6 +108,8 @@ Three more things turned out to matter, and are in the state as well:
   the program changed it partway down. The last whole picture's list is kept too. Without
   this, a reused sprite only shows where it was last. `vic.sprites_in_picture()` puts the two
   lists together for the picture as it is, with the beam partway down.
+  How a sprite looks is taken from when the beam first gets to it. One that has moved can
+  have some rows from each picture, and is then listed at both places.
 
 The prototype's record cost nothing that could be measured. The finished one says more and
 takes 1 to 4% longer without sprites, and 9% with eight on almost every line. That leaves it
@@ -153,6 +155,9 @@ again. A sprite the beam is partway down counts as being in sight, and is outlin
 At full speed Line only shows where the machine happened to be, four times a second. It
 says to pause. Nothing can wait for a line yet, so the guide slows the machine down and
 pauses when the beam gets there.
+
+The chip can use RAM where the processor sees a ROM or other chips. Memory shows what the
+processor sees, so the panel then says where a shape is without a link to it.
 
 Scripts get the same from `spritesInPicture()` in JavaScript, `line` and `sprites` in both
 consoles, and `video_chip` in `trace --cycles --json`.
