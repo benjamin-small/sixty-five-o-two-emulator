@@ -25,7 +25,7 @@ OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@2.4.2 validate --all --strict
 If you changed `crates/cpu`, `crates/c64` or `crates/nes`, also run the full suites:
 
 ```sh
-./scripts/fetch-test-suites.sh   # about 1 GB, once
+./scripts/fetch-test-suites.sh   # about 2 GB, once
 cargo test --release -p emu6502-cpu --test full_suites -- --ignored
 cargo test --release -p emu6502-c64 --test lorenz -- --ignored
 cargo test --release -p emu6502-c64 --test vice -- --ignored

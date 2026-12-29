@@ -71,7 +71,7 @@ cargo llvm-cov --workspace --summary-only
 - **Koi Pond**, the same way. No sprite may change while the beam is on it, nothing in the
   sky may ever flicker, and the reflection may only be shifted between lines. Koi must move a
   pixel at a time unless they are startled, and only the one that was touched may be. The
-  busiest turn may take 5,500 cycles, and takes about 4,700. A minute of it left alone
+  busiest turn may take 5,500 cycles, and takes up to 5,318. A minute of it left alone
   must end on VICE's picture. When it was made, so did 12 other moments, from the
   second turn to the 14,000th. Whether it is nice to look at needs a person.
 - **Deep Roots' and Night Train's rules**, by playing them with a controller. In
@@ -129,7 +129,9 @@ tools in [`web/ui`](../web/ui/README.md):
   outside, so in the others the test keeps the page busy for longer. A recorder in front of
   the speakers hears what each browser is really given. The console, and the part that plays
   sound, are checked for being downloaded only when asked for, too. CI skips the slowing down, as its
-  computers are slow enough. It also skips listening in Firefox, which plays nothing without a sound card.
+  computers are slow enough. It also skips listening in Firefox, which plays nothing without a sound card, and the
+  speed of the Sprites and Line panels in WebKit. Without a graphics card, that can't always keep up
+  even with both closed. So run those on a computer of your own if you change them.
 
 How it sounds, a real phone, and whether the page is pleasant to use, need a person.
 
@@ -147,7 +149,7 @@ a checksum to make a test pass.
 ## The full suites
 
 These run in CI on every pull request. To run them yourself, download about
-1 GB of test data once:
+2 GB of test data once:
 
 ```sh
 ./scripts/fetch-test-suites.sh
