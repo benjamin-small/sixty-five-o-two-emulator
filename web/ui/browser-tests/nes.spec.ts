@@ -133,12 +133,13 @@ test("the Tiles panel draws the shapes in view, and others when they change", as
     return new Set(new Uint32Array(data.buffer)).size;
   })).toBeGreaterThan(5);
   const before = await pixels();
-  // Put the last banks where the first are, as a game would.
+  // Put the last banks where the first are, as a game would. Step only a cycle,
+  // because the game puts its own back near the end of each picture.
   await page.evaluate(() => {
     window.nes.busWrite(0x8000, 0);
     window.nes.busWrite(0x8001, 12);
   });
-  await page.getByRole("button", { name: "Frame", exact: true }).click();
+  await page.getByRole("button", { name: "Cycle", exact: true }).click();
   await expect.poll(pixels).not.toBe(before);
 });
 
