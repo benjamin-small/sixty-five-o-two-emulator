@@ -87,8 +87,8 @@ test("the Cartridge panel shows a bank being switched, and by what", async ({ pa
   await expect(latest).toContainText("by choose_bank");
 
   await latest.getByRole("button").click();
-  // The last of the five writes that MMC1 takes.
-  await expect(page.getByRole("region", { name: "Code" })).toContainText("C11D 8D 00 E0 STA $E000");
+  // The last of the five writes that MMC1 takes, and the end of the routine. Where that is changes with the game.
+  await expect(page.getByRole("region", { name: "Code" })).toContainText(/8D 00 E0 STA \$E000\s+[0-9A-F]{4} 60 RTS/);
 });
 
 test("nothing moves when a click takes the keys away from the screen", async ({ page }) => {
