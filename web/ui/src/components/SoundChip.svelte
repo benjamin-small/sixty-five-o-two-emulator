@@ -146,7 +146,13 @@
 
   .note {
     grid-area: note;
+    /* If it doesn't all fit, the volume at its end goes, and the row stays as high. The wave shows that too. */
+    height: 1lh;
+    overflow: hidden;
     font-variant-numeric: tabular-nums;
+  }
+
+  .note > * {
     white-space: nowrap;
   }
 
@@ -292,6 +298,13 @@
 
     :global(.wide) .brief :is(.words, .pitch, .volume-text) {
       display: none;
+    }
+  }
+
+  /* Always two lines, so that the buttons further down don't move away from a finger. */
+  @container (max-width: 32.99rem) {
+    :global(main:not(.wide)) .words {
+      min-height: 2.7em;
     }
   }
 
