@@ -102,9 +102,10 @@ impl Sprite {
     }
 
     /// Whether the chip has anything to do for the sprite on this line, besides
-    /// going through the motions of fetching it.
+    /// going through the motions of fetching it. One that is held up still has
+    /// to be let go.
     fn in_use(&self) -> bool {
-        self.fetching || self.showing || self.drawing
+        self.fetching || self.showing || self.drawing || self.held
     }
 
     /// Get ready to draw the row that was fetched last.
@@ -192,7 +193,11 @@ impl Vic {
     pub(crate) fn count_sprite_rows(&mut self) {
         match self.cycle {
             16 => {
-                for sprite in &mut self.sprites {
+                let tall = self.registers[Self::TALL];
+                for (number, sprite) in self.sprites.iter_mut().enumerate() {
+                    // `choose_tall` has seen to this, unless the register was
+                    // changed by hand.
+                    sprite.next_row |= tall >> number & 1 == 0;
                     if sprite.next_row {
                         sprite.row_start = sprite.position;
                     }

@@ -258,13 +258,14 @@ impl Machine for C64 {
         // To the processor, the rest of the machine is its bus. Take it out
         // for a moment so that both can be changed.
         let mut cpu = core::mem::take(&mut self.cpu);
-        let cycle = if self.vic.has_bus() {
+        let cut_off = self.vic.has_bus();
+        let cycle = if cut_off {
             cpu.tick(&mut CutOff(self))
         } else {
             cpu.tick(self)
         };
         self.cpu = cpu;
-        let own_register = cycle.address & 0x0C00 == 0 && self.is_chip(cycle.address);
+        let own_register = !cut_off && cycle.address & 0x0C00 == 0 && self.is_chip(cycle.address);
         self.vic.overhear(cycle.value, own_register);
         self.vic.note_wait(cycle.stalled);
         self.activity.record(cycle);
