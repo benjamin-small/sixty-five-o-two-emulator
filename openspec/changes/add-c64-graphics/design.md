@@ -99,12 +99,21 @@ Three more things turned out to matter, and are in the state as well:
 
 ### Two records for people to look at
 
-- **`vic.line_cycles`:** what the chip read in each half of all 63 cycles, from where, and
-  whether it asked the processor to wait. Like the picture, it is part this line and part
-  the one before. Keeping it cost nothing that could be measured.
-- **`vic.sprites_shown`:** each time a sprite started in this picture, with its place and
-  shape. The last whole picture's list is kept too. Without this, a reused sprite only
-  shows where it was last.
+- **`vic.line_cycles`:** what the chip read in each half of all 63 cycles, from where,
+  whether it asked the processor to wait, and whether the processor did. It may finish
+  writing first, so those two differ. Like the picture, it is part this line and part the
+  one before.
+- **`vic.sprites_shown`:** each time a sprite started in this picture, with its place, its
+  shape as it was fetched, what it touched, whether any of it was in sight, and whether
+  the program changed it partway down. The last whole picture's list is kept too. Without
+  this, a reused sprite only shows where it was last. `vic.sprites_in_picture()` puts the two
+  lists together for the picture as it is, with the beam partway down.
+  How a sprite looks is taken from when the beam first gets to it. One that has moved can
+  have some rows from each picture, and is then listed at both places.
+
+The prototype's record cost nothing that could be measured. The finished one says more and
+takes 1 to 4% longer without sprites, and 9% with eight on almost every line. That leaves it
+at 8 times real speed. Nearly all of it is there whether or not anyone looks.
 
 ### What the page shows
 
@@ -138,6 +147,20 @@ in Memory. Shapes are drawn in their own colors.
 
 Colors and labels both tell the kinds apart. **Chips** says in words where a bitmap's dots
 and colors come from, and **Bus** says what the processor is waiting for.
+
+A place, a color and the five switches can be changed there, which pauses, as in the other
+panels. A change shows when the picture is next drawn, and the program may set its own
+again. A sprite the beam is partway down counts as being in sight, and is outlined whole.
+
+At full speed Line only shows where the machine happened to be, four times a second. It
+says to pause. Nothing can wait for a line yet, so the guide slows the machine down and
+pauses when the beam gets there.
+
+The chip can use RAM where the processor sees a ROM or other chips. Memory shows what the
+processor sees, so the panel then says where a shape is without a link to it.
+
+Scripts get the same from `spritesInPicture()` in JavaScript, `line` and `sprites` in both
+consoles, and `video_chip` in `trace --cycles --json`.
 
 Left out to keep this small: editing shapes, and a C64 version of the NES's Tiles panel.
 
@@ -185,7 +208,7 @@ open on Turnip Patrol.
 
 - **Speed.** Looking at every sprite for every pixel was too slow. Handling one sprite at
   a time, and skipping those that can't show, was enough. The worst case joins the page's
-  speed tests. As built, it runs at 8.5 times real speed, and 18 times without sprites.
+  speed tests. As built, it runs at 8 times real speed, and 16 times without sprites.
 - **No commercial game was tried,** as we don't download them. That the tests stand in for
   real games is an assumption. A person should try their own.
 - **VICE could be wrong.** Some of its programs say which real C64s they were checked on.

@@ -156,7 +156,11 @@ pub fn trace(
         if by_cycle {
             let cycle = machine.tick();
             if json {
-                writeln!(out, "{}", format::cycle_json(&cycle))?;
+                let mut entry = format::cycle_json(&cycle);
+                if let Some(video) = machine.last_cycle() {
+                    entry["video_chip"] = video;
+                }
+                writeln!(out, "{entry}")?;
             } else {
                 writeln!(out, "{}", format::cycle(&cycle))?;
             }

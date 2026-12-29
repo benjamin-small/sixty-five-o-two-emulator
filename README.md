@@ -137,6 +137,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 ## More
 
 - [Finding a bug on the page](docs/debugging.md)
+- [Watching a sprite take its time](docs/sprites.md)
 - [The hardware inside a cartridge](docs/cartridges.md)
 - [Writing programs in BASIC](docs/basic.md)
 - [Command line tool](docs/cli.md)

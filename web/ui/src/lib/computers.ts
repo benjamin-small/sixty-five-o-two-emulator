@@ -1,4 +1,5 @@
 import { type BusCycle, C64, Nes, type Program } from "emu6502-wasm";
+import { awaited, CYCLES } from "./video";
 
 /** What the page can run. They share every method the panels use. */
 export type Computer = C64 | Nes;
@@ -35,7 +36,14 @@ export function cyclesLeft(computer: Computer): number {
 }
 
 /** What a cycle in which the processor was held up was for. */
-export function describeWait(computer: Computer, { other }: BusCycle): string {
-  if (computer instanceof C64) return "waiting for the video chip";
+export function describeWait(computer: Computer, { cycle, other }: BusCycle): string {
+  if (computer instanceof C64) {
+    const { vic, cpu } = computer;
+    const ago = cpu.cycles - 1 - cycle;
+    // What the chip did longer ago than one line isn't kept.
+    const why = ago < CYCLES ? awaited(vic, ((vic.cycle - 1 - ago + CYCLES) % CYCLES) + 1) : null;
+    if (why === null) return "waiting for the video chip";
+    return why === "row" ? "waiting while a new row is fetched" : `waiting for sprite ${why}`;
+  }
   return other ? "copying, while the processor waits" : "waiting for a copy to start";
 }

@@ -2,16 +2,27 @@
   import { describe } from "../lib/computers";
   import type { Mode } from "../lib/input";
   import type { Machine } from "../lib/machine.svelte";
+  import type { Page } from "../lib/page.svelte";
+  import { outlines, spritesOnScreen, type Outline } from "../lib/video";
   import TouchControls from "./TouchControls.svelte";
   import TouchTyping from "./TouchTyping.svelte";
 
-  let { machine, fit = false }: { machine: Machine; /** Fill the space given, instead of the window. */ fit?: boolean } = $props();
+  interface Props {
+    machine: Machine;
+    page: Page;
+    /** Fill the space given, instead of the window. */
+    fit?: boolean;
+  }
+
+  let { machine, page, fit = false }: Props = $props();
 
   let frame: HTMLDivElement;
   let canvas: HTMLCanvasElement;
   let beam: HTMLDivElement;
   let typing: TouchTyping | undefined = $state();
   let focused = $state(false);
+  /** Where the chosen sprite is. */
+  let boxes: Outline[] = $state.raw([]);
 
   const width = $derived(machine.computer.width);
   const height = $derived(machine.computer.height);
@@ -35,6 +46,10 @@
         beam.style.left = `${(at.x / width) * 100}%`;
         beam.style.top = `${(at.y / height) * 100}%`;
       }
+
+      const sprite = machine.is("c64") ? page.sprite : null;
+      if (sprite !== null) boxes = outlines(spritesOnScreen(machine), sprite);
+      else if (boxes.length > 0) boxes = [];
     });
   });
 
@@ -83,6 +98,15 @@
     }}
   >
     <canvas bind:this={canvas} {width} {height}></canvas>
+    {#each boxes as { left, top, seen, ...size }, time (time)}
+      <div
+        class={["outline", { hidden: !seen }]}
+        style:left="{(left / width) * 100}%"
+        style:top="{(top / height) * 100}%"
+        style:width="{(size.width / width) * 100}%"
+        style:height="{(size.height / height) * 100}%"
+      ></div>
+    {/each}
     <div class="beam" bind:this={beam} hidden style:width="{(8 / width) * 100}%" style:height="{100 / height}%"></div>
   </div>
   </div>
@@ -192,6 +216,22 @@
       0 0 0 1px #000,
       0 0 0 3px #fff,
       0 0 12px 4px rgb(255 255 255 / 0.6);
+  }
+
+  /* Around the chosen sprite: white between black, so that it shows on any color. */
+  .outline {
+    position: absolute;
+    outline: 2px solid #fff;
+    outline-offset: 1px;
+    box-shadow:
+      0 0 0 1px #000,
+      0 0 0 4px #000;
+    pointer-events: none;
+  }
+
+  /* It is under the border or another sprite, or has nothing in it. */
+  .outline.hidden {
+    outline-style: dashed;
   }
 
   .below {

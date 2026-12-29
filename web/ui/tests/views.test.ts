@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { stacked, TABS, VIEWS } from "../src/lib/views";
+import { stacked, TABS, viewOn, VIEWS } from "../src/lib/views";
 
 const panels = (id: keyof typeof VIEWS) =>
   [...VIEWS[id].columns, { cards: VIEWS[id].bar }].flatMap(({ cards }) => cards.flatMap((card) => card.panels));
@@ -13,7 +13,7 @@ test("every view has the screen and the controls, and no panel twice", () => {
 });
 
 test("Inside shows everything there is to see", () => {
-  for (const panel of ["processor", "code", "trail", "breakpoints", "variables", "routines", "map", "bytes", "bus", "stack", "chips"]) {
+  for (const panel of ["processor", "code", "trail", "breakpoints", "variables", "routines", "map", "bytes", "bus", "stack", "chips", "sprites", "line"]) {
     expect(panels("inside")).toContain(panel);
   }
 });
@@ -41,4 +41,16 @@ test("stacked on a phone, the screen comes first and its controls next", () => {
 test("every panel in a tab has a name for it", () => {
   const cards = Object.values(VIEWS).flatMap(({ columns }) => columns.flatMap(({ cards }) => cards));
   for (const name of cards.filter(({ tabs }) => tabs).flatMap(({ panels }) => panels)) expect(TABS[name], name).toBeTruthy();
+});
+
+test("only a C64 has the panels about its video chip, and Memory still opens first", () => {
+  const tabs = (id: "split" | "inside", computer: "c64" | "nes") =>
+    viewOn(id, computer).columns.flatMap(({ cards }) => cards).find((card) => card.tabs && card.panels.includes("bytes"))!;
+  expect(tabs("split", "c64").panels).toEqual(["bytes", "map", "sprites"]);
+  expect(tabs("inside", "c64").panels).toEqual(["bytes", "map", "sprites", "line", "bus", "stack", "chips", "routines"]);
+  expect(tabs("split", "c64").grow).toBe(VIEWS.split.columns[0].cards[1].grow);
+  // The NES's own go first, as before.
+  expect(tabs("split", "nes").panels).toEqual(["cartridge", "tiles", "bytes", "map"]);
+  expect(tabs("inside", "nes").panels).toEqual(["cartridge", "tiles", "bytes", "map", "bus", "stack", "chips", "routines"]);
+  expect([tabs("split", "nes").grow, tabs("inside", "nes").grow]).toEqual([5, 6]);
 });

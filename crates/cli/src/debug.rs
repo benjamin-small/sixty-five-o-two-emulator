@@ -4,14 +4,14 @@ use std::io::{self, BufRead, Write};
 
 use emu6502_machine::cpu::{disassemble, Instruction};
 use emu6502_machine::{
-    Breakpoint, CallKind, Cause, Condition, Goal, History, Machine, Pause, Touch, When,
-    LONGEST_STEP,
+    Breakpoint, CallKind, Cause, Condition, Goal, History, Pause, Touch, When, LONGEST_STEP,
 };
 
 use crate::cartridge::Banks;
 use crate::format;
 use crate::program::{parse_address, Target};
 use crate::run::is_endless_loop;
+use crate::video::Video;
 
 const HELP: &str = "\
 Moving:
@@ -31,6 +31,8 @@ Looking:
   stack                 what is on the stack
   calls                 the calls that led here, latest first
   banks                 what a cartridge shows, and its latest switches
+  line                  what the C64's video chip does on each cycle of a line
+  sprites               each sprite in the C64's picture, and where
 Changing:
   set <name> <value>    a x y sp pc, or n v d i z c irq nmi rdy as 0 or 1
   poke <address> <byte> [byte...]
@@ -50,6 +52,8 @@ For one bank of a cartridge, write its number first: 3:8123.
 
 Numbers are hexadecimal, except counts. Enter repeats the last command.";
 
+const NOT_A_C64: &str = "This is about the C64's video chip. Add --machine c64.";
+
 /// The most cycles `continue` runs before handing back the prompt.
 const CONTINUE_LIMIT: u64 = 100_000_000;
 
@@ -62,7 +66,7 @@ pub struct Debugger<M> {
 /// What a command prints, or what was wrong with it.
 type Reply = Result<String, String>;
 
-impl<M: Machine + Clone + Banks> Debugger<M> {
+impl<M: Video + Clone + Banks> Debugger<M> {
     /// Keeps up to `copies` moments to go back to.
     pub fn new(target: Target<M>, copies: usize) -> Self {
         let mut history = History::default();
@@ -219,6 +223,9 @@ impl<M: Machine + Clone + Banks> Debugger<M> {
                 let banks = self.target.machine.banks();
                 banks.ok_or("This machine has no banks to switch.".into())
             }
+
+            ("line", _) => self.target.machine.line().ok_or(NOT_A_C64.into()),
+            ("sprites", _) => self.target.machine.sprites().ok_or(NOT_A_C64.into()),
 
             ("set", [name, value]) => {
                 self.set(&name.to_lowercase(), value)?;

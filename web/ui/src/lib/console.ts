@@ -1,5 +1,5 @@
 import type { CommandCtx, CommandSpec, PosArg, Value } from "@benjamin-small/browser-terminal";
-import type { BankWindow, Breakpoint, BusCycle, ChipName, FlagsState, Line, Nes } from "emu6502-wasm";
+import type { BankWindow, Breakpoint, BusCycle, C64, ChipName, FlagsState, Line, Nes } from "emu6502-wasm";
 import {
   describeCondition, describeGoal, describePlace, describeRange, promise, readCondition, readRange, WHENS, type When,
 } from "./breakpoints";
@@ -9,6 +9,7 @@ import { hex2, hex4, parseHex } from "./hex";
 import { named } from "./listing";
 import type { Machine, RegisterName } from "./machine.svelte";
 import { stackEntries } from "./stack";
+import { blocksOf, CYCLES, describeShowing, spritesNow, type Block } from "./video";
 
 /** One of the console's commands. */
 export interface Command extends CommandSpec {
@@ -266,6 +267,47 @@ export function commands(machine: Machine): Command[] {
       },
     },
 
+    // The C64's video chip
+    {
+      name: "line", summary: "C64 only: what the video chip did on each cycle of a line, and when the processor waited",
+      run(_, { say }) {
+        const { vic } = videoOf(machine);
+        const after = vic.cycle < CYCLES ? ` Cycles after ${vic.cycle} are from the line before.` : "";
+        say(`Line ${vic.line}, cycle ${vic.cycle} of ${CYCLES}.${after}`);
+        const { first, second, processor } = blocksOf(vic);
+        const starts = new Set([...first, ...second, ...processor].map(({ from }) => from));
+        const from = [...starts].sort((a, b) => a - b);
+        const at = (blocks: Block[], cycle: number) => {
+          const { kind, label } = blocks.findLast((block) => block.from <= cycle)!;
+          return kind === "sprite" ? `sprite ${label}` : kind === "refresh" ? "refresh" : label;
+        };
+        return from.map((cycle, index) => {
+          const last = (from[index + 1] ?? CYCLES + 1) - 1;
+          return {
+            cycles: last > cycle ? `${cycle}-${last}` : `${cycle}`,
+            first_half: at(first, cycle), second_half: at(second, cycle), processor: at(processor, cycle),
+          };
+        });
+      },
+    },
+    {
+      name: "sprites", summary: "C64 only: each time a sprite is shown in the picture, and where",
+      run(_, { say }) {
+        const c64 = videoOf(machine);
+        const shown = spritesNow(c64);
+        if (shown.length === 0) say("There are no sprites in the picture.");
+        return shown.map((it) => {
+          const { colors, size, touched } = Object.fromEntries(
+            describeShowing(it).map(({ name, text }) => [name.toLowerCase(), text]),
+          );
+          return {
+            sprite: it.number, x: it.x, y: it.line & 0xff, size: size.replace(" dots", ""), colors,
+            order: it.behind ? "behind" : "in front", touched: touched.toLowerCase(), shape: hex4(it.address),
+          };
+        });
+      },
+    },
+
     // Changing
     {
       name: "set", summary: "Change a register: a x y sp pc, or n v d i z c irq nmi rdy as 0 or 1",
@@ -456,6 +498,11 @@ const CHIPS: Record<ChipName, string> = {
 function cartridgeOf({ nes }: Machine): Nes {
   if (!nes) throw new Error("A C64 is running. This is about the cartridge in an NES.");
   return nes;
+}
+
+function videoOf(machine: Machine): C64 {
+  if (!machine.is("c64")) throw new Error("An NES is running. This is about the C64's video chip.");
+  return machine.c64;
 }
 
 function readByte(text: string): number {

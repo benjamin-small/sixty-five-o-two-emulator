@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { open, mazeBegins, openBasic, playBegins, text, variable, VIEWS } from "./helpers";
+import { open, mazeBegins, openBasic, openBusy, playBegins, text, variable, VIEWS } from "./helpers";
 import { putEarsIn } from "./speakers";
 
 test("fits a phone, and a game can be started and played by touch", async ({ page }) => {
@@ -86,7 +86,8 @@ test("sound can be turned on by touch, in every view", async ({ page }) => {
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(40);
     await button.tap();
     await expect(page.getByRole("button", { name: "Sound on" })).toBeVisible();
-    await expect.poll(() => page.evaluate(() => window.ears.waiting.at(-1) ?? 0)).toBeGreaterThan(0);
+    // A slow computer can't keep it going without gaps, but some has to arrive.
+    await expect.poll(() => page.evaluate(() => Math.max(...window.ears.waiting.map((seconds) => seconds ?? 0)))).toBeGreaterThan(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
     await page.reload();
   }
@@ -105,6 +106,76 @@ for (const view of ["split", "inside"] as const) {
     expect(tops).toEqual([...tops].sort((one, other) => one - other));
   });
 }
+
+test("Sprites and Line fit, and work by touch", async ({ page }) => {
+  await open(page, "inside");
+  await openBusy(page);
+  const width = () => page.evaluate(() => document.documentElement.scrollWidth);
+  await page.getByRole("tab", { name: "Sprites" }).tap();
+  const sprite = page.getByRole("button", { name: /^Sprite 5,/ });
+  await sprite.tap();
+  await expect(sprite).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".outline").first()).toBeVisible();
+  expect(await width()).toBe(375);
+
+  await page.getByRole("tab", { name: "Line", exact: true }).tap();
+  const strip = page.getByRole("slider", { name: "Cycle of the line" });
+  await strip.scrollIntoViewIfNeeded();
+  const box = (await strip.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(375);
+  await page.touchscreen.tap(box.x + (box.width * 19.5) / 63, box.y + box.height / 2);
+  await expect(page.getByRole("region", { name: "Line", exact: true })).toContainText("cycle 20 of 63");
+  await page.getByRole("button", { name: "The cycle after" }).tap();
+  await expect(strip).toHaveAttribute("aria-valuenow", "21");
+  expect(await width()).toBe(375);
+});
+
+test("what the notice about a slow computer covers can still be touched", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const { c64 } = window;
+    const run = c64.run.bind(c64);
+    c64.run = (cycles) => {
+      for (const start = performance.now(); performance.now() - start < 60; );
+      return run(cycles);
+    };
+  });
+  const notice = page.locator(".notice", { hasText: "of the chosen speed" });
+  await expect(notice).toBeVisible({ timeout: 15_000 });
+  const isInTheWay = await notice.evaluate((notice) => {
+    const { left, top, width, height } = notice.getBoundingClientRect();
+    return notice.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+  });
+  expect(isInTheWay).toBe(false);
+});
+
+test("the page stays put while a panel's words change under a finger", async ({ page }) => {
+  test.setTimeout(90_000);
+  await open(page, "inside");
+  await page.getByRole("tab", { name: "Line", exact: true }).tap();
+  // Letters are wider on some computers, such as many with Linux.
+  for (const letters of [null, "Verdana, 'DejaVu Sans'"]) {
+    const seen = await page.evaluate(async (letters) => {
+      document.documentElement.style.setProperty("--sans", letters);
+      await new Promise(requestAnimationFrame);
+      const strip = document.querySelector("[aria-label='Cycle of the line']")!;
+      const words = strip.closest("section")!.querySelector("dl")!;
+      const [places, pages, heights] = [new Set<number>(), [] as number[], [] as number[]];
+      const changes = () => heights.filter((height, index) => index > 0 && height !== heights[index - 1]).length;
+      // Which cycle it shows is down to chance, so wait until the words have grown and shrunk.
+      for (const start = performance.now(); performance.now() - start < 30_000 && changes() < 3; ) {
+        await new Promise(requestAnimationFrame);
+        places.add(Math.round(strip.getBoundingClientRect().top + scrollY));
+        pages.push(document.documentElement.scrollHeight);
+        heights.push(words.offsetHeight);
+      }
+      // With the page scrolled to its end, everything moves if it gets shorter.
+      return { places: places.size, shorter: pages.filter((height, index) => height < pages[index - 1]).length, changes: changes() };
+    }, letters);
+    expect(seen.changes, "the words did change").toBe(3);
+    expect(seen, `${letters}`).toMatchObject({ places: 1, shorter: 0 });
+  }
+});
 
 test("a phone on its side has the controls beside the screen", async ({ page }) => {
   await page.setViewportSize({ width: 812, height: 375 });

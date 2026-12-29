@@ -7,6 +7,7 @@ import { commands, complete, greeting, register } from "../src/lib/console";
 import { hex4 } from "../src/lib/hex";
 import { Machine } from "../src/lib/machine.svelte";
 import { bundled } from "./bundled";
+import { spritesOn, stopAt } from "./sprites";
 
 type Row = Record<string, string | number>;
 let machine: Machine;
@@ -41,7 +42,7 @@ test("has the commands agreed on", () => {
   expect(commands(machine).map(({ name }) => name)).toEqual([
     "step", "tick", "over", "out", "until", "back", "continue", "pause", "jump", "reset",
     "regs", "mem", "dis", "stack", "calls", "hot", "names",
-    "banks", "switches",
+    "banks", "switches", "line", "sprites",
     "set", "poke", "break", "watch", "off", "on", "delete",
   ]);
 });
@@ -300,7 +301,7 @@ test("short names do the same", () => {
   const names: string[] = [];
   register({ registerCommand: ({ name }) => names.push(name) }, machine);
   expect(names.filter((name) => name.length === 1).sort()).toEqual(["b", "c", "d", "j", "m", "o", "r", "s", "t", "u"]);
-  expect(names).toHaveLength(26 + 10);
+  expect(names).toHaveLength(28 + 10);
 });
 
 test("Tab offers what fits", () => {
@@ -338,4 +339,34 @@ test("a count ends at the first breakpoint, however much of it is left", async (
     expect(machine.c64.cpu.pc, line).toBe(0x0616);
     expect(machine.breakpoints[0].hits, line).toBe(times + 1);
   }
+});
+
+test("shows what the C64's video chip does on a line", async () => {
+  spritesOn(machine);
+  stopAt(machine, 101, 60);
+  const line = await rows("line");
+  expect(said.at(-1)).toBe("Line 101, cycle 60 of 63. Cycles after 60 are from the line before.");
+  // The chip looks up where a sprite's shape is on every other cycle.
+  expect(line.map(({ cycles }) => cycles)).toEqual([
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11-15", "16-54", "55", "56-57", "58-59", "60", "61", "62", "63",
+  ]);
+  const on = (cycles: string) => line.find((row) => row.cycles === cycles);
+  expect(on("16-54")).toEqual({ cycles: "16-54", first_half: "dots", second_half: "", processor: "runs" });
+  expect(on("58-59")).toEqual({ cycles: "58-59", first_half: "sprite 0", second_half: "sprite 0", processor: "waits" });
+});
+
+test("lists the sprites in the C64's picture", async () => {
+  spritesOn(machine);
+  expect(await rows("sprites")).toEqual([
+    { sprite: 0, x: 100, y: 100, size: "24 by 21", colors: "Yellow", order: "in front", touched: "the picture", shape: "0340" },
+  ]);
+  machine.c64.busWrite(0xd015, 0);
+  for (let frame = 0; frame < 2; frame++) machine.c64.runFrame();
+  expect(await rows("sprites")).toEqual([]);
+  expect(said.at(-1)).toBe("There are no sprites in the picture.");
+});
+
+test("the video chip's commands are for a C64", async () => {
+  machine.start(bundled("night-train"));
+  for (const command of ["line", "sprites"]) await expect(type(command)).rejects.toThrow("An NES is running. This is about the C64's video chip.");
 });

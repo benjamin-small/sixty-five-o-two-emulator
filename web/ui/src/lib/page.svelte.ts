@@ -50,6 +50,8 @@ export class Page {
   wanted: number | null = $state(null);
   /** The shapes to show, or null for those the video chip can see. */
   shapes: Piece | null = $state.raw(null);
+  /** The C64 sprite to outline on the screen, from 0 to 7, or null for none. */
+  sprite: number | null = $state(null);
   /** Addresses people added to the variables. */
   watched: number[] = $state.raw([]);
   /** The panel that is open in each card with tabs, by the first one there. */
@@ -156,6 +158,7 @@ export class Page {
       this.#back = this.#forward = [];
       this.code = START;
       this.shapes = null;
+      this.sprite = null;
       const computer = nameOf(this.#machine.computer);
       if (computer !== this.#computer) this.selected = this.top = FIRST_BYTE[computer];
       this.#computer = computer;

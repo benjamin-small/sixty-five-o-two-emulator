@@ -23,6 +23,20 @@ export default defineConfig({
       dependencies: ["chromium", "firefox", "webkit", "phone", "iphone"],
       workers: 1,
     },
+    {
+      name: "speed in firefox",
+      testMatch: /panels\.speed/,
+      use: devices["Desktop Firefox"],
+      dependencies: ["speed"],
+      workers: 1,
+    },
+    {
+      name: "speed in webkit",
+      testMatch: /panels\.speed/,
+      use: devices["Desktop Safari"],
+      dependencies: ["speed in firefox"],
+      workers: 1,
+    },
   ],
   webServer: {
     // Start Vite itself, not through pnpm, or it keeps running afterwards.

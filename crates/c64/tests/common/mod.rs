@@ -1,7 +1,9 @@
-//! What the tests that compare pictures share: reading and saving them.
+//! What the tests share: a C64 to try things on, and reading and saving pictures.
 
 // Each test program is built with its own copy, and none of them uses all of it.
 #![allow(dead_code)]
+
+pub mod stage;
 
 use std::fs::File;
 use std::io::{BufReader, BufWriter};

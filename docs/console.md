@@ -191,6 +191,8 @@ Several have a one-letter short form, shown in brackets.
 | `names [text]` | Routines and variables, or those with some text in their name |
 | `banks` | NES only: which bank of each of the cartridge's chips is where |
 | `switches` | NES only: the latest times the cartridge changed what is where, latest first |
+| `line` | C64 only: what the video chip did on each cycle of a line, and when the processor waited |
+| `sprites` | C64 only: each time a sprite is shown in the picture, and where |
 | `set <name> <value>` | Change `a`, `x`, `y`, `sp` or `pc`, or a flag: `n`, `v`, `d`, `i`, `z`, `c` |
 | `poke <address> <byte>...` | Change memory, one byte or several in a row |
 | `break` (`b`) | List what will pause it |

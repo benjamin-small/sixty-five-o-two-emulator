@@ -11,6 +11,7 @@
   import Console from "./components/Console.svelte";
   import Controls from "./components/Controls.svelte";
   import Keys from "./components/Keys.svelte";
+  import Line from "./components/Line.svelte";
   import MemoryMap from "./components/MemoryMap.svelte";
   import MemoryRibbon from "./components/MemoryRibbon.svelte";
   import Notices from "./components/Notices.svelte";
@@ -18,6 +19,7 @@
   import Processor from "./components/Processor.svelte";
   import Routines from "./components/Routines.svelte";
   import Screen from "./components/Screen.svelte";
+  import Sprites from "./components/Sprites.svelte";
   import Stack from "./components/Stack.svelte";
   import Tabs from "./components/Tabs.svelte";
   import Tiles from "./components/Tiles.svelte";
@@ -141,7 +143,7 @@
 </header>
 
 {#snippet panel(name: PanelName)}
-  {#if name === "screen"}<Screen bind:this={screen} {machine} fit={wide} />
+  {#if name === "screen"}<Screen bind:this={screen} {machine} {page} fit={wide} />
   {:else if name === "processor"}<Processor {machine} />
   {:else if name === "ribbon"}<MemoryRibbon {machine} />
   {:else if name === "controls"}<Controls {machine} routines={page.view !== "play"} onkeys={() => keys.open()} />
@@ -157,13 +159,15 @@
   {:else if name === "chips"}<Chips {machine} />
   {:else if name === "cartridge" && machine.nes}<Cartridge {machine} {page} />
   {:else if name === "tiles" && machine.nes}<Tiles {machine} {page} />
+  {:else if name === "sprites" && machine.is("c64")}<Sprites {machine} {page} />
+  {:else if name === "line" && machine.is("c64")}<Line {machine} />
   {/if}
 {/snippet}
 
 {#snippet box(card: Card)}
   <div class={["box", { deck: !card.panels.includes("screen"), grows: card.grow }]} style:--grow={card.grow}>
     {#if card.tabs}
-      <Tabs panels={card.panels} {panel} open={page.tab(card)} onopen={(name) => page.openTab(card, name)} />
+      <Tabs panels={card.panels} {panel} open={page.tab(card)} onopen={(name) => page.openTab(card, name)} running={machine.running} />
     {:else}
       {#each card.panels as name (name)}{@render panel(name)}{/each}
     {/if}

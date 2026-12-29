@@ -13,6 +13,7 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
+use crate::records::{LineCycle, Purpose, SpriteShown, VideoRead};
 use crate::sprites::Sprite;
 
 /// Clock cycles in one line.
@@ -25,7 +26,7 @@ pub const WIDTH: usize = 384;
 pub const HEIGHT: usize = 272;
 
 /// The line that is drawn at the top of the picture.
-const FIRST_VISIBLE_LINE: u16 = 16;
+pub(crate) const FIRST_VISIBLE_LINE: u16 = 16;
 /// The cycle that draws the leftmost 8 pixels of the picture.
 const FIRST_VISIBLE_CYCLE: u8 = 14;
 /// Where the chip reads when it has nothing to fetch.
@@ -70,14 +71,11 @@ pub struct VideoMemory<'a> {
 }
 
 impl VideoMemory<'_> {
-    pub(crate) fn read(&self, address: u16) -> u8 {
-        let address = address & 0x3FFF;
+    /// What is there if the character ROM hides the RAM from the chip.
+    pub(crate) fn rom_byte(&self, address: u16) -> Option<u8> {
         let has_rom = self.bank & 0x4000 == 0 && address & 0x3000 == 0x1000;
-        let rom_byte = match self.characters {
-            Some(rom) if has_rom => rom.get(address as usize & 0x0FFF).copied(),
-            _ => None,
-        };
-        rom_byte.unwrap_or_else(|| self.ram[(self.bank | address) as usize])
+        let rom = self.characters.filter(|_| has_rom)?;
+        rom.get(address as usize & 0x0FFF).copied()
     }
 }
 
@@ -189,6 +187,16 @@ pub struct Vic {
     pub last_read: u8,
     /// The picture: one color number per pixel, row by row.
     pub picture: Vec<u8>,
+    /// What the chip did on each of the 63 cycles of a line, for people to look
+    /// at. Like the picture, it is part this line and part the one before: cycles
+    /// after `cycle` haven't been reached yet.
+    pub line_cycles: [LineCycle; CYCLES_PER_LINE as usize],
+    /// Each time a sprite has started so far in this frame, in order. This is for
+    /// people to look at too. A program can use a sprite again further down, so
+    /// `sprites` alone doesn't say where they all were.
+    pub sprites_shown: Vec<SpriteShown>,
+    /// The same for the last whole frame.
+    pub last_sprites_shown: Vec<SpriteShown>,
 }
 
 impl Default for Vic {
@@ -230,6 +238,9 @@ impl Default for Vic {
             refresh: 0,
             last_read: 0,
             picture: vec![0; WIDTH * HEIGHT],
+            line_cycles: [LineCycle::default(); CYCLES_PER_LINE as usize],
+            sprites_shown: Vec::new(),
+            last_sprites_shown: Vec::new(),
         }
     }
 }
@@ -352,17 +363,17 @@ impl Vic {
         }
         self.draw();
         self.last_registers = self.registers;
-        if (16..=55).contains(&self.cycle) {
+        let mut first = if (16..=55).contains(&self.cycle) {
             self.scroll_right = self.registers[Self::CONTROL_2] & 0b111;
-            self.fetch_pixels(memory);
+            self.fetch_pixels(memory)
         } else {
-            let mut address = IDLE_ADDRESS;
+            let (mut address, mut purpose) = (IDLE_ADDRESS, Purpose::Nothing);
             if (11..=15).contains(&self.cycle) {
-                address = 0x3F00 | self.refresh as u16;
+                (address, purpose) = (0x3F00 | self.refresh as u16, Purpose::Refresh);
                 self.refresh = self.refresh.wrapping_sub(1);
             }
-            self.last_read = memory.read(address);
-        }
+            memory.look(address, purpose, None)
+        };
         // Only now: when a row starts partway along a line, the chip fetches its
         // first character at once, but its first pixels a cycle later.
         self.displaying |= self.bad_line;
@@ -384,7 +395,10 @@ impl Vic {
                     self.character_line = (self.character_line + 1) & 0b111;
                 }
             }
-            CYCLES_PER_LINE if self.line == LINES - 1 => self.frame += 1,
+            CYCLES_PER_LINE if self.line == LINES - 1 => {
+                self.frame += 1;
+                self.finish_sprites_shown();
+            }
             _ => {}
         }
 
@@ -395,24 +409,43 @@ impl Vic {
         } else {
             self.bus_requested = 0;
         }
+        let mut second = None;
         if wants_row && self.cycle >= 15 {
-            self.fetch_character(memory);
+            second = self.fetch_character(memory);
         }
-        self.fetch_sprite(memory);
+        if let Some(for_sprite) = self.fetch_sprite(memory) {
+            (first, second) = for_sprite;
+        }
+        self.last_read = first.value;
+        self.note_cycle(LineCycle {
+            first,
+            second,
+            asked_to_wait: self.wants_bus(),
+            waited: false,
+        });
     }
 
-    /// Fetch the next character of the row, and its color.
-    fn fetch_character(&mut self, memory: &VideoMemory) {
+    /// Fetch the next character of the row, and its color. Returns what it read, if
+    /// it had the bus.
+    fn fetch_character(&mut self, memory: &VideoMemory) -> Option<VideoRead> {
         let column = self.column as usize % 40;
         if !self.has_bus() {
             // The processor still has the bus, so the chip sees nothing. The
             // wires to color memory are different; see `overhear`.
             self.row_characters[column] = 0xFF;
             self.missed_color = Some(column as u8);
-            return;
+            return None;
         }
-        self.row_characters[column] = memory.read(self.screen_memory() | self.position);
+        let address = self.screen_memory() | self.position;
+        let purpose = if self.control_1(0x20) {
+            Purpose::BitmapColors
+        } else {
+            Purpose::Character
+        };
+        let read = memory.look(address, purpose, None);
+        self.row_characters[column] = read.value;
         self.row_colors[column] = memory.colors[self.position as usize & 0x03FF] & 0x0F;
+        Some(read)
     }
 
     /// Tell the chip what the processor has just read or written, and whether
@@ -430,10 +463,10 @@ impl Vic {
     }
 
     /// Fetch one line of one character, or 8 dots of a bitmap.
-    fn fetch_pixels(&mut self, memory: &VideoMemory) {
+    fn fetch_pixels(&mut self, memory: &VideoMemory) -> VideoRead {
         let (extended, bitmap) = (self.control_1(0x40), self.control_1(0x20));
         let mut cell = Cell::default();
-        let address = if self.displaying {
+        let (address, purpose) = if self.displaying {
             let column = self.column as usize % 40;
             cell.character = self.row_characters[column];
             cell.color = self.row_colors[column];
@@ -455,14 +488,15 @@ impl Vic {
             }
             self.position = (self.position + 1) & 0x03FF;
             self.column += 1;
-            place | self.character_line as u16
+            (place | self.character_line as u16, Purpose::Dots)
         } else {
-            IDLE_ADDRESS
+            (IDLE_ADDRESS, Purpose::Nothing)
         };
         let address = if extended { address & !0x0600 } else { address };
-        cell.pixels = memory.read(address);
-        self.last_read = cell.pixels;
+        let read = memory.look(address, purpose, None);
+        cell.pixels = read.value;
         self.fetched[0] = Some(cell);
+        read
     }
 
     /// Draw 8 pixels.

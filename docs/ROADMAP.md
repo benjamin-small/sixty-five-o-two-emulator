@@ -13,7 +13,7 @@ approved before they are built.
 | 2 | Playable C64 core: character graphics, keyboard and joystick, timers, and our own maze game, Pellet Eater | Built; needs people to play it |
 | 3 | Web page with three switchable views (Play, Split, Inside), Pellet Eater, and loading your own file | Built, with a [console](console.md) |
 | 4 | Our own alien shooter, Turnip Patrol, and BASIC. Then the public beta | Built: Turnip Patrol needs people to play it, and [BASIC](basic.md) people to type at it on phones |
-| 5 | Fuller C64: sprites, bitmap graphics, scrolling, sound | Bitmap graphics, scrolling tricks and sprites are built. Panels that show them at work are next, then sound |
+| 5 | Fuller C64: sprites, bitmap graphics, scrolling, sound | Bitmap graphics, scrolling tricks and sprites are built, with panels that show them at work. A small program that shows them off is next, then sound |
 | 6 | Interactive play in a terminal; Mac and Windows window apps | Planned |
 | – | The Nintendo Entertainment System, with the hardware in its cartridges shown at work, and two games of our own | Built: [Deep Roots](../roms/deep-roots) and [Night Train](../roms/night-train) need people to play them, and a real NES. It plays sound, on the page and with `emu6502 sound`; our own games have tunes and effects, which a person has to listen to. Showing the sound chip at work is still to come |
 | – | A full debugger in Split and Inside | Built: breakpoints, steps by routine and backwards, all of memory as code, and variables by name |

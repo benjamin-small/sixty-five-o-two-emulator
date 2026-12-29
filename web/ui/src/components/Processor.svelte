@@ -2,6 +2,7 @@
   import { tick } from "svelte";
   import type { FlagsState } from "emu6502-wasm";
   import { describeGoal, describeStop } from "../lib/breakpoints";
+  import { describeWait } from "../lib/computers";
   import { hex2, hex4 } from "../lib/hex";
   import type { Machine, RegisterName } from "../lib/machine.svelte";
   import HexInput from "./HexInput.svelte";
@@ -100,7 +101,7 @@
     {:else if last}
       <span>Last cycle: {last.is_write ? "wrote" : "read"} <code>{hex2(last.value)}</code>
         {last.is_write ? "to" : "from"} <code>{hex4(last.address)}</code></span>
-      <span>{last.stalled ? "waiting for the video chip" : last.purpose}</span>
+      <span>{last.stalled ? describeWait(machine.computer, last) : last.purpose}</span>
     {/if}
   </p>
 </section>

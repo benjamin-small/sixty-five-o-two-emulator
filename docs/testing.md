@@ -47,6 +47,9 @@ cargo llvm-cov --workspace --summary-only
 - **The C64's sprites**, also without VICE: how many cycles each group of them takes
   from the processor, what they cover, what they touch and the interrupts that gives,
   and that looking at what has touched doesn't clear it, while a program's read does.
+  Changing any of it by hand, at awkward moments, must leave the chip working as before.
+- **What the video chip says it did**: each cycle of a line against the wait it caused, and
+  each time a sprite was shown, reused ones included.
 - **The NES**, with small programs: memory, controllers, copying sprites, and its state
   changed to anything at all without breaking it.
 - **The NES's sound chip**, against published descriptions: the pitch and shape of each
@@ -108,13 +111,15 @@ tools in [`web/ui`](../web/ui/README.md):
   for anything. Every view is checked for what it shows, changes made while
   paused, breakpoints and steps, reading and scrolling through all of memory,
   the cartridge's banks as they switch, playing with two fingers at once, use by keyboard alone, names for screen readers, reduced motion, and large
-  areas flashing more than three times a second. [The debugging
-  guide](debugging.md) is followed step by step. Each view must also keep, for either computer, within
+  areas flashing more than three times a second. The guides to
+  [debugging](debugging.md) and to [sprites](sprites.md) are followed step by step. Each view must also keep, for either computer, within
   2% of real speed for ten seconds with the browser slowed down four times, and
   so must watching a byte from the console, and having a hundred breakpoints. An NES
-  must do so with sound on, without a gap. A recorder in front of the speakers hears what each browser
-  is really given. The console, and the part that plays sound, are checked for being downloaded only when
-  asked for, too. CI skips the slowing down, as its
+  must do so with sound on, without a gap. The Sprites and Line panels must too, with as many
+  sprites as there can be, in all three browsers. Only Chromium can be slowed down from
+  outside, so in the others the test keeps the page busy for longer. A recorder in front of
+  the speakers hears what each browser is really given. The console, and the part that plays
+  sound, are checked for being downloaded only when asked for, too. CI skips the slowing down, as its
   computers are slow enough. It also skips listening in Firefox, which plays nothing without a sound card.
 
 How it sounds, a real phone, and whether the page is pleasant to use, need a person.
@@ -211,9 +216,9 @@ That is the flat machine. The whole C64, which also runs its chips and draws, on
 | Build | Recording activity | Not recording |
 |---|---|---|
 | Native, at the BASIC prompt | 27 times a real C64 | 27 times |
-| WebAssembly, in Node.js, Pellet Eater | 18 times | 18 times |
-| The same, with a bitmap and 3 sprites on almost every line | 11.5 times | 12 times |
-| The same with all 8, the most it can be asked to draw | 8.5 times | 8.5 times |
+| WebAssembly, in Node.js, Pellet Eater | 16 times | 17 times |
+| The same, with a bitmap and 3 sprites on almost every line | 11 times | 11 times |
+| The same with all 8, the most it can be asked to draw | 8 times | 8 times |
 
 The page's speed tests include that last one, on a processor slowed four times.
 

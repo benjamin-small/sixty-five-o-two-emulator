@@ -88,7 +88,8 @@ test("the type definitions list every field", () => {
     CpuState: cpu, FlagsState: cpu.flags, CurrentState: cpu.current, OpcodeState: cpu.current.opcode,
     PortState: port, VicState: vic, CellState: vic.drawing, SidState: sid,
     CiaState: cia1, TimerState: cia1.timer_a, ClockState: cia1.clock, TimeState: cia1.clock.time,
-    SpriteState: vic.sprites[0], KeyboardState: keyboard, JoystickState: joystick1, RomFiles: roms,
+    SpriteState: vic.sprites[0], LineCycle: vic.line_cycles[0], VideoRead: vic.line_cycles[0].first,
+    SpriteShown: withSprites().vic.last_sprites_shown[0], KeyboardState: keyboard, JoystickState: joystick1, RomFiles: roms,
     UnsupportedState: unsupported, ActivityState: activity, BusCycle: cycle,
     Line: c64.disassemble(0xc000, 1)[0],
     C64State: Object.fromEntries(PARTS.map((name) => [name, true])),
@@ -621,6 +622,57 @@ test("changes one field of one sprite", () => {
   assert.equal(dot(c64, 100, 103), 1);
   assert.equal(dot(c64, 100, 104), 2, "the one behind it shows there");
   assert.equal(dot(c64, 100, 105), 1);
+});
+
+test("says what the video chip read on each cycle of a line", () => {
+  const c64 = withSprites();
+  while (c64.vic.line !== 105 || c64.vic.cycle !== 58) c64.tick();
+  const { line_cycles: cycles } = c64.vic;
+  assert.equal(cycles.length, 63);
+  assert.deepEqual(cycles[57], {
+    first: { purpose: "SpritePointer", sprite: 0, address: 0x07f8, value: 0xf0, from_character_rom: false },
+    second: { purpose: "SpriteShape", sprite: 0, address: 0x3c0f, value: 0xff, from_character_rom: false },
+    asked_to_wait: true,
+    waited: true,
+  });
+  // The processor has waited since cycle 55, if it wasn't writing.
+  assert.deepEqual(cycles.slice(53, 58).map((cycle) => cycle.asked_to_wait), [false, true, true, true, true]);
+  assert.deepEqual([cycles[20].first.purpose, cycles[20].second], ["Dots", null]);
+});
+
+test("lists every sprite in a picture, and where each was", () => {
+  const c64 = withSprites();
+  while (c64.vic.line !== 130) c64.tick();
+  c64.busWrite(0xd000, 50); // Sprite 0 again, further down
+  c64.busWrite(0xd001, 180);
+  c64.runFrame();
+  const places = (list) => list.map(({ number, x, line }) => [number, x, line]);
+  const shown = c64.vic.last_sprites_shown;
+  assert.deepEqual(places(shown), [[0, 100, 100], [1, 100, 100], [0, 50, 180]]);
+  const { shape, ...rest } = shown[0];
+  assert.deepEqual([shape.length, new Set(shape)], [63, new Set([255])]);
+  assert.deepEqual(rest, {
+    number: 0, x: 100, line: 100, lines: 21, address: 0x3c00, colors: [1, 0, 0],
+    multicolor: false, wide: false, tall: false, behind: false,
+    seen: true, touched_sprites: 0b10, touched_picture: false, begun: true, changed: false,
+  });
+  assert.equal(shown[1].seen, false, "sprite 0 covers it");
+
+  // Partway down, what is above the beam is new and what is below isn't.
+  c64.busWrite(0xd000, 70);
+  while (c64.vic.line !== 150) c64.tick();
+  assert.deepEqual(places(c64.spritesInPicture()), [[1, 100, 100], [0, 50, 180]]);
+  assert.deepEqual(places(c64.vic.sprites_shown), [[1, 100, 100]]);
+});
+
+test("an app can clear what it has read of the records", () => {
+  const c64 = withSprites();
+  c64.change({ vic: { sprites_shown: [], last_sprites_shown: [] } });
+  assert.deepEqual(c64.spritesInPicture(), []);
+  const { line_cycles } = c64.vic;
+  c64.change({ vic: { line_cycles } });
+  assert.deepEqual(c64.vic.line_cycles, line_cycles);
+  assert.throws(() => c64.change({ vic: { line_cycles: line_cycles.slice(1) } }), /expected 63 cycles, not 62/);
 });
 
 test("reading what has touched clears it, and looking doesn't", () => {
