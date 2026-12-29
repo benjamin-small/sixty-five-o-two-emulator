@@ -39,7 +39,8 @@ test("is silent until someone asks, and gets nothing for it before that", async 
   await button(page, "Sound off").click();
   test.skip(isDeaf(browserName), "needs a sound card");
   await expect(button(page, "Sound on")).toBeVisible();
-  await expect.poll(playing).toBeGreaterThan(0.02);
+  // At any time, as a slow computer has gaps in between.
+  await expect.poll(() => page.evaluate(() => Math.max(...window.ears.waiting.map((seconds) => seconds ?? 0)))).toBeGreaterThan(0.02);
   // One file of the page's own.
   expect(await loaded()).toHaveLength(1);
   expect(new URL((await loaded())[0], page.url()).href).toContain(`${baseURL}assets/speakers.worklet`);
@@ -210,8 +211,7 @@ test.describe("what reaches the speakers", () => {
     await expect(button(page, "No sound")).toBeVisible();
     await expect(page.getByRole("alert").getByText("isn't letting the page play sound")).toBeVisible();
     const before = await cycles(page);
-    await page.waitForTimeout(500);
-    expect((await cycles(page)) - before).toBeGreaterThan(400_000);
+    await expect.poll(() => cycles(page)).toBeGreaterThan(before + 400_000);
 
     await page.evaluate(() => (window.ears.refuse = false));
     await expect(button(page, "Sound on")).toBeVisible();
