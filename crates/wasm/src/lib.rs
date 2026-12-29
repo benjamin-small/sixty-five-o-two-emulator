@@ -6,7 +6,7 @@
 //!
 //! ```js
 //! const c64 = new C64();
-//! c64.loadProgram(programs()[0].prg);
+//! c64.loadProgram(programs()[0].file);
 //! c64.runFrame();
 //! c64.cpu.pc;                        // look
 //! c64.change({ cpu: { a: 5 } });     // and touch
@@ -22,7 +22,7 @@ use debug::{Filmed, RunResult};
 use emu6502_c64::machine::cpu::{Instruction, NextAccess};
 use emu6502_c64::machine::{ByteKind, CodeMap, Condition, Debugger, Goal, History, Moment};
 use emu6502_c64::{Key, Machine, Roms, C64, CYCLES_PER_SECOND, HEIGHT, PALETTE, WIDTH};
-use emu6502_roms::{open_roms, Controls, PROGRAMS};
+use emu6502_roms::{open_roms, Computer, Controls, PROGRAMS};
 use js_sys::{Reflect, Uint8Array};
 use serde::{Deserialize, Serialize};
 use state::{to_js, CycleState};
@@ -814,6 +814,8 @@ pub fn programs() -> JsValue {
     #[derive(Serialize)]
     struct Label {
         address: u16,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        bank: Option<u16>,
         name: &'static str,
         code: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -824,18 +826,20 @@ pub fn programs() -> JsValue {
         id: &'static str,
         name: &'static str,
         description: &'static str,
+        computer: &'static str,
         #[serde(with = "serde_bytes")]
-        prg: &'static [u8],
+        file: &'static [u8],
         labels: Vec<Label>,
         suggestions: &'static [&'static str],
         controls: &'static str,
     }
     let labels = |program: &emu6502_roms::Program| {
-        let labels = program.names().map(|(address, name, size)| Label {
-            address,
-            name,
-            code: size.is_none(),
-            size,
+        let labels = program.names().map(|it| Label {
+            address: it.address,
+            bank: it.bank,
+            name: it.name,
+            code: it.size.is_none(),
+            size: it.size,
         });
         labels.collect()
     };
@@ -843,12 +847,17 @@ pub fn programs() -> JsValue {
         id: program.id,
         name: program.name,
         description: program.description,
-        prg: program.prg,
+        computer: match program.computer {
+            Computer::C64 => "c64",
+            Computer::Nes => "nes",
+        },
+        file: program.file,
         labels: labels(program),
         suggestions: program.suggestions,
         controls: match program.controls {
             Controls::Joystick => "joystick",
             Controls::Keyboard => "keyboard",
+            Controls::Controller => "controller",
         },
     });
     to_js(&programs.collect::<Vec<_>>())

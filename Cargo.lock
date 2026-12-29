@@ -229,6 +229,7 @@ name = "emu6502-roms"
 version = "0.1.0"
 dependencies = [
  "emu6502-c64",
+ "emu6502-nes",
  "png",
  "sha2",
 ]

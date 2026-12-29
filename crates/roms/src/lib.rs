@@ -26,7 +26,7 @@
 //!
 //! // It brings everything it needs, so it runs without the system ROMs too.
 //! let mut c64 = C64::new(Roms::default());
-//! c64.load_program(PELLET_EATER.prg)?;
+//! c64.load_program(PELLET_EATER.file)?;
 //! for _ in 0..100 {
 //!     c64.run_frame(|_| false);
 //! }
@@ -42,7 +42,10 @@ mod programs;
 
 use emu6502_c64::Roms;
 
-pub use programs::{Controls, Program, MICROSOFT_BASIC, PELLET_EATER, PROGRAMS, TURNIP_PATROL};
+pub use programs::{
+    Computer, Controls, Name, Program, DEEP_ROOTS, MICROSOFT_BASIC, PELLET_EATER, PROGRAMS,
+    TURNIP_PATROL,
+};
 
 /// The Open ROMs KERNAL: the routines programs call for input and output.
 pub static KERNAL: &[u8; 0x2000] = include_bytes!("../open-roms/kernal_generic.rom");

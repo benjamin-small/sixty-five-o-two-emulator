@@ -4,7 +4,9 @@
 
 use emu6502_c64::machine::{ByteKind, Debugger};
 use emu6502_c64::{Machine, C64};
-use emu6502_roms::{open_roms, Program, MICROSOFT_BASIC, PELLET_EATER, TURNIP_PATROL};
+use emu6502_nes::cartridge::Cartridge;
+use emu6502_nes::Nes;
+use emu6502_roms::{open_roms, Program, DEEP_ROOTS, MICROSOFT_BASIC, PELLET_EATER, TURNIP_PATROL};
 
 /// The program's bytes that are code, and those that are data.
 fn truth(file: &str) -> (Vec<u16>, Vec<u16>) {
@@ -27,20 +29,25 @@ fn truth(file: &str) -> (Vec<u16>, Vec<u16>) {
 /// what share of its data was mistaken for code.
 fn score(program: &Program, file: &str) -> (f64, f64) {
     let mut c64 = C64::new(open_roms());
-    c64.load_program(program.prg).unwrap();
+    c64.load_program(program.file).unwrap();
     let mut debugger = Debugger::default();
     let names = program.routines().map(|(address, _)| address);
     debugger.code.known = names.collect();
     debugger.run(&mut c64, 3_000_000);
     debugger.code.find(&c64);
     let (code, data) = truth(file);
-    let found = |bytes: &[u16]| {
+    let score = shares(&debugger, &code, &data);
+    println!("{}: {score:?}", program.name);
+    score
+}
+
+/// What share of the code, and of the data, the debugger takes for code.
+fn shares(debugger: &Debugger, code: &[u16], data: &[u16]) -> (f64, f64) {
+    let share = |bytes: &[u16]| {
         let is_code = |&&at: &&u16| debugger.code.bytes[at as usize] != ByteKind::Data;
         bytes.iter().filter(is_code).count() as f64 / bytes.len() as f64
     };
-    let score = (found(&code), found(&data));
-    println!("{}: {score:?}", program.name);
-    score
+    (share(code), share(data))
 }
 
 #[test]
@@ -53,6 +60,34 @@ fn nearly_all_code_is_found_and_nearly_no_data_is_mistaken_for_it() {
         let (found, mistaken) = score(program, file);
         assert!(found >= 0.99, "{}: found {found}", program.name);
         assert!(mistaken <= 0.01, "{}: mistook {mistaken}", program.name);
+    }
+}
+
+/// A cartridge is judged on the banks in view, given only the names in those.
+#[test]
+fn the_code_in_the_banks_showing_is_found() {
+    for (program, file) in [(&DEEP_ROOTS, include_str!("deep-roots.code"))] {
+        let mut nes = Nes::new(Cartridge::from_file(program.file).unwrap());
+        let mut debugger = Debugger::default();
+        debugger.run(&mut nes, 40_000_000);
+        let shows = |bank: Option<u16>, at| bank.is_none() || nes.bank_at(at) == bank;
+        let names = program.names();
+        let names = names.filter(|it| it.size.is_none() && shows(it.bank, it.address));
+        debugger.code.known = names.map(|it| it.address).collect();
+        debugger.code.find(&nes);
+
+        let (mut code, mut data) = (Vec::new(), Vec::new());
+        for line in file.lines() {
+            let (bank, range) = line.split_once(':').unwrap();
+            let (some_code, some_data) = truth(range);
+            let bank = Some(bank.parse().unwrap());
+            code.extend(some_code.into_iter().filter(|&at| shows(bank, at)));
+            data.extend(some_data.into_iter().filter(|&at| shows(bank, at)));
+        }
+        let score = shares(&debugger, &code, &data);
+        println!("{}: {score:?}", program.name);
+        assert!(score.0 >= 0.99, "{}: found {}", program.name, score.0);
+        assert!(score.1 <= 0.01, "{}: mistook {}", program.name, score.1);
     }
 }
 

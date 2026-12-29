@@ -28,7 +28,7 @@ fn plays_like_vice(game: Program, show: &str) {
     // Stop where VICE did: about to change the screen for the last turn
     let show = game.address_of(show);
     let mut c64 = C64::new(open_roms());
-    c64.load_program(game.prg).unwrap();
+    c64.load_program(game.file).unwrap();
     let mut turns = 0;
     while turns < TURNS {
         turns += u32::from(c64.cpu.next_instruction() == show);
@@ -43,7 +43,7 @@ fn basic_answers_the_same_as_in_vice() {
     const KEYS_WAITING: u16 = 0xC6;
 
     let mut c64 = C64::new(open_roms());
-    c64.load_program(MICROSOFT_BASIC.prg).unwrap();
+    c64.load_program(MICROSOFT_BASIC.file).unwrap();
     let mut session = include_bytes!("basic-session.txt").iter().peekable();
     // It types as the KERNAL would. The last line ends VICE with a POKE.
     let poke = MICROSOFT_BASIC.address_of("poke");

@@ -13,7 +13,7 @@ struct Bench {
 impl Bench {
     fn new(program: &Program) -> Self {
         let mut c64 = C64::new(open_roms());
-        c64.load_program(program.prg).unwrap();
+        c64.load_program(program.file).unwrap();
         Self {
             c64,
             debugger: Debugger::default(),

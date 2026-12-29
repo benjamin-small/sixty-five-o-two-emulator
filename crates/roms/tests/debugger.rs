@@ -11,7 +11,7 @@ const PLENTY: u64 = 1_000_000;
 fn busy(program: &Program) -> (C64, Debugger) {
     let mut c64 = C64::new(open_roms());
     let mut debugger = Debugger::default();
-    c64.load_program(program.prg).unwrap();
+    c64.load_program(program.file).unwrap();
     debugger.run(&mut c64, 2_000_000);
     if program.id == "basic" {
         for key in [Key::R, Key::U, Key::N, Key::Return] {

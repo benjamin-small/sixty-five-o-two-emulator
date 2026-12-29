@@ -359,17 +359,22 @@ export interface Program {
   id: string;
   name: string;
   description: string;
-  prg: Uint8Array;
+  /** The computer it is for. */
+  computer: "c64" | "nes";
+  /** Its file: a `.prg` for the C64, or a `.nes`. */
+  file: Uint8Array;
   /** Its routines and variables, lowest address first. */
   labels: Label[];
   /** A few console commands worth trying while it runs. */
   suggestions: string[];
   /** How it is meant to be used. */
-  controls: "joystick" | "keyboard";
+  controls: "joystick" | "keyboard" | "controller";
 }
 
 export interface Label {
   address: number;
+  /** The only bank it is in, if others have something else at its address. */
+  bank?: number;
   name: string;
   /** Whether it is a routine, or a place in one, and not data. */
   code?: boolean;
