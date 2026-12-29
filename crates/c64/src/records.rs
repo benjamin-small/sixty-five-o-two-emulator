@@ -1,6 +1,9 @@
 //! What the video chip did, for people to look at. The chip itself never looks
 //! back at any of this, so changing or clearing it changes nothing else.
 
+use alloc::format;
+use alloc::string::String;
+
 use crate::sprites::Sprite;
 use crate::vic::{Vic, VideoMemory, FIRST_VISIBLE_LINE, HEIGHT};
 
@@ -25,20 +28,6 @@ pub enum Purpose {
     SpriteShape,
 }
 
-impl Purpose {
-    /// The purpose in a few plain words.
-    pub fn describe(self) -> &'static str {
-        match self {
-            Purpose::Nothing => "nothing it needs",
-            Purpose::Refresh => "to keep memory from forgetting",
-            Purpose::Character => "a character of the next row",
-            Purpose::Dots => "dots of the picture",
-            Purpose::SpritePointer => "where a sprite's shape is",
-            Purpose::SpriteShape => "dots of a sprite",
-        }
-    }
-}
-
 /// One byte that the video chip read.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct VideoRead {
@@ -54,6 +43,24 @@ pub struct VideoRead {
     /// Whether it came from the ROM with the character shapes. The chip sees that
     /// at `$1000` and `$9000`, where the processor sees RAM.
     pub from_character_rom: bool,
+}
+
+impl VideoRead {
+    /// Why it read it, in a few plain words.
+    pub fn describe(&self) -> String {
+        let of_sprite = |after: &str| match self.sprite {
+            Some(number) => format!("sprite {number}{after}"),
+            None => format!("a sprite{after}"),
+        };
+        match self.purpose {
+            Purpose::Nothing => "nothing it needs".into(),
+            Purpose::Refresh => "to keep memory from forgetting".into(),
+            Purpose::Character => "a character for the next row".into(),
+            Purpose::Dots => "dots of the picture".into(),
+            Purpose::SpritePointer => format!("where {} is", of_sprite("'s shape")),
+            Purpose::SpriteShape => format!("dots of {}", of_sprite("")),
+        }
+    }
 }
 
 /// What the video chip did on one clock cycle of a line.

@@ -8,7 +8,7 @@
 mod c64;
 mod nes;
 
-pub use c64::{key, key_name};
+pub use c64::{key, key_name, list_sprites};
 pub use nes::{board, mirroring, switches, windows};
 
 use emu6502_c64::machine::cpu::{

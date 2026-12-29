@@ -10,12 +10,13 @@ use emu6502_nes::cartridge::Cartridge;
 use emu6502_nes::Nes;
 use emu6502_roms::open_roms;
 
+use crate::video::Video;
 use crate::{MachineArgs, MachineKind, ProgramArgs, RomArgs};
 
 const DEFAULT_LOAD_ADDRESS: u16 = 0x0600;
 
 /// A machine with a program ready to run, whichever kind it is.
-pub struct Target<M: ?Sized = dyn Machine> {
+pub struct Target<M: ?Sized = dyn Video> {
     pub machine: Box<M>,
     /// Whether the machine can interrupt the program by itself. If it can, an
     /// instruction that jumps to itself is waiting rather than stuck.
@@ -23,7 +24,7 @@ pub struct Target<M: ?Sized = dyn Machine> {
 }
 
 /// Forget which kind of machine it is.
-impl<M: Machine + 'static> From<Target<M>> for Target {
+impl<M: Video + 'static> From<Target<M>> for Target {
     fn from(target: Target<M>) -> Self {
         Target {
             machine: target.machine,

@@ -6,6 +6,7 @@ mod format;
 mod program;
 mod run;
 mod screen;
+mod video;
 
 use std::error::Error;
 use std::io::{self, ErrorKind, Write};

@@ -93,6 +93,13 @@ impl JsC64 {
         self.part("vic")
     }
 
+    /// Each time a sprite was shown in the picture as it is now, from top to bottom
+    /// of what has been drawn and then of what is left of the one before.
+    #[wasm_bindgen(js_name = spritesInPicture, unchecked_return_type = "SpriteShown[]")]
+    pub fn sprites_in_picture(&self) -> JsValue {
+        state::list_sprites(self.it.machine.vic.sprites_in_picture())
+    }
+
     /// The sound chip.
     #[wasm_bindgen(getter, unchecked_return_type = "SidState")]
     pub fn sid(&self) -> JsValue {

@@ -260,6 +260,78 @@ export interface VicState {
   last_read: number;
   /** One color number per pixel, row by row. */
   picture: Uint8Array;
+  /**
+   * What the chip did on each of the 63 cycles of a line. Cycle 1 comes first.
+   * Those after `cycle` haven't been reached yet, and are from the line before.
+   */
+  line_cycles: LineCycle[];
+  /** Each time a sprite has started so far in this frame. */
+  sprites_shown: SpriteShown[];
+  /** Each time one was shown in the last whole frame. */
+  last_sprites_shown: SpriteShown[];
+}
+
+/** What the video chip did on one clock cycle of a line. */
+export interface LineCycle {
+  /** What it read in the first half, which is always its own. */
+  first: VideoRead;
+  /** What it read in the second half, if it had the bus and something to read. */
+  second: VideoRead | null;
+  /** Whether it asked the processor to stay off the bus. */
+  asked_to_wait: boolean;
+  /** Whether the processor waited. In the middle of writing, it goes on for a while. */
+  waited: boolean;
+}
+
+/**
+ * Why the video chip reads a byte: for nothing, as it can't leave its turn out;
+ * to keep memory from forgetting; for a character or a bitmap's colors, or its
+ * dots; or for where a sprite's shape is, or the shape itself.
+ */
+export type VideoPurpose = "Nothing" | "Refresh" | "Character" | "Dots" | "SpritePointer" | "SpriteShape";
+
+/** One byte that the video chip read. */
+export interface VideoRead {
+  purpose: VideoPurpose;
+  /** Which sprite it was for, from 0 to 7, if it was for one. */
+  sprite: number | null;
+  /** Where it read, counting from the start of memory. */
+  address: number;
+  value: number;
+  /** Whether it came from the ROM with the character shapes, which hides the RAM there. */
+  from_character_rom: boolean;
+}
+
+/** One time that a sprite was shown. How it looks is from the first line it is drawn on. */
+export interface SpriteShown {
+  /** Which sprite it was, from 0 to 7. */
+  number: number;
+  /** How far across its left edge was. The text area starts at 24. */
+  x: number;
+  /** The line it started on. It is drawn from the next one down. */
+  line: number;
+  /** How many lines of it have been fetched so far, up to 21, or 42 if it is tall. */
+  lines: number;
+  /** Where its shape was. */
+  address: number;
+  /** Its shape as the chip read it, three bytes to a row. */
+  shape: Uint8Array;
+  /** Its own color, then the two that all sprites in multicolor share. */
+  colors: [number, number, number];
+  multicolor: boolean;
+  /** Whether it was twice as wide. */
+  wide: boolean;
+  /** Whether it was twice as tall. */
+  tall: boolean;
+  /** Whether it was behind the picture. */
+  behind: boolean;
+  /** Whether any of its dots made it into the picture. */
+  seen: boolean;
+  /** Which other sprites it has touched, with a bit for each. */
+  touched_sprites: number;
+  touched_picture: boolean;
+  /** Whether its place, shape, colors or size changed after its first line. */
+  changed: boolean;
 }
 
 export interface CellState {

@@ -1,8 +1,9 @@
 //! The parts of the C64.
 
 use emu6502_c64::{
-    Cell, Cia, Clock, Joystick, Key, Keyboard, ProcessorPort, Roms, Sid, Sprite, Time, Timer,
-    Unsupported, Vic, C64, HEIGHT, WIDTH,
+    Cell, Cia, Clock, Joystick, Key, Keyboard, LineCycle, ProcessorPort, Purpose, Roms, Sid,
+    Sprite, SpriteShown, Time, Timer, Unsupported, Vic, VideoRead, C64, CYCLES_PER_LINE, HEIGHT,
+    WIDTH,
 };
 
 use super::*;
@@ -90,6 +91,66 @@ struct VicState {
     last_read: u8,
     #[serde(with = "picture")]
     picture: Vec<u8>,
+    #[serde(with = "line_cycles")]
+    line_cycles: [LineCycle; CYCLES_PER_LINE as usize],
+    #[serde(with = "sprites_shown")]
+    sprites_shown: Vec<SpriteShown>,
+    #[serde(with = "sprites_shown")]
+    last_sprites_shown: Vec<SpriteShown>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "LineCycle")]
+struct LineCycleState {
+    #[serde(with = "VideoReadState")]
+    first: VideoRead,
+    #[serde(with = "video_read")]
+    second: Option<VideoRead>,
+    asked_to_wait: bool,
+    waited: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "VideoRead")]
+struct VideoReadState {
+    #[serde(with = "PurposeName")]
+    purpose: Purpose,
+    sprite: Option<u8>,
+    address: u16,
+    value: u8,
+    from_character_rom: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Purpose")]
+enum PurposeName {
+    Nothing,
+    Refresh,
+    Character,
+    Dots,
+    SpritePointer,
+    SpriteShape,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "SpriteShown")]
+struct SpriteShownState {
+    number: u8,
+    x: u16,
+    line: u16,
+    lines: u8,
+    address: u16,
+    #[serde(with = "serde_bytes")]
+    shape: [u8; 63],
+    colors: [u8; 3],
+    multicolor: bool,
+    wide: bool,
+    tall: bool,
+    behind: bool,
+    seen: bool,
+    touched_sprites: u8,
+    touched_picture: bool,
+    changed: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -267,6 +328,7 @@ mod picture {
 }
 
 optional!(frozen, Time, "TimeState");
+optional!(video_read, VideoRead, "VideoReadState");
 
 /// The two characters waiting to be drawn.
 mod fetched {
@@ -299,4 +361,51 @@ mod sprites {
     pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<[Sprite; 8], D::Error> {
         Ok(<[Wrapped; 8]>::deserialize(from)?.map(|wrapped| wrapped.0))
     }
+}
+
+/// What the chip did on each cycle of a line.
+mod line_cycles {
+    use super::*;
+    use serde::de::Error;
+
+    #[derive(Serialize, Deserialize)]
+    struct Wrapped(#[serde(with = "LineCycleState")] LineCycle);
+
+    type Cycles = [LineCycle; CYCLES_PER_LINE as usize];
+
+    pub fn serialize<S: Serializer>(cycles: &Cycles, to: S) -> Result<S::Ok, S::Error> {
+        to.collect_seq(cycles.iter().copied().map(Wrapped))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Cycles, D::Error> {
+        let cycles = Vec::<Wrapped>::deserialize(from)?;
+        let count = cycles.len();
+        let cycles: Vec<LineCycle> = cycles.into_iter().map(|wrapped| wrapped.0).collect();
+        cycles.try_into().map_err(|_| {
+            D::Error::custom(format!("expected {CYCLES_PER_LINE} cycles, not {count}"))
+        })
+    }
+}
+
+/// Each time a sprite was shown.
+mod sprites_shown {
+    use super::*;
+
+    #[derive(Serialize, Deserialize)]
+    struct Wrapped(#[serde(with = "SpriteShownState")] SpriteShown);
+
+    pub fn serialize<S: Serializer>(shown: &[SpriteShown], to: S) -> Result<S::Ok, S::Error> {
+        to.collect_seq(shown.iter().copied().map(Wrapped))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<SpriteShown>, D::Error> {
+        let shown = Vec::<Wrapped>::deserialize(from)?;
+        Ok(shown.into_iter().map(|wrapped| wrapped.0).collect())
+    }
+}
+
+/// A list of sprites as a JavaScript value.
+pub fn list_sprites<'a>(shown: impl Iterator<Item = &'a SpriteShown>) -> JsValue {
+    let shown: Vec<SpriteShown> = shown.copied().collect();
+    sprites_shown::serialize(&shown, &serializer()).expect("plain data converts")
 }

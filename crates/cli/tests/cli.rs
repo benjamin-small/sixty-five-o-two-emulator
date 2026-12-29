@@ -759,3 +759,112 @@ fn an_nes_picture_is_saved() {
     assert_eq!((info.info().width, info.info().height), (256, 240));
     assert!(failure(&["screen", &file]).contains("--png"));
 }
+
+/// Sprite 0 on at 100, 100, with its shape from $0340, then JMP to itself. The
+/// screen is left as the C64 starts with it.
+fn sprite_program(name: &str) -> String {
+    let mut code = Vec::new();
+    for (value, address) in [
+        (0x0D, 0x07F8u16),
+        (0xFF, 0x0340),
+        (100, 0xD000),
+        (100, 0xD001),
+        (1, 0xD015),
+        (7, 0xD027),
+    ] {
+        code.extend([0xA9, value, 0x8D, address as u8, (address >> 8) as u8]);
+    }
+    c64_program(name, &code)
+}
+
+#[test]
+fn debug_shows_the_line_and_the_sprites() {
+    let file = sprite_program("sprites-debug.prg");
+    // Two frames in, stop at cycle 58 of line 100, where sprite 0 has just been
+    // looked up. The C64 has already started up, so where it is varies.
+    let trace = text(&[
+        "trace",
+        &file,
+        "--machine",
+        "c64",
+        "--cycles",
+        "--json",
+        "--max-cycles",
+        "60000",
+    ]);
+    let before = trace.lines().skip(39_312).position(|line| {
+        let cycle: Value = serde_json::from_str(line).unwrap();
+        cycle["video_chip"]["line"] == 100 && cycle["video_chip"]["cycle"] == 58
+    });
+    let cycles = 39_312 + before.unwrap() + 1;
+    let output = emu6502(
+        &["debug", &file, "--machine", "c64"],
+        &format!("tick {cycles}\nline\nsprites\n"),
+    );
+    let output = String::from_utf8(output.stdout).unwrap();
+    let shown = output.split("\n> ").nth(2).unwrap();
+    for expected in [
+        "Line 100, cycle 58 of 63.",
+        "  11-15   ",
+        "to keep memory from forgetting",
+        "  16-54   various    dots of the picture",
+        "  58      07F8       where sprite 0's shape is",
+        "0340       dots of sprite 0",
+        "waits",
+    ] {
+        assert!(shown.contains(expected), "missing {expected:?} in {shown}");
+    }
+    let sprites = output.split("\n> ").nth(3).unwrap();
+    assert!(
+        sprites.contains("  0       100   100   0340   color 7"),
+        "{sprites}"
+    );
+}
+
+#[test]
+fn trace_says_what_the_video_chip_did_on_each_cycle() {
+    let file = sprite_program("sprites-trace.prg");
+    let output = text(&[
+        "trace",
+        &file,
+        "--machine",
+        "c64",
+        "--cycles",
+        "--json",
+        "--max-cycles",
+        "60000",
+    ]);
+    let cycles: Vec<Value> = output
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let at = |line: u16, cycle: u8| {
+        let mut later = cycles[39_312..].iter().map(|it| &it["video_chip"]);
+        later
+            .find(|it| it["line"] == line && it["cycle"] == cycle)
+            .unwrap()
+    };
+    assert_eq!(
+        *at(100, 58),
+        serde_json::json!({
+            "line": 100,
+            "cycle": 58,
+            "first": { "purpose": "sprite_pointer", "sprite": 0, "address": 0x07F8, "value": 0x0D },
+            "second": { "purpose": "sprite_shape", "sprite": 0, "address": 0x0340, "value": 0xFF },
+            "asked_to_wait": true,
+            "waited": true,
+        })
+    );
+    assert_eq!(at(100, 20)["first"]["purpose"], "dots");
+    assert_eq!(at(100, 20)["second"], Value::Null);
+    // Only a C64 has one.
+    let flat = text(&["trace", &fibonacci(), "--cycles", "--json"]);
+    assert!(!flat.contains("video_chip"), "{flat}");
+}
+
+#[test]
+fn the_line_and_sprites_are_only_for_a_c64() {
+    let output = debug(&fibonacci(), "line\nsprites\n");
+    let problem = "This is about the C64's video chip. Add --machine c64.";
+    assert_eq!(output.matches(problem).count(), 2, "{output}");
+}
