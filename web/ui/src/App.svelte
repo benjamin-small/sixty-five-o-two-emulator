@@ -5,6 +5,7 @@
   import Breakpoints from "./components/Breakpoints.svelte";
   import Bus from "./components/Bus.svelte";
   import Bytes from "./components/Bytes.svelte";
+  import Cartridge from "./components/Cartridge.svelte";
   import Chips from "./components/Chips.svelte";
   import Code from "./components/Code.svelte";
   import Console from "./components/Console.svelte";
@@ -19,6 +20,7 @@
   import Screen from "./components/Screen.svelte";
   import Stack from "./components/Stack.svelte";
   import Tabs from "./components/Tabs.svelte";
+  import Tiles from "./components/Tiles.svelte";
   import Trail from "./components/Trail.svelte";
   import Variables from "./components/Variables.svelte";
   import type { Machine } from "./lib/machine.svelte";
@@ -29,7 +31,7 @@
   let { machine, page }: { machine: Machine; page: Page } = $props();
 
   let screen: Screen = $state()!;
-  const view = $derived(VIEWS[page.view]);
+  const view = $derived(page.layout);
   /** Whether there is room for columns. Otherwise everything stacks. */
   const roomy = new MediaQuery("(min-width: 64rem)");
   const wide = $derived(roomy.current && page.view !== "play");
@@ -75,7 +77,7 @@
     if (location.hash !== page.address) history.replaceState(null, "", page.address);
   });
 
-  // Before the C64's screen or the console sees it.
+  // Before the machine's screen or the console sees it.
   function keyDown(event: KeyboardEvent) {
     const command = commandFor(event);
     if (!command || document.querySelector("dialog[open]")) return;
@@ -103,6 +105,7 @@
 </script>
 
 <svelte:window
+  onpagehide={() => machine.keepMemory()}
   onhashchange={() => page.open(location.hash)}
   onkeydowncapture={keyDown}
   ondragover={dragOver}
@@ -149,6 +152,8 @@
   {:else if name === "trail"}<Trail {machine} {page} />
   {:else if name === "variables"}<Variables {machine} {page} />
   {:else if name === "chips"}<Chips {machine} />
+  {:else if name === "cartridge" && machine.nes}<Cartridge {machine} {page} />
+  {:else if name === "tiles" && machine.nes}<Tiles {machine} {page} />
   {/if}
 {/snippet}
 
@@ -184,7 +189,7 @@
 <Keys bind:this={keys} />
 
 {#if dropping}
-  <div class="drop">Drop a .prg file to run it</div>
+  <div class="drop">Drop a .prg or .nes file to run it</div>
 {/if}
 
 <style>

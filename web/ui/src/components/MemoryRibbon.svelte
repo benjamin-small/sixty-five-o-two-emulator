@@ -43,7 +43,7 @@
   const caption = $derived.by(() => {
     if (pointed === null) return "";
     const address = pointed;
-    const area = machine.c64.regions().find(({ start, end }) => start <= address && address <= end);
+    const area = machine.computer.regions().find(({ start, end }) => start <= address && address <= end);
     return `${hex4(address)}: ${area?.name ?? ""}`;
   });
 </script>

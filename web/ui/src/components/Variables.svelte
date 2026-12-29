@@ -48,7 +48,7 @@
 
   const rows = $derived.by(() => {
     machine.steady;
-    const { c64, heat, breakpoints } = machine;
+    const { computer, heat, breakpoints } = machine;
     return shown.map(({ address, name, size, own }) => {
       const id = `${own ? "own" : "named"}-${address}-${name}`;
       const pause = breakpoints.find((it) => isSame(it, change(address, size)));
@@ -59,7 +59,7 @@
         name,
         size,
         own,
-        bytes: Array.from(c64.peekRange(address, count), (value, index) => ({
+        bytes: Array.from(computer.peekRange(address, count), (value, index) => ({
           id: `${id}-${index}`,
           address: address + index,
           value: hex2(value),

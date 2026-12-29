@@ -34,6 +34,40 @@ made for it, so replace both together.
 A program that returns goes back to the C64's prompt, which waits for typing.
 `run` then carries on to its cycle limit, so pass a smaller `--max-cycles`.
 
+## NES cartridges
+
+A `.nes` file is a whole cartridge, and always runs on an NES. Every command that takes
+a program takes one, without being told what it is.
+
+`cartridge` describes one: its board, its chips, and what is in view when the
+console is switched on. [The hardware inside a cartridge](cartridges.md) explains what that means.
+
+```
+$ emu6502 cartridge crates/roms/deep-roots/deep-roots.nes
+MMC1 board (mapper 1)
+  128 KB of program ROM, in 8 banks of 16 KB
+  8 KB of program RAM, kept by a battery
+  8 KB of picture RAM, in 2 banks of 4 KB
+  Its background screens are only the first
+When it is switched on
+The processor sees:
+  6000-7FFF  program RAM, all of it
+  8000-BFFF  program ROM, bank 0 of 0-7
+  C000-FFFF  program ROM, bank 7 of 0-7, always
+The video chip sees:
+  0000-0FFF  picture RAM, bank 0 of 0-1
+  1000-1FFF  picture RAM, bank 1 of 0-1
+```
+
+Where banks are switched, an address starts with the number of the bank that is
+there: `7:C000`. Everywhere that takes an address in `debug` takes one like that too.
+
+```sh
+emu6502 disasm game.nes --bank 3
+```
+
+What a battery would keep isn't kept from one run to the next.
+
 ## run
 
 Runs a program and says why it stopped.
@@ -113,9 +147,13 @@ more in its [console](console.md).
 On the C64, the chips set `irq`, `nmi` and `rdy` on every cycle, so changing
 those by hand has no lasting effect there.
 
+On an NES, `banks` shows what the cartridge has in view and the latest switches. `break
+3:8123` pauses at `8123` only while bank 3 is there.
+
 ## screen
 
-Runs a C64 program for a while, then prints the text on its screen.
+Runs a C64 or NES program for a while, then prints the text on its screen. The NES has
+no text of its own to print, so it needs `--png`.
 
 ```
 $ emu6502 screen game.prg
@@ -123,8 +161,8 @@ $ emu6502 screen game.prg
 
 | Option | Meaning |
 |---|---|
-| `--frames <count>` | How many frames to run first; a second has 50. Default: 50 |
-| `--png <file>` | Save the picture as a PNG instead, 384 by 272 pixels |
+| `--frames <count>` | How many frames to run first; a second has 50 on a C64 and 60 on an NES. Default: 50 |
+| `--png <file>` | Save the picture as a PNG instead: 384 by 272 pixels on a C64, 256 by 240 on an NES |
 
 Programs that draw their own character shapes may not read as text, and one that
 has switched the screen off prints blank rows. If a program
@@ -145,12 +183,14 @@ For scripts and coding agents. All numbers are plain decimal integers.
 | `registers.flags` | `negative`, `overflow`, `decimal`, `interrupt_disable`, `zero`, `carry`, each true or false |
 
 `disasm --json` prints one object per line: `address`, `bytes`, `text` and
-`undocumented`. `trace --json` adds `cycle` and `registers` to each. If the file
+`undocumented`. Where a cartridge switches banks, each also has `bank`. `trace --json` adds `cycle` and `registers` to each. If the file
 ends partway through an instruction, `disasm` shows the leftover bytes as
 `.byte`.
 
 `trace --cycles --json` prints one object per line: `cycle`, `address`,
 `value`, `write` and `stage`. The wording of `stage` may change between
 versions.
+
+`cartridge --json` prints one object with the same facts as the text.
 
 Problems go to standard error, with a non-zero exit code.

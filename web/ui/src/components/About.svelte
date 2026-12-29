@@ -16,20 +16,23 @@
 
 <Dialog bind:this={dialog} title="About this page">
   <p>
-    The 6502 is the processor that ran the Commodore 64, the Apple II and many others. This page
-    runs a whole C64 in your browser, one clock cycle at a time, so you can play a game on it and
-    see how it works while you do.
+    The 6502 is the processor that ran the Commodore 64, the Nintendo Entertainment System, the
+    Apple II and many others. This page runs a whole C64 or NES in your browser, one clock cycle
+    at a time, so you can play a game on it and see how it works while you do.
   </p>
   <p>
     It is free to use, change and learn from, under the MIT license.
     <a href={REPOSITORY}>Read the source on GitHub</a>, or start with
     how <a href="{REPOSITORY}/tree/main/roms/pellet-eater">Pellet Eater</a> and
-    <a href="{REPOSITORY}/tree/main/roms/turnip-patrol">Turnip Patrol</a> were written. There is
-    also <a href="{REPOSITORY}/blob/main/docs/basic.md">a guide to writing your own programs in BASIC</a>.
+    <a href="{REPOSITORY}/tree/main/roms/turnip-patrol">Turnip Patrol</a> were written for the
+    C64, and <a href="{REPOSITORY}/tree/main/roms/deep-roots">Deep Roots</a> and
+    <a href="{REPOSITORY}/tree/main/roms/night-train">Night Train</a> for the NES. There are also
+    guides to <a href="{REPOSITORY}/blob/main/docs/cartridges.md">the hardware inside cartridges</a> and
+    to <a href="{REPOSITORY}/blob/main/docs/basic.md">writing your own programs in BASIC</a>.
   </p>
   <p>
     You can reach the running machine from your browser's developer console: it is called
-    <code>c64</code>. <a href="{REPOSITORY}/tree/main/crates/wasm">What it can do</a>.
+    <code>c64</code> or <code>nes</code>. <a href="{REPOSITORY}/tree/main/crates/wasm">What it can do</a>.
   </p>
 
   <h3>Made with</h3>
@@ -54,7 +57,7 @@
 
   <p>
     This page loads nothing from other sites and doesn't track you. It isn't connected with
-    Commodore or Microsoft.
+    Commodore, Microsoft or Nintendo.
   </p>
 </Dialog>
 

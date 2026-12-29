@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { describe } from "../lib/computers";
   import type { Mode } from "../lib/input";
   import type { Machine } from "../lib/machine.svelte";
   import TouchControls from "./TouchControls.svelte";
@@ -12,8 +13,8 @@
   let typing: TouchTyping | undefined = $state();
   let focused = $state(false);
 
-  const width = $derived(machine.c64.width);
-  const height = $derived(machine.c64.height);
+  const width = $derived(machine.computer.width);
+  const height = $derived(machine.computer.height);
 
   export function focus() {
     frame.focus({ preventScroll: true });
@@ -22,13 +23,13 @@
   $effect(() => {
     const context = canvas.getContext("2d")!;
     return machine.onPaint(() => {
-      const { c64, atRealSpeed } = machine;
+      const { computer, atRealSpeed } = machine;
       // At real speed the machine stops partway down the picture, so showing
       // it as it stands would tear. Slowed down, that is the point.
-      const picture = atRealSpeed ? c64.wholePicture() : c64.livePicture();
+      const picture = atRealSpeed ? computer.wholePicture() : computer.livePicture();
       context.putImageData(new ImageData(picture as ImageDataArray, width), 0, 0);
 
-      const at = atRealSpeed ? null : c64.beam();
+      const at = atRealSpeed ? null : computer.beam();
       beam.hidden = at === null;
       if (at) {
         beam.style.left = `${(at.x / width) * 100}%`;
@@ -38,7 +39,7 @@
   });
 
   function keyDown(event: KeyboardEvent) {
-    if (machine.input.keyDown(event, machine.c64.cpu.cycles)) event.preventDefault();
+    if (machine.input.keyDown(event, machine.computer.cpu.cycles)) event.preventDefault();
   }
 
   function choose(mode: Mode) {
@@ -54,14 +55,14 @@
     if (pressedWith === "touch") typing?.show();
   }
 
-  const controls = $derived(
-    machine.mode === "joystick"
-      ? "Arrow keys or WASD to move. Space to start."
-      : "Type as you would on a C64. Escape is Run/Stop.",
-  );
+  const CONTROLS: Record<Mode, string> = {
+    joystick: "Arrow keys or WASD to move. Space to start.",
+    keyboard: "Type as you would on a C64. Escape is Run/Stop.",
+    controller: "Arrow keys or WASD to move. X is A, Z is B, Enter is Start and Shift is Select.",
+  };
 </script>
 
-<section class={{ fit }} aria-label="Screen">
+<section class={{ fit, controller: machine.mode === "controller" }} aria-label="Screen" style:--shape={width / height}>
   <div class="space">
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <div
@@ -69,12 +70,12 @@
     bind:this={frame}
     tabindex="0"
     role="application"
-    aria-label="C64 screen: {machine.title}"
+    aria-label="{describe(machine.computer).name} screen: {machine.title}"
     aria-describedby="controls"
     onpointerdown={(event) => (pressedWith = event.pointerType)}
     onclick={clicked}
     onkeydown={keyDown}
-    onkeyup={(event) => machine.input.keyUp(event, machine.c64.cpu.cycles)}
+    onkeyup={(event) => machine.input.keyUp(event, machine.computer.cpu.cycles)}
     onfocus={() => (focused = true)}
     onblur={() => {
       focused = false;
@@ -86,7 +87,7 @@
   </div>
   </div>
 
-  {#if machine.mode === "joystick"}
+  {#if machine.mode !== "keyboard"}
     <TouchControls {machine} />
   {:else}
     <TouchTyping bind:this={typing} {machine} onopen={() => frame.scrollIntoView({ block: "start" })} />
@@ -95,8 +96,13 @@
   <div class="below">
     <p id="controls">
       {#if machine.program}<span class="goal">{machine.program.description}</span>{/if}
-      <span class="keys">{focused ? controls : "Click the screen to use the keyboard."}</span>
+      <!-- Both take their room, so that nothing moves while someone clicks elsewhere. -->
+      <span class="keys">
+        <span class={{ waiting: !focused }}>{CONTROLS[machine.mode]}</span>
+        <span class={{ waiting: focused }}>Click the screen to use the keyboard.</span>
+      </span>
     </p>
+    {#if machine.is("c64")}
     <fieldset>
       <legend>Keys act as</legend>
       {#each [["joystick", "Joystick"], ["keyboard", "C64 keyboard"]] as const as [mode, name] (mode)}
@@ -106,6 +112,7 @@
         </label>
       {/each}
     </fieldset>
+    {/if}
   </div>
 </section>
 
@@ -118,10 +125,10 @@
     /* The header and the controls */
     --above: 9.75rem;
     /* The most that shows all of it, over the console if that is open */
-    --whole: calc((100vh - var(--above) - var(--console)) * 384 / 272);
+    --whole: calc((100vh - var(--above) - var(--console)) * var(--shape));
     position: relative;
     /* As large as fits with the controls above and the deck below still in view. */
-    width: max(min(100%, 20rem, var(--whole)), min(100%, (100vh - 26.1rem - var(--console)) * 384 / 272));
+    width: max(min(100%, 20rem, var(--whole)), min(100%, (100vh - 26.1rem - var(--console)) * var(--shape)));
     margin: 0 auto;
     overflow: hidden;
     border-radius: var(--panel-radius);
@@ -157,7 +164,7 @@
   }
 
   .fit .frame {
-    width: min(100cqw, 100cqh * 384 / 272);
+    width: min(100cqw, 100cqh * var(--shape));
   }
 
   .fit .goal {
@@ -190,13 +197,21 @@
     font-size: var(--small);
   }
 
-  .goal,
-  .keys {
+  .goal {
     display: block;
   }
 
   .keys {
+    display: grid;
     color: var(--muted);
+  }
+
+  .keys > span {
+    grid-area: 1 / 1;
+  }
+
+  .waiting {
+    visibility: hidden;
   }
 
   fieldset {
@@ -242,7 +257,12 @@
     }
 
     .frame {
-      width: min(100%, (100vh - 5rem) * 384 / 272);
+      width: min(100%, (100vh - 5rem) * var(--shape));
+    }
+
+    /* Start and Select go under it. */
+    .controller .frame {
+      width: min(100%, (100vh - 8.5rem) * var(--shape));
     }
 
     .below {

@@ -52,7 +52,7 @@ test("lists the bundled programs with their labels, and runs one", () => {
   const lives = game.labels.find((label) => label.name === "lives").address;
 
   const c64 = new C64();
-  assert.equal(c64.loadProgram(game.prg), 0x0810);
+  assert.equal(c64.loadProgram(game.file), 0x0810);
   for (let i = 0; i < 100; i++) c64.runFrame();
   assert.equal(c64.peek(lives), 3);
 });
@@ -68,7 +68,7 @@ test("reads a chip as a plain object with Rust's names", () => {
 
 test("every part survives a round trip", () => {
   const c64 = new C64();
-  c64.loadProgram(bundled("pellet-eater").prg);
+  c64.loadProgram(bundled("pellet-eater").file);
   c64.run(1_234_567);
   const before = everything(c64);
   for (const name of PARTS) c64.change({ [name]: before[name] });
@@ -143,7 +143,7 @@ test("a change that makes no sense is refused whole", () => {
 
 test("looking changes nothing", () => {
   const c64 = new C64();
-  c64.loadProgram(bundled("pellet-eater").prg);
+  c64.loadProgram(bundled("pellet-eater").file);
   c64.run(500_000);
   const before = everything(c64);
   for (let address = 0; address < 0x10000; address++) c64.peek(address);
@@ -186,10 +186,10 @@ test("stops at a breakpoint, before its first instruction", () => {
   const game = bundled("pellet-eater");
   const { address } = game.labels.find((label) => label.name === "draw_column");
   const c64 = new C64();
-  c64.loadProgram(game.prg);
+  c64.loadProgram(game.file);
   c64.breakpoints = new Uint16Array([address]);
   assert.deepEqual(c64.breakpoints, [
-    { first: address, last: address, when: "run", condition: null, enabled: true, hits: 0 },
+    { first: address, last: address, when: "run", bank: null, condition: null, enabled: true, hits: 0 },
   ]);
   const result = c64.run(1_000_000);
   assert.equal(result.stop, "breakpoint");
@@ -359,7 +359,7 @@ test("goes back past keys and changes, however they were made", () => {
 
 test("shows the picture of the moment it went back to", () => {
   const c64 = new C64();
-  c64.loadProgram(bundled("pellet-eater").prg);
+  c64.loadProgram(bundled("pellet-eater").file);
   c64.run(1_500_000);
   c64.runFrame();
   c64.stepInstruction();
@@ -417,7 +417,7 @@ test("starting something new forgets the past, and so does a copy", () => {
   copy.stepInstruction();
   copy.stepInstruction();
   assert.ok(copy.back(100) <= 2);
-  c64.loadProgram(bundled("pellet-eater").prg);
+  c64.loadProgram(bundled("pellet-eater").file);
   assert.equal(c64.canGoBack, false);
 });
 
@@ -473,7 +473,7 @@ test("a cycle says what happened on the bus", () => {
   assert.deepEqual(c64.nextAccess(), { address: 0xc000, write: null });
   assert.deepEqual(c64.tick(), {
     cycle: 0, address: 0xc000, value: 0xa9, is_write: false, stage: "FetchOpcode",
-    stalled: false, is_opcode_fetch: true, purpose: "fetch opcode",
+    stalled: false, is_opcode_fetch: true, other: null, purpose: "fetch opcode",
   });
   const second = c64.tick();
   assert.equal(second.purpose, "read value");
@@ -534,7 +534,7 @@ test("the last whole frame has none of the current one in it", () => {
 
 test("the start-up screen counts as a whole frame", () => {
   const c64 = new C64();
-  c64.loadProgram(bundled("pellet-eater").prg);
+  c64.loadProgram(bundled("pellet-eater").file);
   const colors = new Set(new Uint32Array(c64.wholePicture().buffer));
   assert.ok(colors.size > 1);
 });
@@ -574,7 +574,7 @@ test("says which missing hardware a program used", () => {
 
 test("a bad program file is refused and the machine still runs", () => {
   const c64 = new C64();
-  c64.loadProgram(bundled("pellet-eater").prg);
+  c64.loadProgram(bundled("pellet-eater").file);
   c64.run(10_000);
   const before = everything(c64);
   assert.throws(() => c64.loadProgram(new Uint8Array(1)), (error) =>
@@ -619,7 +619,7 @@ test("names the areas of memory as the processor sees them", () => {
 
 test("no single edit can crash the machine", () => {
   const start = new C64();
-  start.loadProgram(bundled("pellet-eater").prg);
+  start.loadProgram(bundled("pellet-eater").file);
   start.run(300_000);
 
   /** Every number in a part, as a change that sets it to `value`. */

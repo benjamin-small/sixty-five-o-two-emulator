@@ -25,11 +25,13 @@ export interface Breakpoint {
    * the byte, written to it or changed it.
    */
   when: "run" | "read" | "written" | "changed";
+  /** The bank that has to be showing there, on an NES. Null for any. */
+  bank: number | null;
   /** What else has to be true at that moment. */
   condition: Condition | null;
   /** While false, it does nothing. */
   enabled: boolean;
-  /** How often it has paused the C64. */
+  /** How often it has paused the machine. */
   hits: number;
 }
 
@@ -122,6 +124,8 @@ export interface CpuState {
   nmi_previous: boolean;
   interrupt_due: boolean;
   interrupt_due_at_branch: boolean;
+  /** Whether it can add in decimal. The NES's processor can't. */
+  has_decimal: boolean;
   /** Clock cycles since the processor was created. */
   cycles: number;
 }
@@ -137,7 +141,6 @@ export interface FlagsState {
 
 /** The processor's scratch values. */
 export interface CurrentState {
-  /** What the next cycle will do. */
   stage: StageName;
   opcode: OpcodeState;
   /** How many of the instruction's cycles have finished. */
@@ -178,8 +181,17 @@ export interface BusCycle {
   /** True if the processor was paused, so the cycle did nothing. */
   stalled: boolean;
   is_opcode_fetch: boolean;
+  /** What another chip did on the bus instead, while the processor was paused. */
+  other: OtherAccess | null;
   /** What the cycle was for, in plain words. */
   purpose: string;
+}
+
+/** A read or write made by a chip other than the processor. */
+export interface OtherAccess {
+  address: number;
+  value: number;
+  is_write: boolean;
 }
 
 /** What the next cycle will do. */
@@ -346,17 +358,22 @@ export interface Program {
   id: string;
   name: string;
   description: string;
-  prg: Uint8Array;
+  /** The computer it is for. */
+  computer: "c64" | "nes";
+  /** Its file: a `.prg` for the C64, or a `.nes`. */
+  file: Uint8Array;
   /** Its routines and variables, lowest address first. */
   labels: Label[];
   /** A few console commands worth trying while it runs. */
   suggestions: string[];
   /** How it is meant to be used. */
-  controls: "joystick" | "keyboard";
+  controls: "joystick" | "keyboard" | "controller";
 }
 
 export interface Label {
   address: number;
+  /** The only bank it is in, if others have something else at its address. */
+  bank?: number;
   name: string;
   /** Whether it is a routine, or a place in one, and not data. */
   code?: boolean;
@@ -375,3 +392,249 @@ export type KeyName =
   | "Pound" | "Asterisk" | "Semicolon" | "Home" | "RightShift" | "Equals" | "UpArrow" | "Slash"
   | "One" | "LeftArrow" | "Control" | "Two" | "Space" | "Commodore" | "Q" | "RunStop"
   | "Restore";
+
+/** Everything about an NES. Each field is also a property of the `Nes` class. */
+export interface NesState {
+  cpu: CpuState;
+  ram: Uint8Array;
+  ppu: PpuState;
+  apu: ApuState;
+  copier: CopierState;
+  controller1: ControllerState;
+  controller2: ControllerState;
+  cartridge: CartridgeState;
+  bus: number;
+  instruction: [number, number | null];
+  unsupported: NesUnsupportedState;
+  activity: ActivityState;
+}
+
+/** The NES's video chip. The Rust documentation for `Ppu` explains each field. */
+export interface PpuState {
+  control: number;
+  mask: number;
+  vblank: boolean;
+  sprite_zero_hit: boolean;
+  sprite_overflow: boolean;
+  sprite_address: number;
+  /** 64 sprites of four bytes: line, shape, attributes, distance from the left. */
+  sprites: Uint8Array;
+  line_sprites: Uint8Array;
+  search: SpriteSearchState;
+  loaded: LineSpriteState[];
+  loaded_count: number;
+  loaded_first: boolean;
+  address: number;
+  next_address: number;
+  fine_x: number;
+  second_write: boolean;
+  read_buffer: number;
+  last_data_read: number;
+  background: BackgroundState;
+  screens: Uint8Array;
+  palette: Uint8Array;
+  /** The line being drawn, from 0 to 261. */
+  line: number;
+  /** The dot within the line, from 0 to 340. */
+  dot: number;
+  dots: number;
+  odd_frame: boolean;
+  ready: boolean;
+  was_showing: number;
+  missed_vblank: boolean;
+  bus: number;
+  bus_fades: number[];
+  /** One color number per pixel, row by row. */
+  picture: Uint8Array;
+  tints: Uint8Array;
+  /** How many frames have been finished. */
+  frame: number;
+}
+
+export interface SpriteSearchState {
+  latch: number;
+  copied: number;
+  left: number;
+  done: boolean;
+  has_first: boolean;
+}
+
+export interface LineSpriteState {
+  x: number;
+  attributes: number;
+  low: number;
+  high: number;
+}
+
+export interface BackgroundState {
+  tile: number;
+  colors: number;
+  low: number;
+  high: number;
+  low_pixels: number;
+  high_pixels: number;
+  low_colors: number;
+  high_colors: number;
+}
+
+/** The NES's sound chip. It makes no sound yet. */
+export interface ApuState {
+  /** Two pulses, a triangle and noise. */
+  voices: VoiceState[];
+  recording: RecordingState;
+  frame_control: number;
+  frame_cycle: number;
+  restart_in: number;
+  interrupting: boolean;
+  can_read: boolean;
+}
+
+export interface VoiceState {
+  registers: number[];
+  enabled: boolean;
+  length: number;
+  holds: boolean;
+  next_holds: boolean;
+  next_length: number | null;
+}
+
+export interface RecordingState {
+  registers: number[];
+  address: number;
+  left: number;
+  buffer: number | null;
+  bits: number;
+  bits_left: number;
+  silent: boolean;
+  timer: number;
+  level: number;
+  interrupting: boolean;
+  start_in: number;
+}
+
+/** What copies sprites while the processor is paused. */
+export interface CopierState {
+  page: number | null;
+  done: number;
+  byte: number | null;
+  has_paused: boolean;
+  sound_waited: number;
+}
+
+export interface ControllerState {
+  /** What is held down. Change this to play. */
+  buttons: ButtonsState;
+  waiting: number;
+  looking: boolean;
+  last_read: number | null;
+  sent: number;
+}
+
+export interface ButtonsState {
+  a: boolean;
+  b: boolean;
+  select: boolean;
+  start: boolean;
+  up: boolean;
+  down: boolean;
+  left: boolean;
+  right: boolean;
+}
+
+export interface NesUnsupportedState {
+  sound: boolean;
+}
+
+/** A cartridge: its chips, and how they are set up now. */
+export interface CartridgeState {
+  /** The program. */
+  prg_rom: Uint8Array;
+  /** Extra memory for the program, or empty. */
+  prg_ram: Uint8Array;
+  /** The shapes, or empty if the cartridge has memory for them instead. */
+  chr_rom: Uint8Array;
+  /** Memory for shapes, or empty. */
+  chr_ram: Uint8Array;
+  /** Whether a battery keeps `prg_ram` while the console is off. */
+  battery: boolean;
+  wiring: MirroringName;
+  extra_screens: Uint8Array;
+  board: BoardState;
+  /** The latest switches, oldest first. */
+  switches: Switch[];
+  most_switches: number;
+}
+
+/** One of the cartridge's chips. */
+export type ChipName = "ProgramRom" | "ProgramRam" | "PictureRom" | "PictureRam";
+
+/** How the video chip's screens are arranged. */
+export type MirroringName =
+  | "Horizontal" | "Vertical" | "FirstOnly" | "SecondOnly" | "FourScreens";
+
+/** The switching chip on a cartridge's board, and its registers. */
+export type BoardState =
+  | { kind: "Nrom" }
+  | ({ kind: "Mmc1" } & Mmc1State)
+  | { kind: "Uxrom"; bank: number }
+  | { kind: "Cnrom"; bank: number }
+  | ({ kind: "Mmc3" } & Mmc3State)
+  | { kind: "Axrom"; bank: number; second_screen: boolean };
+
+export interface Mmc1State {
+  received: number;
+  count: number;
+  control: number;
+  picture_low: number;
+  picture_high: number;
+  program: number;
+  last_write: number | null;
+}
+
+export interface Mmc3State {
+  select: number;
+  banks: number[];
+  mirroring: MirroringName | null;
+  ram_enabled: boolean;
+  ram_protected: boolean;
+  latch: number;
+  counter: number;
+  reload: boolean;
+  enabled: boolean;
+  interrupting: boolean;
+  wire: boolean;
+  low_since: number;
+}
+
+/** A stretch of addresses, and what is showing there. */
+export interface BankWindow {
+  start: number;
+  /** How many bytes it shows. */
+  size: number;
+  /** The chip it shows part of. */
+  chip: ChipName;
+  /** Which piece of that chip, counting in pieces of this size from 0. */
+  bank: number;
+  /** Where that piece starts within the chip. */
+  offset: number;
+  /** Whether the board always shows this piece here, as it is set up now. */
+  fixed: boolean;
+}
+
+/** A time when a window changed to show something else. */
+export interface Switch {
+  /** The value of `cpu.cycles` when it happened. */
+  cycle: number;
+  /** The address of the instruction that did it. */
+  instruction: number;
+  /** The bank that instruction is in, if there are several. */
+  instruction_bank: number | null;
+  /** The address it wrote to. */
+  address: number;
+  /** What it wrote there. */
+  value: number;
+  /** The bank that was showing before. */
+  from: number;
+  /** The window as it is now. */
+  window: BankWindow;
+}

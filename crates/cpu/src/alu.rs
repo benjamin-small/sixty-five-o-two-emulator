@@ -151,7 +151,7 @@ impl Cpu {
     }
 
     fn add(&mut self, value: u8) {
-        if self.flags.decimal {
+        if self.flags.decimal && self.has_decimal {
             return self.add_decimal(value);
         }
         let sum = self.a as u16 + value as u16 + self.flags.carry as u16;
@@ -184,7 +184,7 @@ impl Cpu {
     }
 
     fn subtract(&mut self, value: u8) {
-        if !self.flags.decimal {
+        if !(self.flags.decimal && self.has_decimal) {
             // A - value - borrow is the same as A + NOT value + carry.
             return self.add(!value);
         }
@@ -214,7 +214,7 @@ impl Cpu {
         self.flags.set_nz(rotated);
         self.flags.overflow = (rotated ^ rotated << 1) & 0x40 != 0;
         self.a = rotated;
-        if !self.flags.decimal {
+        if !(self.flags.decimal && self.has_decimal) {
             self.flags.carry = rotated & 0x40 != 0;
             return;
         }

@@ -1,0 +1,287 @@
+// The NES in JavaScript. What it shares with the C64 comes from the same code,
+// which api.test.mjs tests in depth, so this is about what differs.
+//
+//   wasm-pack build crates/wasm --target web
+//   node --test crates/wasm/tests/
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { C64, Nes, initSync, palette, programs } from "../pkg/emu6502_wasm.js";
+
+const pkg = new URL("../pkg/", import.meta.url);
+const { memory } = initSync({ module: readFileSync(new URL("emu6502_wasm_bg.wasm", pkg)) });
+
+const bundled = (id) => programs().find((program) => program.id === id);
+const deepRoots = bundled("deep-roots");
+const nightTrain = bundled("night-train");
+const PARTS = [
+  "cpu", "ram", "ppu", "apu", "copier", "controller1", "controller2", "cartridge",
+  "bus", "instruction", "unsupported", "activity",
+];
+const everything = (nes) => Object.fromEntries(PARTS.map((name) => [name, nes[name]]));
+const label = (program, name) => program.labels.find((it) => it.name === name);
+
+/** An NES that has run for a number of frames. */
+function after(program, frames) {
+  const nes = new Nes(program.file);
+  for (let frame = 0; frame < frames; frame++) nes.runFrame();
+  return nes;
+}
+
+/** A cartridge that switches banks forever, with a board chosen by its number. */
+function cartridge(mapper, { battery = false } = {}) {
+  const file = new Uint8Array(16 + 0x20000);
+  file.set([0x4e, 0x45, 0x53, 0x1a, 8, 0, (mapper & 15) << 4 | (battery ? 2 : 0), mapper & 0xf0]);
+  const last = 16 + 0x1c000;
+  // $C000: INX; TXA; AND #3; TAY; STA $C010,Y; JMP $C000, and the banks' numbers.
+  file.set([0xe8, 0x8a, 0x29, 0x03, 0xa8, 0x99, 0x10, 0xc0, 0x4c, 0x00, 0xc0], last);
+  file.set([0, 1, 2, 3], last + 0x10);
+  file.set([0x00, 0xc0], last + 0x3ffc);
+  for (let bank = 0; bank < 7; bank++) file[16 + bank * 0x4000] = 0xb0 + bank;
+  return file;
+}
+
+test("has every method the C64 has, but for what only a C64 can do", () => {
+  const own = (type) => Object.getOwnPropertyNames(type.prototype);
+  const missing = own(C64).filter((name) => !own(Nes).includes(name));
+  assert.deepEqual(missing.sort(), [
+    "cia1", "cia2", "color_memory", "joystick1", "joystick2", "keyboard", "loadProgram", "port",
+    "press", "release", "releaseAllKeys", "roms", "sid", "text", "vic", "waitForPrompt", "writeRam",
+  ]);
+});
+
+test("a step waits for sprites to be copied, then runs an instruction", () => {
+  const file = cartridge(1);
+  // LDA #2, STA $4014, INX
+  file.set([0xa9, 0x02, 0x8d, 0x14, 0x40, 0xe8], 16 + 0x1c000);
+  const nes = new Nes(file);
+  while (nes.cpu.pc !== 0xc005) nes.stepInstruction();
+  const { x } = nes.cpu;
+  const { cycles, stop } = nes.stepInstruction();
+  assert.equal(stop, "instruction");
+  assert.ok(cycles > 512 && cycles < 520, `${cycles}`);
+  assert.deepEqual([nes.cpu.pc, nes.cpu.x], [0xc006, x + 1]);
+});
+
+test("every part survives a round trip", () => {
+  for (const program of [deepRoots, nightTrain]) {
+    const nes = after(program, 200);
+    const before = everything(nes);
+    for (const name of PARTS) nes.change({ [name]: before[name] });
+    assert.deepEqual(everything(nes), before);
+  }
+});
+
+test("the type definitions list every field", () => {
+  const types = readFileSync(new URL("emu6502_wasm.d.ts", pkg), "utf8");
+  const fields = (name) => {
+    const body = types.match(new RegExp(`interface ${name} \\{([^}]*)\\}`))[1];
+    return [...body.matchAll(/^\s*(\w+)\??:/gm)].map((match) => match[1]).sort();
+  };
+  const roots = after(deepRoots, 600);
+  const { ppu, apu, copier, controller1, cartridge, unsupported } = roots;
+  const { kind: _1, ...mmc1 } = cartridge.board;
+  const { kind: _2, ...mmc3 } = after(nightTrain, 60).board;
+  const shapes = {
+    PpuState: ppu, SpriteSearchState: ppu.search, LineSpriteState: ppu.loaded[0],
+    BackgroundState: ppu.background, ApuState: apu, VoiceState: apu.voices[0],
+    RecordingState: apu.recording, CopierState: copier, ControllerState: controller1,
+    ButtonsState: controller1.buttons, NesUnsupportedState: unsupported, CartridgeState: cartridge,
+    Mmc1State: mmc1, Mmc3State: mmc3, BankWindow: roots.programWindows()[0],
+    Switch: roots.switches[0], NesState: Object.fromEntries(PARTS.map((name) => [name, true])),
+    OtherAccess: { address: 0, value: 0, is_write: false },
+  };
+  for (const [name, value] of Object.entries(shapes)) {
+    assert.deepEqual(fields(name), Object.keys(value).sort(), name);
+  }
+});
+
+test("sees a bank change", () => {
+  const nes = new Nes(cartridge(2));
+  assert.equal(nes.boardName, "UxROM");
+  const before = nes.programWindows();
+  assert.deepEqual(before.map(({ start, size, bank, fixed }) => [start, size, bank, fixed]), [
+    [0x6000, 0x2000, 0, true], [0x8000, 0x4000, 0, false], [0xc000, 0x4000, 7, true],
+  ]);
+  while (nes.switches.length === 0) nes.stepInstruction();
+  assert.equal(nes.programWindows()[1].bank, 1);
+  assert.equal(nes.peek(0x8000), 0xb1);
+  assert.equal(nes.bankAt(0x8000), 1);
+  const [first] = nes.switches;
+  assert.deepEqual(
+    [first.instruction, first.instruction_bank, first.address, first.value, first.from, first.window.bank],
+    [0xc005, 7, 0xc011, 1, 0, 1],
+  );
+});
+
+test("pauses only when a chosen bank is there", () => {
+  const nes = new Nes(cartridge(2));
+  nes.breakpoints = [{ address: 0xc000, bank: 3 }];
+  assert.equal(nes.run(10_000).stop, "cycles", "bank 3 is never at $C000");
+  nes.breakpoints = [{ address: 0xc000, bank: 7 }];
+  assert.equal(nes.run(10_000).stop, "breakpoint");
+});
+
+test("shows a bank when asked", () => {
+  const nes = after(deepRoots, 30);
+  for (const [bank, start] of [[2, 0x8000], [7, 0xc000]]) {
+    assert.equal(nes.showBank(bank), start);
+    assert.ok(nes.programWindows().some((window) => window.start === start && window.bank === bank));
+  }
+  assert.equal(nes.showBank(99), undefined);
+});
+
+test("the cartridge's parts can be changed", () => {
+  const nes = new Nes(cartridge(2));
+  nes.change({ cartridge: { board: { bank: 5 } } });
+  assert.equal(nes.peek(0x8000), 0xb5);
+  assert.throws(() => nes.change({ cartridge: { board: { banks: 5 } } }), /no "banks"/);
+  assert.throws(() => nes.change({ vic: {} }), /the NES has no "vic"/);
+});
+
+test("copies share the cartridge's chips, even after changes", () => {
+  const nes = after(deepRoots, 10);
+  nes.cyclesPerCopy = 5000;
+  const before = memory.buffer.byteLength;
+  for (let change = 0; change < 130; change++) {
+    nes.change({ cartridge: { most_switches: change % 2 ? 64 : 63 } });
+    nes.run(5000);
+  }
+  assert.equal(nes.copies.length, 120);
+  const each = (memory.buffer.byteLength - before) / 120;
+  assert.ok(each < 130_000, `${each} bytes for each copy`);
+});
+
+test("goes back past a switch", () => {
+  const nes = new Nes(cartridge(2));
+  nes.run(100);
+  const before = nes.programWindows();
+  const { cycles } = nes.cpu;
+  let steps = 0;
+  while (nes.programWindows()[1].bank === before[1].bank) {
+    nes.stepInstruction();
+    steps++;
+  }
+  while (nes.cpu.cycles > cycles) nes.back();
+  assert.ok(steps > 0);
+  assert.deepEqual(nes.programWindows(), before);
+});
+
+test("keeps a game when switched off, and in a file", () => {
+  const nes = new Nes(cartridge(1, { battery: true }));
+  nes.poke(0x6123, 42);
+  nes.poke(0x0010, 7);
+  nes.switchOffAndOn();
+  assert.equal(nes.peek(0x6123), 42);
+  assert.equal(nes.peek(0x0010), 0);
+  assert.equal(nes.canGoBack, false);
+
+  const saved = nes.savedMemory();
+  assert.equal(saved.length, 0x2000);
+  const next = new Nes(cartridge(1, { battery: true }));
+  assert.equal(next.restoreMemory(saved), true);
+  assert.equal(next.peek(0x6123), 42);
+  assert.equal(next.restoreMemory(new Uint8Array(3)), false);
+  assert.equal(new Nes(cartridge(1)).savedMemory(), undefined);
+});
+
+test("plays by controller", () => {
+  const nes = after(deepRoots, 200);
+  const at = (name) => nes.peek(label(deepRoots, name).address);
+  const hold = (button, frames) => {
+    nes.change({ controller1: { buttons: { [button]: true } } });
+    for (let frame = 0; frame < frames; frame++) nes.runFrame();
+    nes.change({ controller1: { buttons: { [button]: false } } });
+    for (let frame = 0; frame < 60; frame++) nes.runFrame();
+  };
+  hold("start", 5);
+  const start = [at("mole_x"), at("mole_y")];
+  for (const button of ["up", "left", "right", "down"]) hold(button, 9);
+  assert.notDeepEqual([at("mole_x"), at("mole_y")], start);
+  assert.equal(nes.controller1.buttons.start, false);
+});
+
+test("draws a picture in the NES's colors", () => {
+  const nes = after(deepRoots, 120);
+  assert.deepEqual([nes.width, nes.height], [256, 240]);
+  assert.equal(nes.cyclesPerSecond, 1_789_773);
+  const picture = nes.wholePicture();
+  assert.equal(picture.length, 256 * 240 * 4);
+  const colors = palette("nes");
+  assert.equal(colors.length, 64);
+  assert.equal(palette("c64").length, 16);
+  assert.throws(() => palette("spectrum"), /no computer called "spectrum"/);
+  const [first] = nes.ppu.picture;
+  assert.deepEqual([...nes.livePicture().slice(0, 4)], [...colors[first], 255]);
+});
+
+test("sees what the video chip sees", () => {
+  const nes = after(deepRoots, 120);
+  assert.deepEqual(nes.peekPictureRange(0x3f00, 32), nes.ppu.palette.map((color, at) =>
+    at % 4 === 0 && at >= 16 ? nes.ppu.palette[at - 16] : color));
+  assert.deepEqual(nes.peekPictureRange(0, 0x2000), nes.cartridge.chr_ram);
+  nes.pokePicture(5, 99);
+  assert.equal(nes.peekPictureRange(5, 1)[0], 99);
+  assert.equal(after(nightTrain, 60).mirroring, "Vertical");
+  assert.deepEqual(nes.chipSizes, {
+    ProgramRom: 0x20000, ProgramRam: 0x2000, PictureRom: 0, PictureRam: 0x2000,
+  });
+});
+
+test("refuses a file it can't run, and says why", () => {
+  assert.throws(() => new Nes(new Uint8Array(5)), /not an NES cartridge/);
+  assert.throws(() => new Nes(cartridge(5)), /5/);
+  assert.throws(() => new Nes(cartridge(2).slice(0, 5000)), /cut short/);
+});
+
+test("no single edit can crash the machine", () => {
+  const start = after(nightTrain, 60);
+  start.run(9000);
+  function* edits(object, value) {
+    for (const [name, old] of Object.entries(object)) {
+      if (typeof old === "number") yield { [name]: value };
+      else if (old instanceof Uint8Array) {
+        yield { [name]: new Uint8Array(old.length).fill(value) };
+        yield { [name]: new Uint8Array(0) };
+      } else if (Array.isArray(old) && typeof old[0] === "number") yield { [name]: old.map(() => value) };
+      else if (old && Object.getPrototypeOf(old) === Object.prototype) {
+        for (const inner of edits(old, value)) yield { [name]: inner };
+      }
+    }
+  }
+  let tried = 0;
+  for (const part of ["cpu", "ppu", "apu", "copier", "controller1", "cartridge"]) {
+    const { switches: _, ...now } = { ...start[part] };
+    for (const value of [0, 41, 200, 255, 511, 65535, 4294967295]) {
+      for (const edit of edits(now, value)) {
+        const nes = start.clone();
+        try {
+          nes.change({ [part]: edit });
+        } catch (error) {
+          assert.match(error.message, /invalid value|invalid length|expected \d+ bytes/);
+          nes.free();
+          continue;
+        }
+        const name = JSON.stringify({ [part]: Object.keys(edit) }) + ` = ${value}`;
+        assert.doesNotThrow(() => nes.run(31_000), name);
+        assert.doesNotThrow(
+          () => [nes.beam(), nes.livePicture(), nes.programWindows(), nes.pictureWindows()],
+          name,
+        );
+        nes.free();
+        tried++;
+      }
+    }
+  }
+  assert.ok(tried > 200, `${tried} edits tried`);
+});
+
+test("runs far faster than the real one", () => {
+  const nes = after(nightTrain, 60);
+  const start = performance.now();
+  nes.run(nes.cyclesPerSecond);
+  const taken = performance.now() - start;
+  assert.ok(taken < 500, `a second took ${taken} ms`);
+  console.log(`# a second of NES time took ${taken.toFixed(0)} ms`);
+});

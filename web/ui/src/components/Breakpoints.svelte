@@ -47,8 +47,8 @@
   }
 
   /** Show what it is about: its line of code, or its byte of memory. */
-  function show({ first, when }: Breakpoint) {
-    if (when === "run") page.goToCode(first);
+  function show({ first, when, bank }: Breakpoint) {
+    if (when === "run") page.goToCode(first, bank);
     else page.showByte(first);
   }
 

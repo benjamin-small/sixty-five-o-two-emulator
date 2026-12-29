@@ -14,10 +14,43 @@ LORENZ_COMMIT=e7aa2aab2e5ac4208fcd53acd4bb237902149e4f
 LORENZ_TESTS="cia1pb6 cia1pb7 cia1ta cia1tab cia1tb cia1tb123 cia2pb6 cia2pb7
   cia2ta cia2tb cia2tb123 cntdef cnto2 cpuport cputiming flipos icr01 imr irq
   loadth mmu mmufetch nmi oneshot"
+# No license, so they are downloaded and never committed: Shay Green's and others'
+# test programs for the NES, collected at
+# https://github.com/christopherpow/nes-test-roms
+NES_COMMIT=95d8f621ae55cee0d09b91519a8989ae0e64753b
+NES_TESTS="
+apu_reset: 4015_cleared 4017_timing 4017_written irq_flag_cleared len_ctrs_enabled works_immediately
+apu_test/rom_singles: 1-len_ctr 2-len_table 3-irq_flag 4-jitter 5-len_timing 6-irq_flag_timing 7-dmc_basics 8-dmc_rates
+blargg_apu_2005.07.30: 01.len_ctr 02.len_table 03.irq_flag 04.clock_jitter 05.len_timing_mode0 06.len_timing_mode1 07.irq_flag_timing 08.irq_timing 09.reset_timing 10.len_halt_timing 11.len_reload_timing
+blargg_ppu_tests_2005.09.15b: palette_ram power_up_palette sprite_ram vbl_clear_time vram_access
+branch_timing_tests: 1.Branch_Basics 2.Backward_Branch 3.Forward_Branch
+cpu_dummy_reads: cpu_dummy_reads
+cpu_dummy_writes: cpu_dummy_writes_oam cpu_dummy_writes_ppumem
+cpu_exec_space: test_cpu_exec_space_apu test_cpu_exec_space_ppuio
+cpu_interrupts_v2/rom_singles: 1-cli_latency 2-nmi_and_brk 3-nmi_and_irq 4-irq_and_dma 5-branch_delays_irq
+cpu_reset: ram_after_reset registers
+dmc_dma_during_read4: dma_2007_read dma_2007_write dma_4016_read double_2007_read read_write_2007
+instr_misc/rom_singles: 01-abs_x_wrap 02-branch_wrap 03-dummy_reads 04-dummy_reads_apu
+instr_test-v5/rom_singles: 01-basics 02-implied 03-immediate 04-zero_page 05-zp_xy 06-absolute 07-abs_xy 08-ind_x 09-ind_y 10-branches 11-stack 12-jmp_jsr 13-rts 14-rti 15-brk 16-special
+instr_timing/rom_singles: 1-instr_timing 2-branch_timing
+mmc3_test_2/rom_singles: 1-clocking 2-details 3-A12_clocking 4-scanline_timing 5-MMC3 6-MMC3_alt
+oam_read: oam_read
+oam_stress: oam_stress
+ppu_open_bus: ppu_open_bus
+ppu_read_buffer: test_ppu_read_buffer
+ppu_vbl_nmi/rom_singles: 01-vbl_basics 02-vbl_set_time 03-vbl_clear_time 04-nmi_control 05-nmi_timing 06-suppression 07-nmi_on_timing 08-nmi_off_timing 09-even_odd_frames 10-even_odd_timing
+sprdma_and_dmc_dma: sprdma_and_dmc_dma sprdma_and_dmc_dma_512
+sprite_hit_tests_2005.10.05: 01.basics 02.alignment 03.corners 04.flip 05.left_clip 06.right_edge 07.screen_bottom 08.double_height 09.timing_basics 10.timing_order 11.edge_timing
+sprite_overflow_tests: 1.Basics 2.Details 3.Timing 4.Obscure 5.Emulator
+vbl_nmi_timing: 1.frame_basics 2.vbl_timing 3.even_odd_frames 4.vbl_clear_timing 5.nmi_suppression 6.nmi_disable 7.nmi_timing
+"
+# zlib licensed: https://github.com/pinobatch/holy-mapperel
+HOLY_URL=https://github.com/pinobatch/holy-mapperel/releases/download/v0.02/holy-mapperel-bin-0.02.7z
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 dir="${EMU6502_TEST_SUITES:-$root/.cache/test-suites}"
-mkdir -p "$dir/singlestep-6502" "$dir/dormann" "$dir/lorenz"
+mkdir -p "$dir/singlestep-6502" "$dir/singlestep-nes" "$dir/dormann" "$dir/lorenz" \
+  "$dir/holy-mapperel"
 
 config="$(mktemp)"
 trap 'rm -f "$config"' EXIT
@@ -30,6 +63,8 @@ for n in $(seq 0 255); do
   op="$(printf '%02x' "$n")"
   want "https://raw.githubusercontent.com/SingleStepTests/65x02/$SINGLESTEP_COMMIT/6502/v1/$op.json" \
     "$dir/singlestep-6502/$op.json"
+  want "https://raw.githubusercontent.com/SingleStepTests/65x02/$SINGLESTEP_COMMIT/nes6502/v1/$op.json" \
+    "$dir/singlestep-nes/$op.json"
 done
 want "https://raw.githubusercontent.com/Klaus2m5/6502_65C02_functional_tests/$DORMANN_COMMIT/bin_files/6502_functional_test.bin" \
   "$dir/dormann/6502_functional_test.bin"
@@ -37,6 +72,15 @@ for name in $LORENZ_TESTS; do
   want "https://raw.githubusercontent.com/libsidplayfp/VICE-testprogs/$LORENZ_COMMIT/general/Lorenz-2.15/src/$name.prg" \
     "$dir/lorenz/$name.prg"
 done
+while IFS=: read -r folder names; do
+  [ -n "$folder" ] || continue
+  mkdir -p "$dir/nes/$folder"
+  for name in $names; do
+    want "https://raw.githubusercontent.com/christopherpow/nes-test-roms/$NES_COMMIT/$folder/$name.nes" \
+      "$dir/nes/$folder/$name.nes"
+  done
+done <<<"$NES_TESTS"
+want "$HOLY_URL" "$dir/holy-mapperel.7z"
 
 if [ -s "$config" ]; then
   # --remove-on-error keeps a broken download from looking finished next time.
@@ -44,6 +88,19 @@ if [ -s "$config" ]; then
     --remove-on-error --parallel --parallel-max 24 --config "$config"
 fi
 
+# Only the boards that are emulated. bsdtar reads .7z files; elsewhere 7z does.
+if [ -z "$(ls "$dir/holy-mapperel")" ]; then
+  unpacked="$(mktemp -d)"
+  tar -xf "$dir/holy-mapperel.7z" -C "$unpacked" 2>/dev/null ||
+    7z x -y -bso0 -o"$unpacked" "$dir/holy-mapperel.7z"
+  find "$unpacked" -name 'M[012347]_*.nes' -exec cp {} "$dir/holy-mapperel/" \;
+  rm -rf "$unpacked"
+fi
+
 count="$(find "$dir/singlestep-6502" -name '*.json' | wc -l | tr -d ' ')"
 [ "$count" = 256 ] || { echo "expected 256 opcode files, found $count" >&2; exit 1; }
+count="$(find "$dir/singlestep-nes" -name '*.json' | wc -l | tr -d ' ')"
+[ "$count" = 256 ] || { echo "expected 256 NES opcode files, found $count" >&2; exit 1; }
+count="$(find "$dir/holy-mapperel" -name '*.nes' | wc -l | tr -d ' ')"
+[ "$count" = 24 ] || { echo "expected 24 cartridge boards, found $count" >&2; exit 1; }
 echo "test suites ready in $dir"

@@ -64,10 +64,10 @@ test("has every byte of memory once, and ends with the last", () => {
   const machine = new Machine();
   for (const program of programs()) {
     machine.start(program);
-    const layout = layOut(machine.c64, machine.names);
+    const layout = layOut(machine.computer, machine.names);
     let next = 0;
     for (let row = 0; row < layout.rows; row++) {
-      const { address, bytes, isCode } = layout.read(machine.c64, row);
+      const { address, bytes, isCode } = layout.read(machine.computer, row);
       expect(address).toBe(next);
       // One instruction can start inside another.
       next = isCode ? (layout.starts[row + 1] ?? 0x10000) : address + bytes.length;
@@ -82,9 +82,9 @@ test("shows a game's routines as code and its pictures as data", () => {
   const machine = new Machine();
   for (const program of programs()) {
     machine.start(program);
-    const layout = layOut(machine.c64, machine.names);
-    for (const { address, name, code } of program.labels.filter(({ address }) => machine.names.inProgram(address))) {
-      const row = layout.read(machine.c64, layout.rowOf(address));
+    const layout = layOut(machine.computer, machine.names);
+    for (const { address, name, code } of machine.names.labels().filter(({ address }) => machine.names.inProgram(address))) {
+      const row = layout.read(machine.computer, layout.rowOf(address));
       expect([row.label, row.isCode], name).toEqual([machine.names.at(address), code]);
     }
   }

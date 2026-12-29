@@ -1,5 +1,14 @@
 //! The bundled programs, and the names their authors gave things.
 
+/// What a program runs on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Computer {
+    /// A Commodore 64.
+    C64,
+    /// A Nintendo Entertainment System.
+    Nes,
+}
+
 /// What someone needs to use a program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Controls {
@@ -7,9 +16,25 @@ pub enum Controls {
     Joystick,
     /// The C64's keyboard.
     Keyboard,
+    /// An NES controller, as the first player.
+    Controller,
 }
 
-/// A C64 program that ships with the project.
+/// Something a program's author gave a name to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Name {
+    /// Where it is.
+    pub address: u16,
+    /// The only bank it is in, for a cartridge that has something else at the
+    /// same address in others.
+    pub bank: Option<u16>,
+    /// What it is called.
+    pub name: &'static str,
+    /// How many bytes it has, or `None` if it is code.
+    pub size: Option<u16>,
+}
+
+/// A program that ships with the project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Program {
     /// A short name with no spaces, for links and file names.
@@ -18,13 +43,17 @@ pub struct Program {
     pub name: &'static str,
     /// What it is, in a sentence.
     pub description: &'static str,
-    /// The contents of its `.prg` file, for [`C64::load_program`].
+    /// The computer it is for.
+    pub computer: Computer,
+    /// Its file: a `.prg` for [`C64::load_program`], or a `.nes` for
+    /// `Cartridge::from_file`.
     ///
     /// [`C64::load_program`]: emu6502_c64::C64::load_program
-    pub prg: &'static [u8],
+    pub file: &'static [u8],
     /// The names of its routines and variables, one to a line, each after its
-    /// address in hexadecimal. After that is `code`, or else how many bytes it
-    /// has. Easier to use through [`Program::names`].
+    /// address in hexadecimal. A bank's number may come first, as in `2:8011`.
+    /// After the name is `code`, or else how many bytes it has. Easier to use
+    /// through [`Program::names`].
     pub label_file: &'static str,
     /// A few debugger commands worth trying while it runs, for the web page's
     /// console. They use the program's own names, as in `break some_routine`.
@@ -34,42 +63,62 @@ pub struct Program {
 }
 
 impl Program {
-    /// Every routine and variable with its address, lowest address first.
+    /// Every address with its name. Those for one bank only come first, bank by
+    /// bank, and each group has its lowest address first.
+    pub fn names(&self) -> impl Iterator<Item = Name> {
+        self.label_file.lines().filter_map(|line| {
+            let mut words = line.split(' ');
+            let (bank, address) = place(words.next()?)?;
+            Some(Name {
+                address,
+                bank,
+                name: words.next()?,
+                size: words.next()?.parse().ok(),
+            })
+        })
+    }
+
+    /// Every routine and variable with its address, in the same order.
     pub fn labels(&self) -> impl Iterator<Item = (u16, &'static str)> {
-        self.names().map(|(address, name, _)| (address, name))
+        self.names().map(|it| (it.address, it.name))
     }
 
     /// Only the names that are code: routines, and places inside them. A
     /// debugger can find the rest of the code from these.
     pub fn routines(&self) -> impl Iterator<Item = (u16, &'static str)> {
         self.names()
-            .filter(|&(_, _, size)| size.is_none())
-            .map(|(address, name, _)| (address, name))
+            .filter(|it| it.size.is_none())
+            .map(|it| (it.address, it.name))
     }
 
-    /// Every address with its name, lowest address first. Variables and tables
-    /// have a size in bytes, and code has none.
-    pub fn names(&self) -> impl Iterator<Item = (u16, &'static str, Option<u16>)> {
-        self.label_file.lines().filter_map(|line| {
-            let mut words = line.split(' ');
-            let address = u16::from_str_radix(words.next()?, 16).ok()?;
-            Some((address, words.next()?, words.next()?.parse().ok()))
-        })
-    }
-
-    /// The name of whatever is at an address, if it has one.
+    /// The name of whatever is at an address, if it has one. For a cartridge
+    /// with several there, look through [`Program::names`] instead.
     pub fn label_at(&self, address: u16) -> Option<&'static str> {
         self.labels()
             .find(|&(at, _)| at == address)
             .map(|(_, name)| name)
     }
 
-    /// The address of a routine or variable.
+    /// The address of a routine or variable. For one bank's, write its number
+    /// first: `2:move`.
     pub fn address_of(&self, name: &str) -> Option<u16> {
-        self.labels()
-            .find(|&(_, label)| label == name)
-            .map(|(address, _)| address)
+        let (bank, name) = match name.split_once(':') {
+            Some((bank, name)) => (Some(bank.parse().ok()?), name),
+            None => (None, name),
+        };
+        self.names()
+            .find(|it| it.name == name && (bank.is_none() || it.bank == bank))
+            .map(|it| it.address)
     }
+}
+
+/// Reads `0810` or `2:8011`.
+fn place(text: &str) -> Option<(Option<u16>, u16)> {
+    let (bank, address) = match text.split_once(':') {
+        Some((bank, address)) => (Some(bank.parse().ok()?), address),
+        None => (None, text),
+    };
+    Some((bank, u16::from_str_radix(address, 16).ok()?))
 }
 
 /// Pellet Eater, our own maze game. Its source is in `roms/pellet-eater`.
@@ -77,7 +126,8 @@ pub const PELLET_EATER: Program = Program {
     id: "pellet-eater",
     name: "Pellet Eater",
     description: "Gather pellets into your cheeks and get them home before the owls get you.",
-    prg: include_bytes!("../pellet-eater/pellet-eater.prg"),
+    computer: Computer::C64,
+    file: include_bytes!("../pellet-eater/pellet-eater.prg"),
     label_file: include_str!("../pellet-eater/pellet-eater.labels"),
     suggestions: &["poke lives 9", "break bank_pellets"],
     controls: Controls::Joystick,
@@ -88,7 +138,8 @@ pub const TURNIP_PATROL: Program = Program {
     id: "turnip-patrol",
     name: "Turnip Patrol",
     description: "Aliens are after your turnips. Shoot the thieves, and catch what they drop.",
-    prg: include_bytes!("../turnip-patrol/turnip-patrol.prg"),
+    computer: Computer::C64,
+    file: include_bytes!("../turnip-patrol/turnip-patrol.prg"),
     label_file: include_str!("../turnip-patrol/turnip-patrol.labels"),
     suggestions: &["poke fleet_speed ff", "break take_turnip"],
     controls: Controls::Joystick,
@@ -100,11 +151,44 @@ pub const MICROSOFT_BASIC: Program = Program {
     id: "basic",
     name: "BASIC",
     description: "Write a program of your own. Type RUN to try the one that's there.",
-    prg: include_bytes!("../basic/basic.prg"),
+    computer: Computer::C64,
+    file: include_bytes!("../basic/basic.prg"),
     label_file: include_str!("../basic/basic.labels"),
     suggestions: &["break print", "watch curlin"],
     controls: Controls::Keyboard,
 };
 
+/// Deep Roots, our own small adventure for the NES, whose world is in four banks.
+/// Its source is in `roms/deep-roots`.
+pub const DEEP_ROOTS: Program = Program {
+    id: "deep-roots",
+    name: "Deep Roots",
+    description: "Dig for eight lost seeds in a world too big to see at once.",
+    computer: Computer::Nes,
+    file: include_bytes!("../deep-roots/deep-roots.nes"),
+    label_file: include_str!("../deep-roots/deep-roots.labels"),
+    suggestions: &["break choose_bank", "watch bank"],
+    controls: Controls::Controller,
+};
+
+/// Night Train, our own railway for the NES, whose cartridge counts the picture's
+/// lines. Its source is in `roms/night-train`.
+pub const NIGHT_TRAIN: Program = Program {
+    id: "night-train",
+    name: "Night Train",
+    description: "Drive the last train of the day, and stop where people wait.",
+    computer: Computer::Nes,
+    file: include_bytes!("../night-train/night-train.nes"),
+    label_file: include_str!("../night-train/night-train.labels"),
+    suggestions: &["break new_part", "watch speed"],
+    controls: Controls::Controller,
+};
+
 /// Every bundled program. The web page opens on the first.
-pub const PROGRAMS: &[Program] = &[TURNIP_PATROL, PELLET_EATER, MICROSOFT_BASIC];
+pub const PROGRAMS: &[Program] = &[
+    TURNIP_PATROL,
+    PELLET_EATER,
+    MICROSOFT_BASIC,
+    DEEP_ROOTS,
+    NIGHT_TRAIN,
+];

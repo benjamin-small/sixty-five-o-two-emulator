@@ -1,0 +1,218 @@
+//! The NES.
+
+use emu6502_c64::machine::cpu::NextAccess;
+use emu6502_c64::machine::{ByteKind, Debugger, Goal, History, Moment};
+use emu6502_nes::cartridge::Cartridge;
+use emu6502_nes::machine::Machine;
+use emu6502_nes::{Nes, CYCLES_PER_SECOND};
+use serde::Serialize;
+use wasm_bindgen::prelude::*;
+use wasm_bindgen::Clamped;
+
+use crate::console::{Console, Filmed, Picture};
+use crate::debug::{self, RunResult};
+use crate::shared::shared_methods;
+use crate::state::{self, to_js, CycleState};
+use crate::{error, Line};
+
+/// An emulated NES with a cartridge in it.
+#[wasm_bindgen(js_name = Nes)]
+pub struct JsNes {
+    it: Filmed<Nes>,
+    debugger: Debugger,
+    history: History<Filmed<Nes>>,
+}
+
+shared_methods!(JsNes, Nes, Nes, "Changes<NesState>", "NesUnsupportedState");
+
+#[wasm_bindgen(js_class = Nes)]
+impl JsNes {
+    /// An NES that has just been switched on, with the cartridge in a `.nes`
+    /// file. Throws if it isn't one, or has a board that isn't emulated.
+    #[wasm_bindgen(constructor)]
+    pub fn new(file: &[u8]) -> Result<Self, JsError> {
+        let cartridge = Cartridge::from_file(file).map_err(error)?;
+        let mut history = History::default();
+        history.every = CYCLES_PER_SECOND;
+        Ok(Self {
+            it: Filmed::new(Nes::new(cartridge)),
+            debugger: Debugger::default(),
+            history,
+        })
+    }
+
+    /// Switch it off and on again. Only what the cartridge's battery keeps is
+    /// still there.
+    #[wasm_bindgen(js_name = switchOffAndOn)]
+    pub fn switch_off_and_on(&mut self) {
+        self.forget_past();
+        self.it.watch(Nes::switch_off_and_on);
+        self.it.whole = Picture::of(&self.it.machine);
+        self.it.last = None;
+    }
+
+    // Its parts
+
+    /// A copy of the console's 2 KB of memory.
+    #[wasm_bindgen(getter, unchecked_return_type = "Uint8Array")]
+    pub fn ram(&self) -> JsValue {
+        self.part("ram")
+    }
+
+    /// The video chip.
+    #[wasm_bindgen(getter, unchecked_return_type = "PpuState")]
+    pub fn ppu(&self) -> JsValue {
+        self.part("ppu")
+    }
+
+    /// The sound chip.
+    #[wasm_bindgen(getter, unchecked_return_type = "ApuState")]
+    pub fn apu(&self) -> JsValue {
+        self.part("apu")
+    }
+
+    /// Copies sprites and reads recorded sound while the processor is paused.
+    #[wasm_bindgen(getter, unchecked_return_type = "CopierState")]
+    pub fn copier(&self) -> JsValue {
+        self.part("copier")
+    }
+
+    /// The first player's controller. To hold a button down:
+    ///
+    /// `nes.change({ controller1: { buttons: { a: true } } })`
+    #[wasm_bindgen(getter, unchecked_return_type = "ControllerState")]
+    pub fn controller1(&self) -> JsValue {
+        self.part("controller1")
+    }
+
+    /// The second player's.
+    #[wasm_bindgen(getter, unchecked_return_type = "ControllerState")]
+    pub fn controller2(&self) -> JsValue {
+        self.part("controller2")
+    }
+
+    /// The value last on the processor's bus, seen where nothing answers.
+    #[wasm_bindgen(getter, unchecked_return_type = "number")]
+    pub fn bus(&self) -> JsValue {
+        self.part("bus")
+    }
+
+    /// Where the instruction in progress is, and its bank if there are several.
+    #[wasm_bindgen(getter, unchecked_return_type = "[number, number | null]")]
+    pub fn instruction(&self) -> JsValue {
+        self.part("instruction")
+    }
+
+    // The cartridge
+
+    /// The cartridge: its chips and how they are set up. This copies them all.
+    /// For less, use `board`, `switches` or the windows.
+    #[wasm_bindgen(getter, unchecked_return_type = "CartridgeState")]
+    pub fn cartridge(&self) -> JsValue {
+        self.part("cartridge")
+    }
+
+    /// The switching chip on the cartridge's board, and its registers.
+    #[wasm_bindgen(getter, unchecked_return_type = "BoardState")]
+    pub fn board(&self) -> JsValue {
+        state::board(&self.it.machine.cartridge.board)
+    }
+
+    /// The board's name, for showing to people.
+    #[wasm_bindgen(getter, js_name = boardName)]
+    pub fn board_name(&self) -> String {
+        self.it.machine.cartridge.board.name().into()
+    }
+
+    /// The number files use for that board.
+    #[wasm_bindgen(getter)]
+    pub fn mapper(&self) -> u16 {
+        self.it.machine.cartridge.board.mapper()
+    }
+
+    /// How many bytes each of the cartridge's chips has, or 0 for one it
+    /// doesn't have.
+    #[wasm_bindgen(getter, js_name = chipSizes, unchecked_return_type = "Record<ChipName, number>")]
+    pub fn chip_sizes(&self) -> JsValue {
+        #[derive(Serialize)]
+        #[serde(rename_all = "PascalCase")]
+        struct Sizes {
+            program_rom: usize,
+            program_ram: usize,
+            picture_rom: usize,
+            picture_ram: usize,
+        }
+        let cartridge = &self.it.machine.cartridge;
+        to_js(&Sizes {
+            program_rom: cartridge.prg_rom.len(),
+            program_ram: cartridge.prg_ram.len(),
+            picture_rom: cartridge.chr_rom.len(),
+            picture_ram: cartridge.chr_ram.len(),
+        })
+    }
+
+    /// What the processor can see of the cartridge now, in address order.
+    #[wasm_bindgen(js_name = programWindows, unchecked_return_type = "BankWindow[]")]
+    pub fn program_windows(&self) -> JsValue {
+        state::windows(self.it.machine.program_windows())
+    }
+
+    /// What the video chip can see of the cartridge now, in address order.
+    #[wasm_bindgen(js_name = pictureWindows, unchecked_return_type = "BankWindow[]")]
+    pub fn picture_windows(&self) -> JsValue {
+        state::windows(self.it.machine.picture_windows())
+    }
+
+    /// The latest times a window changed, oldest first.
+    #[wasm_bindgen(getter, unchecked_return_type = "Switch[]")]
+    pub fn switches(&self) -> JsValue {
+        state::switches(&self.it.machine.cartridge)
+    }
+
+    /// Set the board up so that a bank of the program is in view, as the
+    /// program could have done itself. Returns the first address it shows at,
+    /// or `undefined` if there is no such bank.
+    #[wasm_bindgen(js_name = showBank)]
+    pub fn show_bank(&mut self, bank: u16) -> Option<u16> {
+        let window = self.touch().cartridge.show_bank(bank)?;
+        Some(window.start)
+    }
+
+    /// How the video chip's screens are arranged now.
+    #[wasm_bindgen(getter, unchecked_return_type = "MirroringName")]
+    pub fn mirroring(&self) -> JsValue {
+        state::mirroring(self.it.machine.cartridge.mirroring())
+    }
+
+    /// What the cartridge's battery keeps, or `undefined` if it has none.
+    /// Store this to keep a game, and give it to `restoreMemory` next time.
+    #[wasm_bindgen(js_name = savedMemory)]
+    pub fn saved_memory(&self) -> Option<Vec<u8>> {
+        self.it.machine.cartridge.saved_memory().map(<[u8]>::to_vec)
+    }
+
+    /// Put back what `savedMemory` gave. Returns whether it fits.
+    #[wasm_bindgen(js_name = restoreMemory)]
+    pub fn restore_memory(&mut self, saved: &[u8]) -> bool {
+        self.touch().cartridge.restore_memory(saved)
+    }
+
+    // The video chip's memory
+
+    /// Look at several bytes as the video chip sees them: shapes from 0,
+    /// screens from `0x2000` and colors from `0x3f00`. Never changes anything.
+    #[wasm_bindgen(js_name = peekPictureRange)]
+    pub fn peek_picture_range(&self, address: u16, length: u32) -> Vec<u8> {
+        let Nes { ppu, cartridge, .. } = &self.it.machine;
+        (0..length.min(0x4000))
+            .map(|offset| ppu.peek_memory(cartridge, address.wrapping_add(offset as u16)))
+            .collect()
+    }
+
+    /// Change a byte that the video chip sees. Shapes in ROM stay as they are.
+    #[wasm_bindgen(js_name = pokePicture)]
+    pub fn poke_picture(&mut self, address: u16, value: u8) {
+        let Nes { ppu, cartridge, .. } = self.touch();
+        ppu.poke_memory(cartridge, address, value);
+    }
+}

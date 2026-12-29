@@ -2,11 +2,13 @@
 
 use std::io::{self, BufRead, Write};
 
-use emu6502_machine::cpu::disassemble;
+use emu6502_machine::cpu::{disassemble, Instruction};
 use emu6502_machine::{
     Breakpoint, CallKind, Cause, Condition, Goal, History, Machine, Pause, Touch, When,
+    LONGEST_STEP,
 };
 
+use crate::cartridge::Banks;
 use crate::format;
 use crate::program::{parse_address, Target};
 use crate::run::is_endless_loop;
@@ -28,6 +30,7 @@ Looking:
   dis [address] [count] assembly                          (d)
   stack                 what is on the stack
   calls                 the calls that led here, latest first
+  banks                 what a cartridge shows, and its latest switches
 Changing:
   set <name> <value>    a x y sp pc, or n v d i z c irq nmi rdy as 0 or 1
   poke <address> <byte> [byte...]
@@ -41,6 +44,7 @@ Breakpoints:
   delete <address>      remove one
 A condition is like x = 5, c = 1 or 0200 > 7f, with =, <>, < or >.
 For several addresses in a row, write the first and last: 0200-02ff.
+For one bank of a cartridge, write its number first: 3:8123.
 
   help, quit
 
@@ -55,13 +59,10 @@ pub struct Debugger<M> {
     history: History<M>,
 }
 
-/// Longer than any instruction, even if other hardware holds the processor up.
-const MOST_FOR_ONE_INSTRUCTION: u64 = 256;
-
 /// What a command prints, or what was wrong with it.
 type Reply = Result<String, String>;
 
-impl<M: Machine + Clone> Debugger<M> {
+impl<M: Machine + Clone + Banks> Debugger<M> {
     /// Keeps up to `copies` moments to go back to.
     pub fn new(target: Target<M>, copies: usize) -> Self {
         let mut history = History::default();
@@ -105,7 +106,7 @@ impl<M: Machine + Clone> Debugger<M> {
             ("step" | "s", _) => {
                 for _ in 0..count(arguments.first(), 1)? {
                     self.debugger.goal = Some(Goal::Instruction);
-                    let pause = self.go(MOST_FOR_ONE_INSTRUCTION);
+                    let pause = self.go(LONGEST_STEP.into());
                     self.debugger.goal = None;
                     if !matches!(pause, Pause::Arrived | Pause::CycleLimit) {
                         return Ok(self.explain(pause));
@@ -168,7 +169,7 @@ impl<M: Machine + Clone> Debugger<M> {
                 self.target.machine.reset();
                 self.history.changed();
                 self.debugger.goal = Some(Goal::Instruction);
-                self.go(MOST_FOR_ONE_INSTRUCTION);
+                self.go(LONGEST_STEP.into());
                 Ok(self.position())
             }
 
@@ -184,7 +185,7 @@ impl<M: Machine + Clone> Debugger<M> {
                 let lines: Vec<String> =
                     disassemble(start, |address| self.target.machine.peek(address))
                         .take(count(arguments.get(1), 10)?)
-                        .map(|line| format::instruction(&line))
+                        .map(|line| self.show(&line))
                         .collect();
                 Ok(lines.join("\n"))
             }
@@ -212,6 +213,11 @@ impl<M: Machine + Clone> Debugger<M> {
                     })
                     .collect();
                 Ok(lines.join("\n"))
+            }
+
+            ("banks", _) => {
+                let banks = self.target.machine.banks();
+                banks.ok_or("This machine has no banks to switch.".into())
             }
 
             ("set", [name, value]) => {
@@ -252,32 +258,32 @@ impl<M: Machine + Clone> Debugger<M> {
             }
             ("watch", [address, rest @ ..]) => self.add_breakpoint(address, When::Changed, rest),
             ("on" | "off", [address]) => {
-                let (first, last) = parse_range(address)?;
+                let place = Place::parse(address)?;
                 let on = command == "on";
                 let mut found = false;
                 for it in &mut self.debugger.breakpoints {
-                    if (it.first, it.last) == (first, last) {
+                    if Place::of(it) == place {
                         it.enabled = on;
                         found = true;
                     }
                 }
                 if !found {
-                    return Err(no_breakpoint(first, last));
+                    return Err(format!("There is no breakpoint at {place}."));
                 }
                 let will = if on { "Will" } else { "Will no longer" };
                 let again = if on { "again" } else { "until you turn it on" };
-                Ok(format!("{will} stop at {} {again}.", range(first, last)))
+                Ok(format!("{will} stop at {place} {again}."))
             }
             ("delete", [address]) => {
-                let (first, last) = parse_range(address)?;
+                let place = Place::parse(address)?;
                 let before = self.debugger.breakpoints.len();
                 self.debugger
                     .breakpoints
-                    .retain(|it| (it.first, it.last) != (first, last));
+                    .retain(|it| Place::of(it) != place);
                 if self.debugger.breakpoints.len() == before {
-                    return Err(no_breakpoint(first, last));
+                    return Err(format!("There is no breakpoint at {place}."));
                 }
-                Ok(format!("Will no longer stop at {}.", range(first, last)))
+                Ok(format!("Will no longer stop at {place}."))
             }
 
             (
@@ -294,7 +300,7 @@ impl<M: Machine + Clone> Debugger<M> {
     }
 
     fn add_breakpoint(&mut self, address: &str, when: When, rest: &[&str]) -> Reply {
-        let (first, last) = parse_range(address)?;
+        let place = Place::parse(address)?;
         let condition = match rest {
             [] => None,
             ["if", words @ ..] => {
@@ -308,11 +314,11 @@ impl<M: Machine + Clone> Debugger<M> {
             }
         };
         self.debugger.add(Breakpoint {
-            last,
+            last: place.last,
+            bank: place.bank,
             condition,
-            ..Breakpoint::new(first, when)
+            ..Breakpoint::new(place.first, when)
         });
-        let place = range(first, last);
         let when = match when {
             When::Run => format!("at {place}"),
             When::Read => format!("when {place} is read"),
@@ -387,14 +393,19 @@ impl<M: Machine + Clone> Debugger<M> {
     }
 
     fn instruction(&self, address: u16) -> String {
-        format::instruction(&self.target.machine.disassemble(address))
+        self.show(&self.target.machine.disassemble(address))
+    }
+
+    fn show(&self, line: &Instruction) -> String {
+        format::instruction(self.target.machine.bank_at(line.address), line)
     }
 
     /// One line of the list of breakpoints.
     fn describe(&self, it: &Breakpoint) -> String {
-        let place = range(it.first, it.last);
+        let place = Place::of(it);
+        let is_showing = it.bank.is_none() || it.bank == self.target.machine.bank_at(it.first);
         let mut text = match it.when {
-            When::Run if it.first == it.last => self.instruction(it.first),
+            When::Run if it.first == it.last && is_showing => self.instruction(it.first),
             When::Run => format!("{place} when it runs"),
             When::Read => format!("{place} when it is read"),
             When::Written => format!("{place} when it is written"),
@@ -463,7 +474,7 @@ impl<M: Machine + Clone> Debugger<M> {
             );
         }
         let line = self.target.machine.disassemble(cpu.pc);
-        format!("{registers}\n{}", format::instruction(&line))
+        format!("{registers}\n{}", self.show(&line))
     }
 
     /// Rows of 16 bytes, with their characters.
@@ -505,29 +516,57 @@ fn count(argument: Option<&&str>, default: usize) -> Result<usize, String> {
     })
 }
 
-/// One address, or the first and last with a `-` between them.
-fn parse_range(text: &str) -> Result<(u16, u16), String> {
-    let Some((first, last)) = text.split_once('-') else {
-        let address = parse_address(text)?;
-        return Ok((address, address));
-    };
-    let (first, last) = (parse_address(first)?, parse_address(last)?);
-    if first > last {
-        return Err(format!("{text} ends before it starts."));
-    }
-    Ok((first, last))
+/// What a breakpoint is about: an address, or the first and last of several,
+/// maybe in one bank only.
+#[derive(Clone, Copy, PartialEq)]
+struct Place {
+    bank: Option<u16>,
+    first: u16,
+    last: u16,
 }
 
-fn range(first: u16, last: u16) -> String {
-    if first == last {
-        format!("${first:04X}")
-    } else {
-        format!("${first:04X}-${last:04X}")
+impl Place {
+    /// Read `0200`, `0200-02ff` or `3:8123`.
+    fn parse(text: &str) -> Result<Self, String> {
+        let (bank, addresses) = match text.split_once(':') {
+            Some((bank, addresses)) => {
+                let number = bank.parse().map_err(|_| {
+                    format!("'{bank}' is not a bank. Write its number and an address: 3:8123.")
+                })?;
+                (Some(number), addresses)
+            }
+            None => (None, text),
+        };
+        let (first, last) = match addresses.split_once('-') {
+            Some((first, last)) => (parse_address(first)?, parse_address(last)?),
+            None => (parse_address(addresses)?, parse_address(addresses)?),
+        };
+        if first > last {
+            return Err(format!("{text} ends before it starts."));
+        }
+        Ok(Self { bank, first, last })
+    }
+
+    fn of(it: &Breakpoint) -> Self {
+        Self {
+            bank: it.bank,
+            first: it.first,
+            last: it.last,
+        }
     }
 }
 
-fn no_breakpoint(first: u16, last: u16) -> String {
-    format!("There is no breakpoint at {}.", range(first, last))
+impl std::fmt::Display for Place {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let Some(bank) = self.bank {
+            write!(f, "{bank}:")?;
+        }
+        write!(f, "${:04X}", self.first)?;
+        if self.last != self.first {
+            write!(f, "-${:04X}", self.last)?;
+        }
+        Ok(())
+    }
 }
 
 fn capitalized(text: &str) -> String {

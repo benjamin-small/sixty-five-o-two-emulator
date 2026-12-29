@@ -80,4 +80,18 @@ pub struct BusCycle {
     pub stalled: bool,
     /// True if this cycle fetched the opcode of an instruction that will run.
     pub is_opcode_fetch: bool,
+    /// What another chip did on the bus instead, while it had the processor
+    /// paused. Machines fill this in, if one of their chips copies memory.
+    pub other: Option<OtherAccess>,
+}
+
+/// A read or write made by a chip other than the processor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OtherAccess {
+    /// The address that was read or written.
+    pub address: u16,
+    /// The value that was read or written.
+    pub value: u8,
+    /// True for a write, false for a read.
+    pub is_write: bool,
 }

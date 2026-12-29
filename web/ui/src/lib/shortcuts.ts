@@ -15,7 +15,7 @@ export interface Shortcut {
 /**
  * Every key for the debugger, in the order the page lists them.
  *
- * Those that work anywhere have Ctrl, which the C64 ignores, so they work in
+ * Those that work anywhere have Ctrl, which never reaches a game, so they work in
  * the middle of a game. They are the ones Chrome's own debugger has besides the
  * F keys, which browsers, macOS and the C64 already use. Chrome can't step back,
  * so that has the key beside them. The letters work only in the code. Those that

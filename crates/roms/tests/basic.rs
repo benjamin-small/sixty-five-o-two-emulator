@@ -13,7 +13,7 @@ impl Basic {
     /// BASIC as it starts, with its program still there.
     fn fresh() -> Self {
         let mut c64 = C64::new(open_roms());
-        c64.load_program(MICROSOFT_BASIC.prg).unwrap();
+        c64.load_program(MICROSOFT_BASIC.file).unwrap();
         let mut basic = Basic { c64 };
         // The KERNAL's own READY is still there for a moment.
         basic.frames(30);
@@ -383,7 +383,7 @@ fn keeps_microsofts_joke_on_the_screen() {
 fn needs_its_roms() {
     // Without a KERNAL there is nothing to type at, but loading must not fail.
     C64::new(Roms::default())
-        .load_program(MICROSOFT_BASIC.prg)
+        .load_program(MICROSOFT_BASIC.file)
         .unwrap();
 }
 

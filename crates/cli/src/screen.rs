@@ -4,7 +4,8 @@ use std::fs::File;
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
 
-use emu6502_c64::{Machine, Stop, C64, HEIGHT, PALETTE, WIDTH};
+use emu6502_c64::{Machine, Stop, C64};
+use emu6502_nes::Nes;
 
 /// Run some frames, and warn on standard error about anything that keeps the
 /// picture from being what a real C64 would show.
@@ -15,7 +16,23 @@ pub fn run(c64: &mut C64, frames: u64) {
             break;
         }
     }
-    let missing: Vec<&str> = c64.unsupported.names().collect();
+    warn(c64.unsupported.names().collect());
+}
+
+/// The same on an NES.
+pub fn run_nes(nes: &mut Nes, frames: u64) {
+    let end = nes.ppu.frame + frames;
+    while nes.ppu.frame < end {
+        if nes.cpu.is_jammed() {
+            eprintln!("warning: the processor jammed");
+            break;
+        }
+        nes.tick();
+    }
+    warn(nes.unsupported.names().collect());
+}
+
+fn warn(missing: Vec<&str>) {
     if !missing.is_empty() {
         eprintln!(
             "warning: this program uses {}, which this version does not emulate",
@@ -31,16 +48,23 @@ pub fn print(c64: &C64, out: &mut impl Write) -> io::Result<()> {
     Ok(())
 }
 
-pub fn save(c64: &C64, file: &Path) -> Result<(), String> {
-    write_png(c64, file).map_err(|error| format!("cannot write {}: {error}", file.display()))
+pub fn save(machine: &impl Machine, file: &Path) -> Result<(), String> {
+    write_png(machine, file).map_err(|error| format!("cannot write {}: {error}", file.display()))
 }
 
-fn write_png(c64: &C64, file: &Path) -> Result<(), png::EncodingError> {
+fn write_png(machine: &impl Machine, file: &Path) -> Result<(), png::EncodingError> {
+    let screen = machine.screen().expect("only machines with one get here");
     let out = BufWriter::new(File::create(file)?);
-    let mut encoder = png::Encoder::new(out, WIDTH as u32, HEIGHT as u32);
-    encoder.set_color(png::ColorType::Indexed);
-    encoder.set_palette(PALETTE.concat());
+    let mut encoder = png::Encoder::new(out, screen.width as u32, screen.height as u32);
+    let mut pixels = screen.pixels.to_vec();
+    if screen.tints.is_empty() {
+        encoder.set_color(png::ColorType::Indexed);
+        encoder.set_palette(screen.palette.concat());
+    } else {
+        encoder.set_color(png::ColorType::Rgb);
+        pixels = screen.colors().flatten().collect();
+    }
     let mut writer = encoder.write_header()?;
-    writer.write_image_data(&c64.vic.picture)?;
+    writer.write_image_data(&pixels)?;
     writer.finish()
 }

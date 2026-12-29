@@ -97,4 +97,4 @@ pub use debugger::{Breakpoint, Call, CallKind, Cause, Debugger, Goal, Pause, Tou
 pub use emu6502_cpu as cpu;
 pub use flat::FlatMachine;
 pub use history::{History, Moment};
-pub use machine::{LoadError, Machine, Region, Screen, Stop};
+pub use machine::{LoadError, Machine, Region, Screen, Stop, LONGEST_STEP};

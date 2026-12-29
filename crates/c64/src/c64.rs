@@ -416,6 +416,7 @@ impl Machine for C64 {
             height: HEIGHT,
             pixels: &self.vic.picture,
             palette: &PALETTE,
+            tints: &[],
             frame: self.vic.frame,
         })
     }

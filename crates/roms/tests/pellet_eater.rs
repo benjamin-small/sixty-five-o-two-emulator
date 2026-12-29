@@ -47,7 +47,7 @@ impl Game {
     /// The game as it loads, playing itself.
     fn demo() -> Self {
         let mut c64 = C64::new(Roms::default());
-        c64.load_program(PELLET_EATER.prg).unwrap();
+        c64.load_program(PELLET_EATER.file).unwrap();
         let mut game = Game { c64 };
         game.turns(30);
         game
@@ -582,7 +582,7 @@ fn the_screen_only_changes_while_the_beam_is_away() {
 fn it_needs_no_system_software_sprites_or_sound() {
     let play = |roms: Roms| {
         let mut c64 = C64::new(roms);
-        c64.load_program(PELLET_EATER.prg).unwrap();
+        c64.load_program(PELLET_EATER.file).unwrap();
         // Compare by the game's own clock: with ROMs, it starts mid-frame
         let turns = PELLET_EATER.address_of("turns").unwrap();
         c64.run_until(60_000_000, |c64| {

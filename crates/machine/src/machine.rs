@@ -25,6 +25,11 @@ impl Region {
     }
 }
 
+/// More cycles than any one instruction takes, even when other hardware holds
+/// the processor up first. The longest wait is an NES copying its sprites, which
+/// takes 514 and a few more if it plays recorded sound meanwhile.
+pub const LONGEST_STEP: u32 = 1024;
+
 /// Why [`Machine::run_until`] stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stop {
@@ -51,8 +56,24 @@ pub struct Screen<'a> {
     /// The red, green and blue of each color number. Apps are free to use
     /// other colors instead.
     pub palette: &'a [[u8; 3]],
+    /// For machines that can tint a whole row: which 64 colors of the palette
+    /// each row uses, counting from 0. Otherwise empty.
+    pub tints: &'a [u8],
     /// How many frames have been finished.
     pub frame: u64,
+}
+
+impl<'a> Screen<'a> {
+    /// The red, green and blue of each pixel, row by row from the top left.
+    pub fn colors(self) -> impl Iterator<Item = [u8; 3]> + 'a {
+        let rows = self.pixels.chunks(self.width.max(1)).enumerate();
+        rows.flat_map(move |(row, pixels)| {
+            let first = self.tints.get(row).map_or(0, |&tint| tint as usize * 64);
+            pixels
+                .iter()
+                .map(move |&pixel| self.palette[first + pixel as usize])
+        })
+    }
 }
 
 /// A program that would run past the end of memory.
@@ -137,6 +158,13 @@ pub trait Machine {
         false
     }
 
+    /// Which bank of the program an address shows, for machines that can switch
+    /// others in. `None` where there is only ever one thing.
+    fn bank_at(&self, address: u16) -> Option<u16> {
+        let _ = address;
+        None
+    }
+
     /// The machine's memory areas, in address order.
     fn regions(&self) -> &[Region];
     /// What the processor has been touching.
@@ -167,16 +195,16 @@ pub trait Machine {
     /// instruction if between two. Returns the number of cycles taken.
     ///
     /// Servicing an interrupt counts as one step. Stops early if the processor
-    /// jams, or is still paused by other hardware after 256 cycles.
+    /// jams, or is still paused by other hardware after [`LONGEST_STEP`] cycles.
     fn step_instruction(&mut self) -> u32 {
-        for taken in 1..=256 {
+        for taken in 1..=LONGEST_STEP {
             let done = self.tick();
             let cpu = self.cpu();
             if cpu.is_jammed() || (cpu.is_between_instructions() && !done.stalled) {
                 return taken;
             }
         }
-        256
+        LONGEST_STEP
     }
 
     /// Run a number of clock cycles.

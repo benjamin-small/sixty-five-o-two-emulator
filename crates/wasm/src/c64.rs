@@ -1,0 +1,228 @@
+//! The Commodore 64.
+
+use emu6502_c64::machine::cpu::NextAccess;
+use emu6502_c64::machine::{ByteKind, CodeMap, Debugger, Goal, History, Moment};
+use emu6502_c64::{Key, Machine, Roms, C64};
+use emu6502_roms::open_roms;
+use js_sys::{Reflect, Uint8Array};
+use serde::Serialize;
+use wasm_bindgen::prelude::*;
+use wasm_bindgen::Clamped;
+
+use crate::console::{Console, Filmed, Picture};
+use crate::debug::{self, RunResult};
+use crate::shared::shared_methods;
+use crate::state::{self, to_js, CycleState};
+use crate::{error, Line};
+
+/// An emulated Commodore 64.
+#[wasm_bindgen(js_name = C64)]
+pub struct JsC64 {
+    it: Filmed<C64>,
+    debugger: Debugger,
+    history: History<Filmed<C64>>,
+}
+
+shared_methods!(JsC64, C64, C64, "Changes<C64State>", "UnsupportedState");
+
+#[wasm_bindgen(js_class = C64)]
+impl JsC64 {
+    /// A C64 that has just been switched on. It uses the bundled Open ROMs,
+    /// except where you give it others. Pass `null` for one to leave it out.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        #[wasm_bindgen(unchecked_param_type = "Partial<RomFiles> | undefined")] roms: JsValue,
+    ) -> Result<Self, JsError> {
+        Ok(Self {
+            it: Filmed::new(C64::new(choose_roms(&roms)?)),
+            debugger: Debugger::default(),
+            history: History::default(),
+        })
+    }
+
+    // Getting a program running
+
+    /// Load the contents of a `.prg` file and get ready to run it. Returns the
+    /// address it starts at. A bad file changes nothing.
+    #[wasm_bindgen(js_name = loadProgram)]
+    pub fn load_program(&mut self, prg: &[u8]) -> Result<u16, JsError> {
+        // Loading lets the machine start up first. Try the file on a spare
+        // one, so that a bad file doesn't get that far.
+        C64::new(Roms::default()).load_program(prg).map_err(error)?;
+        self.forget_past();
+        if self.it.machine.roms.kernal.is_some() {
+            self.wait_for_prompt();
+        }
+        let start = self.it.machine.load_program(prg).map_err(error)?;
+        self.debugger.code = CodeMap::default();
+        self.debugger.code.known.push(start);
+        Ok(start)
+    }
+
+    /// Run until the C64 has started up and shows `READY.`, for at most 10
+    /// seconds of its time. Returns whether it did.
+    #[wasm_bindgen(js_name = waitForPrompt)]
+    pub fn wait_for_prompt(&mut self) -> bool {
+        self.forget_past();
+        // It stops as a frame finishes, so the picture is a whole one.
+        self.it.watch(C64::wait_for_prompt)
+    }
+
+    /// A copy of all 65,536 bytes of memory, including those hidden behind
+    /// ROMs and chips.
+    #[wasm_bindgen(getter, unchecked_return_type = "Uint8Array")]
+    pub fn ram(&self) -> JsValue {
+        self.part("ram")
+    }
+
+    /// The color of each place on the screen.
+    #[wasm_bindgen(getter, unchecked_return_type = "Uint8Array")]
+    pub fn color_memory(&self) -> JsValue {
+        self.part("color_memory")
+    }
+
+    /// The processor's own pins, which choose what it sees in memory.
+    #[wasm_bindgen(getter, unchecked_return_type = "PortState")]
+    pub fn port(&self) -> JsValue {
+        self.part("port")
+    }
+
+    /// The video chip.
+    #[wasm_bindgen(getter, unchecked_return_type = "VicState")]
+    pub fn vic(&self) -> JsValue {
+        self.part("vic")
+    }
+
+    /// The sound chip.
+    #[wasm_bindgen(getter, unchecked_return_type = "SidState")]
+    pub fn sid(&self) -> JsValue {
+        self.part("sid")
+    }
+
+    /// The first timer chip, which also reads the keyboard and joysticks.
+    #[wasm_bindgen(getter, unchecked_return_type = "CiaState")]
+    pub fn cia1(&self) -> JsValue {
+        self.part("cia1")
+    }
+
+    /// The second timer chip.
+    #[wasm_bindgen(getter, unchecked_return_type = "CiaState")]
+    pub fn cia2(&self) -> JsValue {
+        self.part("cia2")
+    }
+
+    /// Which keys are down.
+    #[wasm_bindgen(getter, unchecked_return_type = "KeyboardState")]
+    pub fn keyboard(&self) -> JsValue {
+        self.part("keyboard")
+    }
+
+    /// The joystick in port 1. It shares wires with the keyboard.
+    #[wasm_bindgen(getter, unchecked_return_type = "JoystickState")]
+    pub fn joystick1(&self) -> JsValue {
+        self.part("joystick1")
+    }
+
+    /// The joystick in port 2, which most games use.
+    #[wasm_bindgen(getter, unchecked_return_type = "JoystickState")]
+    pub fn joystick2(&self) -> JsValue {
+        self.part("joystick2")
+    }
+
+    /// The system software.
+    #[wasm_bindgen(getter, unchecked_return_type = "RomFiles")]
+    pub fn roms(&self) -> JsValue {
+        self.part("roms")
+    }
+
+    /// Write straight into RAM, whatever is showing in front of it.
+    #[wasm_bindgen(js_name = writeRam)]
+    pub fn write_ram(&mut self, address: u16, bytes: &[u8]) -> Result<(), JsError> {
+        let start = address as usize;
+        let room = self.touch().ram.get_mut(start..start + bytes.len());
+        room.ok_or_else(|| error("that would run past the end of memory at $FFFF"))?
+            .copy_from_slice(bytes);
+        Ok(())
+    }
+
+    /// The text on the screen: 25 rows of 40 characters.
+    pub fn text(&self) -> Vec<String> {
+        self.it.machine.text()
+    }
+
+    // Keys
+
+    /// Push a key down. It stays down until released.
+    pub fn press(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "KeyName")] key: &str,
+    ) -> Result<(), JsError> {
+        let key = state::key(key).map_err(error)?;
+        self.touch().keyboard.press(key);
+        Ok(())
+    }
+
+    /// Let a key go.
+    pub fn release(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "KeyName")] key: &str,
+    ) -> Result<(), JsError> {
+        let key = state::key(key).map_err(error)?;
+        self.touch().keyboard.release(key);
+        Ok(())
+    }
+
+    /// Let every key go.
+    #[wasm_bindgen(js_name = releaseAllKeys)]
+    pub fn release_all_keys(&mut self) {
+        self.touch().keyboard.release_all();
+    }
+}
+
+/// The key that types a character, and whether to hold shift. `undefined` if
+/// the C64 has no such key.
+#[wasm_bindgen(js_name = keyForCharacter, unchecked_return_type = "{ key: KeyName; shift: boolean } | undefined")]
+pub fn key_for_character(character: &str) -> JsValue {
+    let Some((key, shift)) = character.chars().next().and_then(Key::for_char) else {
+        return JsValue::UNDEFINED;
+    };
+    let result = js_sys::Object::new();
+    for (name, value) in [
+        ("key", state::key_name(key)),
+        ("shift", JsValue::from_bool(shift)),
+    ] {
+        Reflect::set(&result, &name.into(), &value).expect("a new object can be changed");
+    }
+    result.into()
+}
+
+/// The bundled ROMs, with the caller's in place of some.
+fn choose_roms(files: &JsValue) -> Result<Roms, JsError> {
+    let mut roms = open_roms();
+    if files.is_undefined() || files.is_null() {
+        return Ok(roms);
+    }
+    for (name, size, rom) in [
+        ("kernal", 0x2000, &mut roms.kernal),
+        ("basic", 0x2000, &mut roms.basic),
+        ("characters", 0x1000, &mut roms.characters),
+    ] {
+        let file = Reflect::get(files, &name.into()).unwrap_or(JsValue::UNDEFINED);
+        if file.is_undefined() {
+            continue;
+        }
+        if file.is_null() {
+            *rom = None;
+            continue;
+        }
+        let bytes = Uint8Array::new(&file).to_vec();
+        if bytes.len() != size {
+            let actual = bytes.len();
+            return Err(error(format!(
+                "a {name} ROM has {size} bytes, not {actual}"
+            )));
+        }
+        *rom = Some(bytes);
+    }
+    Ok(roms)
+}

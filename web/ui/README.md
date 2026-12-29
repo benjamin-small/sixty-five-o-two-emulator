@@ -1,6 +1,6 @@
 # The web page
 
-A Svelte page around the emulated C64, online at
+A Svelte page around the emulated C64 and NES, online at
 <https://benjamin-small.github.io/sixty-five-o-two-emulator/>. It has no server:
 everything runs in the browser, and files people open stay there.
 
@@ -31,19 +31,22 @@ pnpm test:browser   # the real page, in three browsers
 
 | Where | What |
 |---|---|
-| `src/lib/machine.svelte.ts` | The running C64, and everything about how it runs. Start here. |
+| `src/lib/machine.svelte.ts` | The running C64 or NES, and everything about how it runs. Start here. |
+| `src/lib/computers.ts` | What differs between the two computers |
 | `src/lib/clock.ts` | How many cycles are due |
-| `src/lib/input.ts` | Keys and touches into a joystick and C64 keys |
+| `src/lib/input.ts` | Keys and touches into a joystick, C64 keys and an NES controller |
 | `src/lib/shortcuts.ts` | The debugger's keys, and what each does. Add one here. |
 | `src/lib/touch-typing.ts` | What someone typed on a phone, from what its keyboard did to a text box |
 | `src/lib/views.ts` | Which panels each view has, and where. Add a view here. |
 | `src/lib/page.svelte.ts` | The view, and the bytes and line of code someone is looking at |
 | `src/lib/breakpoints.ts` | Breakpoints, and why it paused, in words |
 | `src/lib/console.ts` | The console's commands. Add one here. |
-| `src/lib/names.ts` | Addresses into names, and back, and the variables |
+| `src/lib/names.ts` | Addresses into names, and back, and the variables. In a cartridge, names depend on the bank. |
 | `src/lib/listing.ts` | All of memory as lines of code and rows of data |
 | `src/lib/trail.ts` | The calls that led here, and the latest instructions |
 | `src/lib/chips.ts` | What the chips are doing, in words |
+| `src/lib/cartridge.ts` | Which banks of a cartridge are in view, and which shapes are in use |
+| `src/lib/saves.ts` | What a cartridge's battery would keep, in the browser's storage |
 | `src/lib/profile.ts` | Which routines are busiest |
 | `src/lib/stack.ts` | What is on the stack |
 | `src/lib/glow.ts` | What lights up in the memory strip and map |
@@ -55,11 +58,11 @@ Panels read from `Machine` and keep no emulator state of their own.
 
 ## Views
 
-Play, Split and Inside show the same running C64. The address says which one is
+Play, Split and Inside show the same running machine. The address says which one is
 open, and which bundled program, so a link can open anywhere:
 `#view=inside&program=pellet-eater`.
 
-To change something, click a register, a flag or a byte. The C64 pauses, and
+To change something, click a register, a flag or a byte. The machine pauses, and
 carries on from your change when you press Resume. By keyboard, Tab to the
 bytes, move with the arrow keys, and type the new value.
 
@@ -75,7 +78,8 @@ finish. `browser-tests/guide.spec.ts` does what it says, so change both together
 
 To add a panel, write a component that takes `machine`, add its name to
 `PanelName`, place it in a view, and draw it in `App.svelte`. A card with `tabs`
-shows one of its panels at a time; give each a name in `TABS`. If it shows a lot
+shows one of its panels at a time; give each a name in `TABS`. If only one of the
+computers has it, say so in `ONLY_ON`. If it shows a lot
 to read, have it follow `machine.steady`, which changes at a readable pace.
 
 ## The console
@@ -86,7 +90,8 @@ it to `crates/cli/tests/debug-session.txt`, which both are tested against.
 
 It is a separate download, fetched when someone first opens it.
 
-In the browser's developer console, `c64` is the running machine. Try
+In the browser's developer console, `c64` is the running machine, or `nes` while that
+runs. Try
 `c64.busWrite(0xD020, 2)` for a red border, or see
 [what it can do](../../crates/wasm/README.md).
 

@@ -39,7 +39,7 @@ impl Game {
     /// The game as it loads, playing itself.
     fn demo() -> Self {
         let mut c64 = C64::new(Roms::default());
-        c64.load_program(TURNIP_PATROL.prg).unwrap();
+        c64.load_program(TURNIP_PATROL.file).unwrap();
         let mut game = Game {
             c64,
             peaceful: false,
@@ -874,7 +874,7 @@ fn the_sky_meets_the_soil_in_a_straight_line() {
 fn it_needs_no_system_software_sprites_or_sound() {
     let play = |roms: Roms| {
         let mut c64 = C64::new(roms);
-        c64.load_program(TURNIP_PATROL.prg).unwrap();
+        c64.load_program(TURNIP_PATROL.file).unwrap();
         // Compare by the game's own clock: with ROMs, it starts mid-frame
         let turns = TURNIP_PATROL.address_of("turns").unwrap();
         c64.run_until(60_000_000, |c64| {

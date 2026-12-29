@@ -35,7 +35,7 @@ mod disasm;
 mod flags;
 mod opcode;
 
-pub use bus::{Bus, BusCycle, NextAccess};
+pub use bus::{Bus, BusCycle, NextAccess, OtherAccess};
 pub use cpu::{Cpu, Current, Interrupt, Stage};
 pub use disasm::{disassemble, Instruction};
 pub use flags::Flags;

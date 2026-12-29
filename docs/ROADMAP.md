@@ -15,17 +15,19 @@ approved before they are built.
 | 4 | Our own alien shooter, Turnip Patrol, and BASIC. Then the public beta | Built: Turnip Patrol needs people to play it, and [BASIC](basic.md) people to type at it on phones |
 | 5 | Fuller C64: sprites, bitmap graphics, scrolling, sound | Planned |
 | 6 | Interactive play in a terminal; Mac and Windows window apps | Planned |
+| – | The Nintendo Entertainment System, with the hardware in its cartridges shown at work, and two games of our own | Built: [Deep Roots](../roms/deep-roots) and [Night Train](../roms/night-train) need people to play them, and a real NES. No sound yet |
 | – | A full debugger in Split and Inside | Built: breakpoints, steps by routine and backwards, all of memory as code, and variables by name |
 
 Later: guided lessons, an assembler in the page, disk
-images, and other 6502 machines.
+images, more kinds of NES cartridge, and other 6502 machines.
 
 ## What we can bundle
 
 This repository is public, so everything in it must be legal to publish.
 
 - **Commodore's ROMs are still copyrighted** and never go in this repository.
-  People can load their own copies, which stay on their computer.
+  People can load their own copies, which stay on their computer. The same goes for
+  anyone else's NES games. The NES needs no ROM of its own.
 - **System ROM and font:** the [MEGA65 Open ROMs](https://github.com/MEGA65/open-roms)
   (LGPL), unmodified, with their license and source commit, in
   [`crates/roms/open-roms`](../crates/roms/open-roms).

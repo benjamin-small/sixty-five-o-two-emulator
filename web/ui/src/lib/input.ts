@@ -1,8 +1,12 @@
-import type { JoystickState, KeyName } from "emu6502-wasm";
+import type { ButtonsState, JoystickState, KeyName } from "emu6502-wasm";
 import { keyForCharacter } from "emu6502-wasm";
+import { COMPUTERS } from "./computers";
 
 export type Way = keyof JoystickState;
-export type Mode = "joystick" | "keyboard";
+/** A button on an NES controller. */
+export type Button = keyof ButtonsState;
+/** What the browser's keys are: a C64's joystick or keyboard, or an NES controller. */
+export type Mode = "joystick" | "keyboard" | "controller";
 
 /** The parts of a browser's keyboard event that matter here. */
 export type KeyPress = Pick<
@@ -15,13 +19,14 @@ export interface Controls {
   joystick(state: JoystickState): void;
   press(key: KeyName): void;
   release(key: KeyName): void;
+  controller?(buttons: ButtonsState): void;
 }
 
 /**
  * C64 programs look at the keys once a frame at best, so a quick tap would
  * often be missed. Each one is held for at least this long.
  */
-const FRAME = 63 * 312;
+const FRAME = COMPUTERS.c64.pictureCycles;
 const SHORTEST_PRESS = 3 * FRAME;
 /**
  * How long a change needs before the next key goes down, so the C64 has read
@@ -36,6 +41,13 @@ const JOYSTICK: Record<string, Way> = {
   KeyW: "up", KeyS: "down", KeyA: "left", KeyD: "right", Space: "fire",
 };
 
+/** As most emulators have it: B and A are side by side, under the left hand. */
+const CONTROLLER: Record<string, Button> = {
+  ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
+  KeyW: "up", KeyS: "down", KeyA: "left", KeyD: "right",
+  KeyX: "a", Space: "a", KeyZ: "b", Enter: "start", NumpadEnter: "start", ShiftLeft: "select", ShiftRight: "select",
+};
+
 /** Keys that don't type a character. The C64 gets some of them with shift. */
 const SPECIAL: Record<string, KeyName[]> = {
   Enter: ["Return"], NumpadEnter: ["Return"], Backspace: ["Delete"],
@@ -47,7 +59,7 @@ const SPECIAL: Record<string, KeyName[]> = {
   F5: ["F5"], F6: ["LeftShift", "F5"], F7: ["F7"], F8: ["LeftShift", "F7"],
 };
 
-const OPPOSITE: Partial<Record<Way, Way>> = {
+const OPPOSITE: Partial<Record<Way | Button, Way | Button>> = {
   up: "down", down: "up", left: "right", right: "left",
 };
 
@@ -57,8 +69,8 @@ function keysFor(character: string): KeyName[] | undefined {
   return typed && (typed.shift ? ["LeftShift", typed.key] : [typed.key]);
 }
 
-/** One thing that can be held: a joystick direction, or a C64 key. */
-type Target = `joystick ${Way}` | `key ${KeyName}`;
+/** One thing that can be held: a joystick direction, a C64 key, or a controller's button. */
+type Target = `joystick ${Way}` | `key ${KeyName}` | `button ${Button}`;
 
 interface Hold {
   /** The browser keys and touch buttons holding it. */
@@ -76,8 +88,9 @@ interface Press {
 }
 
 /**
- * Turns the browser's keys and the touch buttons into a joystick and C64 keys.
- * Times are the C64's clock cycles, so this works at any speed.
+ * Turns the browser's keys and the touch buttons into a joystick and C64 keys, or
+ * an NES controller. Times are the computer's clock cycles, so this works at any
+ * speed.
  *
  * Only one C64 key is down at a time, along with shift if it needs it, as the
  * C64 misses keys that are down together. They can arrive together when someone
@@ -106,19 +119,24 @@ export class Input {
     return this.#mode;
   }
 
-  /** Choose whether the arrow keys, WASD and Space are a joystick. */
+  /** Choose what the browser's keys are. */
   setMode(mode: Mode): void {
     this.releaseAll();
     this.#mode = mode;
   }
 
-  /** Returns whether the C64 took the key, so the browser shouldn't. */
+  /** How long to hold something at least, in clock cycles. */
+  get #shortest(): number {
+    return this.#mode === "controller" ? 3 * COMPUTERS.nes.pictureCycles : SHORTEST_PRESS;
+  }
+
+  /** Returns whether the machine took the key, so the browser shouldn't. */
   keyDown(event: KeyPress, cycles: number): boolean {
     if (event.ctrlKey || event.metaKey || event.altKey) return false;
     const targets = this.#targets(event);
     if (targets.length === 0) return false;
     if (event.repeat) return true;
-    if (targets[0].startsWith("joystick ")) {
+    if (!targets[0].startsWith("key ")) {
       this.#hold(event.code, targets, cycles);
     } else {
       this.#waiting.push({ by: event.code, targets, over: false });
@@ -138,6 +156,15 @@ export class Input {
 
   letGo(way: Way, cycles: number): void {
     this.#let(`touch ${way}`, cycles);
+  }
+
+  /** Push a touch button of the controller. */
+  pushButton(button: Button, cycles: number): void {
+    this.#hold(`touch ${button}`, [`button ${button}`], cycles);
+  }
+
+  letGoButton(button: Button, cycles: number): void {
+    this.#let(`touch ${button}`, cycles);
   }
 
   /** Push a touch button for a C64 key, with shift before it if need be. */
@@ -168,7 +195,7 @@ export class Input {
     if (cycles < this.#settledAt) this.#startAgain(cycles);
     this.#settledAt = cycles;
     for (const [target, hold] of this.#holds) {
-      if (hold.by.size > 0 || cycles < hold.since + SHORTEST_PRESS) continue;
+      if (hold.by.size > 0 || cycles < hold.since + this.#shortest) continue;
       this.#lift(target, cycles);
     }
     this.#pressNext(cycles);
@@ -183,7 +210,7 @@ export class Input {
       for (const target of targets) this.#holds.get(target)?.by.delete(by);
     }
     for (const [target, hold] of this.#holds) {
-      if (hold.by.size === 0 && target.startsWith("joystick ")) this.#drop(target);
+      if (hold.by.size === 0 && !target.startsWith("key ")) this.#drop(target);
     }
   }
 
@@ -226,6 +253,10 @@ export class Input {
   }
 
   #targets(event: KeyPress): Target[] {
+    if (this.#mode === "controller") {
+      const button = CONTROLLER[event.code];
+      return button ? [`button ${button}`] : [];
+    }
     const way = JOYSTICK[event.code];
     if (way && this.#mode === "joystick") return [`joystick ${way}`];
     const special = SPECIAL[event.code];
@@ -267,8 +298,9 @@ export class Input {
   #hold(by: string, targets: Target[], cycles: number): void {
     this.#holding.set(by, targets);
     for (const target of targets) {
-      const opposite = OPPOSITE[target.replace("joystick ", "") as Way];
-      const other: Target | undefined = opposite && `joystick ${opposite}`;
+      const [kind, what] = target.split(" ");
+      const opposite = kind !== "key" && OPPOSITE[what as Way];
+      const other = opposite ? (`${kind} ${opposite}` as Target) : undefined;
       // Only a tap that is over, but still being held, gives way.
       if (other && this.#holds.get(other)?.by.size === 0) this.#drop(other);
 
@@ -305,6 +337,14 @@ export class Input {
       const key = target.slice(4) as KeyName;
       if (down) this.#controls.press(key);
       else this.#controls.release(key);
+      return;
+    }
+    if (target.startsWith("button ")) {
+      const held = (button: Button) => this.#holds.has(`button ${button}`);
+      this.#controls.controller?.({
+        a: held("a"), b: held("b"), select: held("select"), start: held("start"),
+        up: held("up"), down: held("down"), left: held("left"), right: held("right"),
+      });
       return;
     }
     const pushed = (way: Way) => this.#holds.has(`joystick ${way}`);

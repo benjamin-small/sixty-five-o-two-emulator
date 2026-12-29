@@ -1,4 +1,5 @@
-import type { C64, Line } from "emu6502-wasm";
+import { C64, type Line } from "emu6502-wasm";
+import type { Computer } from "./computers";
 import type { Names } from "./names";
 
 export interface ListingLine {
@@ -31,8 +32,11 @@ const PAGE = 0x100;
 export class Layout {
   /** The first address of each row. */
   readonly starts: Uint16Array;
+  /** The banks it is for. */
+  readonly banks: string;
 
   constructor(readonly kinds: Uint8Array, readonly names: Names) {
+    this.banks = names.banks;
     const starts = new Uint16Array(ALL);
     let rows = 0;
     for (let address = 0; address < ALL; ) {
@@ -66,23 +70,23 @@ export class Layout {
     return low - 1;
   }
 
-  read(c64: C64, row: number): Row {
+  read(computer: Computer, row: number): Row {
     const address = this.starts[row];
     if (this.kinds[address] === START) {
-      const line = c64.disassemble(address, 1)[0];
+      const line = computer.disassemble(address, 1)[0];
       return { ...named(line, this.names), isCode: true, target: targetOf(line) };
     }
     const next = row + 1 < this.rows ? this.starts[row + 1] : ALL;
-    const bytes = c64.peekRange(address, next - address);
-    const text = Array.from(bytes, character).join("");
+    const bytes = computer.peekRange(address, next - address);
+    const text = Array.from(bytes, computer instanceof C64 ? character : plainCharacter).join("");
     return { address, label: this.names.at(address), bytes, text, isCode: false, target: null };
   }
 }
 
 /** Lay out memory as it is now. The same as `last`, if nothing has moved. */
-export function layOut(c64: C64, names: Names, last?: Layout): Layout {
-  const kinds = c64.findCode();
-  const same = last?.names === names && last.kinds.every((kind, address) => kind === kinds[address]);
+export function layOut(computer: Computer, names: Names, last?: Layout): Layout {
+  const kinds = computer.findCode();
+  const same = last?.names === names && last.banks === names.banks && last.kinds.every((kind, address) => kind === kinds[address]);
   return same ? last! : new Layout(kinds, names);
 }
 
@@ -94,8 +98,11 @@ export function layOut(c64: C64, names: Names, last?: Layout): Layout {
 export function character(byte: number): string {
   const LETTERS = 26;
   if (byte >= 1 && byte <= LETTERS) return String.fromCharCode(0x40 + byte);
-  return byte >= 0x20 && byte < 0x7f ? String.fromCharCode(byte) : "·";
+  return plainCharacter(byte);
 }
+
+/** The NES has no letters of its own. Where it has text, this is a common way. */
+const plainCharacter = (byte: number) => (byte >= 0x20 && byte < 0x7f ? String.fromCharCode(byte) : "·");
 
 /** An instruction with its label, and names in place of addresses. */
 export function named({ address, bytes, text }: Line, names: Names): ListingLine {

@@ -1,11 +1,13 @@
-import type { C64, CiaState, TimerState, VicState } from "emu6502-wasm";
-import { hex4 } from "./hex";
+import { type ApuState, type CiaState, type ControllerState, Nes, type PpuState, type TimerState, type VicState } from "emu6502-wasm";
+import { describeBoard, SCREENS } from "./cartridge";
+import type { Computer } from "./computers";
+import { hex2, hex4 } from "./hex";
 
 /** Something a chip is doing, in words. */
 export interface Fact {
   name: string;
   text: string;
-  /** One of the C64's 16 colors, to show beside it. */
+  /** One of the computer's colors, to show beside it. */
   color?: number;
 }
 
@@ -22,12 +24,20 @@ const COLORS = [
 const LINES = 312;
 const CYCLES = 63;
 
-/** What the video chip and the timer chips are up to. */
-export function describeChips(c64: C64): Chip[] {
+/** What the chips besides the processor are up to. */
+export function describeChips(computer: Computer): Chip[] {
+  if (computer instanceof Nes) {
+    return [
+      { name: "Video chip", facts: describePpu(computer.ppu, SCREENS[computer.mirroring]) },
+      { name: "Sound chip", facts: describeApu(computer.apu) },
+      { name: "Cartridge", facts: describeBoard(computer) },
+      { name: "Controller", facts: describeController(computer.controller1) },
+    ];
+  }
   return [
-    { name: "Video chip", facts: describeVic(c64.vic, bankOf(c64.cia2)) },
-    { name: "Timer chip 1: keyboard, joysticks and IRQ", facts: describeCia(c64.cia1, c64.cyclesPerSecond) },
-    { name: "Timer chip 2: serial port and NMI", facts: describeCia(c64.cia2, c64.cyclesPerSecond) },
+    { name: "Video chip", facts: describeVic(computer.vic, bankOf(computer.cia2)) },
+    { name: "Timer chip 1: keyboard, joysticks and IRQ", facts: describeCia(computer.cia1, computer.cyclesPerSecond) },
+    { name: "Timer chip 2: serial port and NMI", facts: describeCia(computer.cia2, computer.cyclesPerSecond) },
   ];
 }
 
@@ -99,4 +109,65 @@ function describeTimer({ counter, latch, control }: TimerState, source: number, 
   const often = speed / cycles;
   const rate = often >= 1.5 ? `${number(Math.round(often))} times a second` : "about once a second";
   return `At ${number(counter)}, counting down from ${number(latch)}, ${rate}`;
+}
+
+/** How the video chip draws, from its registers. */
+function describePpu(ppu: PpuState, screens: string): Fact[] {
+  const { control, mask, line, dot, palette } = ppu;
+  const [background, sprites] = [mask & 0x08, mask & 0x10];
+  const shows = background && sprites ? "Background and sprites" : background ? "Background only" : "Sprites only";
+  const shapes = (bit: number) => hex4(control & bit ? 0x1000 : 0);
+  const tall = (control & 0x20) !== 0;
+  const inUse = countSprites(ppu.sprites);
+  const facts: Fact[] = [
+    { name: "Drawing", text: line >= 240 ? `Nothing. The picture is done, at line ${line} of 262` : `Line ${line} of 262, dot ${dot} of 341` },
+    { name: "Shows", text: background || sprites ? shows : "Nothing, it is switched off" },
+    { name: "Shapes", text: `Background from ${shapes(0x10)}, sprites from ${tall ? "both" : shapes(0x08)}` },
+    { name: "Sprites", text: `${inUse} of 64 on the screen, each 8 by ${tall ? 16 : 8} dots` },
+    { name: "Screens", text: screens },
+    { name: "Backdrop", text: `Color ${hex2(palette[0] & 0x3f)}`, color: palette[0] & 0x3f },
+    { name: "Interrupts", text: control & 0x80 ? "After each picture" : "Not allowed" },
+  ];
+  if (ppu.sprite_zero_hit) facts.push({ name: "Noticed", text: "The first sprite touched the background" });
+  return facts;
+}
+
+/** Programs put the ones they don't need below the picture. */
+function countSprites(sprites: Uint8Array): number {
+  let count = 0;
+  for (let at = 0; at < sprites.length; at += 4) if (sprites[at] < 0xef) count++;
+  return count;
+}
+
+const VOICES = ["Pulse 1", "Pulse 2", "Triangle", "Noise"];
+/** How fast the sound chip's timers run. */
+const NES_CLOCK = 1_789_773;
+
+/** Nothing plays it yet, but programs also use this chip to keep time. */
+function describeApu({ voices, recording, frame_control, interrupting }: ApuState): Fact[] {
+  const facts = VOICES.map((name, index): Fact => {
+    const { enabled, length, registers } = voices[index];
+    if (!enabled || length === 0) return { name, text: "Silent" };
+    if (index === 3) return { name, text: "Playing" };
+    const period = (registers[2] | ((registers[3] & 7) << 8)) + 1;
+    const pitch = NES_CLOCK / ((index === 2 ? 32 : 16) * period);
+    return { name, text: `Playing, at ${Math.round(pitch).toLocaleString("en-US")} waves a second` };
+  });
+  facts.push(
+    { name: "Recording", text: recording.left > 0 ? `${recording.left} bytes left` : "Silent" },
+    { name: "Interrupts", text: frame_control & 0xc0 ? "Not allowed" : "60 times a second" },
+  );
+  if (interrupting || recording.interrupting) facts.push({ name: "Waiting", text: "An interrupt" });
+  return facts;
+}
+
+/** The order the buttons are sent in, one with each read. */
+const BUTTONS = [
+  ["a", "A"], ["b", "B"], ["select", "Select"], ["start", "Start"],
+  ["up", "Up"], ["down", "Down"], ["left", "Left"], ["right", "Right"],
+] as const;
+
+function describeController({ buttons }: ControllerState): Fact[] {
+  const held = BUTTONS.filter(([button]) => buttons[button]).map(([, name]) => name);
+  return [{ name: "Held", text: held.join(", ") || "Nothing" }];
 }

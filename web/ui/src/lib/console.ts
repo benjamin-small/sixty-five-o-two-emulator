@@ -1,8 +1,10 @@
 import type { CommandCtx, CommandSpec, PosArg, Value } from "@benjamin-small/browser-terminal";
-import type { Breakpoint, BusCycle, FlagsState, Line } from "emu6502-wasm";
+import type { BankWindow, Breakpoint, BusCycle, ChipName, FlagsState, Line, Nes } from "emu6502-wasm";
 import {
   describeCondition, describeGoal, describePlace, describeRange, promise, readCondition, readRange, WHENS, type When,
 } from "./breakpoints";
+import { SCREENS, sizeInWords } from "./cartridge";
+import { describe } from "./computers";
 import { hex2, hex4, parseHex } from "./hex";
 import { named } from "./listing";
 import type { Machine, RegisterName } from "./machine.svelte";
@@ -33,7 +35,7 @@ const ALL = 0x10000;
 const ROW = 16;
 /** Longer lists than this would be slow to print and no use to read. */
 const LONGEST_LIST = 1000;
-/** How many bus cycles the C64 can look back on. */
+/** How many bus cycles a machine can look back on. */
 const CYCLES_REMEMBERED = 256;
 /** How many steps to take before letting the page catch up. */
 const STEPS_AT_ONCE = 5000;
@@ -47,7 +49,7 @@ const LINES = ["irq", "nmi", "rdy"] as const;
 const NO_CALLER = "Nothing called this, so there is nothing to go back to.";
 
 const address: PosArg = { name: "address", shape: "str", desc: "A name, or hexadecimal without a $" };
-const range: PosArg = { ...address, desc: "A name, hexadecimal without a $, or the first and last of several: 0200-02ff" };
+const range: PosArg = { ...address, desc: "A name, hexadecimal without a $, or the first and last of several: 0200-02ff. For one bank of a cartridge: 3:8123" };
 const condition: PosArg = { name: "condition", shape: "str", desc: "if, then a check in quotes: if 'x = 5'" };
 /** What can happen to a byte. */
 const BYTE_WHENS: When[] = ["read", "written", "changed"];
@@ -84,12 +86,12 @@ export function commands(machine: Machine): Command[] {
         const cycles: BusCycle[] = [];
         machine.pause();
         while (left > 0 && !machine.lockedUp) {
-          const before = machine.c64.cpu.cycles;
+          const before = machine.computer.cpu.cycles;
           const now = Math.min(left, CYCLES_REMEMBERED);
           machine.step("cycle", now);
           left -= now;
           // Fewer than asked for, if something stopped it.
-          cycles.push(...machine.c64.recentCycles(machine.c64.cpu.cycles - before));
+          cycles.push(...machine.computer.recentCycles(machine.computer.cpu.cycles - before));
           if (machine.stop) break;
         }
         return cycles.map(({ cycle, address, value, is_write, purpose }) => ({
@@ -155,12 +157,12 @@ export function commands(machine: Machine): Command[] {
       },
     },
     {
-      name: "reset", summary: "Press the C64's reset button, which leads to its prompt",
+      name: "reset", summary: "Press the computer's reset button. A C64 goes to its prompt, and an NES game starts over",
       run(_, { say }) {
         machine.pressReset();
         // The processor has yet to find out where to start.
         if (!machine.running) machine.step("instruction");
-        if (machine.program) say(`The page's Restart button brings back ${machine.title}.`);
+        if (machine.program && machine.is("c64")) say(`The page's Restart button brings back ${machine.title}.`);
         return registers(machine);
       },
     },
@@ -179,14 +181,14 @@ export function commands(machine: Machine): Command[] {
       name: "dis", short: "d", summary: "Assembly, from the next instruction or an address",
       optional: [address, count("instructions, or 10")], completes: "address",
       run([start, length]) {
-        const from = start === undefined ? machine.c64.currentInstruction() : where(start);
-        return machine.c64.disassemble(from, readLength(length, 10)).map((line) => instruction(machine, line));
+        const from = start === undefined ? machine.computer.currentInstruction() : where(start);
+        return machine.computer.disassemble(from, readLength(length, 10)).map((line) => instruction(machine, line));
       },
     },
     {
       name: "stack", summary: "What is on the stack, last thing pushed first",
       run(_, { say }) {
-        const entries = stackEntries(machine.c64, machine.names, 256);
+        const entries = stackEntries(machine.computer, machine.names, 256);
         if (entries.length === 0) say("The stack is empty.");
         return entries.map(({ address, value, returnsTo }) => ({
           address: hex4(address),
@@ -198,11 +200,11 @@ export function commands(machine: Machine): Command[] {
     {
       name: "calls", summary: "The calls that led here, latest first",
       run(_, { say }) {
-        const { calls } = machine.c64;
+        const { calls } = machine.computer;
         if (calls.length === 0) say("Nothing called this.");
         return calls.reverse().map(({ from, to, kind }) => ({
           at: place(from),
-          code: named(machine.c64.disassemble(from, 1)[0], machine.names).text,
+          code: named(machine.computer.disassemble(from, 1)[0], machine.names).text,
           then: kind === "subroutine" || kind === "brk" ? "called" : `interrupted (${kind.toUpperCase()})`,
           to: place(to),
         }));
@@ -219,14 +221,48 @@ export function commands(machine: Machine): Command[] {
       name: "names", summary: "Routines and variables, or those with some text in their name",
       optional: [{ name: "text", shape: "str", desc: "Part of a name" }], completes: "name",
       run([text = ""], { say }) {
-        const all = machine.names.all();
+        const all = machine.names.places();
         if (all.length === 0) say("Only the page's own programs have names. Use addresses for this one.");
         return all
-          .filter((name) => name.toLowerCase().includes(text.toLowerCase()))
-          .map((name) => {
-            const at = machine.names.find(name)!;
-            return { name, address: hex4(at), kind: machine.names.inProgram(at) ? "program" : "variable" };
+          .filter(({ name }) => name.toLowerCase().includes(text.toLowerCase()))
+          .map(({ name, address: at, bank }) => {
+            return { name, address: bank === null ? hex4(at) : `${bank}:${hex4(at)}`, kind: machine.names.inProgram(at) ? "program" : "variable" };
           });
+      },
+    },
+
+    // Cartridges
+    {
+      name: "banks", summary: "NES only: which bank of each of the cartridge's chips is where",
+      run(_, { say }) {
+        const nes = cartridgeOf(machine);
+        const row = (who: string) => ({ start, size, chip, bank, fixed }: BankWindow) => {
+          const count = nes.chipSizes[chip] / size;
+          return {
+            seen_by: who,
+            addresses: `${hex4(start)}-${hex4(start + size - 1)}`,
+            chip: CHIPS[chip],
+            bank: count > 1 ? `${bank} of 0-${count - 1}` : "all of it",
+            always: fixed ? "yes" : "",
+          };
+        };
+        say(`Its board is ${nes.boardName}. Its screens: ${SCREENS[nes.mirroring].toLowerCase()}.`);
+        return [
+          ...nes.programWindows().map(row("processor")),
+          ...nes.pictureWindows().map(row("video chip")),
+        ];
+      },
+    },
+    {
+      name: "switches", summary: "NES only: the latest times the cartridge changed what is where, latest first",
+      run(_, { say }) {
+        const { switches } = cartridgeOf(machine);
+        if (switches.length === 0) say("Nothing has been switched yet.");
+        return switches.reverse().map(({ cycle, instruction, instruction_bank: bank, address, value, from, window }) => ({
+          cycle, at: hex4(window.start), chip: CHIPS[window.chip], size: sizeInWords(window.size),
+          from, to: window.bank, wrote: `${hex2(value)} to ${hex4(address)}`,
+          by: machine.names.isShowing({ address: instruction, bank }) ? place(instruction) : `${bank}:${hex4(instruction)}`,
+        }));
       },
     },
 
@@ -271,13 +307,13 @@ export function commands(machine: Machine): Command[] {
           add(machine, at, when ?? "run", when ? rest.slice(1) : rest, say);
           return [];
         }
-        const { c64, breakpoints, names } = machine;
+        const { computer, breakpoints, names } = machine;
         if (breakpoints.length === 0) say("Nothing will pause it.");
         return breakpoints.map((it) => ({
           pauses: it.when === "run" ? "at" : WHENS[it.when],
-          address: it.first === it.last ? hex4(it.first) : describeRange(names, it),
-          name: names.at(it.first),
-          now: it.when === "run" ? named(c64.disassemble(it.first, 1)[0], names).text : hex2(c64.peek(it.first)),
+          address: it.first === it.last ? `${it.bank === null ? "" : `${it.bank}:`}${hex4(it.first)}` : describeRange(names, it),
+          name: names.at(it.first, it.bank),
+          now: contents(machine, it),
           only_if: it.condition ? describeCondition(names, it.condition) : "",
           times: it.hits,
           on: it.enabled ? "yes" : "no",
@@ -339,16 +375,25 @@ function add(machine: Machine, at: string, when: When, words: string[], say: Con
   const place = readRange(machine.names, at);
   const condition = first === "if" ? readCondition(machine, rest.join(" ")) : null;
   machine.addBreakpoint({ ...place, when, condition });
-  const now = when === "changed" && place.first === place.last ? ` from ${hex2(machine.c64.peek(place.first))}` : "";
+  const now = when === "changed" && place.first === place.last ? ` from ${hex2(machine.computer.peek(place.first))}` : "";
   const only = condition ? `, if ${describeCondition(machine.names, condition)}` : "";
   say(`${promise(machine, { ...place, when })}${now}${only}.`);
 }
 
+/** The instruction or byte a breakpoint is about, as it is now. */
+function contents({ computer, names }: Machine, { first, bank, when }: Breakpoint): string {
+  if (!names.isShowing({ address: first, bank })) return "in another bank";
+  return when === "run" ? named(computer.disassemble(first, 1)[0], names).text : hex2(computer.peek(first));
+}
+
 /** Change or remove every breakpoint at a place. Returns the place, in words. */
 function change(machine: Machine, at: string, act: (it: Breakpoint) => Breakpoint | null): string {
-  const { first, last } = readRange(machine.names, at);
-  const isHere = (it: Breakpoint) => it.first === first && it.last === last;
-  const place = first === last ? describePlace(machine, first) : describeRange(machine.names, { first, last });
+  const range = readRange(machine.names, at);
+  const { first, last, bank = null } = range;
+  // Without a bank, it is about those in any.
+  const isHere = (it: Breakpoint) => it.first === first && it.last === last && (bank === null || it.bank === bank);
+  const isShown = first === last && machine.names.isShowing({ address: first, bank });
+  const place = isShown ? describePlace(machine, first) : describeRange(machine.names, range);
   const all = machine.breakpoints;
   if (!all.some(isHere)) throw new Error(`Nothing pauses at ${place}. Type break to see what does.`);
   machine.breakpoints = all.map((it) => (isHere(it) ? act(it) : it)).filter((it) => it !== null);
@@ -383,22 +428,34 @@ export function complete(machine: Machine, command: string, wordsBefore: number)
 
 /** Commands worth trying in what is running now. */
 export function suggestions(machine: Machine): string {
-  const examples = machine.program?.suggestions ?? ["regs", "mem d020 1"];
+  const examples = machine.program?.suggestions ?? describe(machine.computer).suggestions;
   return `Try: ${[...examples, "hot | head 5"].join("       ")}`;
 }
 
 /** What to say when the console first opens. */
 export function greeting(machine: Machine): string {
   return [
-    `This is the C64 on the page. ${suggestions(machine)}`,
+    `This is the ${describe(machine.computer).name} on the page. ${suggestions(machine)}`,
     "Addresses are hexadecimal, without a $: d020, not $d020. Tab finishes names. Type help for more, or Escape to leave.",
   ].join("\n");
 }
 
 function findAddress(machine: Machine, text: string): number {
-  const { first, last } = readRange(machine.names, text);
+  const { first, last, bank = null } = readRange(machine.names, text);
   if (first !== last) throw new Error("That works for one address at a time.");
+  if (!machine.names.isShowing({ address: first, bank })) {
+    throw new Error(`${text.trim()} is in bank ${bank}, but bank ${machine.computer.bankAt(first)} is at ${hex4(first)} now.`);
+  }
   return first;
+}
+
+const CHIPS: Record<ChipName, string> = {
+  ProgramRom: "program ROM", ProgramRam: "program RAM", PictureRom: "picture ROM", PictureRam: "picture RAM",
+};
+
+function cartridgeOf({ nes }: Machine): Nes {
+  if (!nes) throw new Error("A C64 is running. This is about the cartridge in an NES.");
+  return nes;
 }
 
 function readByte(text: string): number {
@@ -430,19 +487,19 @@ function set(machine: Machine, name: string, value: string): void {
   if (!line && !flag) throw new Error(`There is no register or flag called '${name}'.`);
   if (value !== "0" && value !== "1") throw new Error(`${name} can only be 0 or 1.`);
   if (flag) machine.changeFlag(flag, value === "1");
-  else machine.c64.change({ cpu: { [line!]: value === "1" } });
+  else machine.computer.change({ cpu: { [line!]: value === "1" } });
 }
 
 /** The registers, and what the processor will do next. */
-function registers({ c64, names }: Machine): Value {
-  const { cpu } = c64;
-  const next = c64.nextInstruction();
-  const at = c64.currentInstruction();
+function registers({ computer, names }: Machine): Value {
+  const { cpu } = computer;
+  const next = computer.nextInstruction();
+  const at = computer.currentInstruction();
   let doing: string;
   if (cpu.current.stage === "Jammed") doing = "locked up";
   else if (cpu.current.servicing) doing = `service ${cpu.current.servicing} interrupt`;
   else if (next === undefined) doing = `partway through ${cpu.current.opcode.mnemonic}`;
-  else doing = named(c64.disassemble(next, 1)[0], names).text;
+  else doing = named(computer.disassemble(next, 1)[0], names).text;
   return {
     a: hex2(cpu.a),
     x: hex2(cpu.x),
@@ -451,16 +508,16 @@ function registers({ c64, names }: Machine): Value {
     pc: hex4(cpu.pc),
     flags: Object.entries(FLAGS).map(([letter, flag]) => (cpu.flags[flag] ? letter.toUpperCase() : "-")).join(""),
     next: doing,
-    where: names.whereIs(at, c64.regions()),
+    where: names.whereIs(at, computer.regions()),
   };
 }
 
 /** Rows of 16 bytes, with their characters. Goes on from 0000 after FFFF. */
-function memory({ c64 }: Machine, start: number, length: number): Value {
+function memory({ computer }: Machine, start: number, length: number): Value {
   const rows: Value[] = [];
   for (let done = 0; done < length; done += ROW) {
     const bytes = Array.from({ length: Math.min(ROW, length - done) }, (_, index) =>
-      c64.peek((start + done + index) % ALL),
+      computer.peek((start + done + index) % ALL),
     );
     rows.push({
       address: hex4((start + done) % ALL),

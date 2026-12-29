@@ -2,7 +2,7 @@
 const LONGEST_CATCH_UP_MS = 500;
 
 /**
- * Works out how many clock cycles the C64 owes. It goes by the time that has
+ * Works out how many clock cycles the machine owes. It goes by the time that has
  * passed, not by counting refreshes, so every screen plays at the same speed.
  */
 export class Clock {

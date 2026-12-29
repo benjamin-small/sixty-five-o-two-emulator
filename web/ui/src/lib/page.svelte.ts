@@ -1,8 +1,9 @@
-import { programs } from "emu6502-wasm";
+import { type ChipName, programs } from "emu6502-wasm";
 import { readAddress, writeAddress } from "./address";
 import type { Machine } from "./machine.svelte";
 import type { Names } from "./names";
-import { VIEWS, type Card, type PanelName, type ViewId } from "./views";
+import { nameOf, type ComputerName } from "./computers";
+import { VIEWS, viewOn, type Card, type PanelName, type View, type ViewId } from "./views";
 
 /** The byte panel starts at a multiple of this. */
 const LINE = 16;
@@ -21,6 +22,16 @@ interface Place {
   above: number;
 }
 
+/** Part of one of a cartridge's chips. */
+export interface Piece {
+  chip: ChipName;
+  offset: number;
+  size: number;
+}
+
+/** A place with something in it from the start: the C64's screen, or the NES's variables. */
+const FIRST_BYTE = { c64: 0x0400, nes: 0x0000 };
+
 const START: Place = { line: null, following: true, first: 0, above: 0 };
 
 /**
@@ -37,6 +48,8 @@ export class Page {
   code: Place = $state.raw(START);
   /** An address the code panel should bring into view, once it can. */
   wanted: number | null = $state(null);
+  /** The shapes to show, or null for those the video chip can see. */
+  shapes: Piece | null = $state.raw(null);
   /** Addresses people added to the variables. */
   watched: number[] = $state.raw([]);
   /** The panel that is open in each card with tabs, by the first one there. */
@@ -49,12 +62,19 @@ export class Page {
   #forward: Place[] = $state.raw([]);
   /** Which program all that is about. */
   #names: Names;
+  #computer: ComputerName;
   /** When and where the processor last stopped. */
   #stopped = "";
 
   constructor(machine: Machine) {
     this.#machine = machine;
     this.#names = machine.names;
+    this.#computer = nameOf(machine.computer);
+  }
+
+  /** The view, with the panels that the running computer has. */
+  get layout(): View {
+    return viewOn(this.view, nameOf(this.#machine.computer));
   }
 
   // The code panel
@@ -69,12 +89,37 @@ export class Page {
     this.code = { ...this.code, line, following: false };
   }
 
-  /** Go to an address in the code, and remember the way back. */
-  goToCode(address: number): void {
+  /**
+   * Go to an address in the code, and remember the way back. If it is in a bank
+   * that isn't showing, that pauses and shows it.
+   */
+  goToCode(address: number, bank: number | null = null): void {
+    this.#showBankOf(address, bank);
     this.#back = [...this.#back, this.code].slice(-MOST_PLACES);
     this.#forward = [];
     this.choose(address);
     this.wanted = address;
+  }
+
+  #showBankOf(address: number, bank: number | null): void {
+    if (this.#machine.names.isShowing({ address, bank })) return;
+    this.#machine.lookAtBank(bank!);
+    // It just stopped, and would go to where the processor is.
+    this.keepUp();
+  }
+
+  /** Go to the start of one of the program's banks. */
+  goToBank(bank: number): void {
+    const address = this.#machine.lookAtBank(bank);
+    if (address === null) return;
+    this.keepUp();
+    this.goToCode(address);
+  }
+
+  /** Show the shapes in a bank, in view or not. */
+  showShapes(piece: Piece): void {
+    this.shapes = piece;
+    this.show("tiles");
   }
 
   get canGoBack(): boolean {
@@ -110,6 +155,10 @@ export class Page {
       this.#names = names;
       this.#back = this.#forward = [];
       this.code = START;
+      this.shapes = null;
+      const computer = nameOf(this.#machine.computer);
+      if (computer !== this.#computer) this.selected = this.top = FIRST_BYTE[computer];
+      this.#computer = computer;
     }
     const stopped = running ? "" : `${look.cpu.cycles} ${look.at}`;
     if (stopped && stopped !== this.#stopped) this.follow();
@@ -126,7 +175,8 @@ export class Page {
 
   /** Bring a panel to the front, in every view that has it in a tab. */
   show(panel: PanelName): void {
-    for (const { columns } of Object.values(VIEWS)) {
+    for (const id of Object.keys(VIEWS) as ViewId[]) {
+      const { columns } = viewOn(id, nameOf(this.#machine.computer));
       for (const card of columns.flatMap(({ cards }) => cards)) {
         if (card.tabs && card.panels.includes(panel)) this.openTab(card, panel);
       }
@@ -138,7 +188,8 @@ export class Page {
   }
 
   /** Choose a byte, with its line at the top if it wasn't in view. */
-  goTo(address: number): void {
+  goTo(address: number, bank: number | null = null): void {
+    this.#showBankOf(address, bank);
     this.selected = address;
     if (address >= this.top && address < this.top + this.showing) return;
     this.top = Math.min(address - (address % LINE), ALL - this.showing);

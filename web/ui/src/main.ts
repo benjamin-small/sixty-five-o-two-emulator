@@ -5,16 +5,26 @@ import "./app.css";
 import { Machine } from "./lib/machine.svelte";
 import { Page } from "./lib/page.svelte";
 
+/** Where to keep what cartridges save, unless this browser refuses. */
+function storage(): Storage | null {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
 const target = document.getElementById("app")!;
 
 try {
   await init();
-  const machine = new Machine();
+  const machine = new Machine(undefined, storage());
   const page = new Page(machine);
   page.open(location.hash);
-  // For anyone curious: type `c64` in the browser's own console. It is the
-  // machine on the page, and crates/wasm/README.md says what it can do.
-  Object.defineProperty(window, "c64", { get: () => machine.c64 });
+  // For anyone curious: type `c64` or `nes` in the browser's own console. It is
+  // the machine on the page, and crates/wasm/README.md says what it can do.
+  Object.defineProperty(window, "c64", { get: () => (machine.is("c64") ? machine.c64 : undefined) });
+  Object.defineProperty(window, "nes", { get: () => machine.nes ?? undefined });
   target.replaceChildren();
   mount(App, { target, props: { machine, page } });
 } catch (error) {

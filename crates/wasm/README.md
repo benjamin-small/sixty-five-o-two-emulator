@@ -1,11 +1,11 @@
 # emu6502-wasm
 
-The emulated Commodore 64, for JavaScript. The web page is built on this and
+The emulated Commodore 64 and NES, for JavaScript. The web page is built on this and
 uses nothing else, so you can build your own page with the same access.
 
 ```sh
 wasm-pack build crates/wasm --target web
-node --test crates/wasm/tests/api.test.mjs
+node --test crates/wasm/tests/api.test.mjs crates/wasm/tests/nes.test.mjs
 ```
 
 ```js
@@ -13,7 +13,7 @@ import init, { C64, programs } from "./pkg/emu6502_wasm.js";
 
 await init();
 const c64 = new C64();                    // with the bundled system software
-c64.loadProgram(programs()[0].prg);       // or the bytes of any .prg file
+c64.loadProgram(programs()[0].file);       // or the bytes of any .prg file
 c64.run(c64.cyclesPerSecond);             // a second of its time
 
 const picture = new ImageData(c64.wholePicture(), c64.width);
@@ -72,7 +72,7 @@ c64.back();
 The same start always gives the same result, so this runs the C64 again from a
 copy it kept earlier. It keeps one for each second, and one after each key and
 each change you make. `mostCopies` is how many it keeps, 120 to begin with,
-at about 0.2 MB each. With 0 there is no going back. `cyclesPerCopy` is how far
+at about 0.2 MB each on a C64, and 0.1 MB on an NES. With 0 there is no going back. `cyclesPerCopy` is how far
 apart they are, `copies` when each was made, and `canGoBack` whether there is
 anything to go back to.
 
@@ -114,10 +114,44 @@ fills in as the C64 runs, and from where interrupts go. It never follows into
 
 ```js
 const [game] = programs();
-c64.loadProgram(game.prg);
+c64.loadProgram(game.file);
 c64.knownCode = game.labels.filter((label) => label.code).map((label) => label.address);
 c64.findCode()[0x0810];   // 1: an instruction starts here. 2: the rest of one. 0: data.
 ```
+
+## The NES
+
+An `Nes` has the same methods, and is made from a cartridge's file:
+
+```js
+import { Nes, programs } from "./pkg/emu6502_wasm.js";
+
+const { file } = programs().find((program) => program.id === "deep-roots");
+const nes = new Nes(file);                // or the bytes of any .nes file
+nes.change({ controller1: { buttons: { start: true } } });
+nes.runFrame();
+```
+
+Its chips are `ppu`, `apu`, `copier`, `controller1` and `controller2`. A file that
+isn't a cartridge, or has a board that isn't emulated, throws an `Error` that says so.
+
+A cartridge can have more in it than the processor can see at once, and a chip that
+chooses which part is showing. These say what it is doing:
+
+| | Gives |
+|---|---|
+| `programWindows()` | what the processor sees: which bank of which chip, at each address |
+| `pictureWindows()` | the same for the video chip |
+| `switches` | the latest changes, each with the instruction that made it |
+| `board`, `boardName`, `mapper` | the chip that does it, and its registers |
+| `bankAt(address)` | the bank showing there, or `undefined` if nothing ever switches |
+| `showBank(bank)` | puts a bank in view, and gives its first address |
+| `chipSizes`, `cartridge` | how big its chips are, and everything in them |
+
+`peekPictureRange` reads the video chip's own memory. If the cartridge has a battery,
+`savedMemory()` gives what it keeps, for `restoreMemory` next time.
+
+A breakpoint can wait for one bank: `{ address: 0x8123, bank: 3 }`.
 
 `pkg/emu6502_wasm.d.ts` describes everything, for TypeScript and for reading.
 

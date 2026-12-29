@@ -6,6 +6,10 @@
 # Names come out as "0810 start code", or as "0002 turns 2" for anything else,
 # with how many bytes it has. The file of ranges has lines such as "0810-0A2F code", which the tests compare
 # with what the debugger finds by itself.
+#
+# For an NES cartridge, `bank` is the only bank to look at, of `bank_size` bytes,
+# and `fixed_bank` is the one that shares its addresses with nothing. Memory goes with
+# that. The file has 16 bytes before the first bank.
 
 function number(hex,    i, value) {
   value = 0
@@ -23,10 +27,16 @@ function field(name,    from, rest) {
   return rest
 }
 
+# Leave out what is in other banks.
+$1 == "seg" && bank != "" {
+  its_bank = field("oname") == "" ? fixed_bank : field("ooffs") + 0 < 16 ? "none" : int((field("ooffs") - 16) / bank_size)
+  if (its_bank != bank) next
+}
+
 # Where each part of memory ends. A variable goes no further than that.
 $1 == "seg" { ends[field("id")] = number(substr(field("start"), 3)) + number(substr(field("size"), 3)) }
 
-$1 == "sym" && field("type") == "lab" {
+$1 == "sym" && field("type") == "lab" && field("seg") in ends {
   limits[number(substr(field("val"), 3))] = ends[field("seg")]
 }
 

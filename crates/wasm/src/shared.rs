@@ -1,0 +1,562 @@
+//! What both computers can do. A panel or a script that uses only this works
+//! with either.
+//!
+//! `wasm-bindgen` can't export a trait or a type with a parameter, so this macro
+//! writes the same methods out for each.
+
+macro_rules! shared_methods {
+    ($Class:ident, $Machine:ident, $name:ident, $changes:literal, $unsupported:literal) => {
+        #[wasm_bindgen(js_class = $name)]
+        impl $Class {
+            /// A separate copy, exactly as this one is now, except that it can't go
+            /// back to before now.
+            #[wasm_bindgen(js_name = clone)]
+            pub fn copy(&self) -> Self {
+                let mut history = History::default();
+                history.limit = self.history.limit;
+                history.every = self.history.every;
+                Self {
+                    it: Filmed {
+                        whole: self.it.whole.clone(),
+                        ..self.it.clone()
+                    },
+                    debugger: self.debugger.clone(),
+                    history,
+                }
+            }
+
+            /// The machine is about to run without the debugger seeing it.
+            fn forget_past(&mut self) {
+                self.forget_calls();
+                self.history.clear();
+            }
+
+            fn forget_calls(&mut self) {
+                self.debugger.calls.clear();
+                self.debugger.goal = None;
+            }
+
+            /// The machine, to change something about it.
+            fn touch(&mut self) -> &mut $Machine {
+                self.history.changed();
+                &mut self.it.machine
+            }
+
+            /// Press the reset button. Memory keeps its contents.
+            pub fn reset(&mut self) {
+                self.forget_calls();
+                self.touch().reset();
+            }
+
+            // Running
+
+            /// Run one clock cycle and say what happened on the bus.
+            #[wasm_bindgen(unchecked_return_type = "BusCycle")]
+            pub fn tick(&mut self) -> JsValue {
+                self.history.run(&mut self.debugger, &mut self.it, 1);
+                to_js(&self.it.last.as_ref().map(CycleState::from))
+            }
+
+            /// Run a number of clock cycles, stopping early at a breakpoint, at the
+            /// end of a step, or if the processor locks up. Always moves on from a
+            /// breakpoint it is already at.
+            #[wasm_bindgen(unchecked_return_type = "RunResult")]
+            pub fn run(&mut self, cycles: u32) -> JsValue {
+                self.go(cycles, "arrived")
+            }
+
+            /// Run to the end of the current instruction, or for one whole instruction
+            /// if between two. Servicing an interrupt counts as one.
+            #[wasm_bindgen(js_name = stepInstruction, unchecked_return_type = "RunResult")]
+            pub fn step_instruction(&mut self) -> JsValue {
+                self.debugger.goal = Some(Goal::Instruction);
+                // The limit is for a processor that other hardware keeps paused.
+                let result = self.go(emu6502_c64::machine::LONGEST_STEP, "instruction");
+                self.debugger.goal = None;
+                result
+            }
+
+            /// Run until the picture being drawn is finished, or a breakpoint.
+            #[wasm_bindgen(js_name = runFrame, unchecked_return_type = "RunResult")]
+            pub fn run_frame(&mut self) -> JsValue {
+                self.debugger.goal = Some(Goal::Frame(self.it.frame()));
+                self.go(u32::MAX, "frame")
+            }
+
+            /// Run one instruction, or a whole routine if it is a call.
+            ///
+            /// If that takes more than `cycles`, the result's `stop` is `"cycles"`.
+            /// Call `run` to go on, or `forgetGoal` to give up.
+            #[wasm_bindgen(js_name = stepOver, unchecked_return_type = "RunResult")]
+            pub fn step_over(&mut self, cycles: u32) -> JsValue {
+                self.debugger.goal = Some(self.debugger.over(&self.it));
+                self.go(cycles, "arrived")
+            }
+
+            /// Run to the end of the current routine, and pause after the call that
+            /// led here. Returns `undefined`, and runs nothing, if there was no call.
+            /// Like `stepOver`, it may need `run` to finish.
+            #[wasm_bindgen(js_name = stepOut, unchecked_return_type = "RunResult | undefined")]
+            pub fn step_out(&mut self, cycles: u32) -> JsValue {
+                let Some(goal) = self.debugger.out() else {
+                    return JsValue::UNDEFINED;
+                };
+                self.debugger.goal = Some(goal);
+                self.go(cycles, "arrived")
+            }
+
+            /// Run until the instruction at an address is about to. Like `stepOver`,
+            /// it may need `run` to finish.
+            #[wasm_bindgen(js_name = runTo, unchecked_return_type = "RunResult")]
+            pub fn run_to(&mut self, address: u16, cycles: u32) -> JsValue {
+                self.debugger.goal = Some(Goal::Address(address));
+                self.go(cycles, "arrived")
+            }
+
+            fn go(&mut self, cycles: u32, finished: &'static str) -> JsValue {
+                let ran = self
+                    .history
+                    .run(&mut self.debugger, &mut self.it, cycles.into());
+                to_js(&RunResult::new(ran, finished))
+            }
+
+            // Going back
+
+            /// Go back one instruction, or several, to exactly how things were then.
+            /// Partway through an instruction, its own start is the first. Returns how
+            /// many it went back: fewer if it can't go that far, and 0 if it stayed.
+            ///
+            /// Keys pressed and changes made since then are forgotten. Breakpoints and
+            /// the counts of `reads`, `writes` and `fetches` stay as they are.
+            pub fn back(&mut self, count: Option<u32>) -> u32 {
+                let count = count.unwrap_or(1) as usize;
+                let went = self.history.back(&mut self.debugger, &mut self.it, count);
+                if went > 0 && self.it.whole.pixels.is_empty() {
+                    // No picture was finished on the way there, and only the part of
+                    // the last one below the beam is left.
+                    self.it.whole = Picture::of(&self.it.machine);
+                }
+                went as u32
+            }
+
+            /// Whether there is anything to go back to.
+            #[wasm_bindgen(getter, js_name = canGoBack)]
+            pub fn can_go_back(&self) -> bool {
+                self.history.can_go_back()
+            }
+
+            /// The most copies of the machine to keep for going back, 120 unless you change
+            /// it. Each takes about 0.2 MB on a C64, and 0.1 MB on an NES. When there are more, the oldest go. With 0
+            /// it keeps none, and can't go back.
+            #[wasm_bindgen(getter, js_name = mostCopies)]
+            pub fn most_copies(&self) -> usize {
+                self.history.limit
+            }
+
+            #[wasm_bindgen(setter, js_name = mostCopies)]
+            #[allow(missing_docs)]
+            pub fn set_most_copies(&mut self, most: usize) {
+                self.history.limit = most;
+                while self.history.copies.len() > most {
+                    self.history.copies.pop_front();
+                }
+                if most == 0 {
+                    self.history.clear();
+                }
+            }
+
+            /// How many cycles to run from one copy to the next: a second's worth
+            /// unless you change it. It also makes one after each key and each change.
+            #[wasm_bindgen(getter, js_name = cyclesPerCopy)]
+            pub fn cycles_per_copy(&self) -> f64 {
+                self.history.every as f64
+            }
+
+            #[wasm_bindgen(setter, js_name = cyclesPerCopy)]
+            #[allow(missing_docs)]
+            pub fn set_cycles_per_copy(&mut self, cycles: f64) {
+                self.history.every = cycles as u64;
+            }
+
+            /// The cycle count each copy was made at, oldest first.
+            #[wasm_bindgen(getter)]
+            pub fn copies(&self) -> Vec<f64> {
+                let cycles =
+                    |copy: &Moment<Filmed<$Machine>>| copy.machine.machine.cpu.cycles as f64;
+                self.history.copies.iter().map(cycles).collect()
+            }
+
+            /// Where a step that isn't finished will end, or `null`.
+            #[wasm_bindgen(getter, unchecked_return_type = "Goal | null")]
+            pub fn goal(&self) -> JsValue {
+                debug::goal_to_js(self.debugger.goal)
+            }
+
+            /// Give up on a step that isn't finished.
+            #[wasm_bindgen(js_name = forgetGoal)]
+            pub fn forget_goal(&mut self) {
+                self.debugger.goal = None;
+            }
+
+            /// The reasons to pause. Set it to a list of addresses, or of objects:
+            ///
+            /// `machine.breakpoints = [0x1398, { address: 0xd020, when: "written" }]`
+            ///
+            /// Reading gives a copy, so to change one, set the whole list again.
+            #[wasm_bindgen(getter, unchecked_return_type = "Breakpoint[]")]
+            pub fn breakpoints(&self) -> JsValue {
+                debug::breakpoints_to_js(&self.debugger.breakpoints)
+            }
+
+            #[wasm_bindgen(setter)]
+            #[allow(missing_docs)] // The getter's description is the one shown.
+            pub fn set_breakpoints(
+                &mut self,
+                #[wasm_bindgen(unchecked_param_type = "Iterable<NewBreakpoint | number>")]
+                list: JsValue,
+            ) -> Result<(), JsError> {
+                self.debugger.breakpoints = debug::breakpoints_from_js(&list).map_err(error)?;
+                Ok(())
+            }
+
+            /// The calls and interrupts that led here and haven't returned, latest
+            /// last.
+            #[wasm_bindgen(getter, unchecked_return_type = "Call[]")]
+            pub fn calls(&self) -> JsValue {
+                debug::calls_to_js(&self.debugger.calls)
+            }
+
+            #[wasm_bindgen(setter)]
+            #[allow(missing_docs)]
+            pub fn set_calls(
+                &mut self,
+                #[wasm_bindgen(unchecked_param_type = "Call[]")] list: JsValue,
+            ) -> Result<(), JsError> {
+                self.debugger.calls = debug::calls_from_js(list).map_err(error)?;
+                self.history.changed();
+                Ok(())
+            }
+
+            /// Work out which bytes are instructions, by following the program from
+            /// `knownCode`, `ranCode` and where interrupts go. For each address: 0 for
+            /// data, 1 where an instruction starts, and 2 for the rest of one.
+            #[wasm_bindgen(js_name = findCode)]
+            pub fn find_code(&mut self) -> Vec<u8> {
+                self.debugger.code.find(&self.it);
+                let number = |kind: &ByteKind| match kind {
+                    ByteKind::Data => 0,
+                    ByteKind::Start => 1,
+                    ByteKind::Rest => 2,
+                };
+                self.debugger.code.bytes.iter().map(number).collect()
+            }
+
+            /// Addresses you know to be code, such as a program's routines. Loading a
+            /// program sets this to where it starts.
+            #[wasm_bindgen(getter, js_name = knownCode)]
+            pub fn known_code(&self) -> Vec<u16> {
+                self.debugger.code.known.clone()
+            }
+
+            #[wasm_bindgen(setter, js_name = knownCode)]
+            #[allow(missing_docs)]
+            pub fn set_known_code(
+                &mut self,
+                #[wasm_bindgen(unchecked_param_type = "Iterable<number>")] list: JsValue,
+            ) -> Result<(), JsError> {
+                self.debugger.code.known = debug::addresses_from_js(&list).map_err(error)?;
+                Ok(())
+            }
+
+            /// Addresses you know to be data, such as a program's tables. They keep
+            /// `findCode` from running on past a branch that is always taken. Loading a
+            /// program empties it.
+            #[wasm_bindgen(getter, js_name = knownData)]
+            pub fn known_data(&self) -> Vec<u16> {
+                self.debugger.code.known_data.clone()
+            }
+
+            #[wasm_bindgen(setter, js_name = knownData)]
+            #[allow(missing_docs)]
+            pub fn set_known_data(
+                &mut self,
+                #[wasm_bindgen(unchecked_param_type = "Iterable<number>")] list: JsValue,
+            ) -> Result<(), JsError> {
+                self.debugger.code.known_data = debug::addresses_from_js(&list).map_err(error)?;
+                Ok(())
+            }
+
+            /// Addresses where an instruction has run and is still there. Loading a
+            /// program empties it.
+            #[wasm_bindgen(getter, js_name = ranCode)]
+            pub fn ran_code(&self) -> Vec<u16> {
+                let ran = &self.debugger.code.ran;
+                (0..=0xFFFF)
+                    .filter(|&at| ran[at as usize] == Some(self.it.machine.peek(at)))
+                    .collect()
+            }
+
+            #[wasm_bindgen(setter, js_name = ranCode)]
+            #[allow(missing_docs)]
+            pub fn set_ran_code(
+                &mut self,
+                #[wasm_bindgen(unchecked_param_type = "Iterable<number>")] list: JsValue,
+            ) -> Result<(), JsError> {
+                let list = debug::addresses_from_js(&list).map_err(error)?;
+                let ran = &mut self.debugger.code.ran;
+                ran.fill(None);
+                for at in list {
+                    ran[at as usize] = Some(self.it.machine.peek(at));
+                }
+                Ok(())
+            }
+
+            // Looking at and changing every part
+
+            /// Change anything, by the names the properties below use. Leave out what
+            /// should stay as it is:
+            ///
+            /// `machine.change({ cpu: { a: 5, flags: { carry: true } } })`
+            ///
+            /// Throws, and changes nothing, if a name or value makes no sense.
+            pub fn change(
+                &mut self,
+                #[wasm_bindgen(unchecked_param_type = $changes)] changes: &JsValue,
+            ) -> Result<(), JsError> {
+                state::change(self.touch(), changes).map_err(error)
+            }
+
+            fn part(&self, name: &str) -> JsValue {
+                state::Parts::read(&self.it.machine, name).expect("every property is a part")
+            }
+
+            /// The processor.
+            #[wasm_bindgen(getter, unchecked_return_type = "CpuState")]
+            pub fn cpu(&self) -> JsValue {
+                self.part("cpu")
+            }
+
+            /// What the program has tried to use that isn't emulated yet.
+            #[wasm_bindgen(getter, unchecked_return_type = $unsupported)]
+            pub fn unsupported(&self) -> JsValue {
+                self.part("unsupported")
+            }
+
+            /// What the processor has been touching. This copies a lot; for just a
+            /// piece of it, use `reads`, `writes`, `fetches` or `recentCycles`.
+            #[wasm_bindgen(getter, unchecked_return_type = "ActivityState")]
+            pub fn activity(&self) -> JsValue {
+                self.part("activity")
+            }
+
+            // The processor
+
+            /// Drop whatever is in progress and carry on from an address. Also frees
+            /// a processor that has locked up.
+            #[wasm_bindgen(js_name = jumpTo)]
+            pub fn jump_to(&mut self, address: u16) {
+                self.touch().cpu.jump_to(address);
+            }
+
+            /// The address of the instruction about to begin, or `undefined` in the
+            /// middle of one.
+            #[wasm_bindgen(js_name = nextInstruction)]
+            pub fn next_instruction(&self) -> Option<u16> {
+                self.it.machine.cpu.next_instruction()
+            }
+
+            /// Where the instruction in progress began, or the one about to begin.
+            /// `cpu.pc` has already moved on partway through one.
+            ///
+            /// It is found in the recent cycles, so it needs activity recording on.
+            #[wasm_bindgen(js_name = currentInstruction)]
+            pub fn current_instruction(&self) -> u16 {
+                self.it.machine.current_instruction()
+            }
+
+            /// What the next cycle will do on the bus.
+            #[wasm_bindgen(js_name = nextAccess, unchecked_return_type = "NextAccess")]
+            pub fn next_access(&self) -> JsValue {
+                #[derive(Serialize)]
+                struct Next {
+                    address: u16,
+                    write: Option<u8>,
+                }
+                let NextAccess { address, write } = self.it.machine.cpu.next_access();
+                to_js(&Next { address, write })
+            }
+
+            /// The latest bus cycles, oldest first.
+            #[wasm_bindgen(js_name = recentCycles, unchecked_return_type = "BusCycle[]")]
+            pub fn recent_cycles(&self, count: usize) -> JsValue {
+                let recent = &self.it.machine.activity.recent;
+                let skip = recent.len().saturating_sub(count);
+                let cycles: Vec<CycleState> =
+                    recent.iter().skip(skip).map(CycleState::from).collect();
+                to_js(&cycles)
+            }
+
+            // Memory
+
+            /// Look at a byte as the processor sees it. Never changes anything.
+            pub fn peek(&self, address: u16) -> u8 {
+                self.it.machine.peek(address)
+            }
+
+            /// Look at several bytes, wrapping at the end of memory.
+            #[wasm_bindgen(js_name = peekRange)]
+            pub fn peek_range(&self, address: u16, length: u32) -> Vec<u8> {
+                (0..length.min(0x10000))
+                    .map(|offset| self.it.machine.peek(address.wrapping_add(offset as u16)))
+                    .collect()
+            }
+
+            /// The bank an address shows now, or `undefined` where there is only ever
+            /// one thing. Only cartridges have banks.
+            #[wasm_bindgen(js_name = bankAt)]
+            pub fn bank_at(&self, address: u16) -> Option<u16> {
+                self.it.machine.bank_at(address)
+            }
+
+            /// Change a byte directly, without the side effects of a real write.
+            pub fn poke(&mut self, address: u16, value: u8) {
+                self.touch().poke(address, value);
+            }
+
+            /// Read as the processor would, side effects included.
+            #[wasm_bindgen(js_name = busRead)]
+            pub fn bus_read(&mut self, address: u16) -> u8 {
+                self.touch().bus_read(address)
+            }
+
+            /// Write as the processor would, side effects included.
+            #[wasm_bindgen(js_name = busWrite)]
+            pub fn bus_write(&mut self, address: u16, value: u8) {
+                self.touch().bus_write(address, value);
+            }
+
+            /// The named areas of memory, as the processor sees them now.
+            #[wasm_bindgen(unchecked_return_type = "Region[]")]
+            pub fn regions(&self) -> JsValue {
+                #[derive(Serialize)]
+                struct Area {
+                    name: &'static str,
+                    start: u16,
+                    end: u16,
+                }
+                let areas = self.it.machine.regions().iter().map(|region| Area {
+                    name: region.name,
+                    start: region.start,
+                    end: region.end,
+                });
+                to_js(&areas.collect::<Vec<_>>())
+            }
+
+            /// Read `count` instructions starting at an address.
+            #[wasm_bindgen(unchecked_return_type = "Line[]")]
+            pub fn disassemble(&self, address: u16, count: u32) -> JsValue {
+                let mut next = address;
+                let lines = (0..count.min(0x10000)).map(|_| {
+                    let instruction = self.it.machine.disassemble(next);
+                    next = instruction.next_address();
+                    Line::from(instruction)
+                });
+                to_js(&lines.collect::<Vec<_>>())
+            }
+
+            /// The latest instructions that finished, last one last. They are as they
+            /// were when they ran, even if memory has changed since.
+            ///
+            /// They are found in the recent cycles, so this needs activity recording
+            /// on, and goes back no further than those do.
+            #[wasm_bindgen(js_name = recentInstructions, unchecked_return_type = "Line[]")]
+            pub fn recent_instructions(&self, count: usize) -> JsValue {
+                let recent = self.it.machine.recent_instructions(count);
+                to_js(&recent.into_iter().map(Line::from).collect::<Vec<_>>())
+            }
+
+            /// How often each address was read, not counting the start of
+            /// instructions.
+            pub fn reads(&self) -> Vec<u32> {
+                self.it.machine.activity.reads.clone()
+            }
+
+            /// How often each address was written.
+            pub fn writes(&self) -> Vec<u32> {
+                self.it.machine.activity.writes.clone()
+            }
+
+            /// How often an instruction started at each address.
+            pub fn fetches(&self) -> Vec<u32> {
+                self.it.machine.activity.fetches.clone()
+            }
+
+            /// Set those three to zero. The recent cycles stay.
+            #[wasm_bindgen(js_name = clearCounts)]
+            pub fn clear_counts(&mut self) {
+                let activity = &mut self.it.machine.activity;
+                for counts in [
+                    &mut activity.reads,
+                    &mut activity.writes,
+                    &mut activity.fetches,
+                ] {
+                    counts.fill(0);
+                }
+            }
+
+            // The picture
+
+            /// How many pixels wide the picture is.
+            #[wasm_bindgen(getter)]
+            pub fn width(&self) -> usize {
+                self.it.screen_size().0
+            }
+
+            /// How many pixels high the picture is.
+            #[wasm_bindgen(getter)]
+            pub fn height(&self) -> usize {
+                self.it.screen_size().1
+            }
+
+            /// How many clock cycles the real machine runs in a second.
+            #[wasm_bindgen(getter, js_name = cyclesPerSecond)]
+            pub fn cycles_per_second(&self) -> u32 {
+                <$Machine as Console>::CYCLES_PER_SECOND as u32
+            }
+
+            /// The last finished frame, ready for `new ImageData(picture, width)`.
+            #[wasm_bindgen(js_name = wholePicture)]
+            pub fn whole_picture(&self) -> Clamped<Vec<u8>> {
+                self.it.whole.in_color(&self.it.machine)
+            }
+
+            /// The picture as it is right now. Below the beam it still shows the
+            /// frame before.
+            #[wasm_bindgen(js_name = livePicture)]
+            pub fn live_picture(&self) -> Clamped<Vec<u8>> {
+                Picture::of(&self.it.machine).in_color(&self.it.machine)
+            }
+
+            /// Where the next pixels will be drawn, or `null` while that is outside
+            /// the picture.
+            #[wasm_bindgen(unchecked_return_type = "{ x: number; y: number } | null")]
+            pub fn beam(&self) -> JsValue {
+                #[derive(Serialize)]
+                struct Beam {
+                    x: usize,
+                    y: usize,
+                }
+                to_js(&self.it.machine.beam().map(|(x, y)| Beam { x, y }))
+            }
+
+            /// Names of the missing hardware the program has tried to use, for showing
+            /// to people.
+            #[wasm_bindgen(js_name = missingHardware)]
+            pub fn missing_hardware(&self) -> Vec<String> {
+                self.it.machine.missing()
+            }
+        }
+    };
+}
+
+pub(crate) use shared_methods;

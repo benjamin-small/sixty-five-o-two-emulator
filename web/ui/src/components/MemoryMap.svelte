@@ -38,8 +38,8 @@
     let read = -1;
     return machine.onPaint((panels) => {
       if (!panels) return;
-      const { c64, heat, steady } = machine;
-      if (read !== steady) bytes = c64.peekRange(0, SIZE);
+      const { computer, heat, steady } = machine;
+      if (read !== steady) bytes = computer.peekRange(0, SIZE);
       read = steady;
       const empty = color(context, "--sunken");
       const filled = color(context, "--dot");
@@ -76,7 +76,7 @@
 
   const caption = $derived.by(() => {
     if (pointed === null) return "One dot a byte";
-    return `${hex4(pointed)}: ${machine.names.whereIs(pointed, machine.c64.regions())}`;
+    return `${hex4(pointed)}: ${machine.names.whereIs(pointed, machine.computer.regions())}`;
   });
 </script>
 

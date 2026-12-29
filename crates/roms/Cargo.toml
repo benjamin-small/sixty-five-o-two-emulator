@@ -14,5 +14,6 @@ workspace = true
 emu6502-c64 = { path = "../c64" }
 
 [dev-dependencies]
+emu6502-nes = { path = "../nes" }
 png = "0.18"
 sha2 = "0.10"

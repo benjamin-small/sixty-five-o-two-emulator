@@ -1,7 +1,13 @@
+import type { ComputerName } from "./computers";
+
 export type PanelName =
   | "screen" | "processor" | "ribbon" | "controls"
   | "code" | "trail" | "breakpoints" | "variables" | "routines"
-  | "map" | "bytes" | "bus" | "stack" | "chips";
+  | "map" | "bytes" | "bus" | "stack" | "chips"
+  | "cartridge" | "tiles";
+
+/** Panels about something that only one of the computers has. */
+const ONLY_ON: Partial<Record<PanelName, ComputerName>> = { cartridge: "nes", tiles: "nes" };
 
 /** What a panel's tab says, for those that can be in one. */
 export const TABS: Partial<Record<PanelName, string>> = {
@@ -13,6 +19,8 @@ export const TABS: Partial<Record<PanelName, string>> = {
   bus: "Bus",
   stack: "Stack",
   chips: "Chips",
+  cartridge: "Cartridge",
+  tiles: "Tiles",
 };
 
 /** One box on the page, holding one or more panels. */
@@ -33,6 +41,31 @@ export interface View {
 }
 
 export type ViewId = "play" | "split" | "inside";
+
+/** What a card with those panels adds to its share of the height. */
+const MORE_ROOM = 2;
+
+/** A view with only the panels that mean something on a computer. */
+export function viewOn(id: ViewId, computer: ComputerName): View {
+  const { columns, ...view } = VIEWS[id];
+  const fits = (panel: PanelName) => (ONLY_ON[panel] ?? computer) === computer;
+  const own = (panel: PanelName) => panel in ONLY_ON;
+  return {
+    ...view,
+    columns: columns.map(({ cards, ...column }) => ({
+      ...column,
+      cards: cards
+        .map((card) => {
+          const panels = card.panels.filter(fits);
+          if (!panels.some(own)) return { ...card, panels };
+          // Its own come first, with more room, as they are what makes it different.
+          panels.sort((one, other) => Number(own(other)) - Number(own(one)));
+          return { ...card, panels, grow: (card.grow ?? 0) + MORE_ROOM };
+        })
+        .filter(({ panels }) => panels.length > 0),
+    })),
+  };
+}
 
 /**
  * A view as one column: the controls, the screen, the processor, then the rest.
@@ -65,7 +98,7 @@ export const VIEWS: Record<ViewId, View> = {
   split: {
     name: "Split",
     columns: [
-      { width: 1, cards: [{ panels: ["screen"], grow: 5 }, { panels: ["bytes", "map"], tabs: true, grow: 3 }] },
+      { width: 1, cards: [{ panels: ["screen"], grow: 5 }, { panels: ["bytes", "map", "cartridge", "tiles"], tabs: true, grow: 3 }] },
       {
         width: 1,
         cards: [
@@ -90,7 +123,7 @@ export const VIEWS: Record<ViewId, View> = {
         cards: [
           { panels: ["screen"], grow: 3 },
           { panels: ["variables"], grow: 4 },
-          { panels: ["bytes", "map", "bus", "stack", "chips", "routines"], tabs: true, grow: 4 },
+          { panels: ["bytes", "map", "bus", "stack", "chips", "routines", "cartridge", "tiles"], tabs: true, grow: 4 },
         ],
       },
     ],

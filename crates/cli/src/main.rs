@@ -1,5 +1,6 @@
 //! `emu6502`: run, trace, disassemble and debug 6502 programs.
 
+mod cartridge;
 mod debug;
 mod format;
 mod program;
@@ -56,7 +57,18 @@ enum Command {
     Disasm {
         #[command(flatten)]
         program: ProgramArgs,
+        /// List this bank of a .nes file, instead of what is in view at first
+        #[arg(long, value_name = "NUMBER")]
+        bank: Option<u16>,
         /// Print one JSON object per line
+        #[arg(long)]
+        json: bool,
+    },
+    /// Describe an NES cartridge: its chips, and what they show at first
+    Cartridge {
+        /// The .nes file
+        file: PathBuf,
+        /// Print the same facts as one JSON object
         #[arg(long)]
         json: bool,
     },
@@ -71,16 +83,17 @@ enum Command {
         #[arg(long, value_name = "COUNT", default_value_t = 120)]
         copies: usize,
     },
-    /// Run a C64 program and show its screen, as text or a picture
+    /// Run a C64 or NES program and show its screen, as text or a picture
     Screen {
         #[command(flatten)]
         program: ProgramArgs,
         #[command(flatten)]
         roms: RomArgs,
-        /// How many frames to run first. A second has 50
+        /// How many frames to run first. A second has 50 on a C64 and 60 on an NES
         #[arg(long, value_name = "COUNT", default_value_t = 50)]
         frames: u64,
-        /// Save the picture to this PNG file instead of printing the text
+        /// Save the picture to this PNG file instead of printing the text. The NES has
+        /// no text to print, so it needs this
         #[arg(long, value_name = "FILE")]
         png: Option<PathBuf>,
     },
@@ -88,7 +101,8 @@ enum Command {
 
 #[derive(Args)]
 struct ProgramArgs {
-    /// The program. A .prg file says where to load itself; anything else is raw bytes
+    /// The program. A .prg file says where to load itself, and a .nes file is a whole
+    /// cartridge; anything else is raw bytes
     file: PathBuf,
     /// Where to load the program [default: the address in a .prg, or 0600]
     #[arg(long, value_name = "ADDRESS", value_parser = program::parse_address)]
@@ -104,13 +118,15 @@ enum MachineKind {
     Flat,
     /// A Commodore 64
     C64,
+    /// A Nintendo Entertainment System
+    Nes,
 }
 
 #[derive(Args)]
 struct MachineArgs {
-    /// The machine to run it on
-    #[arg(long, value_enum, default_value_t = MachineKind::Flat)]
-    machine: MachineKind,
+    /// The machine to run it on [default: an NES for a .nes file, or else flat]
+    #[arg(long, value_enum)]
+    machine: Option<MachineKind>,
     #[command(flatten)]
     roms: RomArgs,
 }
@@ -127,6 +143,17 @@ struct RomArgs {
     /// Use your own C64 character ROM
     #[arg(long, value_name = "FILE")]
     characters: Option<PathBuf>,
+}
+
+impl MachineArgs {
+    /// The machine they chose, or the one the file is for.
+    fn kind(&self, program: &ProgramArgs) -> MachineKind {
+        self.machine.unwrap_or(if program::is_nes(&program.file) {
+            MachineKind::Nes
+        } else {
+            MachineKind::Flat
+        })
+    }
 }
 
 impl RomArgs {
@@ -182,8 +209,15 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
             let mut target = program::start(&program, &machine)?;
             run::trace(&mut target, &limits, cycles, json, &mut out)?;
         }
-        Command::Disasm { program, json } => {
-            run::disasm(&program::load(&program)?, json, &mut out)?;
+        Command::Disasm {
+            program,
+            bank,
+            json,
+        } => {
+            run::disasm(&program::list(&program, bank)?, json, &mut out)?;
+        }
+        Command::Cartridge { file, json } => {
+            cartridge::describe(&program::cartridge(&file)?, json, &mut out)?;
         }
         Command::Debug {
             program,
@@ -191,13 +225,17 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
             copies,
         } => {
             let input = io::stdin().lock();
-            match machine.machine {
+            match machine.kind(&program) {
                 MachineKind::Flat => {
                     let target = program::start_flat(&program, &machine)?;
                     debug::Debugger::new(target, copies).run(input, &mut out)?;
                 }
                 MachineKind::C64 => {
                     let target = program::start_c64(&program, &machine)?;
+                    debug::Debugger::new(target, copies).run(input, &mut out)?;
+                }
+                MachineKind::Nes => {
+                    let target = program::start_nes(&program, &machine)?;
                     debug::Debugger::new(target, copies).run(input, &mut out)?;
                 }
             }
@@ -208,6 +246,16 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
             frames,
             png,
         } => {
+            if program::is_nes(&program.file) {
+                let file = png.ok_or(
+                    "an NES has no text to print. Save its picture with --png picture.png",
+                )?;
+                let mut nes = program::load_nes(&program)?;
+                screen::run_nes(&mut nes, frames);
+                screen::save(&nes, &file)?;
+                out.flush()?;
+                return Ok(());
+            }
             let mut c64 = program::load_c64(&program, &roms)?;
             screen::run(&mut c64, frames);
             match png {
