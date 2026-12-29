@@ -42,7 +42,7 @@ documents it makes out of date.
       when slowed four times. Screenshots at every size
 - [ ] 3.7 Try it: a guide that steps through one line and watches sprites take their cycles
 
-## 4. Koi Pond, if approved
+## 4. Koi Pond
 
 - [ ] 4.1 The program, built from source like the others, with its names and a guide
 - [ ] 4.2 Tests that it reuses sprites, passes behind the reeds, answers the joystick and

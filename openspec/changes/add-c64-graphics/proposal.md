@@ -47,15 +47,13 @@ Where people open a file:
 - Changing Pellet Eater or Turnip Patrol. They show what characters alone can do.
 - Differences between versions of the chip. This is the 6569, as now.
 
-## Decisions for the owner
+## Decided by the owner
 
-1. **Bundle Koi Pond?** Recommended. Nothing we ship uses a sprite, so without it the
-   new panels are empty until someone brings a program. It comes last and can be dropped
-   without changing the rest.
-2. **Keep a notice about sound?** Nearly every game plays some, so most people who load
-   one will see it. Recommended: keep it, in the calmer words above, until there is sound.
-3. **Before or after the 0.1.0 beta?** Recommended: after. The release notes already say
-   that sprites are missing, and this would be a good 0.2.0.
+1. **Koi Pond is included,** and comes last. Nothing else we ship uses a sprite, so
+   without it the new panels would be empty until someone brings a program.
+2. **The page keeps a notice about sound,** in the calmer words above, until there is
+   sound.
+3. **This comes after 0.1.0,** which is released.
 
 The design marks every other choice, and why it was made.
 
