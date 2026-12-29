@@ -2,7 +2,7 @@
 
 use emu6502_c64::machine::{Call, Debugger, Goal, History};
 use emu6502_c64::{Joystick, Key, C64};
-use emu6502_roms::{open_roms, Program, MICROSOFT_BASIC, PELLET_EATER, TURNIP_PATROL};
+use emu6502_roms::{open_roms, Program, KOI_POND, MICROSOFT_BASIC, PELLET_EATER, TURNIP_PATROL};
 
 struct Bench {
     c64: C64,
@@ -109,6 +109,11 @@ fn pellet_eater_goes_back() {
 #[test]
 fn turnip_patrol_goes_back() {
     check(&TURNIP_PATROL);
+}
+
+#[test]
+fn koi_pond_goes_back() {
+    check(&KOI_POND);
 }
 
 #[test]

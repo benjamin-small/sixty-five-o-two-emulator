@@ -7,7 +7,8 @@ use emu6502_c64::{Machine, C64};
 use emu6502_nes::cartridge::Cartridge;
 use emu6502_nes::Nes;
 use emu6502_roms::{
-    open_roms, Program, DEEP_ROOTS, MICROSOFT_BASIC, NIGHT_TRAIN, PELLET_EATER, TURNIP_PATROL,
+    open_roms, Program, DEEP_ROOTS, KOI_POND, MICROSOFT_BASIC, NIGHT_TRAIN, PELLET_EATER,
+    TURNIP_PATROL,
 };
 
 /// The program's bytes that are code, and those that are data.
@@ -57,6 +58,7 @@ fn nearly_all_code_is_found_and_nearly_no_data_is_mistaken_for_it() {
     for (program, file) in [
         (&PELLET_EATER, include_str!("pellet-eater.code")),
         (&TURNIP_PATROL, include_str!("turnip-patrol.code")),
+        (&KOI_POND, include_str!("koi-pond.code")),
         (&MICROSOFT_BASIC, include_str!("basic.code")),
     ] {
         let (found, mistaken) = score(program, file);
