@@ -395,8 +395,8 @@ export interface EnvelopeState {
   /** How loud the note is, from 0 to 255. */
   level: number;
   shown: number;
-  stage: StageName;
-  rate: StageName;
+  stage: EnvelopeStageName;
+  rate: EnvelopeStageName;
   timer: number;
   slowed_by: number;
   slowed: number;
@@ -409,7 +409,7 @@ export interface EnvelopeState {
 }
 
 /** Attack: getting louder. Decay: fading to where it holds. Release: let go of, and fading away. */
-export type StageName = "Attack" | "Decay" | "Release";
+export type EnvelopeStageName = "Attack" | "Decay" | "Release";
 
 /** A timer chip. */
 export interface CiaState {

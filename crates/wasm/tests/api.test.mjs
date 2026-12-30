@@ -114,6 +114,12 @@ test("the type definitions list every field", () => {
   }
 });
 
+test("no two type definitions share a name", () => {
+  const types = readFileSync(new URL("emu6502_wasm.d.ts", pkg), "utf8");
+  const names = [...types.matchAll(/^export (?:interface|type|class) (\w+)/gm)].map((match) => match[1]);
+  assert.deepEqual(names.filter((name, at) => names.indexOf(name) !== at), []);
+});
+
 test("changes a register partway through an instruction", () => {
   const c64 = running(0x8d, 0x00, 0x20); // STA $2000
   c64.tick();
