@@ -37,8 +37,7 @@
 //! c64.joystick2.left = true;
 //! ```
 //!
-//! Sound is not emulated yet. Programs that use it still run, and
-//! [`C64::unsupported`] says that they tried to.
+//! What it plays is collected in [`C64::sound`].
 #![no_std]
 
 extern crate alloc;
@@ -49,11 +48,12 @@ mod keyboard;
 mod memory;
 mod program;
 mod records;
+pub mod sid;
 mod sprites;
 mod text;
 mod vic;
 
-pub use c64::{Sid, Unsupported, C64, CYCLES_PER_SECOND};
+pub use c64::{C64, CYCLES_PER_SECOND};
 pub use cia::{Cia, Clock, Time, Timer, TimerInput};
 pub use emu6502_machine as machine;
 pub use emu6502_machine::{Machine, Screen, Stop};
@@ -61,6 +61,7 @@ pub use keyboard::{Joystick, Key, Keyboard};
 pub use memory::{ProcessorPort, Roms, Shown};
 pub use program::ProgramError;
 pub use records::{LineCycle, Purpose, SpriteShown, VideoRead};
+pub use sid::Sid;
 pub use sprites::Sprite;
 pub use text::character;
 pub use vic::{Cell, Vic, VideoMemory, CYCLES_PER_LINE, HEIGHT, LINES, PALETTE, WIDTH};

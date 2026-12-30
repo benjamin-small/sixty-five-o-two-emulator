@@ -16,7 +16,9 @@ use std::collections::VecDeque;
 use emu6502_c64::machine::cpu::{
     BusCycle, Cpu, Current, Flags, Interrupt, Opcode, OtherAccess, Stage,
 };
-use emu6502_c64::machine::{Activity, Cut, Filter, Levels, RegisterWrite, Sound, MOST_VOICES};
+use emu6502_c64::machine::{
+    Activity, ChipFilter, Cut, Filter, Levels, RegisterWrite, Sound, MOST_VOICES,
+};
 use js_sys::{Array, Object, Reflect};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use wasm_bindgen::{JsCast, JsValue};
@@ -372,11 +374,20 @@ struct SoundState {
     recent_limit: usize,
     #[serde(with = "filters")]
     filters: Vec<Filter>,
+    #[serde(with = "ChipFilterState")]
+    chip_filter: ChipFilter,
     heard: Option<(Levels, [bool; MOST_VOICES])>,
     level: i32,
     progress: u64,
     wave: i64,
     coming: [i64; 16],
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "ChipFilter")]
+struct ChipFilterState {
+    low: i64,
+    middle: i64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -531,4 +542,29 @@ macro_rules! optional {
 optional!(servicing, Interrupt, "InterruptName");
 optional!(other, OtherAccess, "OtherState");
 
-use {optional, parts};
+/// Makes a module that converts a list with a set length.
+macro_rules! row {
+    ($module:ident, $Type:ident, $state:literal, $count:literal) => {
+        mod $module {
+            use super::*;
+
+            #[derive(Serialize, Deserialize)]
+            struct Wrapped(#[serde(with = $state)] $Type);
+
+            pub fn serialize<S: Serializer>(
+                row: &[$Type; $count],
+                to: S,
+            ) -> Result<S::Ok, S::Error> {
+                row.clone().map(Wrapped).serialize(to)
+            }
+
+            pub fn deserialize<'de, D: Deserializer<'de>>(
+                from: D,
+            ) -> Result<[$Type; $count], D::Error> {
+                Ok(<[Wrapped; $count]>::deserialize(from)?.map(|wrapped| wrapped.0))
+            }
+        }
+    };
+}
+
+use {optional, parts, row};

@@ -78,8 +78,12 @@ come out even, and we keep the roughness, as it is real.
 ### Which filter
 
 On the older chip, the number that sets the filter doesn't rise evenly in pitch, and real chips differ widely. Published
-measurements give one from about 220 to 18,000 waves a second. We use one fixed curve through published measurements
-of a middling chip, and say so in the docs. The curve is a short table in one place, so that anyone can change it.
+measurements give one from about 220 to 18,000 waves a second. We use one fixed curve, and say so in the docs. It is a
+short table in one place, `sid::FILTER_EDGES`, so that anyone can change it.
+
+*As built:* the curve isn't through published measurements, as we found none in enough detail. Instead we played noise
+through VICE's filter at nine settings, and found the edge that best explains what came out. It runs
+from about 300 to 18,000 waves a second, which agrees with the published range.
 
 The throwaway version used the newer chip's straight line. Its shape is right, 12 dB quieter for each octave, but it sat too high:
 filtered noise came out much brighter than VICE's.
@@ -90,6 +94,9 @@ Programs can ask for more than one wave together. On the real chip these pull on
 is mostly near silence, not a mix. No short rule gives it exactly. We start from the bits that both waves have, let a
 bit stay only if enough of its neighbors do, and measure that against recordings of real chips in the test
 programs. The docs will say how close it gets. A few games use this for drums.
+
+*As built:* the pull of each bit on its neighbors is a few numbers per mix, fitted to those recordings. At
+least 96.6% of the steps are the same as on a real chip, and off by up to 1 of 256 on average.
 
 Emulators solve it with large tables. Those we know of are under the GPL, so we neither use nor read them.
 
@@ -148,6 +155,7 @@ the pictures VICE made.
   passes. 40 of them run here without a disk drive. The throwaway version passed 18 at the first try: how notes rise and
   fade, plain waves, noise. What failed is mostly about exact cycles, for the build to work through. 62 more
   check what noise does when mixed with other waves. Those that can't pass are listed with the reason, as for the video chip.
+  *As built:* 100 of the 102 pass. The other two are about the newer chip.
 - **Loudness and pitch, against VICE.** Our own short programs play a note each, and VICE saves what it hears. In a first try with
   six, the pitches were the same and every wave was equally loud next to the others within 0.5 dB. We keep the measurements, not the
   recordings.

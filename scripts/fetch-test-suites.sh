@@ -15,8 +15,9 @@ LORENZ_TESTS="cia1pb6 cia1pb7 cia1ta cia1tab cia1tb cia1tb123 cia2pb6 cia2pb7
   cia2ta cia2tb cia2tb123 cntdef cnto2 cpuport cputiming flipos icr01 imr irq
   loadth mmu mmufetch nmi oneshot"
 # No license, so they are downloaded and never committed: VICE's test programs for the
-# C64's video chip, from the same collection.
+# C64's video and sound chips, from the same collection.
 VIDEO_TESTS=crates/c64/tests/vice/programs.txt
+SOUND_TESTS=crates/c64/tests/vice/sound.txt
 # No license, so they are downloaded and never committed: Shay Green's and others'
 # test programs for the NES, collected at
 # https://github.com/christopherpow/nes-test-roms
@@ -82,6 +83,11 @@ while read -r name _; do
   want "https://raw.githubusercontent.com/libsidplayfp/VICE-testprogs/$LORENZ_COMMIT/VICII/$name.prg" \
     "$dir/vice/$name.prg"
 done < <(grep -v '^#' "$root/$VIDEO_TESTS")
+while read -r name _; do
+  mkdir -p "$dir/vice-sound/$(dirname "$name")"
+  want "https://raw.githubusercontent.com/libsidplayfp/VICE-testprogs/$LORENZ_COMMIT/SID/$name.prg" \
+    "$dir/vice-sound/$name.prg"
+done < <(grep -v '^#' "$root/$SOUND_TESTS")
 while IFS=: read -r folder names; do
   [ -n "$folder" ] || continue
   mkdir -p "$dir/nes/$folder"
@@ -115,4 +121,6 @@ count="$(find "$dir/holy-mapperel" -name '*.nes' | wc -l | tr -d ' ')"
 [ "$count" = 24 ] || { echo "expected 24 cartridge boards, found $count" >&2; exit 1; }
 count="$(find "$dir/vice" -name '*.prg' | wc -l | tr -d ' ')"
 [ "$count" = 157 ] || { echo "expected 157 of VICE's test programs, found $count" >&2; exit 1; }
+count="$(find "$dir/vice-sound" -name '*.prg' | wc -l | tr -d ' ')"
+[ "$count" = 102 ] || { echo "expected 102 of VICE's sound programs, found $count" >&2; exit 1; }
 echo "test suites ready in $dir"

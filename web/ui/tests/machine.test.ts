@@ -83,14 +83,15 @@ test("a wrong file says why and leaves the game running", async () => {
   expect(machine.c64).toBe(c64);
 });
 
-test("runs someone's own program and says what it is missing", async () => {
+test("runs someone's own program, with sprites and a note", async () => {
   // At $C000: turn on sprites, start a note, then loop.
   const program = [0x00, 0xc0, 0xa9, 0x11, 0x8d, 0x15, 0xd0, 0x8d, 0x04, 0xd4, 0x4c, 0x08, 0xc0];
   await machine.openFile(new File([new Uint8Array(program)], "bird.prg"));
   expect(machine.problem).toBe("");
   expect(machine.title).toBe("bird.prg");
   pass(0.1);
-  expect(machine.missing).toEqual(["sound"]);
+  expect(machine.c64!.missingHardware()).toEqual([]);
+  expect(machine.c64!.sid.voices[0].envelope.held).toBe(true);
   expect(machine.running).toBe(true);
 });
 

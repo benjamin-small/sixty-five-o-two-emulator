@@ -47,7 +47,7 @@ test("has every method the C64 has, but for what only a C64 can do", () => {
   const missing = own(C64).filter((name) => !own(Nes).includes(name));
   assert.deepEqual(missing.sort(), [
     "cia1", "cia2", "color_memory", "joystick1", "joystick2", "keyboard", "loadProgram", "port",
-    "press", "release", "releaseAllKeys", "roms", "sid", "spritesInPicture", "text", "unsupported", "vic", "waitForPrompt", "writeRam",
+    "press", "release", "releaseAllKeys", "roms", "sid", "spritesInPicture", "text", "vic", "waitForPrompt", "writeRam",
   ]);
 });
 
@@ -322,7 +322,6 @@ test("says which voices are muted", () => {
   assert.deepEqual(nes.muted, [false, false, false, false, false]);
   nes.mute(2, true);
   assert.deepEqual(nes.muted, [false, false, true, false, false]);
-  assert.deepEqual(new C64().muted, []);
 });
 
 test("says what each voice plays, or why it is silent", () => {
@@ -349,7 +348,6 @@ test("shows each voice's wave with sound off, and stays where it is", () => {
   assert.ok(rises === 2 || rises === 3, `${rises}`);
   assert.deepEqual([...new Set(ahead[0])].sort((a, b) => a - b), [0, 15]);
   assert.ok(ahead[1].every((level) => level === 0));
-  assert.deepEqual(new C64().wavesAhead(10, 1_000), []);
 });
 
 /** Changes made by hand while paused, at every point of a note, by each way there is. */

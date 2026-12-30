@@ -56,6 +56,12 @@ cargo llvm-cov --workspace --summary-only
   voice, notes that fade, slide or end, and how voices are mixed. Listening for a minute with
   a voice muted must change nothing else. What it says each voice plays must be so, and changing it
   by hand at any moment must leave it working. Whether it sounds right needs a person.
+- **The C64's sound chip**, the same way: pitch, the four waves, how notes rise and fade, voices that
+  disturb each other, the filter, speech played through the volume, and what programs read back. Muting, going back
+  and changing it by hand are tested as for the NES's.
+- **The C64's sound chip against VICE.** 25 notes of our own, in
+  [`notes.txt`](../crates/c64/tests/notes/notes.txt), are compared with how loud VICE plays each
+  of them in every octave. See [Notes from VICE](#notes-from-vice).
 - **Collecting sound**, with made-up waves: any rate, limits, muting and filters. A high note must
   add nothing people could hear that wasn't played: all of that is at least 60 dB quieter.
 - **Every kind of cartridge**: which bank each write puts where, on all six boards,
@@ -146,6 +152,13 @@ you didn't mean to change does change, run it again.
 only fills in the ones marked `picture` in `programs.txt`. Never retake a picture or
 a checksum to make a test pass.
 
+### Notes from VICE
+
+`./scripts/vice/measure-notes.sh` plays our notes in VICE and writes how loud each is to
+[`vice.txt`](../crates/c64/tests/notes/vice.txt). It takes about 15 seconds, and also needs Docker. Give it a folder to keep the
+recordings and listen to them. Run it after adding or changing a note, never to make a test pass. We only run
+VICE. Its code is under the GPL, and we don't read or copy it.
+
 ## The full suites
 
 These run in CI on every pull request. To run them yourself, download about
@@ -156,6 +169,7 @@ These run in CI on every pull request. To run them yourself, download about
 cargo test --release -p emu6502-cpu --test full_suites -- --ignored
 cargo test --release -p emu6502-c64 --test lorenz -- --ignored
 cargo test --release -p emu6502-c64 --test vice -- --ignored
+cargo test --release -p emu6502-c64 --test vice_sound -- --ignored
 cargo test --release -p emu6502-nes --test suites -- --ignored
 ```
 
@@ -191,6 +205,14 @@ cargo test --release -p emu6502-nes --test suites -- --ignored
   - 4 change mode partway through a character, and differ by 4 pixels, or 174 in the one
     that does it all over the screen.
   - 1 changes where characters come from partway through one, and differs by 531 pixels.
+- **VICE's test programs for the C64's sound chip:** 100 of 102 pass. They check themselves, by reading
+  the third voice back: its waves, noise, how notes rise and fade, and what is left on the chip's wires. We emulate the
+  older chip, the 6581, and the two that don't pass, `scan` and `simple` in `noiselfsrinit`, are about how the newer one starts.
+  They have no license either, so they are downloaded and never committed.
+- **Two waves at once, against recordings.** Two of those programs come with recordings of real chips, a
+  number for each of a wave's 4,096 steps. All four plain waves match exactly. When a program asks for two or
+  three at once, they pull on each other inside the chip, which no short rule gives exactly. Ours is the same in
+  at least 96.6% of the steps, and off by up to 1 of 256 on average.
 - **Test programs for the NES**, by Shay Green and others, from the
   [nes-test-roms](https://github.com/christopherpow/nes-test-roms) collection. They cover
   the timing of the processor, the video chip and the sound chip, interrupts, and the MMC3's line

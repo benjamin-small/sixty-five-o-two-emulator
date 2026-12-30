@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { cycles, open, VIEWS } from "./helpers";
+import { cycles, open, tune, VIEWS } from "./helpers";
 import { hear, heard, holdNote, loudest, pitch, putEarsIn, sharpest, silences } from "./speakers";
 
 /** How far the held note moves from one sample to the next, with a little room. */
@@ -83,9 +83,9 @@ test.describe("what reaches the speakers", () => {
       await page.getByRole("button", { name: /Choose what runs/ }).click();
       await page.getByRole("button", { name }).click();
     };
-    // The C64 has no sound to turn on or off yet.
+    // It is still on, but this one plays nothing yet.
     await choose(/^Pellet Eater/);
-    await expect(page.getByRole("button", { name: /^Sound/ })).toHaveCount(0);
+    await expect(button(page, "Sound on")).toBeVisible();
     await page.waitForTimeout(100);
     expect(loudest(await hear(page, 0.3))).toBe(0);
     await choose(/^Deep Roots/);
@@ -112,6 +112,17 @@ test.describe("what reaches the speakers", () => {
     await expect(button(page, "Sound off")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(button(page, "Sound on")).toBeFocused();
+  });
+
+  test("a C64 program's note is heard", async ({ page }) => {
+    await open(page);
+    await page.getByRole("button", { name: /Choose what runs/ }).click();
+    // Its first voice, 440 times a second.
+    const note = tune({ 0x00: 0x44, 0x01: 0x1d, 0x04: 0x11, 0x06: 0xf0, 0x18: 0x0f });
+    await page.getByLabel("Open a .prg file").setInputFiles(note);
+    await button(page, "Sound off").click();
+    await sounding(page);
+    await sounds(page, 440);
   });
 
   test("a pause, a breakpoint and steps fade a note at once, and are silent", async ({ page }) => {

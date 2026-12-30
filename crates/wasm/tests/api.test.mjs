@@ -34,7 +34,7 @@ function everything(c64) {
 }
 const PARTS = [
   "cpu", "ram", "color_memory", "port", "vic", "sid", "cia1", "cia2",
-  "keyboard", "joystick1", "joystick2", "roms", "unsupported", "activity",
+  "keyboard", "joystick1", "joystick2", "roms", "sound", "activity",
 ];
 
 test("starts up to the prompt with the bundled ROMs", () => {
@@ -96,14 +96,16 @@ test("the type definitions list every field", () => {
   };
   const c64 = running(0xea);
   const cycle = c64.tick();
-  const { cpu, port, vic, sid, cia1, keyboard, joystick1, roms, unsupported, activity } = c64;
+  const { cpu, port, vic, sid, cia1, keyboard, joystick1, roms, sound, activity } = c64;
   const shapes = {
     CpuState: cpu, FlagsState: cpu.flags, CurrentState: cpu.current, OpcodeState: cpu.current.opcode,
     PortState: port, VicState: vic, CellState: vic.drawing, SidState: sid,
+    SidVoiceState: sid.voices[0], EnvelopeState: sid.voices[0].envelope,
+    SoundState: sound, ChipFilterState: sound.chip_filter,
     CiaState: cia1, TimerState: cia1.timer_a, ClockState: cia1.clock, TimeState: cia1.clock.time,
     SpriteState: vic.sprites[0], LineCycle: vic.line_cycles[0], VideoRead: vic.line_cycles[0].first,
     SpriteShown: withSprites().vic.last_sprites_shown[0], KeyboardState: keyboard, JoystickState: joystick1, RomFiles: roms,
-    UnsupportedState: unsupported, ActivityState: activity, BusCycle: cycle,
+    ActivityState: activity, BusCycle: cycle,
     Line: c64.disassemble(0xc000, 1)[0],
     C64State: Object.fromEntries(PARTS.map((name) => [name, true])),
   };
@@ -578,14 +580,70 @@ test("finds the key for a character", () => {
   assert.equal(keyForCharacter(""), undefined);
 });
 
-test("says which missing hardware a program used", () => {
+test("nothing is missing, sound included", () => {
   const c64 = running(0xa9, 0x11, 0x8d, 0x15, 0xd0, 0x8d, 0x04, 0xd4); // sprites, then a note
-  c64.run(7);
+  c64.run(27);
   assert.equal(c64.peek(0xd015), 0x11);
+  assert.equal(c64.sid.voices[0].envelope.held, true);
   assert.deepEqual(c64.missingHardware(), []);
-  c64.run(20);
-  assert.deepEqual(c64.missingHardware(), ["sound"]);
-  assert.deepEqual(c64.unsupported, { sound: true });
+});
+
+/** A C64 going round in a circle, with 440 waves a second on its first voice. */
+function humming() {
+  const c64 = running(0x4c, 0x00, 0xc0);
+  for (const [register, value] of [[0x18, 15], [0x00, 0x44], [0x01, 0x1d], [0x06, 0xf0], [0x04, 0x21]]) {
+    c64.busWrite(0xd400 + register, value);
+  }
+  return c64;
+}
+
+test("a C64's sound is taken as an NES's is", () => {
+  const c64 = humming();
+  assert.deepEqual(c64.voices.map((voice) => voice.name), ["Voice 1", "Voice 2", "Voice 3"]);
+  c64.runFrame();
+  assert.equal(c64.takeSamples().length, 0);
+  c64.soundRate = 48_000;
+  c64.runFrame();
+  c64.takeSamples();
+  c64.runFrame();
+  const samples = c64.takeSamples();
+  assert.ok(Math.abs(samples.length - 48_000 / 50.125) <= 2, `${samples.length}`);
+  assert.ok(samples.every((sample) => sample >= -1 && sample <= 1));
+  assert.ok(samples.some((sample) => sample > 0.05));
+  assert.equal(c64.takeSamples().length, 0);
+
+  assert.throws(() => c64.mute(3, true), /no voice 3/);
+  c64.mute(0, true);
+  assert.deepEqual(c64.muted, [true, false, false]);
+  for (let frame = 0; frame < 20; frame++) c64.runFrame();
+  c64.takeSamples();
+  c64.runFrame();
+  assert.ok(c64.takeSamples().every((sample) => Math.abs(sample) < 0.001));
+});
+
+test("shows a C64's waves with sound off, and stays where it is", () => {
+  const c64 = humming();
+  for (let frame = 0; frame < 5; frame++) c64.runFrame();
+  const before = c64.sid;
+  const [first, second, third] = c64.wavesAhead(10, 1_000);
+  assert.deepEqual(c64.sid, before);
+  // It climbs, and drops once a wave: every 2,239 cycles.
+  const drops = first.filter((level, at) => level + 100 < first[at - 1]).length;
+  assert.ok(drops === 4 || drops === 5, `${drops}`);
+  assert.ok([...second, ...third].every((level) => level === 0));
+});
+
+test("a C64's sound chip can be changed by hand", () => {
+  const c64 = humming();
+  const voices = c64.sid.voices;
+  voices[1].envelope.level = 200;
+  voices[1].envelope.stage = "Decay";
+  c64.change({ sid: { voices } });
+  assert.equal(c64.sid.voices[1].envelope.level, 200);
+  assert.equal(c64.sid.voices[1].envelope.stage, "Decay");
+  c64.poke(0xd401, 0x3a);
+  c64.runFrame();
+  assert.equal(c64.sid.registers[1], 0x3a);
 });
 
 /** A C64 with two solid sprites on top of each other, in white and red. */
@@ -840,14 +898,4 @@ test("says how many bytes a program's variables have", () => {
   const find = (wanted) => labels.find(({ name }) => name === wanted);
   assert.equal(find("patch").size, 8);
   assert.equal(find("take_turnip").size, undefined);
-});
-
-test("has no voices yet, and nothing to hear", () => {
-  const c64 = running(0xe8, 0x4c, 0x00, 0xc0);
-  assert.deepEqual(c64.voices, []);
-  c64.soundRate = 48_000;
-  assert.equal(c64.soundRate, 0);
-  c64.runFrame();
-  assert.deepEqual(c64.takeSamples(), new Float32Array(0));
-  assert.throws(() => c64.mute(0, true), /no voice 0/);
 });

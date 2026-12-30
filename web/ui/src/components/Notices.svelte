@@ -1,17 +1,10 @@
 <script lang="ts">
-  import { describe } from "../lib/computers";
   import type { Machine } from "../lib/machine.svelte";
 
   let { machine }: { machine: Machine } = $props();
 
-  /** The missing hardware people have already been told about. */
-  let dismissed: string[] | null = $state.raw(null);
-
   /** Slower than this share of the wanted speed is worth mentioning. */
   const KEEPING_UP = 0.95;
-
-  /** Sound is all that is left. */
-  const missing = $derived(machine.missing.length > 0 && machine.missing !== dismissed);
 </script>
 
 <div class="notices">
@@ -36,12 +29,6 @@
     {/if}
   </div>
   <div role="status">
-    {#if missing}
-      <div class="notice">
-        <p>{machine.title} plays sound, which this {describe(machine.computer).name} can't do yet. You won't hear it, but the rest should work.</p>
-        <button onclick={() => (dismissed = machine.missing)}>Close</button>
-      </div>
-    {/if}
     {#if machine.running && machine.actualSpeed < KEEPING_UP}
       <div class="notice passing">
         <p>This computer is managing {Math.round(machine.actualSpeed * 100)}% of the chosen speed.</p>

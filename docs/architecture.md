@@ -33,8 +33,11 @@ from `crates/roms`, or files the user supplied. They are in a crate of their own
 because they have a different license.
 
 Every chip is a public field: `c64.vic`, `c64.cia1`, `c64.cia2`, `c64.port` for
-the memory banking, `c64.keyboard` and the two joysticks. `c64.unsupported`
-lists what a program used that isn't emulated yet.
+the memory banking, `c64.sid` for sound, `c64.keyboard` and the two joysticks.
+
+The sound chip runs on every cycle, whether or not anyone listens, as programs can read
+what its third voice is doing. Its filter doesn't, as no program can tell. See
+[Sound](#sound).
 
 ## Inside the NES
 
@@ -78,6 +81,11 @@ sound card's never quite agree. So the page looks at how much is waiting, and as
 `Sound` belongs to whoever is listening. Muting a voice changes nothing in the machine, and
 going back leaves the samples alone. `Machine::voices` names the voices, and `Sound` has room for
 eight, so a machine with another sound chip needs only the chip.
+
+The C64's chip mixes its own voices, and can send some of them through a filter that takes away
+high or low notes. What comes out depends on which voices are muted. So the filter's memory
+is in `Sound` too, as `chip_filter`, or muting a voice would change the machine. Real filters differ from one
+C64 to the next. Ours follows `sid::FILTER_EDGES`, a short table that is easy to change.
 
 To draw waves, `Machine::levels_ahead` lets a copy of the sound chip play on for a while and says how
 high each wave would be. So a wave can be drawn while the machine is paused, with sound off, and

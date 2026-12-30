@@ -514,7 +514,7 @@ const CHIPS: Record<ChipName, string> = {
 };
 
 function soundOf({ nes }: Machine): Nes {
-  if (!nes) throw new Error("A C64 is running. Its sound chip isn't emulated yet.");
+  if (!nes) throw new Error("A C64 is running. This only works on an NES so far.");
   return nes;
 }
 

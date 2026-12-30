@@ -100,7 +100,7 @@ Take them often, as only the latest 96,000 are kept.
 
 This is about listening, and the machine doesn't notice any of it. The sound chip itself is
 `nes.apu`, with the latest writes to it in `nes.apu.writes`. A write made by hand has `null` as its
-`instruction`.
+`instruction`. On a C64 it is `c64.sid`, with the counters of its three voices in `c64.sid.voices`.
 
 ```js
 nes.notes[2];                             // { hertz: 98.1, volume: 15, silent: null, ... }
@@ -109,8 +109,8 @@ nes.wavesAhead(16, 1864)[2];              // the triangle's next 60th of a secon
 ```
 
 `notes` has the four voices that play notes, and `silent` says why one doesn't. `wavesAhead` is for drawing.
-A copy of the chip plays on, so it works while paused and with `soundRate` at 0. The C64's sound chip isn't
-emulated yet, so a `C64` has no voices and makes no samples.
+A copy of the chip plays on, so it works while paused and with `soundRate` at 0. `notes`
+is only for an NES so far. All the rest works on a `C64` too.
 
 ## Breakpoints
 

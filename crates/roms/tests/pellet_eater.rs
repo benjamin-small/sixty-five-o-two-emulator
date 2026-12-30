@@ -594,7 +594,6 @@ fn it_needs_no_system_software_sprites_or_sound() {
     let bare = play(Roms::default());
     let with_roms = play(open_roms());
     assert_eq!(bare.vic.picture, with_roms.vic.picture);
-    assert_eq!(bare.unsupported.names().count(), 0);
 }
 
 #[test]

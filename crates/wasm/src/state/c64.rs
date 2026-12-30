@@ -2,9 +2,10 @@
 
 use emu6502_c64::{
     Cell, Cia, Clock, Joystick, Key, Keyboard, LineCycle, ProcessorPort, Purpose, Roms, Sid,
-    Sprite, SpriteShown, Time, Timer, Unsupported, Vic, VideoRead, C64, CYCLES_PER_LINE, HEIGHT,
-    WIDTH,
+    Sprite, SpriteShown, Time, Timer, Vic, VideoRead, C64, CYCLES_PER_LINE, HEIGHT, WIDTH,
 };
+
+use emu6502_c64::sid::{Envelope, Stage, Voice};
 
 use super::*;
 
@@ -21,7 +22,7 @@ parts!(C64, "C64", {
     joystick1: JoystickState,
     joystick2: JoystickState,
     roms: RomFiles,
-    unsupported: UnsupportedState,
+    sound: SoundState,
     activity: ActivityState,
 });
 
@@ -187,6 +188,51 @@ struct SpriteState {
 struct SidState {
     #[serde(with = "serde_bytes")]
     registers: [u8; 32],
+    #[serde(with = "voices")]
+    voices: [Voice; 3],
+    bus: u8,
+    bus_stays: u16,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Voice")]
+struct VoiceState {
+    phase: u32,
+    pulse_is_high: bool,
+    wave: u16,
+    wave_stays: u32,
+    noise: u32,
+    noise_moving: u8,
+    held_at_start: u32,
+    #[serde(with = "EnvelopeState")]
+    envelope: Envelope,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Envelope")]
+struct EnvelopeState {
+    level: u8,
+    shown: u8,
+    #[serde(with = "StageName")]
+    stage: Stage,
+    #[serde(with = "StageName")]
+    rate: Stage,
+    timer: u16,
+    slowed_by: u8,
+    slowed: u8,
+    ended: bool,
+    held: bool,
+    held_for: u8,
+    acts_in: u8,
+    steps_in: u8,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Stage")]
+enum StageName {
+    Attack,
+    Decay,
+    Release,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -276,12 +322,6 @@ struct RomFiles {
     characters: Option<Vec<u8>>,
 }
 
-#[derive(Serialize, Deserialize)]
-#[serde(remote = "Unsupported")]
-struct UnsupportedState {
-    sound: bool,
-}
-
 #[rustfmt::skip]
 #[derive(Serialize, Deserialize)]
 #[serde(remote = "Key")]
@@ -329,6 +369,7 @@ mod picture {
     }
 }
 
+row!(voices, Voice, "VoiceState", 3);
 optional!(frozen, Time, "TimeState");
 optional!(video_read, VideoRead, "VideoReadState");
 

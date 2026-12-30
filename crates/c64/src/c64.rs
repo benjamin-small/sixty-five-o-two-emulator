@@ -5,54 +5,16 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use emu6502_machine::cpu::{Bus, BusCycle, Cpu};
-use emu6502_machine::{Activity, Machine, Region, Screen};
+use emu6502_machine::{Activity, Filter, Levels, Machine, Region, Screen, Sound, SoundVoice};
 
 use crate::cia::Cia;
 use crate::keyboard::{Joystick, Keyboard};
 use crate::memory::{regions, ProcessorPort, Roms, Shown};
+use crate::sid::{self, Sid};
 use crate::vic::{Vic, VideoMemory, HEIGHT, PALETTE, WIDTH};
 
 /// How many clock cycles a European C64 runs each second.
 pub const CYCLES_PER_SECOND: u64 = 985_248;
-
-/// The sound chip's registers at `$D400`. They remember what was written, but
-/// make no sound yet.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Sid {
-    /// The registers, as programs last wrote them.
-    pub registers: [u8; 32],
-}
-
-impl Sid {
-    fn peek(&self, register: u8) -> u8 {
-        match register & 0x1F {
-            // The paddles, with none plugged in.
-            0x19 | 0x1A => 0xFF,
-            _ => 0,
-        }
-    }
-
-    /// Whether a write starts a note: each of the three voices has a control
-    /// register whose lowest bit does that.
-    fn starts_note(register: u8, value: u8) -> bool {
-        matches!(register & 0x1F, 0x04 | 0x0B | 0x12) && value & 0x01 != 0
-    }
-}
-
-/// Hardware a program has tried to use that isn't emulated yet. Set a field
-/// back to false to forget it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Unsupported {
-    /// It started a note.
-    pub sound: bool,
-}
-
-impl Unsupported {
-    /// The names of what was used, for showing to people.
-    pub fn names(&self) -> impl Iterator<Item = &'static str> {
-        self.sound.then_some("sound").into_iter()
-    }
-}
 
 /// A European Commodore 64.
 ///
@@ -89,8 +51,8 @@ pub struct C64 {
     pub joystick2: Joystick,
     /// The system software.
     pub roms: Roms,
-    /// What the program has tried to use that isn't emulated.
-    pub unsupported: Unsupported,
+    /// What the sound chip plays, for an app to take.
+    pub sound: Sound,
     /// What the processor has been touching.
     pub activity: Activity,
 }
@@ -113,7 +75,11 @@ impl C64 {
             joystick1: Joystick::default(),
             joystick2: Joystick::default(),
             roms,
-            unsupported: Unsupported::default(),
+            sound: Sound {
+                // The parts between the chip and the socket at the back.
+                filters: vec![Filter::below(16), Filter::above(16_000)],
+                ..Sound::new(CYCLES_PER_SECOND as u32)
+            },
             activity: Activity::default(),
         }
     }
@@ -174,6 +140,7 @@ impl Bus for C64 {
         if self.is_chip(address) {
             match address & 0x0F00 {
                 0x0000..=0x0300 => return self.vic.read(register),
+                0x0400..=0x0700 => return self.sid.read(register),
                 0x0C00 => {
                     let (a, b) = self.keyboard_pins();
                     return self.cia1.read(register, a, b);
@@ -200,10 +167,7 @@ impl Bus for C64 {
         } else {
             match address & 0x0F00 {
                 0x0000..=0x0300 => self.vic.write(register, value),
-                0x0400..=0x0700 => {
-                    self.sid.registers[register as usize & 0x1F] = value;
-                    self.unsupported.sound |= Sid::starts_note(register, value);
-                }
+                0x0400..=0x0700 => self.sid.write(register, value),
                 0x0800..=0x0B00 => {
                     self.color_memory[address as usize & 0x03FF] = value & 0x0F;
                 }
@@ -250,6 +214,9 @@ impl Machine for C64 {
         });
         self.cia1.tick();
         self.cia2.tick();
+        self.sid.tick();
+        let mix = |muted, filter: &mut _| self.sid.mix(muted, filter);
+        self.sound.hear_mixed(self.sid.levels(), mix);
 
         self.cpu.irq = self.vic.interrupting() || self.cia1.interrupting;
         self.cpu.nmi = self.cia2.interrupting || self.keyboard.restore;
@@ -277,10 +244,9 @@ impl Machine for C64 {
     fn reset(&mut self) {
         self.cpu.reset();
         self.port = ProcessorPort::default();
-        self.sid = Sid::default();
+        self.sid.reset();
         self.cia1 = Cia::default();
         self.cia2 = Cia::default();
-        self.unsupported = Unsupported::default();
     }
 
     /// The system also sends interrupts and much of its own work through
@@ -412,6 +378,30 @@ impl Machine for C64 {
 
     fn activity_mut(&mut self) -> &mut Activity {
         &mut self.activity
+    }
+
+    fn sound(&self) -> Option<&Sound> {
+        Some(&self.sound)
+    }
+
+    fn sound_mut(&mut self) -> Option<&mut Sound> {
+        Some(&mut self.sound)
+    }
+
+    fn voices(&self) -> &[SoundVoice] {
+        &sid::VOICES
+    }
+
+    fn levels_ahead(&self, apart: u32, count: usize) -> Vec<Levels> {
+        let mut sid = self.sid.clone();
+        let mut ahead = Vec::new();
+        for _ in 0..count {
+            ahead.push(sid.levels());
+            for _ in 0..apart {
+                sid.tick();
+            }
+        }
+        ahead
     }
 
     fn screen(&self) -> Option<Screen<'_>> {

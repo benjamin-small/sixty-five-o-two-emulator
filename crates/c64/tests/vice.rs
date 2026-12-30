@@ -14,10 +14,9 @@ mod common;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::{env, fs, thread};
+use std::{fs, thread};
 
 use emu6502_c64::{Machine, Shown, C64, HEIGHT, WIDTH};
-use emu6502_roms::open_roms;
 use sha2::{Digest, Sha256};
 
 /// Programs report here when they are done: 0 for a pass.
@@ -56,11 +55,7 @@ const DIFFERENT: &[(&str, &[&str])] = &[
 ];
 
 fn folder() -> PathBuf {
-    let suites = env::var_os("EMU6502_TEST_SUITES").map_or_else(
-        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.cache/test-suites"),
-        PathBuf::from,
-    );
-    suites.join("vice")
+    common::suite("vice")
 }
 
 /// One line of `programs.txt`.
@@ -84,29 +79,6 @@ fn programs() -> Vec<Program> {
             }
         })
         .collect()
-}
-
-/// A C64 where someone has just typed `RUN`, which is how VICE starts a program.
-/// Some of them draw over what is on the screen, so that shows in their pictures.
-/// `wait` is how long the C64 has been at its prompt, in cycles.
-fn start(program: &[u8], wait: u64) -> C64 {
-    let mut c64 = C64::new(open_roms());
-    c64.activity.enabled = false;
-    assert!(c64.wait_for_prompt());
-    c64.run_cycles(wait);
-
-    let [0x01, 0x08, program @ ..] = program else {
-        panic!("not a program that loads at $0801");
-    };
-    let end = 0x0801 + program.len();
-    c64.ram[0x0801..end].copy_from_slice(program);
-    for pointer in [0x2D, 0x2F, 0x31, 0xAE] {
-        c64.ram[pointer..pointer + 2].copy_from_slice(&(end as u16).to_le_bytes());
-    }
-    // What has been typed and not yet read, and how much of it there is
-    c64.ram[0x0277..0x027B].copy_from_slice(b"RUN\r");
-    c64.ram[0xC6] = 4;
-    c64
 }
 
 /// Run a program. If the result isn't what VICE gets, say how.
@@ -136,7 +108,7 @@ fn start_of_line(c64: &C64) -> Option<usize> {
 }
 
 fn run_after(wait: u64, program: &Program, file: &[u8]) -> Result<(), String> {
-    let mut c64 = start(file, wait);
+    let mut c64 = common::start(file, wait);
     let mut result = None;
     // The line being drawn, as it was in the picture before
     let mut unfinished = (0, Vec::new());

@@ -59,6 +59,22 @@ chip:
 40 NEXT C
 ```
 
+This one plays a scale. The sound chip is at 54272, and its last register is the volume. 5 says how
+fast a note fades, 0 and 1 how high it is, and 4 starts it. Press **Sound off** first, which turns
+sound on:
+
+```basic
+10 S=54272:POKE S+24,15:POKE S+5,9
+20 FOR N=1 TO 8:READ H
+30 P=H*17:POKE S,P-INT(P/256)*256
+40 POKE S+1,P/256
+50 POKE S+4,32:POKE S+4,33
+60 FOR W=1 TO 300:NEXT W,N
+70 DATA 262,294,330,349,392,440,494,523
+```
+
+Change the 33 to 17 for a softer sound, or 129 for noise. The 32 lets go of the note before.
+
 And this looks at BASIC's own memory. Your program is kept at 2049, and you will find
 your own text in it, with a single number standing for each word of the language:
 
@@ -92,7 +108,6 @@ This is where running BASIC on an emulator pays off.
   `POKE` from 31744 to 40959 can break it. Restart puts it right.
 - **Small differences in what it prints.** `LIST` and `BREAK IN` put a space before the
   line number.
-- **No sound yet.** You can `POKE` the sound chip, but nothing will play. Sprites work.
 
 These are in the original too, and we left them:
 

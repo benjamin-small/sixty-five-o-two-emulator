@@ -518,6 +518,6 @@ test("every program in the list runs on its own computer", () => {
     expect(machine.is(program.computer)).toBe(true);
     expect(machine.mode).toBe(program.controls);
     pass(0.5);
-    expect([machine.lockedUp, machine.running, machine.missing]).toEqual([false, true, []]);
+    expect([machine.lockedUp, machine.running, machine.computer.missingHardware()]).toEqual([false, true, []]);
   }
 });

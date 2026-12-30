@@ -436,7 +436,7 @@ fn screen_saves_a_png() {
 }
 
 #[test]
-fn screen_warns_about_hardware_we_do_not_have() {
+fn screen_has_nothing_to_warn_about() {
     // STA $D015 turns on sprites, and STA $D404 starts a note.
     let file = c64_program(
         "notes.prg",
@@ -444,13 +444,7 @@ fn screen_warns_about_hardware_we_do_not_have() {
     );
     let output = emu6502(&["screen", &file], "");
     assert!(output.status.success());
-    let warning = String::from_utf8(output.stderr).unwrap();
-    assert!(
-        warning.contains("sound") && !warning.contains("sprites"),
-        "{warning}"
-    );
-    let quiet = emu6502(&["screen", &c64_program("plain.prg", &[])], "");
-    assert_eq!(quiet.stderr, b"");
+    assert_eq!(output.stderr, b"");
 }
 
 #[test]
@@ -1002,15 +996,54 @@ fn saving_never_replaces_the_program_itself() {
     assert!(problem.contains("is the program itself"), "{problem}");
 }
 
+/// A C64 program that plays 440 waves a second on its first voice and 220 on its third, forever.
+fn c64_tune() -> String {
+    let mut code = vec![0x00, 0xC0]; // Loads at $C000
+    for (register, value) in [
+        (0x18, 0x0F),
+        (0x00, 0x44),
+        (0x01, 0x1D),
+        (0x06, 0xF0),
+        (0x04, 0x21),
+        (0x0E, 0xA2),
+        (0x0F, 0x0E),
+        (0x14, 0xF0),
+        (0x12, 0x11),
+    ] {
+        code.extend([0xA9, value, 0x8D, register, 0xD4]); // LDA, STA
+    }
+    let end = 0xC000 + code.len() as u16 - 2;
+    code.push(0x4C); // JMP to itself
+    code.extend(end.to_le_bytes());
+    program("tune.prg", &code)
+}
+
 #[test]
-fn sound_needs_a_machine_that_has_some() {
+fn sound_saves_what_a_c64_program_plays() {
+    let (file, wav) = (c64_tune(), program("c64.wav", &[]));
+    let listen = |mute: &str| {
+        let rest = ["--seconds", "2", "--mute", mute, "--wav", &wav];
+        text(&[&["sound", &file][..], &rest].concat());
+        let (rate, samples) = read_wav(&wav);
+        assert_eq!((rate, samples.len()), (48_000, 96_000));
+        samples[48_000..].to_vec()
+    };
+    assert!(waves(&listen("voice-3")).abs_diff(440) <= 1);
+    assert!(waves(&listen("Voice-1,voice-2")).abs_diff(220) <= 1);
+    let problem = failure(&["sound", &file, "--mute", "noise", "--wav", &wav]);
+    let expected = "no voice called 'noise'. It has voice-1, voice-2, voice-3";
+    assert!(problem.contains(expected), "{problem}");
+}
+
+#[test]
+fn sound_writes_nothing_without_a_program() {
     let wav = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("never-written.wav");
     let name = wav.to_str().unwrap();
-    let problem = failure(&["sound", &fibonacci(), "--wav", name]);
-    assert!(problem.contains("the C64 has no sound yet"), "{problem}");
-    assert!(!wav.exists());
     let raw = program("raw.bin", &[0xEA]);
     let problem = failure(&["sound", &raw, "--wav", name]);
-    assert!(problem.contains("needs a .nes file"), "{problem}");
+    assert!(
+        problem.contains("say where it goes with --load"),
+        "{problem}"
+    );
     assert!(!wav.exists());
 }

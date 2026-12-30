@@ -637,11 +637,11 @@ macro_rules! shared_methods {
                 to_js(&self.it.machine.beam().map(|(x, y)| Beam { x, y }))
             }
 
-            /// Names of the missing hardware the program has tried to use, for showing
-            /// to people.
+            /// Names of the hardware that isn't emulated and that the program has tried to
+            /// use. Nothing is left that could be, so this is always empty.
             #[wasm_bindgen(js_name = missingHardware)]
             pub fn missing_hardware(&self) -> Vec<String> {
-                self.it.machine.missing()
+                Vec::new()
             }
         }
     };

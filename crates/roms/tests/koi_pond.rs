@@ -688,11 +688,9 @@ fn it_never_misses_a_frame_in_ten_minutes() {
 fn it_makes_no_sound_and_needs_nothing_that_is_missing() {
     let mut pond = Pond::new();
     pond.turns(500);
-    assert_eq!(pond.c64.unsupported.names().count(), 0);
     // With or without the system's software
     let mut other = Pond::on(open_roms());
     other.turns(500);
-    assert_eq!(other.c64.unsupported.names().count(), 0);
     assert!(pond.c64.vic.picture == other.c64.vic.picture);
 }
 
