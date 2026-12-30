@@ -20,7 +20,7 @@ also runs on a PAL C64 and in other emulators.
 
 ## Reading the source
 
-It is about 2,500 lines of 6502 assembly, a fifth of them pictures. If you are new
+It is about 2,700 lines of 6502 assembly, a fifth of them pictures. If you are new
 to assembly, this order works well:
 
 | File | What to look for |
@@ -34,6 +34,7 @@ to assembly, this order works well:
 | `maze.s` | Turning a map made of text into walls and paths |
 | `draw.s` | Smooth movement with nothing but characters |
 | `art.s`, `status.s` | Pictures and text |
+| `effects.s` | Everything you hear |
 
 It shares a few pieces with [Turnip Patrol](../turnip-patrol), such as start-up,
 random numbers and the letters. They are in [`roms/shared`](../shared).
@@ -46,6 +47,34 @@ A few 6502 habits to know:
 - The first 256 bytes of memory are quicker to reach, so variables live there.
 - `:` marks a place too small to name. `:+` means the next one, `:-` the last.
 - "Always" beside a branch means it is a jump that saves a byte.
+
+## How it sounds
+
+Close your eyes and you can still tell how full your cheeks are: each pellet is one note further
+up a scale, and the eighth plays its note twice. There is an owl's hoot, a few notes for a load
+that gets home, and more when a game starts, ends or a maze is cleared. All of it is in
+`effects.s`:
+
+```
+pellet_1:
+        like NIBBLE
+        note C5, 5
+        stop
+```
+
+`NIBBLE` says what the note is like, `C5` is its pitch, and 5 is how many turns it lasts. The
+game doesn't fade it. The chip does that by itself, which is just as well: building a new maze
+takes nearly three turns, and a note that needed the game's help would stick.
+
+The routine that plays these is [`sid.s`](../shared/sid.s). The game calls `play_effect` with a
+number, and `play_sound` once a turn.
+
+To hear it, press **Sound off** on the page, which then says **Sound on**. The **Sound** panel in
+Split and Inside shows each voice at work. To save 30 seconds of it playing by itself:
+
+```sh
+cargo run -p emu6502-cli -- sound crates/roms/pellet-eater/pellet-eater.prg --seconds 30 --wav pellets.wav
+```
 
 ## Watching it run
 
@@ -85,3 +114,4 @@ Things to try:
 2. Redraw an owl in `art.s`. The pictures are made of letters.
 3. Dig a new maze: the map is at the end of `maze.s`.
 4. Teach the drifter to go for pellets instead of wandering.
+5. Give the pellets another scale. The notes are in `effects.s`.

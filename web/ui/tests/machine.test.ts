@@ -164,7 +164,9 @@ test("a game is already moving when the page opens", () => {
 });
 
 test("stops at a breakpoint, and Resume goes on from it", () => {
-  const { address } = bundled("pellet-eater").labels.find((label) => label.name === "draw_column")!;
+  const game = bundled("pellet-eater");
+  machine.start(game);
+  const { address } = game.labels.find((label) => label.name === "draw_column")!;
   machine.c64.breakpoints = [address];
   for (let i = 1; i <= 30 && machine.running; i++) machine.refresh((now += 1000 / 60));
   expect(machine.running).toBe(false);

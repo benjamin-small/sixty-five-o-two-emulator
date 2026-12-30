@@ -6,6 +6,8 @@ start_demo:
         bne new_game            ; Always
 
 start_game:
+        lda #START
+        jsr play_effect
         lda #0
 new_game:
         sta demo
@@ -102,6 +104,8 @@ run_mode:
         jmp start_try
 :       lda demo
         bne @again
+        lda #OVER
+        jsr play_effect
         jsr say_game_over
         lda #GAME_OVER
         ldx #200
@@ -148,6 +152,8 @@ check_caught:
 @done:  rts
 
 caught:
+        lda #HOOT
+        jsr play_effect
         dec lives
         jsr spill_cheeks
         jsr show_lives
@@ -186,11 +192,15 @@ bank_pellets:
         cld
         lda #0
         sta cheeks
+        lda #BANK
+        jsr play_effect
         jsr show_score
         jsr show_cheeks
         jsr say_nothing
         lda unbanked
         bne @done
+        lda #CLEAR
+        jsr play_effect
         jsr say_cleared
         lda #CLEARED
         ldx #100

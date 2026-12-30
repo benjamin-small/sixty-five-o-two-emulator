@@ -77,7 +77,7 @@ cargo llvm-cov --workspace --summary-only
 - **Koi Pond**, the same way. No sprite may change while the beam is on it, nothing in the
   sky may ever flicker, and the reflection may only be shifted between lines. Koi must move a
   pixel at a time unless they are startled, and only the one that was touched may be. The
-  busiest turn may take 5,500 cycles, and takes up to 5,318. A minute of it left alone
+  busiest turn may take 5,900 cycles, and takes up to 5,634. A minute of it left alone
   must end on VICE's picture. When it was made, so did 12 other moments, from the
   second turn to the 14,000th. Whether it is nice to look at needs a person.
 - **Deep Roots' and Night Train's rules**, by playing them with a controller. In
@@ -92,6 +92,12 @@ cargo llvm-cov --workspace --summary-only
   must give its voice back in time, and a tune must never be read from another region's
   bank. The routine they share may take 1,500 cycles of a picture's 29,780, with every
   voice and effect starting at once. It takes up to 1,422. Whether it sounds good needs a person.
+- **What our C64 programs play**, the same way. Every effect must be heard at once wherever the
+  chip's timers are, play its notes, never slide past the end of the range, and leave its voice silent. The more important of two must get the voice.
+  Turnip Patrol's beat must quicken as aliens go. Koi Pond's three voices must stay together, drips
+  or not, and its filter must move too little at a time to hear steps. The routine they share may take 400
+  cycles of a turn's 19,656, and takes up to 397. Sound may change nothing else: the demos end on the
+  same pictures from VICE as before. Whether it sounds good needs a person.
 - **BASIC**, by typing at it and reading its answers off the screen: every
   statement, function and kind of mistake, running out of memory, and each program
   in [its guide](basic.md). Typing one long session must end on the picture VICE

@@ -104,6 +104,7 @@ move_mole:
         sta thing_y,x
         lda #RELOAD_TURNS
         sta reload
-        rts
+        lda #SHOOT
+        jmp play_effect
 
 RELOAD_TURNS = 12

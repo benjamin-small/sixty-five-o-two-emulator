@@ -325,6 +325,8 @@ spread_ring:
 @none:  lda stick
         beq @done
         inc ring_age
+        lda #DRIP
+        jsr play_effect
         lda duck_x
         sta ring_x
         lda duck_x_high

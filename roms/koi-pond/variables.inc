@@ -133,6 +133,12 @@ lower_high:     .res 1          ; for each sprite
 
 ripple:         .res STEPS      ; How far to shift each step of the reflection
 
+; The tune.
+TRACKS = 6                      ; For `sid.s`: a tune, and effects that borrow its voices
+edge:           .res 1          ; Where the filter's edge is
+edge_part:      .res 1          ; and how many eighths further
+edge_way:       .res 1          ; 1 if it is going up, and 0 if down
+
 ; For making shapes.
 pictures_at:    .res 2
 frames:         .res 1

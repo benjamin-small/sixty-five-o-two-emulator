@@ -45,6 +45,8 @@ launch_raider:
         lda #0
         sta raider_time,x
         sta raider_part,x
+        lda #RAID
+        jsr play_effect
         ldx code
         jsr remove_alien
 
@@ -191,11 +193,15 @@ climb:
         sta raider_state,x
         lda #0
         sta raider_time,x
+        lda #STOLEN
+        jsr play_effect
         jmp say_stolen
 @done:  rts
 
 ; A pea hit raider X.
 pop_raider:
+        lda #POP
+        jsr play_effect
         ldy raider_state,x
         lda #POPPED
         sta raider_state,x

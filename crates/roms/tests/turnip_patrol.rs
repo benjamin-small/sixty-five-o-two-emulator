@@ -871,7 +871,7 @@ fn the_sky_meets_the_soil_in_a_straight_line() {
 // An ordinary program
 
 #[test]
-fn it_needs_no_system_software_sprites_or_sound() {
+fn it_needs_no_system_software_or_sprites() {
     let play = |roms: Roms| {
         let mut c64 = C64::new(roms);
         c64.load_program(TURNIP_PATROL.file).unwrap();

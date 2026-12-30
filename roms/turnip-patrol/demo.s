@@ -31,9 +31,9 @@ think:
         lda thing_x,x
         sec
         sbc #2
-        bcs go_to
+        bcs head_for
         lda #0
-        beq go_to               ; Always
+        beq head_for            ; Always
 :       dex
         cpx #FIRST_TURNIP
         bcs @turnip
@@ -45,7 +45,7 @@ think:
         cmp raider_state,x
         bne :+
         lda raider_x,x
-        jmp go_to
+        jmp head_for
 :       dex
         bpl @raider
         dey
@@ -62,12 +62,12 @@ think:
         clc
         adc ahead,y
         cmp #RIGHT_EDGE + 1
-        bcc go_to
+        bcc head_for
         lda mole_x              ; It is about to turn back, so wait
         ; Carry on.
 
 ; Head for A across the screen, and shoot when we are nearly there.
-go_to:
+head_for:
         sec
         sbc mole_x
         bcc @left

@@ -2,6 +2,10 @@
 import { expect, type Page, test } from "@playwright/test";
 import { openBasic } from "./helpers";
 
+// Typing at BASIC goes at the speed of a C64. On a slow computer it takes even longer.
+test.describe.configure({ timeout: 120_000 });
+const BASIC_IS_DONE = { timeout: 60_000 };
+
 const panel = (page: Page) => page.getByRole("region", { name: "Sound", exact: true });
 const first = (page: Page) => panel(page).getByRole("listitem", { name: "Voice 1", exact: true });
 const filter = (page: Page) => panel(page).getByRole("group", { name: "Filter" });
@@ -23,7 +27,7 @@ async function type(page: Page, line: string) {
   await page.keyboard.press("Enter");
   await expect.poll(() => page.evaluate(() => window.c64.text().join("\n"))).not.toBe(before);
   await expect.poll(() => page.evaluate((line) => window.c64.text().join("").includes(line), line)).toBe(true);
-  await expect.poll(async () => (await readies()) > 0 && (await page.evaluate(() => window.c64.text().filter((row) => row.trim()).at(-1)!.startsWith("READY.")))).toBe(true);
+  await expect.poll(async () => (await readies()) > 0 && (await page.evaluate(() => window.c64.text().filter((row) => row.trim()).at(-1)!.startsWith("READY."))), BASIC_IS_DONE).toBe(true);
 }
 
 test("the C64 sound guide plays a note as it says", async ({ page }) => {
@@ -56,13 +60,23 @@ test("the C64 sound guide's slow note can be followed, forwards and back", async
   await start(page);
   for (const line of ["POKE 54296,15", "POKE 54273,29", "POKE 54277,9", "POKE 54276,32"]) await type(page, line);
   await expect.poll(() => level(page)).toBe(0);
-  // Don't wait for BASIC here. The note is over in less than a second.
-  await page.keyboard.type("POKE 54276,33");
-  await page.keyboard.press("Enter");
-  await page.waitForFunction(() => window.c64.notes[0].level > 0);
-  await press(page, "Pause");
-  const paused = await level(page);
-  expect(paused).toBeGreaterThan(0);
+  // Don't wait for BASIC here. The note is over in less than a second. If a slow computer
+  // presses Pause too late for it, play it again.
+  let paused = 0;
+  await expect(async () => {
+    const resume = page.getByRole("button", { name: "Resume", exact: true });
+    if (await resume.isVisible()) {
+      await resume.click();
+      await page.getByRole("application").focus();
+      await type(page, "POKE 54276,32");
+    }
+    await page.keyboard.type("POKE 54276,33");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => window.c64.notes[0].level > 0);
+    await press(page, "Pause");
+    paused = await level(page);
+    expect(paused).toBeGreaterThan(0);
+  }).toPass();
   // On a slow computer it is nearly over by now, and then a level lasts for a few frames.
   await expect(async () => {
     await press(page, "Frame");

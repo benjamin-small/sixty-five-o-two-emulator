@@ -71,6 +71,9 @@ move_pea:
         jsr remove_thing
         tya
         tax
+        lda #POP
+        jsr play_effect
+        txa
         lsr
         lsr
         lsr
@@ -141,6 +144,8 @@ move_slime:
         bcs @done
         lda #DIZZY_TURNS
         sta dizzy
+        lda #DIZZY
+        jsr play_effect
 @gone:  jmp remove_thing
 @done:  rts
 
@@ -225,6 +230,8 @@ move_turnip:
         sta thing_kind,x
         lda #40
         sta thing_time,x
+        lda #SQUASHED
+        jsr play_effect
         jmp say_squashed
 @done:  rts
 @caught:
@@ -233,4 +240,6 @@ move_turnip:
         lda #$00
         ldx #$01
         jsr add_score
+        lda #CAUGHT
+        jsr play_effect
         jmp say_caught

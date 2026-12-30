@@ -21,7 +21,8 @@ const FIRST_LINE: u16 = 16;
 
 /// The most cycles a turn may take, of the 19,656 in a frame. There are about
 /// 9,800 from the end of the picture until the beam reaches the reflection.
-const BUDGET: u64 = 5_500;
+/// The sound routine has 400 of these to itself.
+const BUDGET: u64 = 5_900;
 
 struct Pond {
     c64: C64,
@@ -685,7 +686,7 @@ fn it_never_misses_a_frame_in_ten_minutes() {
 }
 
 #[test]
-fn it_makes_no_sound_and_needs_nothing_that_is_missing() {
+fn it_needs_no_system_software() {
     let mut pond = Pond::new();
     pond.turns(500);
     // With or without the system's software

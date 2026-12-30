@@ -15,7 +15,7 @@ game, pretend we don't know where it is, and track it down.
 
 1. Open [Turnip Patrol in Inside](https://benjamin-small.github.io/sixty-five-o-two-emulator/#view=inside&program=turnip-patrol).
    It plays by itself until you press a key. Leave it to that.
-2. At the bottom right, in **Memory**, type `1399` in the box and press Enter.
+2. At the bottom right, in **Memory**, type `13DB` in the box and press Enter.
    The byte there is `00`.
 3. Click it, type `01` and press Enter. The game pauses while you do.
 4. Press **Resume**.
@@ -49,7 +49,7 @@ Something should clear that byte. Let's find out what, and whether it runs.
 3. Wait for an alien to land. The game pauses, and says why:
 
    ```
-   Paused at 1398 (take_turnip): LDA #$01
+   Paused at 13DA (take_turnip): LDA #$01
    ```
 
 So the routine does run. The line it's paused at runs next, and hasn't yet.
@@ -60,8 +60,8 @@ So the routine does run. The line it's paused at runs next, and hasn't yet.
 
 ```
 take_turnip    now
-pull           called take_turnip at 1153
-move_raiders   called move_raider at 10C7
+pull           called take_turnip at 1176
+move_raiders   called move_raider at 10EA
 ```
 
 Click `pull` to read the code that made the call. It waits until an alien has
@@ -87,7 +87,7 @@ Where should it have gone? Click the line `BEQ set_spot`, then click `set_spot`
 in it. The list goes there:
 
 ```
-set_spot   13A9   STA patch,Y
+set_spot   13EB   STA patch,Y
 ```
 
 It stores A in the patch. To take a turnip away, A has to be zero. And if A were
@@ -98,7 +98,7 @@ The arrows beside the box go back to where you were, and forward again.
 
 ## Fix it, and make sure
 
-1. In **Memory**, go to `1399` again and change it to `00`. In **Code**, the line
+1. In **Memory**, go to `13DB` again and change it to `00`. In **Code**, the line
    now says `LDA #$00`.
 2. Press **Resume**. The breakpoint is still there, so it pauses at the next
    turnip.

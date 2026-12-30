@@ -182,6 +182,8 @@ arrive:
         sta pellets,y
         tya
         sta carried,x
+        txa                     ; PELLET is 0, so this is its note
+        jsr play_effect
         inc cheeks
         lda #FLOOR_TILE
         jsr draw_object

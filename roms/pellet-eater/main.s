@@ -12,6 +12,7 @@
 .include "hardware.inc"
 .include "memory.inc"
 .include "variables.inc"
+.include "sid.inc"
 
 .segment "HEADER"
         .word $0801             ; Where the C64 should load the file
@@ -34,6 +35,7 @@ start:
         txs
         jsr take_over
         jsr clear_variables
+        jsr prepare_sound
         jsr prepare_graphics
         jsr build_maze
         jsr draw_status_line
@@ -43,6 +45,7 @@ start:
 turn:
         jsr wait_for_frame
         jsr show_actors         ; Quick, while the beam is off the picture
+        jsr play_sound
         inc turns
         bne :+
         inc turns+1
@@ -63,3 +66,5 @@ turn:
 .include "draw.s"
 .include "art.s"
 .include "status.s"
+.include "effects.s"
+.include "sid.s"
