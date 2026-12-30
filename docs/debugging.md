@@ -3,6 +3,7 @@
 The **Inside** view of [the page](https://benjamin-small.github.io/sixty-five-o-two-emulator/)
 is a debugger. It can pause a program for a reason, show all of its code, and say
 how it got where it is. **Split** has most of it too, beside a larger screen.
+Both fill the window, much like debuggers that people use for real work.
 It works the same on a C64 or an NES. For what only the NES has, see
 [The hardware inside a cartridge](cartridges.md).
 
@@ -11,11 +12,24 @@ game, pretend we don't know where it is, and track it down.
 
 ![Inside, paused as an alien pulls up a turnip](debugging.png)
 
+## Find your way around
+
+- **The strip across the top is all of memory.** Its colors say what each part holds, such
+  as code, variables or the screen, and the black mark is where the processor is.
+  Click it to see that place in the code.
+- **Code**, in the middle, has a line for each instruction. Arrows show where a jump goes.
+  At the end of a line is a note where something is certain: a number in decimal, what a
+  variable holds, or what a branch asks.
+- **Under the code** is what the next instruction will do, in words, worked out by
+  running it on a copy. Below that is what the last clock cycle did.
+- **Registers** marks in red what changed since the last stop.
+- **The line at the bottom** says why it paused, and where the picture has got to.
+
 ## Put the bug in
 
 1. Open [Turnip Patrol in Inside](https://benjamin-small.github.io/sixty-five-o-two-emulator/#view=inside&program=turnip-patrol).
    It plays by itself until you press a key. Leave it to that.
-2. At the bottom right, in **Memory**, type `13DB` in the box and press Enter.
+2. Under the code, in **Memory**, type `13DB` in the box and press Enter.
    The byte there is `00`.
 3. Click it, type `01` and press Enter. The game pauses while you do.
 4. Press **Resume**.
@@ -46,7 +60,7 @@ Something should clear that byte. Let's find out what, and whether it runs.
    right. Choose it and press Enter.
 2. Click in the space to the left of that line. A red dot appears: a breakpoint.
    With a finger, choose the line and press **Pause here**.
-3. Wait for an alien to land. The game pauses, and says why:
+3. Wait for an alien to land. The game pauses, and says why at the bottom:
 
    ```
    Paused at 13DA (take_turnip): LDA #$01
@@ -56,7 +70,7 @@ So the routine does run. The line it's paused at runs next, and hasn't yet.
 
 ## Who called it?
 
-**How it got here** reads from the latest call down:
+Open **Calls**, beside **Stack**. It reads from the latest call down:
 
 ```
 take_turnip    now
@@ -71,9 +85,10 @@ pulled for long enough, then calls `take_turnip`. Nothing wrong there. Press
 ## Go one step at a time
 
 1. Press **Instruction**. `LDA #$01` puts 1 into the register A. Under the
-   registers, the flag **Z** is off. It's on only when a result is zero.
-2. Press **Instruction** again. `BEQ set_spot` means "go to `set_spot` if Z is
-   on". It's off, so the processor carries on into the next routine,
+   registers, the flag **Z** is 0. It's 1 only when a result is zero.
+2. `BEQ set_spot` means "go to `set_spot` if Z is 1". Under the code, it says what
+   will happen: "Z is 0, so it carries on below".
+3. Press **Instruction** again. The processor does carry on, into the next routine,
    `plant_turnip`.
 
 Gone too far? Press **Back** to undo the last instruction. Everything is as it
@@ -91,7 +106,7 @@ set_spot   13EB   STA patch,Y
 ```
 
 It stores A in the patch. To take a turnip away, A has to be zero. And if A were
-zero, Z would be on, and `BEQ` would come here. Both faults have the same cause:
+zero, Z would be 1, and `BEQ` would come here. Both faults have the same cause:
 `LDA #$01` should be `LDA #$00`.
 
 The arrows beside the box go back to where you were, and forward again.
@@ -126,10 +141,10 @@ with a note that the branch after it is always taken.
 - **Code** covers all of memory, from 0000 to FFFF. What isn't code is shown as
   bytes and characters. If you open a file of your own, much of it looks like
   that at first, until it runs. Green marks show what ran lately.
-- **Last instructions** lists what ran just before now. Click one to see it in
-  the code.
-- **Map** shows all of memory at once. **Bus** has every clock cycle, and
-  **Stack** what is on the stack and where each call goes back to.
+- **Just ran** lists the last few instructions. Click one to see it in the code.
+- **Map** shows all of memory at once, a dot for each byte. **Bus** has every clock cycle, and
+  **Stack** what is on the stack and where each call goes back to: `pull+B` is 11 bytes
+  into `pull`, as those numbers are hexadecimal.
 - **Chips** says what the video chip and the two timer chips are doing: which line
   is being drawn, how fast a timer runs, and what may interrupt the processor.
 - **Sprites**, on a C64, shows each of its eight: what it looks like, where it is and what

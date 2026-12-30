@@ -2,7 +2,7 @@ import type { Ahead, BusCycle, CpuState, FlagsState } from "emu6502-wasm";
 import { describePlace } from "./breakpoints";
 import { describeWait } from "./computers";
 import { hex2, hex4 } from "./hex";
-import { named } from "./listing";
+import { BRANCHES, named } from "./listing";
 import type { Machine } from "./machine.svelte";
 
 /** Each flag by its letter, in the order the processor keeps them. */
@@ -168,11 +168,6 @@ function after(ahead: Ahead, place: (address: number) => string): string {
   if (name === "RTS" || name === "RTI") return `goes back to ${place(cpu.pc)}`;
   return `jumps to ${place(cpu.pc)}`;
 }
-
-/** Which flag each branch looks at, and what that has to be for it to jump. */
-export const BRANCHES: Record<string, [flag: string, value: number]> = {
-  BPL: ["N", 0], BMI: ["N", 1], BVC: ["V", 0], BVS: ["V", 1], BCC: ["C", 0], BCS: ["C", 1], BNE: ["Z", 0], BEQ: ["Z", 1],
-};
 
 /** Loads that people wait for an answer from, even if it is what was there. */
 const INTO: Record<string, "a" | "x" | "y"> = { LDA: "a", LDX: "x", LDY: "y", PLA: "a" };

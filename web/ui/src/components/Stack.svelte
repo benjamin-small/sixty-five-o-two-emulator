@@ -8,9 +8,15 @@
 
   const ALL = 0x100;
 
+  /** One for each byte, or for both bytes of a return address. */
   const entries = $derived.by(() => {
     machine.steady;
-    return stackEntries(machine.computer, machine.names, ALL);
+    const bytes = stackEntries(machine.computer, machine.names, ALL);
+    return bytes.flatMap(({ value, ...entry }, index) => {
+      if (bytes[index - 1]?.returnsTo) return [];
+      const both = entry.returnsTo ? [value, bytes[index + 1].value] : [value];
+      return { ...entry, values: both.map(hex2).join(" ") };
+    });
   });
   const size = $derived.by(() => {
     machine.steady;
@@ -21,17 +27,17 @@
 <section class="panel" aria-label="Stack">
   <div class="heading">
     <h2>Stack</h2>
-    <p>{size} {size === 1 ? "byte" : "bytes"}, latest first</p>
+    <p class="size">{size} {size === 1 ? "byte" : "bytes"}, latest first</p>
   </div>
   <ol class="scrolls">
-    {#each entries as { address, value, returnsTo, isFlags } (address)}
+    {#each entries as { address, values, returnsTo, isFlags } (address)}
       <li>
         <span class="address">{hex4(address)}</span>
-        <span>{hex2(value)}</span>
+        <span>{values}</span>
         {#if returnsTo}
-          <button title="A call left these two bytes, to go back to. Show it in the code"
+          <button title="A call left these two bytes, to go back to {hex4(returnsTo.address)}. Show it in the code"
             onclick={() => page.goToCode(returnsTo.address)}>
-            back to {returnsTo.where || hex4(returnsTo.address)} at {hex4(returnsTo.address)}
+            <span class="note">back to</span> {machine.names.offset(returnsTo.address) || hex4(returnsTo.address)}
           </button>
         {:else if isFlags}
           <span class="note">the flags from before the interrupt</span>
@@ -44,6 +50,18 @@
 </section>
 
 <style>
+  .panel {
+    container-type: inline-size;
+  }
+
+  /* Beside the tabs, which leave room for it. */
+  :global(.window [role="tabpanel"]) .heading {
+    position: absolute;
+    top: 0;
+    right: 0.75rem;
+    margin: 0;
+  }
+
   ol {
     margin: 0;
     padding: 0;
@@ -52,7 +70,7 @@
 
   li {
     display: grid;
-    grid-template-columns: 6ch 4ch 1fr;
+    grid-template-columns: 6ch 7ch minmax(0, 1fr);
     height: var(--row);
     font-family: var(--mono);
     line-height: var(--row);
@@ -61,6 +79,9 @@
 
   button {
     justify-content: start;
+    overflow: hidden;
+    color: var(--ran);
+    font-weight: 600;
     min-height: 0;
     padding: 0;
     border: 0;
@@ -82,6 +103,10 @@
     color: var(--muted);
   }
 
+  button .note {
+    font-weight: 400;
+  }
+
   .note,
   .none {
     overflow: hidden;
@@ -91,5 +116,11 @@
 
   .none {
     display: block;
+  }
+
+  @container (max-width: 16.5rem) {
+    button .note {
+      display: none;
+    }
   }
 </style>

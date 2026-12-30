@@ -111,7 +111,7 @@ for (const view of ["split", "inside"] as const) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
     await expect(page.getByRole("button", { name: "Fire", exact: true })).toBeInViewport({ ratio: 1 });
     const tops = await page.evaluate(() =>
-      ["Screen", "Speed and stepping", "Processor", "Code", "Bytes"].map(
+      ["Screen", "Speed and stepping", "Status", "Registers", "What happens next", "Code", "Bytes"].map(
         (name) => document.querySelector(`section[aria-label="${name}"]`)!.getBoundingClientRect().top,
       ),
     );
@@ -326,9 +326,9 @@ test("a variable can be changed by touch, and a jump followed", async ({ page })
   const jump = code.getByRole("option").filter({ hasText: "JSR" }).first();
   await jump.locator(".address").tap();
   const chosen = code.locator('[aria-selected="true"]');
-  const name = await chosen.locator(".names").textContent();
+  const name = (await chosen.locator(".names").textContent())!.slice("JSR ".length);
   await chosen.locator(".names").tap();
-  await expect(chosen.locator(".label")).toHaveText(name!);
+  await expect(chosen.locator(".label")).toHaveText(name);
   await code.getByRole("button", { name: "Back to where you were" }).tap();
   await expect(chosen).toContainText(`JSR ${name}`);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);

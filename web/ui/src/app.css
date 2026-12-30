@@ -3,6 +3,7 @@
   color-scheme: light dark;
 
   --page: #faf7f2;
+  --bar: #faf6ef;
   --surface: #fffdfa;
   --sunken: #f1ebe2;
   --line: #e2d9cc;
@@ -13,8 +14,22 @@
   --ran: #2b7a4b;
   --read: #2b67ad;
   --written: #b5502f;
+  --variable: #7a3d91;
+  --lit: #ffe08a;
   --stop: #c0342c;
   --dot: #d3c6b5;
+
+  /* What each part of memory holds */
+  --holds-code: #3f9a66;
+  --holds-data: #d99a3d;
+  --holds-variables: #9b5fb5;
+  --holds-stack: #d0587f;
+  --holds-screen: #2f6fb4;
+  --holds-used: #86b6dd;
+  --holds-chips: #b8431f;
+  --holds-rom: #8f867a;
+  --holds-nothing: #ece4d8;
+
   --bezel: #1c1a18;
   --shadow: 0 1px 2px rgb(60 40 20 / 0.07);
 
@@ -22,7 +37,7 @@
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --small: 0.875rem;
   --large: 1.375rem;
-  --row: 1.5rem;
+  --row: 1.25rem;
 
   --console-height: min(19rem, 45vh);
   /* How much of the window the console takes: none until it is open. */
@@ -34,6 +49,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --page: #14171c;
+    --bar: #20262e;
     --surface: #1b2027;
     --sunken: #12151a;
     --line: #2d343f;
@@ -44,10 +60,30 @@
     --ran: #7fcb98;
     --read: #86b4f0;
     --written: #e39a74;
+    --variable: #d3a4ea;
+    --lit: #6b500f;
     --stop: #ef6a6a;
     --dot: #343d4a;
+
+    --holds-code: #4fa877;
+    --holds-data: #c48a3a;
+    --holds-variables: #a878c4;
+    --holds-stack: #e0709a;
+    --holds-screen: #4d90cf;
+    --holds-used: #41698c;
+    --holds-chips: #d0603a;
+    --holds-rom: #6b7685;
+    --holds-nothing: #262d37;
+
     --bezel: #0b0d10;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  }
+}
+
+/* Big enough for a finger. */
+@media (any-pointer: coarse) {
+  :root {
+    --row: 1.5rem;
   }
 }
 
@@ -230,6 +266,59 @@ input.small::placeholder {
   flex-basis: 0;
   min-height: calc(3 * var(--row));
   max-height: none;
+}
+
+/* In a window, the line at the top of a pane is a bar, and everything is closer together. */
+.window {
+  --small: 0.8125rem;
+}
+
+.window header button {
+  min-height: 1.875rem;
+  padding: 0 0.625rem;
+  border-radius: 7px;
+  font-size: var(--small);
+  white-space: nowrap;
+}
+
+.window .panel {
+  padding: 0 var(--side, 0.75rem) 0.25rem;
+}
+
+.window .heading {
+  flex: none;
+  align-items: center;
+  min-height: 1.875rem;
+  margin: 0 calc(-1 * var(--side, 0.75rem)) 0.25rem;
+  padding: 0.1875rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--bar);
+}
+
+/* Under tabs there is a bar already. */
+.window [role="tabpanel"] .heading {
+  margin-bottom: 0;
+  border-bottom: 0;
+  background: none;
+}
+
+.window [role="tabpanel"] .heading:has(> h2:only-child) {
+  display: none;
+}
+
+@media (any-pointer: fine) {
+  .window .heading .small {
+    min-height: 1.5rem;
+    height: 1.5rem;
+    border-radius: 6px;
+  }
+}
+
+/* A finger needs more. */
+@media (any-pointer: coarse) {
+  .window header button {
+    min-height: 2.5rem;
+  }
 }
 
 .starting {

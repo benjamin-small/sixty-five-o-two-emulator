@@ -7,11 +7,13 @@
     machine: Machine;
     /** Whether to offer the steps that go by routines. */
     routines: boolean;
+    /** Whether they are in the bar of a window, with other buttons. */
+    inBar?: boolean;
     /** Show what the keys are. */
     onkeys: () => void;
   }
 
-  let { machine, routines, onkeys }: Props = $props();
+  let { machine, routines, inBar = false, onkeys }: Props = $props();
 
   const STEPS: { name: string; meaning: string; command: Command; byRoutine?: true }[] = [
     { name: "Cycle", meaning: "One tick of the clock: one read or write", command: "cycle" },
@@ -25,7 +27,7 @@
   const speed = $derived(describeSpeed(machine.speed, machine.realTime));
 </script>
 
-<section aria-label="Speed and stepping">
+<section class={{ inBar }} aria-label="Speed and stepping">
   <div class="group">
     <button
       class="run"
@@ -146,6 +148,59 @@
   output {
     font-variant-numeric: tabular-nums;
     text-align: right;
+  }
+
+  .inBar {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.375rem 0.625rem;
+    width: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .inBar .group {
+    gap: 0.25rem;
+  }
+
+  .inBar .group button {
+    padding-inline: 0.5rem;
+  }
+
+  .inBar .run {
+    width: 4.75rem;
+  }
+
+  .inBar .sound {
+    min-width: 5rem;
+  }
+
+  .inBar .speed {
+    display: flex;
+    flex: 0 1 15rem;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .inBar .keys {
+    margin-left: auto;
+  }
+
+  .inBar input {
+    flex: 1;
+    order: 1;
+    min-width: 4rem;
+  }
+
+  /* As wide as anything it says, so that nothing moves. */
+  .inBar output {
+    order: 2;
+    min-width: 6.75rem;
+    text-align: left;
+    white-space: nowrap;
   }
 
   /* A phone or tablet has none, as a rule. */

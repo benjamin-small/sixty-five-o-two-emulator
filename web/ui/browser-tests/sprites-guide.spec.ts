@@ -81,18 +81,18 @@ test("the guide's sprite can be made and watched as it says", async ({ page }) =
   await line.getByRole("button", { name: "Follow" }).click();
   for (let i = 0; i < 63 && !(await line.innerText()).includes("cycle 54 of 63"); i++) await press("Cycle");
   await expect(line).toContainText("cycle 54 of 63");
-  const processor = page.getByRole("region", { name: "Processor" });
-  const next = () => page.evaluate(() => window.c64.cpu.pc);
+  const next = page.getByRole("region", { name: "What happens next" });
+  const place = () => page.evaluate(() => window.c64.cpu.pc);
   const places: number[] = [];
   for (let cycle = 55; cycle <= 59; cycle++) {
     await press("Cycle");
-    places.push(await next());
+    places.push(await place());
   }
-  await expect(processor).toContainText("waiting for sprite 0");
+  await expect(next).toContainText("waiting for sprite 0");
   // It may only have finished writing on the first of them.
   expect(new Set(places.slice(2)).size).toBe(1);
   await press("Cycle");
-  await expect(processor).not.toContainText("waiting for");
+  await expect(next).not.toContainText("waiting for");
 
   // Then try all eight
   await speed.focus();

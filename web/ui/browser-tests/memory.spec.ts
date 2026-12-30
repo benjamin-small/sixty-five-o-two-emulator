@@ -1,11 +1,11 @@
 // Reading all of memory as code, and what goes with it.
 import { expect, test, type Page } from "@playwright/test";
-import { open, prg, variable } from "./helpers";
+import { after, open, prg, variable, why } from "./helpers";
 
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 const code = (page: Page) => page.getByRole("region", { name: "Code", exact: true });
 const lines = (page: Page) => code(page).getByRole("option");
-const line = (page: Page, address: number) => code(page).locator(`[data-line="${address}"]`);
+const line = (page: Page, address: number) => code(page).locator(`[role=option][data-line="${address}"]`);
 const chosen = (page: Page) => code(page).locator('[aria-selected="true"]');
 const follow = (page: Page) => code(page).getByRole("button", { name: "Follow" });
 const variables = (page: Page) => page.getByRole("region", { name: "Variables" });
@@ -53,8 +53,8 @@ test("a game's tables are bytes and characters, and its routines are code", asyn
   await goTo(page, "spot_x");
   await expect(chosen(page)).toContainText("spot_x");
   await expect(chosen(page)).toContainText("04 18 2C 40 54 68 7C 90");
-  await expect(chosen(page).locator("+ *")).toContainText("think_if_demo");
-  await expect(chosen(page).locator("+ *")).toContainText("LDA demo");
+  await expect(after(chosen(page))).toContainText("think_if_demo");
+  await expect(after(chosen(page))).toContainText("LDA demo");
   await goTo(page, "status_text");
   await expect(chosen(page)).toContainText("SCORE");
 });
@@ -123,7 +123,7 @@ test("someone's own program is data until it runs, then code", async ({ page }) 
   await wait(page);
   await goTo(page, "C020");
   await expect(chosen(page)).toContainText("INX");
-  await expect(chosen(page).locator("+ *")).toContainText("JMP $C000");
+  await expect(after(chosen(page))).toContainText("JMP $C000");
   await goTo(page, "C010");
   await expect(chosen(page).locator(".bytes")).toHaveText(/20 C0/);
 });
@@ -166,15 +166,15 @@ test("with larger text, the last row can still be seen", async ({ page }) => {
   await expect(chosen(page)).toBeInViewport({ ratio: 0.9 });
   expect(Number(await chosen(page).getAttribute("data-line"))).toBeGreaterThan(0xfff7);
   const [row, list] = [await chosen(page).boundingBox(), await code(page).getByRole("listbox").boundingBox()];
-  expect(row!.height).toBe(30);
+  expect(row!.height).toBe(25);
   expect(row!.y + row!.height).toBeLessThanOrEqual(list!.y + list!.height + 1);
   // A line that was chosen stays in view when there is less room.
   await page.evaluate(() => (document.documentElement.style.fontSize = "16px"));
-  await expect.poll(async () => (await chosen(page).boundingBox())?.height).toBe(24);
+  await expect.poll(async () => (await chosen(page).boundingBox())?.height).toBe(20);
   await page.keyboard.press("End");
   await expect(chosen(page)).toBeInViewport({ ratio: 0.9 });
   await page.evaluate(() => (document.documentElement.style.fontSize = "22px"));
-  await expect.poll(async () => (await chosen(page).boundingBox())?.height).toBe(33);
+  await expect.poll(async () => (await chosen(page).boundingBox())?.height).toBe(27.5);
   await expect(chosen(page)).toBeInViewport({ ratio: 0.9 });
   // The first row can be reached, too.
   await page.keyboard.press("Home");
@@ -229,8 +229,7 @@ test("pauses when a variable changes, with one click", async ({ page }) => {
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "true");
   await paused(page);
-  const why = page.getByRole("region", { name: "Processor" }).getByRole("status");
-  await expect(why).toContainText(/changed from [0-9A-F]{2} to [0-9A-F]{2} by/);
+  await expect(why(page)).toContainText(/changed from [0-9A-F]{2} to [0-9A-F]{2} by/);
   await button.click();
   expect(await page.evaluate(() => window.c64.breakpoints.length)).toBe(0);
 });
@@ -260,16 +259,16 @@ test("says who called this, and choosing that shows the call", async ({ page }) 
   await list.getByLabel("Name or address").fill("take_turnip");
   await list.getByRole("button", { name: "Add" }).click();
   await paused(page);
-  const trail = page.getByRole("region", { name: "How it got here" });
-  const calls = trail.getByRole("list", { name: "Calls, latest first" }).getByRole("listitem");
+  await page.getByRole("tab", { name: "Calls" }).click();
+  const calls = page.getByRole("list", { name: "Calls, latest first" }).getByRole("listitem");
   await expect(calls.first()).toHaveText(/take_turnip\s*now/);
   await expect(calls.nth(1)).toContainText(/pull\s*called take_turnip at/);
   await calls.nth(1).getByRole("button").click();
   await expect(chosen(page)).toContainText("JSR take_turnip");
-  const ran = trail.getByRole("list", { name: "Last instructions" }).getByRole("listitem");
+  const ran = page.getByRole("list", { name: "Last instructions" }).getByRole("listitem");
   await expect(ran.last()).toContainText("JSR take_turnip");
   await ran.nth(-2).getByRole("button").click();
-  await expect(chosen(page).locator("+ *")).toContainText("JSR take_turnip");
+  await expect(after(chosen(page))).toContainText("JSR take_turnip");
   await page.getByRole("tab", { name: "Stack" }).click();
   await page.getByRole("region", { name: "Stack" }).getByRole("button", { name: /back to pull/ }).click();
   const back = Number(await chosen(page).getAttribute("data-line"));

@@ -2,7 +2,7 @@ import { programs } from "emu6502-wasm";
 import { beforeEach, expect, test } from "vitest";
 import { Machine } from "../src/lib/machine.svelte";
 import { Page } from "../src/lib/page.svelte";
-import { VIEWS } from "../src/lib/views";
+import { cardsOf, VIEWS } from "../src/lib/views";
 
 let machine: Machine;
 let page: Page;
@@ -86,7 +86,7 @@ test("another program starts afresh, but Restart keeps the added variables", () 
 });
 
 test("showing a byte opens its tab in every view that has one", () => {
-  const cards = [VIEWS.split, VIEWS.inside].flatMap(({ columns }) => columns.flatMap(({ cards }) => cards));
+  const cards = [VIEWS.split, VIEWS.inside].flatMap(({ body }) => cardsOf(body));
   const holders = cards.filter(({ tabs, panels }) => tabs && panels.includes("bytes"));
   expect(holders).toHaveLength(2);
   for (const card of holders) page.openTab(card, "map");
@@ -97,7 +97,7 @@ test("showing a byte opens its tab in every view that has one", () => {
 
 test("a tab that another view doesn't have leaves its first one open", () => {
   const holds = (id: "split" | "inside") =>
-    VIEWS[id].columns.flatMap(({ cards }) => cards).find(({ panels }) => panels[0] === "bytes")!;
+    cardsOf(VIEWS[id].body).find(({ panels }) => panels[0] === "bytes")!;
   page.openTab(holds("inside"), "chips");
   expect(page.tab(holds("inside"))).toBe("chips");
   expect(page.tab(holds("split"))).toBe("bytes");

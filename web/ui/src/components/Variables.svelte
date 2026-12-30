@@ -124,7 +124,7 @@
   <ul class="scrolls" bind:this={list}>
     {#each rows as { id, address, name, size, own, bytes, stop } (id)}
       <li>
-        <button class="name" title="Show it in memory" onclick={() => page.showByte(address)}>{name}</button>
+        <button class="name" title="{name}, at {hex4(address)}. Show it in memory" onclick={() => page.showByte(address)}>{name}</button>
         <span class="address">{hex4(address)}</span>
         <span class="values">
           {#each bytes as { id, address, value, written } (id)}
@@ -176,6 +176,10 @@
 </section>
 
 <style>
+  .panel {
+    container-type: inline-size;
+  }
+
   .heading {
     flex-wrap: nowrap;
     align-items: center;
@@ -278,6 +282,25 @@
     display: block;
     color: var(--muted);
     font-family: var(--sans);
+  }
+
+  @container (max-width: 19rem) {
+    li {
+      grid-template-columns: minmax(0, 1fr) auto auto auto;
+      gap: 0 0.5rem;
+    }
+
+    li > .address {
+      display: none;
+    }
+
+    .values {
+      gap: 0.5ch;
+    }
+
+    .pause {
+      grid-column: 4;
+    }
   }
 
   @media (any-pointer: coarse) {

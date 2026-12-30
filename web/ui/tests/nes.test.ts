@@ -10,6 +10,7 @@ import { layOut } from "../src/lib/listing";
 import { Machine } from "../src/lib/machine.svelte";
 import { Names } from "../src/lib/names";
 import { Page } from "../src/lib/page.svelte";
+import { cardsOf } from "../src/lib/views";
 import { Saves, type Store } from "../src/lib/saves";
 import { bundled } from "./bundled";
 
@@ -280,9 +281,9 @@ test("goes to where an instruction is now, if its bank comes back somewhere else
 test("only an NES has the panels about cartridges, and they come first", () => {
   const page = new Page(machine);
   page.view = "inside";
-  const panels = () => page.layout.columns.flatMap(({ cards }) => cards.flatMap((card) => card.panels));
+  const panels = () => cardsOf(page.layout.body).flatMap((card) => card.panels);
   expect(panels()).toContain("cartridge");
-  expect(page.layout.columns[2].cards[2].panels.slice(0, 4)).toEqual(["cartridge", "tiles", "sound", "bytes"]);
+  expect(cardsOf(page.layout.body).find((card) => card.panels.includes("bytes"))!.panels.slice(0, 4)).toEqual(["cartridge", "tiles", "sound", "bytes"]);
   machine.start(bundled("basic"));
   expect(panels()).not.toContain("cartridge");
   expect(panels()).not.toContain("tiles");

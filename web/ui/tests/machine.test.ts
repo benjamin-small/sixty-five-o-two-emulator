@@ -555,19 +555,49 @@ function moment() {
   return { cpu, ram, color_memory, port, vic, sid, cia1, cia2, keyboard, joystick2, calls };
 }
 
+/** What the panels show, except what changed since the last stop, as that depends on the way here. */
+function look() {
+  const { before, ...rest } = machine.look;
+  return rest;
+}
+
+test("knows what the processor was like when it last stopped", () => {
+  pass(1);
+  expect(machine.look.before).toBeNull();
+  machine.pause();
+  const first = machine.look.cpu;
+  machine.step("instruction");
+  expect(machine.look.before).toEqual(first);
+  const second = machine.look.cpu;
+  // Changing something by hand is not another stop.
+  machine.setRegister("a", second.a ^ 0xff);
+  expect(machine.look.before).toEqual(first);
+  machine.step("instruction");
+  expect(machine.look.before!.a).toBe(second.a ^ 0xff);
+  const third = machine.look.cpu;
+  machine.back();
+  expect(machine.look.before).toEqual(third);
+  machine.resume();
+  pass(0.1);
+  expect(machine.look.before).toBeNull();
+  machine.restart();
+  machine.pause();
+  expect(machine.look.before).toBeNull();
+});
+
 test("steps back to exactly how things were, and on again", () => {
   pass(1);
   machine.step("instruction");
   const moments = [];
   for (let step = 0; step < 12; step++) {
-    moments.push({ ...moment(), look: machine.look });
+    moments.push({ ...moment(), look: look() });
     machine.step("instruction");
   }
   const end = moment();
   expect(machine.back()).toBe(1);
-  expect({ ...moment(), look: machine.look }).toEqual(moments[11]);
+  expect({ ...moment(), look: look() }).toEqual(moments[11]);
   expect(machine.back(9)).toBe(9);
-  expect({ ...moment(), look: machine.look }).toEqual(moments[2]);
+  expect({ ...moment(), look: look() }).toEqual(moments[2]);
   machine.step("instruction", 10);
   expect(moment()).toEqual(end);
 });

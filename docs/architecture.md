@@ -112,6 +112,10 @@ follows every jump, call and branch from there. The rest is data. For our own
 programs, the assembler says which names are code and which are data, and tests
 compare the map with the assembler's own answers.
 
+To say what the next instruction will do, `look_ahead` copies the machine and runs the
+copy to the end of that instruction. So what it says can't differ from what then happens,
+even when a chip interrupts or holds the processor up. Apps put it in words themselves.
+
 To go back, `History` keeps copies of the machine as it runs: one for each second,
 and one after each key or change from outside. The same start always gives the
 same result, so running the last copy from before a moment gets to exactly that
@@ -136,8 +140,11 @@ What differs between the computers is described once, in `src/lib/computers.ts`.
 only one of them has, such as Cartridge, is marked in `src/lib/views.ts`, and the other's views
 leave it out.
 
-The page has three views: Play, Split and Inside. Each is only a list, in
-`src/lib/views.ts`, of which panels go where. `Page` in `src/lib/page.svelte.ts`
+The page has three views: Play, Split and Inside. Each is only a description, in
+`src/lib/views.ts`, of rows and columns and which panels go in them. Split and Inside are
+one window: how large a pane is depends only on the window, never on what it shows, so
+nothing moves when the machine pauses. Where there isn't room, `stacked` puts the
+same panels in one column. `Page` in `src/lib/page.svelte.ts`
 holds what someone has chosen to look at, and keeps the address in step, so
 that `#view=inside&program=pellet-eater` opens there. Changing the view never
 touches the machine. Things that move, such as the memory map, redraw on every

@@ -188,6 +188,13 @@ export class Names {
     return bank === undefined ? area : `${area}, bank ${bank}`;
   }
 
+  /** An address by how far into its routine it is: `pull+6`. Or nothing, if it isn't in one. */
+  offset(address: number): string {
+    const start = this.routineStart(address);
+    if (start === null) return "";
+    return start === address ? this.at(start) : `${this.at(start)}+${(address - start).toString(16).toUpperCase()}`;
+  }
+
   /** Where the routine an address is in begins. */
   routineStart(address: number): number | null {
     if (!this.inProgram(address)) return null;

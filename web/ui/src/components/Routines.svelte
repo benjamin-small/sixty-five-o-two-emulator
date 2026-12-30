@@ -16,7 +16,7 @@
 <section class="panel" aria-label="Busiest routines">
   <div class="heading">
     <h2>Busiest routines</h2>
-    <p>Share of the last few seconds</p>
+    <p title="Of the last few seconds">Share of time</p>
   </div>
   <ol class="rows" style:--rows={FEWEST} bind:clientHeight={height}>
     {#each busiest as { name, share }, row (row)}
@@ -32,6 +32,24 @@
 </section>
 
 <style>
+  .panel {
+    container-type: inline-size;
+  }
+
+  .heading {
+    flex-wrap: nowrap;
+  }
+
+  .heading h2 {
+    flex: none;
+  }
+
+  .heading p {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   ol {
     margin: 0;
     padding: 0;
@@ -74,5 +92,11 @@
   .none {
     display: block;
     color: var(--muted);
+  }
+
+  @container (max-width: 16rem) {
+    .heading p {
+      display: none;
+    }
   }
 </style>
