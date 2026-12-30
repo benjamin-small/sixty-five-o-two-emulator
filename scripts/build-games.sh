@@ -12,12 +12,14 @@ fi
 
 work="$(mktemp -d)"
 
-# Assemble one program: its name, and what its file ends in.
+# Assemble one program: its name, and what its file ends in. Write down which line of
+# source each of its bytes came from too.
 assemble() {
   source="roms/$1"
   ca65 -g -I "$source" -I roms/shared "$source/main.s" -o "$work/$1.o"
   ld65 -C "$source"/*.cfg "$work/$1.o" -o "$work/$1.$2" -Ln "$work/$1.vice" \
     --dbgfile "$work/$1.dbg"
+  awk -f scripts/source-lines.awk "$work/$1.dbg" >"$work/$1.lines"
 }
 
 for name in pellet-eater turnip-patrol koi-pond basic; do
@@ -32,7 +34,7 @@ for name in pellet-eater turnip-patrol koi-pond basic; do
   # have, as "0002 turns 2", and where all the code is.
   awk -v ranges="$work/$name.code" -f scripts/code-or-data.awk \
     "$work/$name.dbg" "$work/$name.names" >"$work/$name.labels"
-  cp "$work/$name.prg" "$work/$name.labels" "$out/"
+  cp "$work/$name.prg" "$work/$name.labels" "$work/$name.lines" "$out/"
   cp "$work/$name.code" crates/roms/tests/
   echo "$name: $(wc -c <"$out/$name.prg" | tr -d ' ') bytes"
 done
@@ -61,7 +63,7 @@ for cartridge in deep-roots:16384 night-train:8192; do
       sed "s/^/$prefix/" >>"$work/$name.labels"
     sed "s/^/$bank:/" "$work/bank.code" >>"$work/$name.code"
   done
-  cp "$work/$name.nes" "$work/$name.labels" "$out/"
+  cp "$work/$name.nes" "$work/$name.labels" "$work/$name.lines" "$out/"
   cp "$work/$name.code" crates/roms/tests/
   echo "$name: $(wc -c <"$out/$name.nes" | tr -d ' ') bytes"
 done

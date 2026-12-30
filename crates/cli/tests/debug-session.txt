@@ -12,6 +12,9 @@ A=00 X=00 Y=08 SP=F9 ----Z-
 0610  7D 01 02  ADC $0201,X
 0613  9D 02 02  STA $0202,X
 0616  E8        INX
+> uses 0201
+writes    0607  8D 01 02  STA $0201
+reads     0610  7D 01 02  ADC $0201,X
 > next
 LDA #$00 takes 2 cycles.
 Nothing changes.

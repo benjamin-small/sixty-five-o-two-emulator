@@ -10,8 +10,10 @@ import { hex2, hex4, parseHex } from "./hex";
 import { named } from "./listing";
 import type { Machine, RegisterName } from "./machine.svelte";
 import { describeFilter } from "./sid";
+import { loadSource, offsetOf } from "./source";
 import { describeVoices, describeWrites, writesOf } from "./sound-chip";
 import { stackEntries } from "./stack";
+import { DOES } from "./uses";
 import { blocksOf, CYCLES, describeShowing, spritesNow, type Block } from "./video";
 
 /** One of the console's commands. */
@@ -200,6 +202,17 @@ export function commands(machine: Machine): Command[] {
         const from = start === undefined ? machine.computer.currentInstruction() : where(start);
         return machine.computer.disassemble(from, readLength(length, 10)).map((line) => instruction(machine, line));
       },
+    },
+    {
+      name: "source", summary: "Lines of source, around the one that made the next instruction or an address",
+      optional: [address, count("lines, or 10")], completes: "address",
+      run: ([at, length], { say }) =>
+        sourceAround(machine, at === undefined ? machine.computer.currentInstruction() : where(at), readLength(length, 10), say),
+    },
+    {
+      name: "uses", summary: "What calls a routine, jumps to an address, or reads or writes a variable",
+      required: [range], completes: "address",
+      run: ([at], { say }) => usesOf(machine, at, say),
     },
     {
       name: "stack", summary: "What is on the stack, last thing pushed first",
@@ -609,7 +622,50 @@ function memory({ computer }: Machine, start: number, length: number): Value {
   return rows;
 }
 
-function instruction({ names }: Machine, line: Line): Value {
+/** The instructions that name something, or any of its bytes. */
+function usesOf({ computer, names }: Machine, text: string, say: Context["say"]): Value {
+  const range = readRange(names, text);
+  const { first, bank = null } = range;
+  if (!names.isShowing({ address: first, bank })) throw new Error(`${describeRange(names, range)} isn't in view. Type banks to see what is.`);
+  const last = first === range.last ? first + names.extent(first) - 1 : range.last;
+  computer.findCode();
+  const uses = computer.uses(first, last);
+  const place = describeRange(names, { ...range, bank: null });
+  if (uses.length === 0) say(`Nothing that was found names ${place}. To catch a use through a pointer: break ${text.trim()} read`);
+  return uses.map(({ by, kind }) => {
+    const line = computer.disassemble(by, 1)[0];
+    return { does: DOES[kind], ...instructionRow(names, line), label: names.offset(by) };
+  });
+}
+
+/** Lines of source around the one that made what is at an address, with a mark at that one. */
+async function sourceAround(machine: Machine, at: number, count: number, say: Context["say"]): Promise<Value> {
+  const { program, computer, names } = machine;
+  if (!program) throw new Error("There is only source for the page's own programs.");
+  // It may have moved on by the time that comes.
+  const offset = offsetOf(machine, at);
+  const size = computer.disassemble(at, 1)[0].bytes.length;
+  const now = computer.peekRange(at, size);
+  const source = await loadSource(program.id);
+  const place = offset === null ? null : source.lineAt(offset);
+  if (!place) throw new Error(`None of its source is at ${describePlace(machine, at)}.`);
+  const { path, lines } = source.files[place.file];
+  say(path);
+  const made = names.program.slice(offset!, offset! + size);
+  if (machine.program === program && made.some((byte, index) => byte !== now[index])) {
+    const list = (bytes: Uint8Array) => Array.from(bytes, hex2).join(" ");
+    say(`Memory has changed since. This line made ${list(made)} at ${hex4(at)}, and now it is ${list(now)}.`);
+  }
+  const first = Math.max(0, place.line - 1 - Math.floor(count / 3));
+  return lines.slice(first, first + count).map((text, index) => {
+    const line = first + index + 1;
+    return { line, here: line === place.line ? ">" : "", source: text };
+  });
+}
+
+const instruction = ({ names }: Machine, line: Line): Value => instructionRow(names, line);
+
+function instructionRow(names: Machine["names"], line: Line) {
   const { address, label, bytes, text } = named(line, names);
   return {
     address: hex4(address),

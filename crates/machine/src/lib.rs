@@ -105,7 +105,7 @@ mod sound;
 
 pub use activity::Activity;
 pub use ahead::Ahead;
-pub use code::{ByteKind, CodeMap};
+pub use code::{ByteKind, CodeMap, Use, UseKind};
 pub use condition::{Comparison, Condition, ConditionError, Subject};
 pub use debugger::{Breakpoint, Call, CallKind, Cause, Debugger, Goal, Pause, Touch, When};
 pub use emu6502_cpu as cpu;

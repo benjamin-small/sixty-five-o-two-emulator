@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use emu6502_roms::TURNIP_PATROL;
 use serde_json::Value;
 
 fn emu6502(arguments: &[&str], input: &str) -> Output {
@@ -555,6 +556,92 @@ fn debug_can_keep_nothing_to_go_back_to() {
         "{output}"
     );
     assert!(output.contains("0602  8D 00 02"), "{output}");
+}
+
+/// A bundled program, where it is in this project.
+fn bundled(id: &str, ending: &str) -> String {
+    let roms = concat!(env!("CARGO_MANIFEST_DIR"), "/../roms");
+    format!("{roms}/{id}/{id}.{ending}")
+}
+
+#[test]
+fn debug_lists_what_uses_an_address() {
+    let output = debug(
+        &calling(),
+        "uses 10\nuses 0600-060a\nuses 0300\nuses\nuses 10-0f\n",
+    );
+    for expected in [
+        "> changes   0604  E6 10     INC $10\n",
+        "> calls     0600  20 04 06  JSR $0604\ncalls     0606  20 0A 06  JSR $060A\n",
+        "> Nothing found names $0300. To catch a use through a pointer: break 0300 read\n",
+        "> That is not how uses works.",
+        "> 10-0f ends before it starts.",
+    ] {
+        assert!(
+            output.contains(expected),
+            "missing {expected:?} in {output}"
+        );
+    }
+}
+
+/// Its routines are known by name, so code that hasn't run yet is found too.
+#[test]
+fn debug_finds_uses_all_through_a_bundled_program() {
+    let game = bundled("turnip-patrol", "prg");
+    let address = TURNIP_PATROL.address_of("take_turnip").unwrap();
+    let output = emu6502(
+        &["debug", &game, "--machine", "c64"],
+        &format!("uses {address:x}\n"),
+    );
+    let output = String::from_utf8(output.stdout).unwrap();
+    assert!(output.contains("> calls     "), "{output}");
+}
+
+#[test]
+fn debug_shows_the_source_of_a_bundled_program() {
+    let game = bundled("turnip-patrol", "prg");
+    let address = TURNIP_PATROL.address_of("take_turnip").unwrap();
+    let commands =
+        format!("source {address:x}\npoke {address:x} ea\nsource {address:x} 1\nsource e000\n");
+    let output = emu6502(&["debug", &game, "--machine", "c64"], &commands);
+    let output = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        output.contains("> roms/turnip-patrol/patch.s\n"),
+        "{output}"
+    );
+    let mut lines = output.lines();
+    let marked = lines.find(|line| line.starts_with('>') && line.ends_with("lda #0"));
+    assert!(marked.is_some(), "{output}");
+    let changed =
+        format!("Memory has changed since. This line made A9 at ${address:04X}, and now it is EA.");
+    assert!(output.contains(&changed), "{output}");
+    assert!(
+        output.contains("> None of its source is at $E000."),
+        "{output}"
+    );
+}
+
+#[test]
+fn debug_finds_source_in_the_bank_that_is_showing() {
+    let output = emu6502(
+        &["debug", &bundled("deep-roots", "nes")],
+        "source\nsource 10\n",
+    );
+    let output = String::from_utf8(output.stdout).unwrap();
+    assert!(output.contains("> roms/deep-roots/"), "{output}");
+    assert!(
+        output.contains("None of its source is at $0010."),
+        "{output}"
+    );
+}
+
+#[test]
+fn debug_has_no_source_for_other_programs() {
+    let output = debug(&fibonacci(), "source\n");
+    assert!(
+        output.contains("> There is only source for the programs that come with this project."),
+        "{output}"
+    );
 }
 
 /// The web page's console has the same commands, and its tests read the same

@@ -37,7 +37,7 @@ interface Showing {
   /** Labels inside the program, lowest address first. */
   routines: Label[];
   variables: Label[];
-  byAddress: Map<number, string>;
+  byAddress: Map<number, Label>;
 }
 
 /**
@@ -98,7 +98,7 @@ export class Names {
       labels,
       routines: labels.filter(({ address }) => this.inProgram(address)),
       variables: labels.filter(({ address }) => !this.inProgram(address)),
-      byAddress: new Map(labels.map(({ address, name }) => [address, name])),
+      byAddress: new Map(labels.map((label) => [label.address, label])),
     };
     this.#known.set(key, showing);
     return showing;
@@ -120,7 +120,36 @@ export class Names {
       const label = this.#all.find((it) => it.address === address && (it.bank === undefined || it.bank === bank));
       return label?.name ?? "";
     }
-    return this.#now.byAddress.get(address) ?? "";
+    return this.#now.byAddress.get(address)?.name ?? "";
+  }
+
+  /** The routines, tables and variables of the whole program, in all banks, lowest address first. */
+  get everything(): readonly Label[] {
+    return this.#all;
+  }
+
+  /** Whether something in view has exactly this name, with the same capitals. */
+  has(name: string): boolean {
+    return this.#now.labels.some((it) => it.name === name);
+  }
+
+  /** Whether something with a name starts here, and it is code. */
+  isRoutine(address: number): boolean {
+    return this.#now.byAddress.get(address)?.code ?? false;
+  }
+
+  /** How many bytes what is named here is known to have. A routine counts as its first. */
+  extent(address: number): number {
+    return this.#now.byAddress.get(address)?.size ?? 1;
+  }
+
+  /** The variable or table that has this byte, if it has a name. */
+  holding(address: number): Variable | null {
+    // They are lowest first, and don't overlap by much.
+    const label = this.#now.labels.findLast(
+      (it) => it.address <= address && it.size !== undefined && address < it.address + it.size,
+    );
+    return label ? { address: label.address, name: label.name, size: label.size! } : null;
   }
 
   /** The address with this name, if it is showing. */
@@ -211,6 +240,24 @@ export class Names {
     // What is in one bank has no part in another.
     const isFar = this.#cartridge.bankAt(address) !== this.#cartridge.bankAt(start.address);
     return isFar ? null : start.address;
+  }
+
+  /** The first and last address of the routine an address is in, up to the next one. */
+  routineAt(address: number): { first: number; last: number } | null {
+    const first = this.routineStart(address);
+    if (first === null) return null;
+    const next = this.#now.routines.find((it) => it.address > first)?.address ?? this.#end;
+    return { first, last: Math.min(next, this.#windowEnd(first)) - 1 };
+  }
+
+  /** Where the bank that shows at an address stops showing. */
+  #windowEnd(address: number): number {
+    if (!this.#cartridge) return this.#end;
+    const bank = this.#cartridge.bankAt(address);
+    let end = address - (address % SMALLEST_WINDOW);
+    do end += SMALLEST_WINDOW;
+    while (end < this.#end && this.#cartridge.bankAt(end) === bank);
+    return end;
   }
 
   inProgram(address: number): boolean {

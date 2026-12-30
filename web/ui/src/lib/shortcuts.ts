@@ -18,7 +18,7 @@ export interface Shortcut {
  * Those that work anywhere have Ctrl, which never reaches a game, so they work in
  * the middle of a game. They are the ones Chrome's own debugger has besides the
  * F keys, which browsers, macOS and the C64 already use. Chrome can't step back,
- * so that has the key beside them. The letters work only in the code. Those that
+ * so that has the key beside them. The letters work only in the code and its source. Those that
  * `emu6502 debug` has too mean the same there.
  */
 export const SHORTCUTS: Shortcut[] = [
@@ -34,7 +34,9 @@ export const SHORTCUTS: Shortcut[] = [
   { does: "Go to a name or address", inCode: "G" },
   { does: "Choose a line", inCode: "Arrow keys" },
   { does: "Go where the chosen line points", inCode: "Enter" },
-  { does: "Follow the processor again", inCode: "Escape" },
+  { does: "See what uses what the chosen line names", inCode: "X" },
+  { does: "See what uses the chosen line, or its routine", inCode: "Shift+X" },
+  { does: "Go back to where you were, then to the processor", inCode: "Escape" },
 ];
 
 type KeyPress = Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "shiftKey" | "altKey" | "metaKey">;

@@ -145,6 +145,28 @@ LDA $0200,X takes 4 cycles.
 A     01 to 00
 ```
 
+`uses` lists the instructions that name an address, without running them. Those that get
+there through a pointer aren't among them, as only running shows where one points.
+
+```
+> uses 0201
+writes    0607  8D 01 02  STA $0201
+reads     0610  7D 01 02  ADC $0201,X
+```
+
+For the programs that come with this project, `source` shows the line that made an
+instruction, among those around it. Without an address, it is the next instruction.
+
+```
+$ emu6502 debug crates/roms/pellet-eater/pellet-eater.prg --machine c64
+> source 09c1 4
+roms/pellet-eater/rules.s
+   174  bank_pellets:
+>  175          ldx cheeks
+   176          beq @done
+   177          lda unbanked
+```
+
 `back` undoes the last instruction, and `back 100` the last hundred. Everything is as
 it was then, changes of your own included. It works by keeping copies of the machine,
 one for each second of a C64's time and one after each change you make. `--copies`

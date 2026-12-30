@@ -41,7 +41,7 @@ const address = (name: string) => machine.names.find(name)!;
 test("has the commands agreed on", () => {
   expect(commands(machine).map(({ name }) => name)).toEqual([
     "step", "tick", "over", "out", "until", "back", "continue", "pause", "jump", "reset",
-    "regs", "next", "mem", "dis", "stack", "calls", "hot", "names",
+    "regs", "next", "mem", "dis", "source", "uses", "stack", "calls", "hot", "names",
     "banks", "switches", "voices", "writes", "line", "sprites",
     "set", "poke", "break", "watch", "off", "on", "delete",
   ]);
@@ -179,6 +179,7 @@ test("the console's writes say what they told the chip", async () => {
 function asLine(row: Row): string {
   const star = (code: string) => (code.startsWith("*") ? code : ` ${code}`);
   if ("purpose" in row) return `${row.address} = ${row.value}  ${String(row.does).padEnd(5)}  ${row.purpose}`;
+  if ("does" in row) return `${String(row.does).padEnd(8)}  ${asLine({ address: row.address, bytes: row.bytes, code: row.code })}`;
   if ("code" in row) return `${row.address}  ${String(row.bytes).padEnd(8)} ${star(String(row.code))}`;
   return `${row.address}  ${String(row.bytes).padEnd(47)}  ${row.text}`;
 }
@@ -188,6 +189,33 @@ test("takes a name wherever an address goes", async () => {
   expect(await rows("mem lives 1")).toEqual([{ address: "000A", bytes: "09", text: "." }]);
   expect((await rows("dis bank_pellets 1"))[0]).toMatchObject({ label: "bank_pellets", code: "LDX cheeks" });
   expect(await row("jump BANK_PELLETS")).toMatchObject({ pc: "09C1", next: "LDX cheeks", where: "bank_pellets" });
+});
+
+test("source shows the line that made something, among those around it", async () => {
+  const lines = await rows("source bank_pellets 6");
+  expect(said).toEqual(["roms/pellet-eater/rules.s"]);
+  expect(lines).toHaveLength(6);
+  const at = lines.findIndex(({ here }) => here === ">");
+  expect(String(lines[at].source).trim()).toBe("ldx cheeks");
+  expect(lines[at - 1].source).toBe("bank_pellets:");
+  await type("poke bank_pellets ea");
+  await type("source bank_pellets");
+  expect(said.at(-1)).toMatch(/^Memory has changed since\. This line made A6 at 09C1, and now it is EA\.$/);
+  await expect(type("source e544")).rejects.toThrow("None of its source is at E544");
+  machine.startAtPrompt();
+  await expect(type("source")).rejects.toThrow("There is only source for the page's own programs.");
+});
+
+test("uses takes a name, and says when there are none", async () => {
+  const found = await rows("uses cheeks");
+  expect(found.map(({ does }) => does)).toContain("changes");
+  expect(found.find(({ does }) => does === "changes")).toMatchObject({ code: "INC cheeks", label: expect.stringMatching(/^arrive\+/) });
+  expect((await rows("uses bank_pellets")).every(({ does }) => does === "calls" || does === "jumps")).toBe(true);
+  expect(await rows("uses c123")).toEqual([]);
+  expect(said.at(-1)).toBe("Nothing that was found names C123. To catch a use through a pointer: break c123 read");
+  machine.start(bundled("deep-roots"));
+  const hidden = [0, 1, 2, 3].find((bank) => bank !== machine.nes!.bankAt(0x8000));
+  await expect(type(`uses ${hidden}:8000`)).rejects.toThrow("isn't in view");
 });
 
 test("changing something leaves the game running", async () => {
@@ -378,7 +406,7 @@ test("short names do the same", () => {
   const names: string[] = [];
   register({ registerCommand: ({ name }) => names.push(name) }, machine);
   expect(names.filter((name) => name.length === 1).sort()).toEqual(["b", "c", "d", "j", "m", "n", "o", "r", "s", "t", "u"]);
-  expect(names).toHaveLength(31 + 11);
+  expect(names).toHaveLength(33 + 11);
 });
 
 test("Tab offers what fits", () => {

@@ -11,6 +11,7 @@
   import Code from "./components/Code.svelte";
   import Console from "./components/Console.svelte";
   import Controls from "./components/Controls.svelte";
+  import Here from "./components/Here.svelte";
   import Keys from "./components/Keys.svelte";
   import Line from "./components/Line.svelte";
   import MemoryMap from "./components/MemoryMap.svelte";
@@ -24,12 +25,14 @@
   import Routines from "./components/Routines.svelte";
   import Screen from "./components/Screen.svelte";
   import SoundChip from "./components/SoundChip.svelte";
+  import Source from "./components/Source.svelte";
   import Sprites from "./components/Sprites.svelte";
   import Stack from "./components/Stack.svelte";
   import Status from "./components/Status.svelte";
   import Strip from "./components/Strip.svelte";
   import Tabs from "./components/Tabs.svelte";
   import Tiles from "./components/Tiles.svelte";
+  import Uses from "./components/Uses.svelte";
   import Variables from "./components/Variables.svelte";
   import type { Machine } from "./lib/machine.svelte";
   import type { Page } from "./lib/page.svelte";
@@ -43,6 +46,11 @@
   /** Whether there is room for panes side by side. Otherwise everything stacks. */
   const roomy = new MediaQuery("(min-width: 64rem)");
   const wide = $derived(roomy.current && view.isWindow);
+  /** Whether the code and its source fit beside each other. */
+  const roomForSource = new MediaQuery("(min-width: 80rem)");
+  $effect.pre(() => {
+    page.isWide = roomForSource.current;
+  });
   /** Whether everything at the top of the window fits in one row. */
   const oneRow = new MediaQuery("(min-width: 92rem)");
   /** Whether the controls fit above the screen, with the screen still in view. */
@@ -134,8 +142,11 @@
   {:else if name === "ribbon"}<MemoryRibbon {machine} />
   {:else if name === "controls"}<Controls {machine} routines={view.isWindow} inBar={wide} onkeys={() => keys.open()} />
   {:else if name === "code"}<Code {machine} {page} />
+  {:else if name === "source"}<Source {machine} {page} />
+  {:else if name === "here"}<Here {machine} {page} />
+  {:else if name === "uses"}<Uses {machine} {page} />
   {:else if name === "breakpoints"}<Breakpoints {machine} {page} />
-  {:else if name === "routines"}<Routines {machine} />
+  {:else if name === "routines"}<Routines {machine} {page} />
   {:else if name === "map"}<MemoryMap {machine} {page} />
   {:else if name === "bytes"}<Bytes {machine} {page} />
   {:else if name === "bus"}<Bus {machine} />

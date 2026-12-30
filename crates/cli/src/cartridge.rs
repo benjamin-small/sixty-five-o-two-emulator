@@ -16,11 +16,27 @@ pub trait Banks {
     fn banks(&self) -> Option<String> {
         None
     }
+
+    /// Where a program's file has the byte that it put at an address, going by what is
+    /// showing now. A `.prg` starts with the address of its first byte.
+    fn offset_in(&self, file: &[u8], address: u16) -> Option<usize> {
+        let start = u16::from_le_bytes([*file.first()?, *file.get(1)?]);
+        let offset = usize::from(address.checked_sub(start)?) + 2;
+        (offset < file.len()).then_some(offset)
+    }
 }
 
 impl Banks for FlatMachine {}
 impl Banks for C64 {}
 impl Banks for Nes {
+    /// A `.nes` has 16 bytes that describe it, then its banks.
+    fn offset_in(&self, _file: &[u8], address: u16) -> Option<usize> {
+        let windows = self.cartridge.program_windows();
+        let mut windows = windows.iter().filter(|it| it.chip == Chip::ProgramRom);
+        let window = windows.find(|it| it.contains(address))?;
+        Some(16 + window.offset + usize::from(address - window.start))
+    }
+
     fn banks(&self) -> Option<String> {
         let mut lines = windows(&self.cartridge);
         let recent = self.cartridge.switches.iter().rev().take(8).rev();

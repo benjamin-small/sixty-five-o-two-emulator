@@ -251,6 +251,20 @@ macro_rules! shared_methods {
                 self.debugger.code.bytes.iter().map(number).collect()
             }
 
+            /// The instructions that name an address, or any from `first` to `last`,
+            /// lowest first. Leave both out for every one that names any address. This
+            /// goes by what `findCode` found last.
+            ///
+            /// If an instruction adds X or Y, it is the address before adding that
+            /// counts. This can't know what is used through a pointer. A breakpoint for
+            /// when the byte is read or written catches that.
+            #[wasm_bindgen(unchecked_return_type = "Use[]")]
+            pub fn uses(&self, first: Option<u16>, last: Option<u16>) -> JsValue {
+                let last = last.or(first).unwrap_or(0xFFFF);
+                let first = first.unwrap_or(0);
+                debug::uses_to_js(&self.debugger.code.uses(&self.it, first..=last))
+            }
+
             /// Addresses you know to be code, such as a program's routines. Loading a
             /// program sets this to where it starts.
             #[wasm_bindgen(getter, js_name = knownCode)]

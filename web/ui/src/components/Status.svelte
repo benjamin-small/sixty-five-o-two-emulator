@@ -28,7 +28,10 @@
 
   /** The keys worth knowing first. The Keys button lists them all. */
   const HINTS: [Command, string][] = [["run", "pause or resume"], ["instruction", "step"], ["over", "over"], ["back", "back"]];
-  const hints = HINTS.map(([command, does]) => ({ does, key: SHORTCUTS.find((it) => it.command === command)!.anywhere! }));
+  const hints = [
+    ...HINTS.map(([command, does]) => ({ does, key: SHORTCUTS.find((it) => it.command === command)!.anywhere! })),
+    { key: "X", does: "what uses it" },
+  ];
 </script>
 
 <section aria-label="Status">

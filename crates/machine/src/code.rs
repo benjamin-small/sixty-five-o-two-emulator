@@ -2,8 +2,9 @@
 
 use alloc::vec;
 use alloc::vec::Vec;
+use core::ops::RangeInclusive;
 
-use emu6502_cpu::{Instruction, Mnemonic, Mode};
+use emu6502_cpu::{Instruction, MemoryUse, Mnemonic, Mode};
 
 use crate::Machine;
 
@@ -18,6 +19,74 @@ pub enum ByteKind {
     Start,
     /// A later byte of one.
     Rest,
+}
+
+/// What an instruction does with the address it names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UseKind {
+    /// Calls the routine there: `JSR`.
+    Call,
+    /// Goes on from there: `JMP`.
+    Jump,
+    /// Goes on from there if a flag says so, as `BNE` does.
+    Branch,
+    /// Reads the byte there.
+    Read,
+    /// Writes to it.
+    Write,
+    /// Reads it and writes a new value, as `INC` does.
+    Change,
+}
+
+impl UseKind {
+    /// Whether it reads the byte there.
+    pub fn reads(self) -> bool {
+        matches!(self, Self::Read | Self::Change)
+    }
+
+    /// Whether it writes to the byte there.
+    pub fn writes(self) -> bool {
+        matches!(self, Self::Write | Self::Change)
+    }
+}
+
+/// An instruction that names an address. Get these with [`CodeMap::uses`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Use {
+    /// Where the instruction is.
+    pub by: u16,
+    /// The address it names. If it adds X or Y, this is before adding.
+    pub address: u16,
+    /// What it does there.
+    pub kind: UseKind,
+}
+
+impl Use {
+    /// What an instruction does with the address it names, if it names one.
+    ///
+    /// `STA ($FB),Y` names `$FB`, and only reads what is there. Where it writes to
+    /// depends on that.
+    pub fn of(instruction: &Instruction) -> Option<Self> {
+        let Instruction {
+            address: by,
+            opcode,
+            operand,
+        } = *instruction;
+        let (address, kind) = match (opcode.mode, opcode.mnemonic) {
+            (Mode::Implied | Mode::Accumulator | Mode::Immediate, _) => return None,
+            (Mode::Relative, _) => (instruction.branch_target()?, UseKind::Branch),
+            (Mode::Indirect | Mode::IndirectX | Mode::IndirectY, _) => (operand, UseKind::Read),
+            (_, Mnemonic::JSR) => (operand, UseKind::Call),
+            (_, Mnemonic::JMP) => (operand, UseKind::Jump),
+            (_, mnemonic) => match mnemonic.memory_use() {
+                MemoryUse::Read => (operand, UseKind::Read),
+                MemoryUse::Write => (operand, UseKind::Write),
+                MemoryUse::Modify => (operand, UseKind::Change),
+                MemoryUse::Special => return None,
+            },
+        };
+        Some(Self { by, address, kind })
+    }
 }
 
 /// Which bytes of memory are instructions.
@@ -109,6 +178,39 @@ impl CodeMap {
                 places.extend(ways_on(&instruction).into_iter().flatten());
             }
         }
+    }
+
+    /// The instructions that name any of some addresses, lowest first, going by what
+    /// [`find`](Self::find) found last. Ask for all of a variable's bytes at once:
+    ///
+    /// ```
+    /// # use emu6502_machine::{CodeMap, FlatMachine};
+    /// use emu6502_machine::{Use, UseKind};
+    ///
+    /// // LDA $10, then STA $11, then RTS
+    /// let machine = FlatMachine::with_program(0x0600, &[0xA5, 0x10, 0x85, 0x11, 0x60])?;
+    /// let mut code = CodeMap::default();
+    /// code.find(&machine);
+    /// let writes = Use { by: 0x0602, address: 0x11, kind: UseKind::Write };
+    /// assert_eq!(code.uses(&machine, 0x11..=0x11), [writes]);
+    /// assert_eq!(code.uses(&machine, 0x10..=0x11).len(), 2);
+    /// # Ok::<(), emu6502_machine::LoadError>(())
+    /// ```
+    ///
+    /// This can't know about instructions that get to an address some other way: with
+    /// an index that starts elsewhere, or through a pointer. A
+    /// [`Breakpoint`](crate::Breakpoint) catches those as they happen. With a
+    /// cartridge, only the banks that are showing are looked through.
+    pub fn uses<M: Machine + ?Sized>(
+        &self,
+        machine: &M,
+        addresses: RangeInclusive<u16>,
+    ) -> Vec<Use> {
+        (0..=0xFFFF)
+            .filter(|&at| self.bytes[at as usize] == ByteKind::Start)
+            .filter_map(|at| Use::of(&machine.disassemble(at)))
+            .filter(|it| addresses.contains(&it.address))
+            .collect()
     }
 
     /// Whether there could be an instruction here that isn't marked yet.

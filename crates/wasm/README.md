@@ -162,6 +162,14 @@ c64.knownCode = game.labels.filter((label) => label.code).map((label) => label.a
 c64.findCode()[0x0810];   // 1: an instruction starts here. 2: the rest of one. 0: data.
 ```
 
+After that, `uses(address)` lists the instructions that call it, jump there, or read or
+write it, and `uses(first, last)` does for several addresses. An instruction that gets
+there through a pointer isn't among them. A breakpoint catches those.
+
+```js
+c64.uses(0xd020);   // [{ by: 0x14f6, address: 0xd020, kind: "write" }, …]
+```
+
 ## The NES
 
 An `Nes` has the same methods, and is made from a cartridge's file:

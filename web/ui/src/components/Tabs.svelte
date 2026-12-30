@@ -98,6 +98,13 @@
     min-height: 1.5rem;
   }
 
+  /* Seven of them fit on one line even in a small window. */
+  @media (max-width: 75rem) {
+    :global(.window) button {
+      padding: 0 0.3125rem;
+    }
+  }
+
   .open {
     display: flex;
     flex: 1;

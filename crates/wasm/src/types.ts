@@ -196,6 +196,19 @@ export interface OtherAccess {
   is_write: boolean;
 }
 
+/** An instruction that names an address. */
+export interface Use {
+  /** Where the instruction is. */
+  by: number;
+  /** The address it names. If it adds X or Y, this is before adding. */
+  address: number;
+  /**
+   * What it does there: calls it, jumps to it, always or if a flag says so, reads the
+   * byte, writes to it, or does both, as `INC` does.
+   */
+  kind: "call" | "jump" | "branch" | "read" | "write" | "change";
+}
+
 /** What the next instruction will do. */
 export interface Ahead {
   /** The instruction, or null if an interrupt comes first. */

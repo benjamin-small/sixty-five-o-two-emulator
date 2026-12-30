@@ -1,5 +1,7 @@
 //! The bundled programs, and the names their authors gave things.
 
+use crate::source::{self, Source};
+
 /// What a program runs on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Computer {
@@ -97,6 +99,20 @@ impl Program {
         self.labels()
             .find(|&(at, _)| at == address)
             .map(|(_, name)| name)
+    }
+
+    /// What it was made from. This brings along the source of every program. To have
+    /// only one, use its constant in [`source`](crate::source).
+    pub fn source(&self) -> Source {
+        match self.id {
+            "turnip-patrol" => source::TURNIP_PATROL,
+            "pellet-eater" => source::PELLET_EATER,
+            "koi-pond" => source::KOI_POND,
+            "basic" => source::MICROSOFT_BASIC,
+            "deep-roots" => source::DEEP_ROOTS,
+            "night-train" => source::NIGHT_TRAIN,
+            other => panic!("{other} isn't one of the bundled programs"),
+        }
     }
 
     /// The address of a routine or variable. For one bank's, write its number

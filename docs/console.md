@@ -57,6 +57,19 @@ Paused: 000F (cheeks) changed from 02 to 03 by INC cheeks, at 0FE6 (in arrive).
 So it is a routine called `arrive`. You can read it in
 [the game's source](../roms/pellet-eater).
 
+**Or ask first.** `uses` lists every instruction that names something, without running
+any of them:
+
+```
+uses cheeks
+```
+
+And `source` shows what the programmer wrote there, comments and all:
+
+```
+source arrive
+```
+
 **See where the time goes.**
 
 ```
@@ -196,6 +209,8 @@ Several have a one-letter short form, shown in brackets.
 | `next` (`n`) | What the next instruction will read, write and change, before it does |
 | `mem <address> [count]` (`m`) | Memory, 64 bytes unless you say |
 | `dis [address] [count]` (`d`) | Assembly, 10 instructions unless you say |
+| `source [address] [count]` | Lines of source around the one that made an instruction, for the page's own programs |
+| `uses <address>` | What calls, jumps to, reads or writes something |
 | `stack` | What is on the stack, last thing pushed first |
 | `calls` | The calls that led here, latest first |
 | `hot` | Routines by their share of the time |

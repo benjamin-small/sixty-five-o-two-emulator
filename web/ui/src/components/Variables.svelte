@@ -124,7 +124,16 @@
   <ul class="scrolls" bind:this={list}>
     {#each rows as { id, address, name, size, own, bytes, stop } (id)}
       <li>
-        <button class="name" title="{name}, at {hex4(address)}. Show it in memory" onclick={() => page.showByte(address)}>{name}</button>
+        <button
+          class={["name", { marked: page.isMarked(address) }]}
+          title="{name}, at {hex4(address)}. Show it in memory"
+          onclick={() => {
+            page.about = address;
+            page.showByte(address);
+          }}
+          onkeydown={(event) => event.key.toLowerCase() === "x" && page.askUses(address)}
+          onpointerenter={() => (page.pointed = address)}
+          onpointerleave={() => (page.pointed = null)}>{name}</button>
         <span class="address">{hex4(address)}</span>
         <span class="values">
           {#each bytes as { id, address, value, written } (id)}
@@ -221,6 +230,8 @@
 
   .name {
     display: block;
+    justify-self: start;
+    max-width: 100%;
     overflow: hidden;
     text-align: left;
     text-overflow: ellipsis;

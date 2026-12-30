@@ -11,6 +11,7 @@ const running = (page: Page) => expect(page.getByRole("button", { name: "Pause",
 /** Pause at the start of a routine, by name. */
 async function pauseIn(page: Page, routine: string) {
   const breakpoints = page.getByRole("region", { name: "Breakpoints", exact: true });
+  await page.getByRole("tab", { name: "Breakpoints" }).click();
   await breakpoints.getByLabel("Name or address").fill(routine);
   await breakpoints.getByRole("button", { name: "Add" }).click();
   await paused(page);

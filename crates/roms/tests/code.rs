@@ -2,13 +2,14 @@
 //!
 //! The `.code` files beside this one come from `scripts/build-games.sh`.
 
+use emu6502_c64::machine::cpu::Mode;
 use emu6502_c64::machine::{ByteKind, Debugger};
-use emu6502_c64::{Machine, C64};
+use emu6502_c64::{Key, Machine, C64};
 use emu6502_nes::cartridge::Cartridge;
 use emu6502_nes::Nes;
 use emu6502_roms::{
-    open_roms, Program, DEEP_ROOTS, KOI_POND, MICROSOFT_BASIC, NIGHT_TRAIN, PELLET_EATER,
-    TURNIP_PATROL,
+    open_roms, Computer, Program, DEEP_ROOTS, KOI_POND, MICROSOFT_BASIC, NIGHT_TRAIN, PELLET_EATER,
+    PROGRAMS, TURNIP_PATROL,
 };
 
 /// The program's bytes that are code, and those that are data.
@@ -120,4 +121,91 @@ fn the_systems_own_code_is_found() {
     let kernal = &debugger.code.bytes[0xE000..];
     let found = kernal.iter().filter(|&&it| it != ByteKind::Data).count();
     println!("{found} of {} KERNAL bytes", kernal.len());
+}
+
+/// Whoever asks what writes to a variable gets every instruction that does, other than those
+/// that go through a pointer.
+#[test]
+fn everything_that_writes_to_a_variable_is_among_its_uses() {
+    for program in PROGRAMS {
+        // Only what is always in view, so that names and code stay the same.
+        let names: Vec<_> = program.names().filter(|it| it.bank.is_none()).collect();
+        let variables = names.iter().filter(|it| it.size.is_some());
+        let ranges = variables.map(|it| (it.address, it.address + it.size.unwrap() - 1));
+        let ranges: Vec<_> = ranges.collect();
+        let known = names.iter().filter(|it| it.size.is_none());
+        let known = known.map(|it| it.address).collect();
+        let seen = match program.computer {
+            Computer::C64 => {
+                let mut c64 = C64::new(open_roms());
+                c64.load_program(program.file).unwrap();
+                c64.run_cycles(4_000_000);
+                // BASIC waits for someone to start its program.
+                for key in [Key::R, Key::U, Key::N, Key::Return] {
+                    c64.keyboard.press(key);
+                    c64.run_cycles(60_000);
+                    c64.keyboard.release(key);
+                    c64.run_cycles(60_000);
+                }
+                all_writes_are_listed(c64, known, &ranges, program.id == MICROSOFT_BASIC.id)
+            }
+            Computer::Nes => {
+                let mut nes = Nes::new(Cartridge::from_file(program.file).unwrap());
+                nes.run_cycles(4_000_000);
+                all_writes_are_listed(nes, known, &ranges, false)
+            }
+        };
+        println!("{}: {seen} writes", program.name);
+        assert!(seen > 400, "{}: only {seen} writes", program.name);
+    }
+}
+
+/// Run a program, and look up every write to a variable. Returns how many there were.
+fn all_writes_are_listed<M: Machine>(
+    mut machine: M,
+    known: Vec<u16>,
+    variables: &[(u16, u16)],
+    in_basic: bool,
+) -> usize {
+    let mut debugger = Debugger::default();
+    debugger.code.known = known;
+    let mut seen = 0;
+    let mut checked = std::collections::BTreeSet::new();
+    for _ in 0..400_000 {
+        let by = machine.current_instruction();
+        debugger.run(&mut machine, 1);
+        let cycle = *machine.activity().recent.back().unwrap();
+        // Calls and interrupts write to the stack without naming it.
+        if !cycle.is_write || (0x0100..0x0200).contains(&cycle.address) {
+            continue;
+        }
+        let instruction = machine.disassemble(by);
+        if matches!(instruction.opcode.mode, Mode::IndirectY | Mode::IndirectX) {
+            continue;
+        }
+        let mut around = variables.iter();
+        let Some(&(first, last)) = around.find(|it| (it.0..=it.1).contains(&cycle.address)) else {
+            continue;
+        };
+        seen += 1;
+        if !checked.insert((by, first)) {
+            continue;
+        }
+        debugger.code.find(&machine);
+        // Counting from 1, a program names the byte before its list.
+        let near = first.saturating_sub(1)..=last;
+        // BASIC works on its stack with an index that starts far away. Our games never do.
+        let is_indexed = matches!(instruction.opcode.mode, Mode::ZeroPageX | Mode::ZeroPageY);
+        if in_basic && is_indexed && !near.contains(&instruction.operand) {
+            continue;
+        }
+        let uses = debugger.code.uses(&machine, near);
+        let found = uses.iter().any(|it| it.by == by && it.kind.writes());
+        assert!(
+            found,
+            "{instruction} at {by:04X} wrote to {:04X}",
+            cycle.address
+        );
+    }
+    seen
 }

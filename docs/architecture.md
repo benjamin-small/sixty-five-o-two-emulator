@@ -112,6 +112,15 @@ follows every jump, call and branch from there. The rest is data. For our own
 programs, the assembler says which names are code and which are data, and tests
 compare the map with the assembler's own answers.
 
+The same map says what uses an address: `CodeMap::uses` lists the instructions that name
+it, and whether each calls, jumps, reads or writes. It goes by what an instruction says, so
+one that adds X counts for the address before that, and one that goes through a pointer
+isn't there. A breakpoint finds those.
+
+`crates/roms` also has the source of our programs, and which line made which bytes. The build
+script gets that from the assembler, and tests check that every instruction has a line. The
+page fetches the same files by itself when someone looks, so they aren't in the WebAssembly.
+
 To say what the next instruction will do, `look_ahead` copies the machine and runs the
 copy to the end of that instruction. So what it says can't differ from what then happens,
 even when a chip interrupts or holds the processor up. Apps put it in words themselves.

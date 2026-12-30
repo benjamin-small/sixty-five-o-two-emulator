@@ -4,7 +4,8 @@ use std::io::{self, BufRead, Write};
 
 use emu6502_machine::cpu::{disassemble, BusCycle, Instruction, Stage};
 use emu6502_machine::{
-    Breakpoint, CallKind, Cause, Condition, Goal, History, Pause, Touch, When, LONGEST_STEP,
+    Breakpoint, CallKind, Cause, Condition, Goal, History, Pause, Touch, UseKind, When,
+    LONGEST_STEP,
 };
 
 use crate::cartridge::Banks;
@@ -30,6 +31,9 @@ Looking:
   next                  what the next instruction will do (n)
   mem <address> [count] memory                            (m)
   dis [address] [count] assembly                          (d)
+  source [address] [count]
+                        the source, for programs that come with this project
+  uses <address>        the instructions that name an address
   stack                 what is on the stack
   calls                 the calls that led here, latest first
   banks                 what a cartridge shows, and its latest switches
@@ -74,9 +78,19 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
     pub fn new(target: Target<M>, copies: usize) -> Self {
         let mut history = History::default();
         history.limit = copies;
+        let mut debugger = emu6502_machine::Debugger::default();
+        debugger.code.known.push(target.machine.cpu().pc);
+        if let Some(program) = target.ours {
+            for name in program.names().filter(|it| it.bank.is_none()) {
+                match name.size {
+                    None => debugger.code.known.push(name.address),
+                    Some(_) => debugger.code.known_data.push(name.address),
+                }
+            }
+        }
         Self {
             target,
-            debugger: emu6502_machine::Debugger::default(),
+            debugger,
             history,
         }
     }
@@ -197,6 +211,23 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
                         .collect();
                 Ok(lines.join("\n"))
             }
+            ("source", _) => {
+                let address = match arguments.first() {
+                    Some(address) => parse_address(address)?,
+                    None => self.target.machine.cpu().pc,
+                };
+                self.source(address, count(arguments.get(1), 10)?)
+            }
+            ("uses", [address]) => {
+                let place = Place::parse(address)?;
+                if place
+                    .bank
+                    .is_some_and(|bank| self.target.machine.bank_at(place.first) != Some(bank))
+                {
+                    return Err(format!("{place} isn't in view. banks shows what is."));
+                }
+                Ok(self.uses(place))
+            }
             ("stack", _) => {
                 let used = 0xFF - self.target.machine.cpu().sp as usize;
                 if used == 0 {
@@ -302,8 +333,8 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
             }
 
             (
-                "until" | "u" | "jump" | "j" | "mem" | "m" | "set" | "poke" | "watch" | "on"
-                | "off" | "delete",
+                "until" | "u" | "jump" | "j" | "mem" | "m" | "uses" | "set" | "poke" | "watch"
+                | "on" | "off" | "delete",
                 _,
             ) => Err(format!(
                 "That is not how {command} works. Type help to see."
@@ -405,6 +436,77 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
             }
         };
         format!("{why}\n{}", self.position())
+    }
+
+    /// The instructions that name an address, or any of several.
+    fn uses(&mut self, place: Place) -> String {
+        let machine = self.target.machine.as_ref();
+        self.debugger.code.find(machine);
+        let uses = self.debugger.code.uses(machine, place.first..=place.last);
+        if uses.is_empty() {
+            let address = place.to_string().replace('$', "").to_lowercase();
+            return format!(
+                "Nothing found names {place}. To catch a use through a pointer: break {address} read"
+            );
+        }
+        let lines = uses.iter().map(|it| {
+            let does = match it.kind {
+                UseKind::Call => "calls",
+                UseKind::Jump => "jumps",
+                UseKind::Branch => "branches",
+                UseKind::Read => "reads",
+                UseKind::Write => "writes",
+                UseKind::Change => "changes",
+            };
+            format!("{does:<8}  {}", self.instruction(it.by))
+        });
+        lines.collect::<Vec<_>>().join("\n")
+    }
+
+    /// Lines of source around the one that made what is at an address.
+    fn source(&self, address: u16, count: usize) -> Reply {
+        let Some(program) = self.target.ours else {
+            return Err(
+                "There is only source for the programs that come with this project.".into(),
+            );
+        };
+        let machine = &self.target.machine;
+        let source = program.source();
+        let offset = machine.offset_in(program.file, address);
+        let line = offset.and_then(|offset| source.line_at(offset).map(|line| (offset, line)));
+        let Some((offset, line)) = line else {
+            return Err(format!("None of its source is at ${address:04X}."));
+        };
+        let first = line.number.saturating_sub(count / 3).max(1);
+        let around = line
+            .file
+            .text
+            .lines()
+            .enumerate()
+            .skip(first - 1)
+            .take(count);
+        let around = around.map(|(index, text)| {
+            let mark = if index + 1 == line.number { '>' } else { ' ' };
+            format!("{mark}{:>5}  {text}", index + 1)
+                .trim_end()
+                .to_string()
+        });
+        let mut lines = vec![line.file.path.to_string()];
+        lines.extend(around);
+        let len = usize::from(machine.disassemble(address).opcode.len());
+        let end = (offset + len).min(line.first + line.len);
+        let made = &program.file[offset..end];
+        let now: Vec<u8> = (0..made.len())
+            .map(|index| machine.peek(address.wrapping_add(index as u16)))
+            .collect();
+        if now != made {
+            lines.push(format!(
+                "Memory has changed since. This line made {} at ${address:04X}, and now it is {}.",
+                format::hex(made),
+                format::hex(&now)
+            ));
+        }
+        Ok(lines.join("\n"))
     }
 
     fn instruction(&self, address: u16) -> String {

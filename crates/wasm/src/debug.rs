@@ -1,7 +1,8 @@
 //! The debugger's parts as plain JavaScript objects, in both directions.
 
 use emu6502_c64::machine::{
-    Breakpoint, Call, CallKind, Cause, Comparison, Condition, Goal, Pause, Subject, Touch, When,
+    Breakpoint, Call, CallKind, Cause, Comparison, Condition, Goal, Pause, Subject, Touch, Use,
+    UseKind, When,
 };
 use js_sys::Array;
 use serde::{Deserialize, Serialize};
@@ -27,6 +28,32 @@ enum CallKindName {
     Brk,
     Irq,
     Nmi,
+}
+
+#[derive(Serialize)]
+#[serde(remote = "UseKind", rename_all = "lowercase")]
+enum UseKindName {
+    Call,
+    Jump,
+    Branch,
+    Read,
+    Write,
+    Change,
+}
+
+#[derive(Serialize)]
+struct UseState {
+    by: u16,
+    address: u16,
+    #[serde(with = "UseKindName")]
+    kind: UseKind,
+}
+
+pub fn uses_to_js(uses: &[Use]) -> JsValue {
+    let uses = uses
+        .iter()
+        .map(|&Use { by, address, kind }| UseState { by, address, kind });
+    to_js(&uses.collect::<Vec<_>>())
 }
 
 #[derive(Serialize, Deserialize)]

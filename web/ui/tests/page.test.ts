@@ -3,6 +3,9 @@ import { beforeEach, expect, test } from "vitest";
 import { Machine } from "../src/lib/machine.svelte";
 import { Page } from "../src/lib/page.svelte";
 import { cardsOf, VIEWS } from "../src/lib/views";
+import { pressInCode } from "../src/lib/code-keys";
+import { usedHere, whereIn } from "../src/lib/uses";
+import { bundled } from "./bundled";
 
 let machine: Machine;
 let page: Page;
@@ -108,4 +111,126 @@ test("the chosen sprite is forgotten with its program", () => {
   machine.start(programs().find(({ id }) => id === "pellet-eater")!);
   page.keepUp();
   expect(page.sprite).toBe(null);
+});
+
+const press = (key: string, held: Partial<KeyboardEvent> = {}) =>
+  pressInCode(machine, page, { key, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, repeat: false, ...held } as KeyboardEvent);
+const at = (name: string) => machine.names.find(name)!;
+/** The first instruction that uses something, by its name. */
+const userOf = (name: string) => page.usesOf(at(name))[0].by;
+
+test("Escape goes back to the jump, and then to the processor", () => {
+  machine.pause();
+  page.keepUp();
+  const jump = userOf("take_turnip");
+  page.goToCode(jump);
+  // That was a jump too. Start from here.
+  page.goBack();
+  page.choose(jump);
+  press("Enter");
+  expect(page.code.line).toBe(at("take_turnip"));
+  press("Escape");
+  expect(page.code.line).toBe(jump);
+  press("Escape");
+  expect([page.code.line, page.code.following, page.about]).toEqual([null, true, null]);
+});
+
+test("choosing a line marks what it names, and pointing at something else marks that instead", () => {
+  machine.pause();
+  page.choose(userOf("raider_spot"));
+  const spot = at("raider_spot");
+  expect(page.about).toBe(spot);
+  // All of its bytes.
+  expect(page.marked).toEqual({ first: spot, last: spot + machine.names.extent(spot) - 1 });
+  expect([page.isMarked(spot + 1), page.isMarked(spot - 1), page.isMarked(null)]).toEqual([true, false, false]);
+  page.pointed = at("take_turnip");
+  expect(page.isMarked(spot)).toBe(false);
+  page.pointed = null;
+  expect(page.isMarked(spot)).toBe(true);
+});
+
+test("X asks what uses the thing a line names, and with Shift, the line itself", () => {
+  machine.pause();
+  page.view = "split";
+  const line = userOf("raider_spot");
+  page.choose(line);
+  press("x");
+  expect([page.about, page.wantsFocus]).toEqual([at("raider_spot"), "uses"]);
+  const card = cardsOf(page.layout.body).find(({ panels }) => panels.includes("uses"))!;
+  expect(page.tab(card)).toBe("uses");
+  press("X", { shiftKey: true });
+  expect(page.about).toBe(machine.names.routineStart(line));
+});
+
+test("every way that something is used is listed, for all of its bytes", async () => {
+  machine.start(bundled("pellet-eater"));
+  machine.pause();
+  const uses = page.usesOf(at("lives"));
+  expect(uses.map(({ kind }) => kind)).toContain("change");
+  expect(uses.every(({ address }) => address === at("lives"))).toBe(true);
+  for (const { by } of uses) expect(whereIn(machine, by)).toMatch(/^[a-z_0-9]+(\+[0-9A-F]+)?$/);
+  machine.start(bundled("turnip-patrol"));
+  machine.pause();
+  expect(page.usesOf(at("take_turnip")).map(({ by, kind }) => [whereIn(machine, by), kind])).toEqual([["pull+8", "call"]]);
+});
+
+test("Used here lists what a routine names, and which byte X would get to", () => {
+  machine.pause();
+  const pull = at("pull");
+  const names = () => usedHere(machine, page, pull)!.map(({ name }) => name);
+  expect(names()).toEqual(["raider_time", "raider_spot", "raider_state"]);
+  expect(usedHere(machine, page, pull)!.every(({ pointedAt }) => pointedAt.length === 0)).toBe(true);
+  machine.changeRegister("pc", pull);
+  machine.changeRegister("x", 1);
+  expect(usedHere(machine, page, pull)!.map(({ pointedAt }) => pointedAt)).toEqual([[1], [1], [1]]);
+  // The KERNAL isn't in any routine we know.
+  expect(usedHere(machine, page, 0xe544)).toBeNull();
+});
+
+test("the source is in step with the code, both ways", async () => {
+  machine.pause();
+  page.keepUp();
+  await page.fetchSource();
+  const { files } = page.source!;
+  const text = () => {
+    const { file, line } = page.sourceLine!;
+    return files[file].lines[line - 1].trim();
+  };
+  page.choose(userOf("take_turnip"));
+  expect(text()).toBe("jsr take_turnip");
+
+  const file = files.findIndex(({ name }) => name === "patch.s");
+  const line = files[file].lines.indexOf("take_turnip:") + 1;
+  page.chooseSource({ file, line });
+  expect([text(), page.code.line, page.wanted]).toEqual(["take_turnip:", at("take_turnip"), at("take_turnip")]);
+  // Then on in the code.
+  page.choose(at("take_turnip") + 2);
+  expect(text()).toMatch(/^beq set_spot/);
+});
+
+test("a line of source in another bank shows that bank", async () => {
+  machine.start(bundled("deep-roots"));
+  page.keepUp();
+  await page.fetchSource();
+  const other = machine.names.everything.find(({ bank, code }) => code && bank !== undefined && bank !== machine.nes!.bankAt(0x8000) && bank !== 7)!;
+  const place = page.lineOf(other.address, other.bank)!;
+  page.chooseSource(place);
+  expect([machine.lookingAt, page.code.line]).toEqual([other.bank, other.address]);
+  expect(page.sourceLine).toMatchObject(place);
+});
+
+test("another program has other source, and someone's own has none", async () => {
+  await page.fetchSource();
+  expect(page.source!.files[0].path).toBe("roms/turnip-patrol/main.s");
+  machine.start(bundled("koi-pond"));
+  page.keepUp();
+  expect(page.source).toBeNull();
+  const fetching = page.fetchSource();
+  // It came too late.
+  machine.startAtPrompt();
+  page.keepUp();
+  await fetching;
+  expect([page.source, page.sourceFailed]).toEqual([null, false]);
+  await page.fetchSource();
+  expect(page.source).toBeNull();
 });

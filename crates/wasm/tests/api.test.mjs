@@ -488,6 +488,24 @@ test("tells code from data, and learns from what runs", () => {
   assert.deepEqual([...c64.knownCode], [0xc00a]);
 });
 
+test("lists what uses an address", () => {
+  // C000: JSR C00C; STA D020; INC D020; JMP C000; C00C: BNE C00C; LDA (FB),Y; RTS.
+  const c64 = running(
+    0x20, 0x0c, 0xc0, 0x8d, 0x20, 0xd0, 0xee, 0x20, 0xd0, 0x4c, 0x00, 0xc0, 0xd0, 0xfe, 0xb1, 0xfb, 0x60,
+  );
+  c64.findCode();
+  assert.deepEqual(c64.uses(0xc00c), [
+    { by: 0xc000, address: 0xc00c, kind: "call" },
+    { by: 0xc00c, address: 0xc00c, kind: "branch" },
+  ]);
+  const mine = (uses) => uses.filter((it) => it.by >= 0xc000 && it.by < 0xc100);
+  assert.deepEqual(mine(c64.uses(0xd020)).map((it) => it.kind), ["write", "change"]);
+  assert.deepEqual(mine(c64.uses(0xc000)).map((it) => it.kind), ["jump"]);
+  assert.deepEqual(mine(c64.uses(0xfa, 0xfb)), [{ by: 0xc00e, address: 0xfb, kind: "read" }]);
+  // Without an address, all of them.
+  assert.equal(mine(c64.uses()).length, 6);
+});
+
 test("gives the C64's colors", () => {
   assert.equal(palette().length, 16);
   assert.deepEqual([...palette()[1]], [255, 255, 255]);
