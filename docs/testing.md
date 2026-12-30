@@ -248,13 +248,16 @@ That is the flat machine. The whole C64, which also runs its chips and draws, on
 
 | Build | Recording activity | Not recording |
 |---|---|---|
-| Native, at the BASIC prompt | 27 times a real C64 | 27 times |
-| WebAssembly, in Node.js, Pellet Eater | 16 times | 17 times |
-| The same, Koi Pond | 14 times | 14.5 times |
-| The same, with a bitmap and 3 sprites on almost every line | 11 times | 11 times |
-| The same with all 8, the most it can be asked to draw | 8 times | 8 times |
+| Native, at the BASIC prompt | 18 times a real C64 | 18 times |
+| WebAssembly, in Node.js, Pellet Eater | 12 times | 12.5 times |
+| The same with sound on | 11 times | not measured |
+| The same with three voices through the filter | 8.5 times | not measured |
+| Koi Pond, with sound off | 11 times | 11 times |
+| A bitmap and 8 sprites on almost every line, the most it can be asked to draw | 8 times | 8 times |
 
-The page's speed tests include that last one, on a processor slowed four times.
+The sound chip's voices run whether anyone listens or not, as programs can read one of them. That
+takes about a third of the time. The page's speed tests include the slowest two, on a processor
+slowed four times.
 
 A real NES runs about 1,790,000 cycles a second. Measured on 2026-12-29:
 

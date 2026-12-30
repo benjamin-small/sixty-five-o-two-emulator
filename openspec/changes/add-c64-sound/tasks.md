@@ -4,16 +4,16 @@ Each step starts with a failing test. Each part can land by itself, with its own
 
 ## 1. A chip that plays
 
-- [ ] 1.1 Download the test programs, with a list of them and a test that runs those for the older chip
-- [ ] 1.2 Voices: pitch, the four waves, sync and ring modulation, and what programs read back from voice 3
-- [ ] 1.3 How notes rise and fade, until the programs about that pass or are listed with a reason
-- [ ] 1.4 `Sound::hear_mixed` and the filter's memory. Muting, going back and copying still leave the machine alone
-- [ ] 1.5 Mixing, volume, speech through the volume, and the filter with its curve, whose source is named
-- [ ] 1.6 Two waves at once, measured against the recordings from real chips
-- [ ] 1.7 Our own notes against VICE, with a script that takes the measurements again
-- [ ] 1.8 `unsupported` goes. `emu6502 sound` and JavaScript work for the C64
-- [ ] 1.9 The button and the page's words. Ten seconds without gaps, slowed four times, in all three views
-- [ ] 1.10 Docs: architecture, testing, the command line, JavaScript, BASIC's example, README and roadmap
+- [x] 1.1 Download the test programs, with a list of them and a test that runs those for the older chip
+- [x] 1.2 Voices: pitch, the four waves, sync and ring modulation, and what programs read back from voice 3
+- [x] 1.3 How notes rise and fade, until the programs about that pass or are listed with a reason
+- [x] 1.4 `Sound::hear_mixed` and the filter's memory. Muting, going back and copying still leave the machine alone
+- [x] 1.5 Mixing, volume, speech through the volume, and the filter with its curve, whose source is named
+- [x] 1.6 Two waves at once, measured against the recordings from real chips
+- [x] 1.7 Our own notes against VICE, with a script that takes the measurements again
+- [x] 1.8 `unsupported` goes. `emu6502 sound` and JavaScript work for the C64
+- [x] 1.9 The button and the page's words. Ten seconds without gaps, slowed four times, in all three views
+- [x] 1.10 Docs: architecture, testing, the command line, JavaScript, BASIC's example, README and roadmap
 - [ ] 1.11 A person has heard C64 programs of their own
 
 **Try it:** open a C64 game of your own, and press **Sound off**.
