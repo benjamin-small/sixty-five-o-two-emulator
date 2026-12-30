@@ -54,14 +54,20 @@ test("the C64 sound guide plays a note as it says", async ({ page }) => {
 
 test("the C64 sound guide's slow note can be followed, forwards and back", async ({ page }) => {
   await start(page);
-  for (const line of ["POKE 54296,15", "POKE 54273,29", "POKE 54277,9", "POKE 54276,32", "POKE 54276,33"]) await type(page, line);
-  // Whoever follows this is quicker with Pause than a test, which waits for BASIC.
-  await type(page, "POKE 54276,32:POKE 54276,33");
+  for (const line of ["POKE 54296,15", "POKE 54273,29", "POKE 54277,9", "POKE 54276,32"]) await type(page, line);
+  await expect.poll(() => level(page)).toBe(0);
+  // Don't wait for BASIC here. The note is over in less than a second.
+  await page.keyboard.type("POKE 54276,33");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => window.c64.notes[0].level > 0);
   await press(page, "Pause");
   const paused = await level(page);
   expect(paused).toBeGreaterThan(0);
-  await press(page, "Frame");
-  await expect.poll(() => level(page)).toBeLessThan(paused);
+  // On a slow computer it is nearly over by now, and then a level lasts for a few frames.
+  await expect(async () => {
+    await press(page, "Frame");
+    expect(await level(page)).toBeLessThan(paused);
+  }).toPass();
   await press(page, "Back");
   await expect(first(page)).toBeVisible();
 });
