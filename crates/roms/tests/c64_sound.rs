@@ -272,6 +272,33 @@ fn every_effect_is_heard_at_once_plays_its_notes_and_ends() {
     }
 }
 
+/// A slide that goes below 0 comes out at the top, as a sudden high note.
+#[test]
+fn no_slide_goes_past_the_end_of_the_range() {
+    for (program, effects) in GAMES {
+        let quiet = Game::over(program);
+        for effect in 0..effects {
+            let mut game = quiet.clone();
+            let (voice, notes) = game.effect(effect);
+            game.play(effect);
+            game.quiet_turns(1);
+            let mut last = (game.started.len(), game.pitch(voice));
+            for turn in 0..notes.iter().map(|&(_, turns)| turns as u32).sum() {
+                game.quiet_turns(1);
+                let now = (game.started.len(), game.pitch(voice));
+                let what = format!("{}: effect {effect}, turn {turn}", program.id);
+                // No effect slides by more than 6 in the high byte.
+                let is_new = now.0 != last.0;
+                assert!(
+                    is_new || now.1.abs_diff(last.1) <= 6 << 8,
+                    "{what}: {last:?} {now:?}"
+                );
+                last = now;
+            }
+        }
+    }
+}
+
 #[test]
 fn the_more_important_of_two_effects_has_the_voice() {
     for (program, effects) in GAMES {

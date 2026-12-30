@@ -47,7 +47,9 @@ SHORTEST = 3
         .byte LIKE, what
 .endmacro
 ; Add this to the high byte of the pitch in every turn after the first: 15 waves a second
-; for each 1. Only effects can do it, and only a tune can use KEEP and REST.
+; for each 1. A slide down has to start high enough, as below 0 it comes out at the top.
+; There is no time to check that here, so a test does. Only effects can slide, and only a
+; tune can use KEEP and REST.
 .macro slide by
         .byte SLIDE, by
 .endmacro

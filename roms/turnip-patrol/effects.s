@@ -101,7 +101,7 @@ stolen_sound:                   ; And away it goes
 squashed_sound:
         like BURST
         slide <-1
-        note A2, 12
+        note A3, 12             ; High enough to fall for that long
         stop
 
 dizzy_sound:

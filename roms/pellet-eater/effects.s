@@ -75,8 +75,7 @@ hoot_sound:                     ; Whoo, whoo-hoo
         like OWL
         note G3, 22
         note A3, 10
-        slide <-1
-        note G3, 24
+        note F3, 24
         stop
 
 clear_sound:

@@ -93,7 +93,7 @@ cargo llvm-cov --workspace --summary-only
   bank. The routine they share may take 1,500 cycles of a picture's 29,780, with every
   voice and effect starting at once. It takes up to 1,422. Whether it sounds good needs a person.
 - **What our C64 programs play**, the same way. Every effect must be heard at once wherever the
-  chip's timers are, play its notes and leave its voice silent. The more important of two must get the voice.
+  chip's timers are, play its notes, never slide past the end of the range, and leave its voice silent. The more important of two must get the voice.
   Turnip Patrol's beat must quicken as aliens go. Koi Pond's three voices must stay together, drips
   or not, and its filter must move too little at a time to hear steps. The routine they share may take 400
   cycles of a turn's 19,656, and takes up to 397. Sound may change nothing else: the demos end on the
