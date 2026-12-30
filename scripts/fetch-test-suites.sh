@@ -117,9 +117,9 @@ if [ "$(boards)" != 29 ]; then
 fi
 
 count="$(find "$dir/singlestep-6502" -name '*.json' | wc -l | tr -d ' ')"
-[ "$count" = 256 ] || { echo "expected 296 opcode files, found $count" >&2; exit 1; }
+[ "$count" = 256 ] || { echo "expected 256 opcode files, found $count" >&2; exit 1; }
 count="$(find "$dir/singlestep-nes" -name '*.json' | wc -l | tr -d ' ')"
-[ "$count" = 256 ] || { echo "expected 296 NES opcode files, found $count" >&2; exit 1; }
+[ "$count" = 256 ] || { echo "expected 256 NES opcode files, found $count" >&2; exit 1; }
 count="$(boards)"
 [ "$count" = 29 ] || { echo "expected 29 cartridge boards, found $count" >&2; exit 1; }
 count="$(find "$dir/vice" -name '*.prg' | wc -l | tr -d ' ')"
