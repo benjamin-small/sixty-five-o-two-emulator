@@ -1003,6 +1003,26 @@ fn saving_never_replaces_the_program_itself() {
     assert!(problem.contains("is the program itself"), "{problem}");
 }
 
+#[test]
+fn saving_never_replaces_a_rom_it_was_given() {
+    let tune = c64_tune();
+    for (option, size) in [
+        ("--kernal", 0x2000),
+        ("--basic", 0x2000),
+        ("--characters", 0x1000),
+    ] {
+        let rom = program(&format!("my{option}.rom"), &vec![0xEA; size]);
+        for save in [["sound", "--wav"], ["screen", "--png"]] {
+            let problem = failure(&[save[0], &tune, option, &rom, save[1], &rom]);
+            assert!(problem.contains("is a ROM that it reads"), "{problem}");
+            assert!(
+                std::fs::read(&rom).unwrap() == vec![0xEA; size],
+                "{save:?} {option}"
+            );
+        }
+    }
+}
+
 /// A C64 program that plays 440 waves a second on its first voice and 220 on its third, forever.
 fn c64_tune() -> String {
     let mut code = vec![0x00, 0xC0]; // Loads at $C000

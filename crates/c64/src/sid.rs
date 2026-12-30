@@ -831,10 +831,10 @@ impl Sid {
             rose[number] = voice.step(mine);
         }
         let is_synced = |voice: usize| of(voice)[4] & control::SYNC != 0 && rose[before(voice)];
-        for number in 0..3 {
+        for (number, voice) in self.voices.iter_mut().enumerate() {
             // One that is being started over itself doesn't start another.
             if is_synced(number) && !is_synced(before(number)) {
-                self.voices[number].phase = 0;
+                voice.phase = 0;
             }
         }
         let phases = self.voices.map(|voice| voice.phase);

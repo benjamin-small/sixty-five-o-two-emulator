@@ -272,7 +272,7 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
             png,
         } => {
             if let Some(file) = &png {
-                program::check_not_replaced(&program.file, file)?;
+                program::check_not_replaced(&program.file, &roms, file)?;
             }
             if program::is_nes(&program.file) {
                 let file = png.ok_or(
@@ -299,7 +299,7 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
             rate,
             mute,
         } => {
-            program::check_not_replaced(&program.file, &wav)?;
+            program::check_not_replaced(&program.file, &roms, &wav)?;
             if program::is_nes(&program.file) {
                 let mut nes = program::load_nes(&program)?;
                 sound::save(&mut nes, &wav, seconds, rate, &mute)?;
