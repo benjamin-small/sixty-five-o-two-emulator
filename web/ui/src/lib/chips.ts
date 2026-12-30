@@ -62,9 +62,8 @@ function describeVic(vic: VicState, bank: number, shown: SpriteShown[]): Fact[] 
   };
   const stopLine = matched | ((control & 0x80) << 1);
   const allowed = (registers[0x1a] & 1) !== 0;
-  const screen = bank + (places >> 4) * 0x0400;
+  const { screen, dots } = whereItReads(vic, bank);
   const shapes = bank + ((places >> 1) & 7) * 0x0800;
-  const dots = bank + ((places >> 3) & 1) * 0x2000;
   const reads =
     control & 0x20
       ? `Dots from ${hex4(dots)}, their colors from ${hex4(screen)}${across & 0x10 ? " and color memory" : ""}`
@@ -83,6 +82,16 @@ function describeVic(vic: VicState, bank: number, shown: SpriteShown[]): Fact[] 
   ];
   if (interrupts & 1) facts.push({ name: "Waiting", text: "The interrupt for reaching its line" });
   return facts;
+}
+
+/** Where the video chip finds the screen's characters, or a bitmap's colors, and a bitmap's dots if it shows one. */
+export function whereItReads({ registers }: VicState, bank: number): { screen: number; dots: number; isBitmap: boolean } {
+  const places = registers[0x18];
+  return {
+    screen: bank + (places >> 4) * 0x0400,
+    dots: bank + ((places >> 3) & 1) * 0x2000,
+    isBitmap: (registers[0x11] & 0x20) !== 0,
+  };
 }
 
 function describeMode(control: number, across: number): string {

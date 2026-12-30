@@ -2,7 +2,7 @@
   import { hex4 } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
-  import { describeStretches, HOLDS, PART, PARTS, stretches, TITLES, whatIsWhere } from "../lib/strip";
+  import { describeStretches, HOLDS, PART, PARTS, Screens, stretches, TITLES, whatIsWhere } from "../lib/strip";
 
   let { machine, page }: { machine: Machine; page: Page } = $props();
 
@@ -13,9 +13,14 @@
   /** Where the arrow keys have got to. */
   let chosen = $state(0);
 
+  // New ones for each program.
+  const screens = $derived.by(() => {
+    machine.names;
+    return new Screens();
+  });
   const parts = $derived.by(() => {
     machine.steady;
-    return whatIsWhere(machine, page.listing);
+    return whatIsWhere(machine, page.listing, screens.see(machine.computer));
   });
   /** Where the processor is. */
   const at = $derived.by(() => {
@@ -53,7 +58,9 @@
 
   function describe(address: number): string {
     const holds = TITLES[HOLDS[parts[Math.floor(address / PART)]]];
-    const where = machine.names.whereIs(address, machine.computer.regions());
+    const area = machine.names.whereIs(address, machine.computer.regions());
+    // That is where it usually is.
+    const where = area === "Screen memory" && holds !== TITLES.screen ? "" : area;
     return `${hex4(address)}: ${holds.toLowerCase()}${where ? `, ${where}` : ""}`;
   }
 

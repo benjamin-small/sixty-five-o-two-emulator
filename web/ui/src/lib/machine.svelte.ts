@@ -3,7 +3,7 @@ import type {
   BoardState, Breakpoint, BusCycle, CpuState, FlagsState, Goal, Hit, NewBreakpoint, Program, RomFiles, RunResult,
   SoundVoice,
 } from "emu6502-wasm";
-import { C64, Nes, programs } from "emu6502-wasm";
+import { type Ahead, C64, Nes, programs } from "emu6502-wasm";
 import { isSame, type Range, type When } from "./breakpoints";
 import { Clock } from "./clock";
 import { cyclesLeft, describe, nameOf, type Computer, type ComputerName } from "./computers";
@@ -503,6 +503,26 @@ export class Machine {
     this.nes?.change({ cartridge: { board: this.#boardBefore } });
     this.#boardBefore = null;
     this.lookingAt = null;
+  }
+
+  /** Find something out with the banks the program chose, even while someone looks at another. */
+  asItRuns<T>(look: () => T): T {
+    const { nes } = this;
+    if (!nes || !this.#boardBefore) return look();
+    const shown = nes.board;
+    nes.change({ cartridge: { board: this.#boardBefore } });
+    this.names.update();
+    try {
+      return look();
+    } finally {
+      nes.change({ cartridge: { board: shown } });
+      this.names.update();
+    }
+  }
+
+  /** What the next instruction will do when it runs. */
+  lookAhead(): Ahead {
+    return this.asItRuns(() => this.computer.lookAhead());
   }
 
   /** Stop looking at another bank. */

@@ -57,7 +57,7 @@
         row,
         now: row === now,
         // The one above may be out of view.
-        note: noteFor(line, lines[index - 1] ?? (row > 0 ? layout.read(computer, row - 1) : null), computer),
+        note: noteFor(line, lines[index - 1] ?? (row > 0 ? layout.read(computer, row - 1) : null), computer, layout),
         // The byte that was chosen, if it isn't the first
         within: row === chosen ? wantedIn(row) - line.address : 0,
         ran: heat.fetches[line.address],
@@ -71,7 +71,7 @@
   /** With X or Y, an instruction can use any byte of a list. While paused at one, say which. */
   const exactly = $derived.by(() => {
     machine.steady;
-    return machine.running ? "" : describeItem(machine.computer, machine.names);
+    return machine.running || machine.lookingAt !== null ? "" : describeItem(machine.computer, machine.names);
   });
   const arrows = $derived(arrowsFor(rows, first, layout));
   /** The row whose arrow stands out. */

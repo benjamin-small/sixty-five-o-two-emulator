@@ -178,7 +178,7 @@ export function commands(machine: Machine): Command[] {
     },
     {
       name: "next", short: "n", summary: "What the next instruction will do, before it does",
-      run(_, { say }) {
+      run: (_, { say }) => machine.asItRuns(() => {
         const ahead = machine.computer.lookAhead();
         say(summarize(machine, ahead));
         const waits = ahead.cycles.filter(({ stalled }) => stalled).length;
@@ -186,7 +186,7 @@ export function commands(machine: Machine): Command[] {
         const rows = effects(machine, ahead);
         if (rows.length === 0 && ahead.takes_branch === null && !machine.lockedUp) say("Nothing changes.");
         return rows;
-      },
+      }),
     },
     {
       name: "mem", short: "m", summary: "Memory",

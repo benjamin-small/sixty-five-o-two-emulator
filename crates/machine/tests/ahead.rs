@@ -84,6 +84,31 @@ fn partway_through_one_it_is_the_rest_of_it() {
 }
 
 #[test]
+fn bytes_changed_after_they_were_read_make_no_difference() {
+    let mut dice = Dice(1985);
+    for opcode in 0..=0xFF {
+        for cycles in 1..8 {
+            let mut machine = about_to_run(opcode, &mut dice);
+            machine.activity.recent_limit = 1_000;
+            let start = machine.cpu.pc;
+            machine.run_cycles(cycles);
+            if machine.cpu.is_between_instructions() || machine.cpu.is_jammed() {
+                break;
+            }
+            for offset in 0..3 {
+                machine.poke(start.wrapping_add(offset), dice.byte());
+            }
+            let said = machine.look_ahead().instruction;
+            check(&mut machine);
+            // One that locks up the processor never finishes.
+            if !machine.cpu.is_jammed() {
+                assert_eq!(said, machine.recent_instructions(1).pop());
+            }
+        }
+    }
+}
+
+#[test]
 fn says_whether_a_branch_is_taken() {
     // BEQ to itself
     let mut machine = FlatMachine::with_program(0x0600, &[0xF0, 0xFE]).unwrap();

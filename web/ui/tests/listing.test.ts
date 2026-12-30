@@ -161,7 +161,7 @@ function notes(...bytes: number[]) {
   c64.jumpTo(0xc100);
   const layout = layOut(c64, names);
   const lines = c64.disassemble(0xc100, 8).filter(({ address }) => address < 0xc100 + bytes.length);
-  return lines.map(({ address }) => noteFor(layout.read(c64, layout.rowOf(address)), layout.read(c64, layout.rowOf(address) - 1), c64));
+  return lines.map(({ address }) => noteFor(layout.read(c64, layout.rowOf(address)), layout.read(c64, layout.rowOf(address) - 1), c64, layout));
 }
 
 test("says what a number is in decimal, unless it reads the same", () => {
@@ -177,6 +177,9 @@ test("says what a branch goes by, in words only straight after a comparison", ()
   // CMP #1 / BCC / BEQ, LDA #2 / BNE, CPX #3 / BCS, DEX / BMI
   expect(notes(0xc9, 1, 0x90, 0, 0xf0, 0, 0xa9, 2, 0xd0, 0)).toEqual(["", "if less, C = 0", "if Z = 1", "", "if Z = 0"]);
   expect(notes(0xe0, 3, 0xb0, 0, 0xca, 0x30, 0)).toEqual(["", "if not less, C = 1", "", "if N = 1"]);
+  // BEQ C104 / CMP #1 / BCC: what jumps past the comparison didn't compare.
+  expect(notes(0xf0, 2, 0xc9, 1, 0x90, 0)[2]).toBe("if C = 0");
+  expect(notes(0xc9, 1, 0x90, 0xfe)[1]).toBe("if C = 0");
   // Something else may jump to a branch that has a name.
   names = new Names([{ address: 0xc102, name: "check" }], prg);
   expect(notes(0xc9, 1, 0x90, 0)[1]).toBe("if C = 0");

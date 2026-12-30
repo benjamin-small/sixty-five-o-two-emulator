@@ -1,3 +1,6 @@
+import { C64 } from "emu6502-wasm";
+import { bankOf, whereItReads } from "./chips";
+import type { Computer } from "./computers";
 import { DATA } from "./listing";
 import type { Layout } from "./listing";
 import type { Machine } from "./machine.svelte";
@@ -19,16 +22,53 @@ export const PART = 0x10000 / PARTS;
 const AREAS: [RegExp, Holds][] = [
   [/ROM$/, "rom"],
   [/^Stack$/, "stack"],
-  [/^Screen memory$/, "screen"],
   [/chip|^Color memory$|^Sound and controllers$|^Processor port$|^Expansion$/, "chips"],
   [/^(Nothing|The same memory again)$/, "nothing"],
 ];
 
 /** Where two things share a part, the one that is harder to find elsewhere shows. */
-const RANK: Holds[] = ["nothing", "used", "rom", "chips", "screen", "stack", "data", "variables", "code"];
+const RANK: Holds[] = ["nothing", "used", "rom", "chips", "stack", "data", "variables", "screen", "code"];
+
+/** Some memory that a C64's video chip draws from. */
+interface Picture {
+  start: number;
+  size: number;
+}
+
+/** Where it draws from now: 40 by 25 characters, and a bitmap if it shows one. */
+function picturesNow({ vic, cia2 }: C64): Picture[] {
+  const { screen, dots, isBitmap } = whereItReads(vic, bankOf(cia2));
+  return [{ start: screen, size: 1000 }, ...(isBitmap ? [{ start: dots, size: 8000 }] : [])];
+}
+
+/** How long after it was last shown something still counts as the screen, in frames. */
+const RECENT = 250;
+
+/**
+ * Where a C64's screens are. A program can draw on one while it shows another and then swap
+ * them, many times a second, so this keeps those it has seen lately.
+ */
+export class Screens {
+  /** Which frame each was last seen in. */
+  #seen = new Map<number, Picture & { frame: number }>();
+
+  /** Have a look, and return all of them. */
+  see(computer: Computer): Picture[] {
+    if (!(computer instanceof C64)) return [];
+    const { frame } = computer.vic;
+    for (const [start, seen] of this.#seen) {
+      // It is later than now if someone went back.
+      if (seen.frame > frame || frame - seen.frame > RECENT) this.#seen.delete(start);
+    }
+    for (const picture of picturesNow(computer)) this.#seen.set(picture.start, { ...picture, frame });
+    return [...this.#seen.values()];
+  }
+}
 
 /** What each part of memory holds now, as places in `HOLDS`. */
-export function whatIsWhere({ computer, names }: Machine, { kinds }: Layout): Uint8Array {
+export function whatIsWhere(
+  { computer, names }: Machine, { kinds }: Layout, screens = new Screens().see(computer),
+): Uint8Array {
   const memory = computer.peekRange(0, 0x10000);
   const ranks = new Uint8Array(PARTS);
   const add = (address: number, rank: number) => {
@@ -46,10 +86,13 @@ export function whatIsWhere({ computer, names }: Machine, { kinds }: Layout): Ui
     }
   }
   for (const { address, size } of names.variables()) {
-    // The screen and the chips have names too, but say more as what they are.
+    // The chips have names too, but say more as what they are.
     for (let at = address; at < Math.min(address + size, 0x10000); at++) {
       if (ranks[Math.floor(at / PART)] <= used) add(at, variable);
     }
+  }
+  for (const { start, size } of screens) {
+    for (let at = start; at < start + size; at++) add(at, rank("screen"));
   }
   return ranks.map((rank) => HOLDS.indexOf(RANK[rank]));
 }

@@ -39,6 +39,8 @@ export class Layout {
   readonly lines: Uint32Array;
   /** The banks it is for. */
   readonly banks: string;
+  /** Where the jumps and branches in it go. Up to date after each `layOut`. */
+  jumpedTo = new Set<number>();
 
   constructor(readonly kinds: Uint8Array, readonly names: Names) {
     this.banks = names.banks;
@@ -108,7 +110,25 @@ export class Layout {
 export function layOut(computer: Computer, names: Names, last?: Layout): Layout {
   const kinds = computer.findCode();
   const same = last?.names === names && last.banks === names.banks && last.kinds.every((kind, address) => kind === kinds[address]);
-  return same ? last! : new Layout(kinds, names);
+  const layout = same ? last! : new Layout(kinds, names);
+  layout.jumpedTo = findJumps(computer.peekRange(0, ALL), kinds);
+  return layout;
+}
+
+const JSR = 0x20;
+const JMP = 0x4c;
+
+/** Every address that an instruction names to go on from. */
+function findJumps(memory: Uint8Array, kinds: Uint8Array): Set<number> {
+  const found = new Set<number>();
+  kinds.forEach((kind, address) => {
+    if (kind !== START) return;
+    const [opcode, low, high] = [0, 1, 2].map((offset) => memory[(address + offset) % ALL]);
+    // Branches say how far to go, up to 128 back or 127 on, from the instruction below.
+    if ((opcode & 0x1f) === 0x10) found.add((address + 2 + ((low ^ 0x80) - 0x80) + ALL) % ALL);
+    else if (opcode === JSR || opcode === JMP) found.add(low | (high << 8));
+  });
+  return found;
 }
 
 /**
@@ -183,7 +203,7 @@ const COMPARED: Record<string, string> = { BCC: "less", BCS: "not less", BEQ: "e
  * Something worth knowing about an instruction, if it is certain: a number in decimal,
  * the value of a variable, or what a branch goes by. `before` is the row above.
  */
-export function noteFor(row: Row, before: Row | null, computer: Computer): string {
+export function noteFor(row: Row, before: Row | null, computer: Computer, { jumpedTo }: Pick<Layout, "jumpedTo">): string {
   if (!row.isCode) return "";
   const [, number] = /#\$([0-9A-F]+)/.exec(row.text) ?? [];
   if (number !== undefined) {
@@ -193,8 +213,9 @@ export function noteFor(row: Row, before: Row | null, computer: Computer): strin
   const name = row.text.slice(0, 3);
   if (name in BRANCHES) {
     const [flag, value] = BRANCHES[name];
-    // Something can jump here from elsewhere if it has a name.
-    const compared = before?.isCode && COMPARES.test(before.text) ? COMPARED[name] : undefined;
+    // What comes from elsewhere didn't compare. A name says that something may.
+    const isAfter = before?.isCode && COMPARES.test(before.text) && !jumpedTo.has(row.address);
+    const compared = isAfter ? COMPARED[name] : undefined;
     return compared ? `if ${compared}, ${flag} = ${value}` : `if ${flag} = ${value}`;
   }
   // What it is about to write over says little, and with X or Y it is another byte.
