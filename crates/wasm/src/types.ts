@@ -196,6 +196,20 @@ export interface OtherAccess {
   is_write: boolean;
 }
 
+/** What the next instruction will do. */
+export interface Ahead {
+  /** The instruction, or null if an interrupt comes first. */
+  instruction: Line | null;
+  /** The interrupt that the processor will start to handle instead. */
+  interrupt: CurrentState["servicing"];
+  /** Everything that will happen on the bus, in order, waiting included. */
+  cycles: BusCycle[];
+  /** The processor as it will be afterwards. */
+  cpu: CpuState;
+  /** Whether it will jump to the address it names. Null if it isn't a branch. */
+  takes_branch: boolean | null;
+}
+
 /** What the next cycle will do. */
 export interface NextAccess {
   address: number;

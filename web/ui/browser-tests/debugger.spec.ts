@@ -1,11 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cycles, open, variable } from "./helpers";
+import { after, cycles, open, variable, why } from "./helpers";
 
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 const code = (page: Page) => page.getByRole("region", { name: "Code", exact: true });
 const list = (page: Page) => page.getByRole("region", { name: "Breakpoints", exact: true });
-/** What the page says about why it paused. */
-const why = (page: Page) => page.getByRole("region", { name: "Processor" }).getByRole("status");
 const next = (page: Page) => page.evaluate(() => window.c64.nextInstruction());
 const paused = (page: Page) => expect(page.getByRole("button", { name: "Resume" })).toBeVisible({ timeout: 20_000 });
 
@@ -33,15 +31,16 @@ for (const view of ["split", "inside"] as const) {
     await expect(list(page).getByRole("listitem")).toContainText("1 time");
 
     // Three lines further on.
-    const line = code(page).locator("[aria-current] + * + * + *");
-    const address = Number(await line.getAttribute("data-line"));
+    const third = after(after(after(code(page).locator("[aria-current]"))));
+    const address = Number(await third.getAttribute("data-line"));
+    const line = code(page).locator(`[role=option][data-line="${address}"]`);
     await line.locator(".gutter").click();
     await expect(line).toContainText("Breakpoint");
     await press(page, "Resume");
     await paused(page);
     expect(await next(page)).toBe(address);
-    await code(page).locator(`[data-line="${address}"] .gutter`).click();
-    await expect(code(page).locator(`[data-line="${address}"]`)).not.toContainText("Breakpoint");
+    await code(page).locator(`[role=option][data-line="${address}"] .gutter`).click();
+    await expect(code(page).locator(`[role=option][data-line="${address}"]`)).not.toContainText("Breakpoint");
     await expect(list(page).getByRole("listitem")).toHaveCount(1);
   });
 }
@@ -60,7 +59,7 @@ test("adding a breakpoint leaves the game running, and the list still while poin
   // It stays there after the mouse has gone, until asked to follow.
   await page.mouse.move(5, 5);
   await expect(code(page).getByRole("button", { name: "Follow" })).toHaveAttribute("aria-pressed", "false");
-  await expect(code(page).locator(`[data-line="${address}"]`)).toBeVisible();
+  await expect(code(page).locator(`[role=option][data-line="${address}"]`)).toBeVisible();
   await press(page, "Follow");
   await expect(code(page).locator('[aria-selected="true"]')).toHaveCount(0);
 });
@@ -157,14 +156,14 @@ test("over, out and run to here", async ({ page }) => {
   await expect(code(page).locator("[aria-current]")).toContainText("C000");
   await press(page, "Over");
   await expect(code(page).locator("[aria-current]")).toContainText("C003");
-  await code(page).locator(`[data-line="${0xc007}"]`).click();
+  await code(page).locator(`[role=option][data-line="${0xc007}"]`).click();
   await press(page, "Run to here");
   await expect(code(page).locator("[aria-current]")).toContainText("C007");
   await press(page, "Out");
   await expect(code(page).locator("[aria-current]")).toContainText("C003");
 
   // It never gets here, so it says what it is waiting for until stopped.
-  await code(page).locator(`[data-line="${0xc003}"]`).click();
+  await code(page).locator(`[role=option][data-line="${0xc003}"]`).click();
   await page.evaluate(() => [0x4c, 0x07, 0xc0].forEach((byte, index) => window.c64.poke(0xc007 + index, byte)));
   await press(page, "Run to here");
   await expect(why(page)).toHaveText("Running to C003 (in RAM).");

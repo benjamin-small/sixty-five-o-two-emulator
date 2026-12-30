@@ -5,7 +5,7 @@ use core::fmt;
 
 use emu6502_cpu::{BusCycle, Cpu, Instruction};
 
-use crate::{Activity, Levels, Sound, SoundVoice};
+use crate::{Activity, Ahead, Levels, Sound, SoundVoice};
 
 /// A named stretch of memory, for labelling addresses in an app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,6 +96,26 @@ impl fmt::Display for LoadError {
 }
 
 impl core::error::Error for LoadError {}
+
+/// An instruction with the bytes the processor read, which may have changed
+/// since: from the cycle that fetched its opcode, and those `later`. `peek`
+/// is for any it didn't read.
+fn as_read<'a>(
+    fetch: &BusCycle,
+    later: impl Iterator<Item = &'a BusCycle> + Clone,
+    peek: impl Fn(u16) -> u8,
+) -> Instruction {
+    // Its other bytes are read before the next one is fetched.
+    let rest = later.take_while(|it| !it.is_opcode_fetch);
+    Instruction::read(fetch.address, |wanted| {
+        let is_it = |it: &&BusCycle| it.address == wanted && !it.is_write && !it.stalled;
+        match rest.clone().find(is_it) {
+            _ if wanted == fetch.address => fetch.value,
+            Some(cycle) => cycle.value,
+            None => peek(wanted),
+        }
+    })
+}
 
 /// A whole machine: a processor and whatever is wired to it.
 ///
@@ -233,6 +253,58 @@ pub trait Machine {
         LONGEST_STEP
     }
 
+    /// What [`step_instruction`](Self::step_instruction) would do now. Nothing
+    /// changes.
+    ///
+    /// This runs it on a copy, so it takes everything into account, even a
+    /// chip that is about to interrupt. The same start always gives the same
+    /// result, so unless someone changes the machine first, this is what will
+    /// happen.
+    ///
+    /// Partway through an instruction it is found in the recent cycles, so that
+    /// needs activity recording on.
+    fn look_ahead(&self) -> Ahead
+    where
+        Self: Clone,
+    {
+        let interrupt = self.cpu().current.servicing;
+        let mut copy = self.clone();
+        copy.activity_mut().enabled = false;
+        if let Some(sound) = copy.sound_mut() {
+            sound.enabled = false;
+        }
+        let mut cycles = Vec::new();
+        for _ in 0..LONGEST_STEP {
+            let done = copy.tick();
+            cycles.push(done);
+            let cpu = copy.cpu();
+            if cpu.is_jammed() || (cpu.is_between_instructions() && !done.stalled) {
+                break;
+            }
+        }
+        let instruction = interrupt.is_none().then(|| {
+            // What it has read already counts, even if someone changed it since.
+            let recent = &self.activity().recent;
+            let begun = if self.cpu().is_between_instructions() {
+                None
+            } else {
+                recent.iter().rposition(|cycle| cycle.is_opcode_fetch)
+            };
+            let read = recent.range(begun.unwrap_or(recent.len())..);
+            let mut all = read.chain(&cycles).skip_while(|it| !it.is_opcode_fetch);
+            match all.next() {
+                Some(fetch) => as_read(fetch, all, |address| self.peek(address)),
+                None => self.disassemble(self.current_instruction()),
+            }
+        });
+        Ahead {
+            instruction,
+            interrupt,
+            cycles,
+            cpu: copy.cpu().clone(),
+        }
+    }
+
     /// Run a number of clock cycles.
     fn run_cycles(&mut self, cycles: u64) {
         for _ in 0..cycles {
@@ -313,19 +385,7 @@ pub trait Machine {
         let mut found: Vec<Instruction> = starts
             .skip(is_partway as usize)
             .take(count)
-            .map(|at| {
-                let address = recent[at].address;
-                // Its other bytes were read before the next one was fetched.
-                let read = |wanted| {
-                    let mut later = recent.range(at + 1..).take_while(|it| !it.is_opcode_fetch);
-                    later.find(|it| it.address == wanted && !it.is_write && !it.stalled)
-                };
-                Instruction::read(address, |wanted| match read(wanted) {
-                    _ if wanted == address => recent[at].value,
-                    Some(cycle) => cycle.value,
-                    None => self.peek(wanted),
-                })
-            })
+            .map(|at| as_read(&recent[at], recent.range(at + 1..), |it| self.peek(it)))
             .collect();
         found.reverse();
         found

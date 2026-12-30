@@ -1,27 +1,18 @@
 <script lang="ts">
-  import { hex4 } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
-  import { rowsIn } from "../lib/rows";
-  import { howItGotHere, lastInstructions } from "../lib/trail";
+  import { howItGotHere } from "../lib/trail";
 
   let { machine, page }: { machine: Machine; page: Page } = $props();
-
-  const FEWEST = 4;
-  let height = $state(0);
 
   const steps = $derived.by(() => {
     machine.steady;
     return howItGotHere(machine);
   });
-  const ran = $derived.by(() => {
-    machine.steady;
-    return lastInstructions(machine, rowsIn(height, FEWEST));
-  });
 </script>
 
-<section class="panel" aria-label="How it got here">
-  <div class="heading"><h2>How it got here</h2></div>
+<section class="panel" aria-label="Calls">
+  <div class="heading"><h2>Calls</h2></div>
   <!-- A program can call itself, so the same step can be there twice. -->
   <ol class="calls scrolls" aria-label="Calls, latest first">
     {#each steps as { address, where, what }, index (index)}
@@ -32,18 +23,6 @@
       </li>
     {/each}
   </ol>
-  <h3 id="ran">Last instructions</h3>
-  <ol class="rows" style:--rows={FEWEST} bind:clientHeight={height} aria-labelledby="ran">
-    {#each ran as { address, text }, index (index)}
-      <li>
-        <button title="Show it in the code" onclick={() => page.goToCode(address)}>
-          <span class="address">{hex4(address)}</span> <span>{text}</span>
-        </button>
-      </li>
-    {:else}
-      <li class="what">Nothing has run yet.</li>
-    {/each}
-  </ol>
 </section>
 
 <style>
@@ -51,18 +30,6 @@
     margin: 0;
     padding: 0;
     list-style: none;
-  }
-
-  .calls {
-    flex: 2 1 0;
-    min-height: calc(3 * var(--row));
-  }
-
-  h3 {
-    margin: 0.375rem 0 0;
-    color: var(--muted);
-    font-size: var(--small);
-    font-weight: 600;
   }
 
   button {
@@ -93,12 +60,8 @@
     color: var(--accent);
   }
 
-  .what,
-  .address {
-    color: var(--muted);
-  }
-
   .what {
+    color: var(--muted);
     overflow: hidden;
     font-family: var(--sans);
     text-overflow: ellipsis;

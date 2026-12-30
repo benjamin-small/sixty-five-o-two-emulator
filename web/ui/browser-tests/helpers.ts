@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type { C64, Nes } from "emu6502-wasm";
 
 declare global {
@@ -143,3 +143,9 @@ export function sizeWith(page: Page, letters: string | null) {
     return [document.documentElement.scrollWidth, document.documentElement.scrollHeight];
   }, letters);
 }
+
+/** Where the page says why it paused, or what it is waiting for. */
+export const why = (page: Page) => page.getByRole("region", { name: "Status" }).getByRole("status");
+
+/** The line of code after another, passing over the name that may be between them. */
+export const after = (line: Locator) => line.locator("xpath=following-sibling::*[@role='option'][1]");

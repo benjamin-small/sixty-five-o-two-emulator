@@ -2,11 +2,12 @@
   import { untrack } from "svelte";
   import { describePlace, isAtLine } from "../lib/breakpoints";
   import { hex2, hex4 } from "../lib/hex";
-  import { DATA, layOut, type Layout } from "../lib/listing";
+  import { arrowsFor, DATA, describeItem, noteFor } from "../lib/listing";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
   import { rowHeight } from "../lib/rows";
   import { act, letterFor } from "../lib/shortcuts";
+  import Assembly from "./Assembly.svelte";
   import GoTo from "./GoTo.svelte";
 
   let { machine, page }: { machine: Machine; page: Page } = $props();
@@ -21,12 +22,7 @@
   /** What to tell a screen reader after a key press. */
   let said = $state("");
 
-  let last: Layout | undefined;
-  /** Where each row starts. The same object until something moves. */
-  const layout = $derived.by(() => {
-    machine.steady;
-    return (last = layOut(machine.computer, machine.names, last));
-  });
+  const layout = $derived(page.listing);
 
   /** A row's size as it is on the page, which larger text changes. */
   let sample: DOMRectReadOnly | undefined = $state();
@@ -34,7 +30,7 @@
   // Every row is as high as the next, so only those in view need to exist.
   const down = $derived(Math.max(1, Math.floor(height / tall)));
   const lowest = $derived(Math.max(0, layout.rows * tall - height));
-  const scrolled = $derived(Math.min(layout.rowOf(page.code.first) * tall + page.code.above, lowest));
+  const scrolled = $derived(Math.min(Math.max(layout.rowOf(page.code.first) * tall + page.code.above, 0), lowest));
   const first = $derived(Math.floor(scrolled / tall));
 
   /** Where the processor is. */
@@ -46,9 +42,9 @@
     const { computer, heat, breakpoints } = machine;
     const now = layout.rowOf(computer.currentInstruction());
     const count = Math.min(down + 2, layout.rows - first);
-    return Array.from({ length: count }, (_, index) => {
+    const lines = Array.from({ length: count }, (_, index) => layout.read(computer, first + index));
+    return lines.map((line, index) => {
       const row = first + index;
-      const line = layout.read(computer, row);
       // One can be at any byte in a row of data.
       const end = line.isCode ? line.address : line.address + line.bytes.length - 1;
       const bank = computer.bankAt(line.address);
@@ -60,6 +56,8 @@
         ...line,
         row,
         now: row === now,
+        // The one above may be out of view.
+        note: noteFor(line, lines[index - 1] ?? (row > 0 ? layout.read(computer, row - 1) : null), computer, layout),
         // The byte that was chosen, if it isn't the first
         within: row === chosen ? wantedIn(row) - line.address : 0,
         ran: heat.fetches[line.address],
@@ -69,6 +67,26 @@
       };
     });
   });
+
+  /** With X or Y, an instruction can use any byte of a list. While paused at one, say which. */
+  const exactly = $derived.by(() => {
+    machine.steady;
+    return machine.running || machine.lookingAt !== null ? "" : describeItem(machine.computer, machine.names);
+  });
+  const arrows = $derived(arrowsFor(rows, first, layout));
+  /** The row whose arrow stands out. */
+  const pointer = $derived(chosen ?? rows.find(({ now }) => now)?.row);
+  /** The most arrows side by side that there is room for. */
+  const LANES = 4;
+  /** How far each is from the next, and from the code, in pixels. */
+  const LANE = 7;
+  const drawn = $derived(
+    arrows.map(({ from, to, lane }) => {
+      const [start, end] = [from, to].map((row) => (row - first + 0.5) * tall);
+      const left = (LANES - Math.min(lane, LANES - 1)) * LANE - 2;
+      return { from, line: `M${LANES * LANE + 6} ${start}H${left}V${end}H${LANES * LANE + 2}`, end, isPointed: from === pointer };
+    }),
+  );
 
   /**
    * The address someone chose in a row. In a row of data that can be any byte,
@@ -131,19 +149,22 @@
     if (Math.abs(list.scrollTop - scrolled) < 1) return;
     const row = Math.min(Math.floor(list.scrollTop / tall), layout.rows - 1);
     // Someone moved it, so stay there.
-    page.code = { ...page.code, following: false, first: layout.starts[row], above: list.scrollTop - row * tall };
+    const start = layout.starts[row];
+    page.code = { ...page.code, following: false, first: start, above: list.scrollTop - layout.rowOf(start) * tall };
   }
 
   const hexes = (bytes: Uint8Array) => Array.from(bytes, hex2).join(" ");
 
   function startAt(row: number) {
-    page.code = { ...page.code, first: layout.starts[Math.max(0, row)], above: 0 };
+    const top = Math.max(0, row);
+    page.code = { ...page.code, first: layout.starts[top], above: layout.isName(top) ? -tall : 0 };
   }
 
   /** Whether a row can be seen, with the list and its rows this high. */
   function fits(row: number, height: number, tall: number): boolean {
     const top = Math.min(layout.rowOf(page.code.first) * tall + page.code.above, Math.max(0, layout.rows * tall - height));
-    return row * tall >= top && (row + 1) * tall <= top + height;
+    // Not off by less than a pixel.
+    return 0.5 + row * tall >= top && (row + 1) * tall <= top + height;
   }
 
   const isInView = (row: number) => fits(row, height, tall);
@@ -178,6 +199,7 @@
     const line = target.closest<HTMLElement>("[data-line]");
     if (!line) return;
     if (target.closest(".names")) return followJump();
+    if (target.closest(".name")) return page.choose(Number(line.dataset.line));
     const address = Number(line.dataset.line);
     page.choose(address);
     // In a row of data, the breakpoint can be at another byte.
@@ -186,9 +208,13 @@
 
   /** Choose a row, scrolling no further than it takes. */
   function choose(row: number) {
-    const to = Math.min(Math.max(row, 0), layout.rows - 1);
+    let to = Math.min(Math.max(row, 0), layout.rows - 1);
+    // A name goes with what is under it, so going up passes over it.
+    if (layout.isName(to)) to += chosen !== null && to < chosen && to > 0 ? -1 : 1;
     page.choose(layout.starts[to]);
-    if (!isInView(to)) startAt(to < first + 1 ? to : to - down + 1);
+    // With its name, if it has one.
+    const top = to > 0 && layout.isName(to - 1) ? to - 1 : to;
+    if (!isInView(to)) startAt(to < first + 1 ? top : to - down + 1);
   }
 
   function keyDown(event: KeyboardEvent) {
@@ -258,16 +284,20 @@
     onpointerenter={(event) => (pointing = event.pointerType === "mouse")}
     onpointerleave={() => (pointing = false)}
   >
-    <div style:height="{layout.rows * tall}px" style:padding-top="{first * tall}px" role="presentation">
-      {#each rows as { row, address, label, bytes, text, isCode, target, within, now, ran, stop } (row)}
+    <div class="whole" style:height="{layout.rows * tall}px" style:padding-top="{first * tall}px" role="presentation">
+      {#each rows as { row, address, label, bytes, text, isName, isCode, target, within, now, ran, stop, note } (row)}
+        {#if isName}
+          <!-- The line under it says this too, to those who hear it. -->
+          <div class="name" role="presentation" data-line={address}><span aria-hidden="true">{label}</span></div>
+        {:else}
         <div
-          class={["line", { now, data: !isCode, unnamed: !label }]}
+          class={["line", { now, data: !isCode }]}
           role="option"
           id="{id}-{row}"
           aria-selected={row === chosen}
           aria-current={now || undefined}
-          aria-setsize={layout.rows}
-          aria-posinset={row + 1}
+          aria-setsize={layout.lines[layout.rows - 1] + 1}
+          aria-posinset={layout.lines[row] + 1}
           data-line={address}
         >
           <span class="gutter" title={stop ? "Don't pause here" : "Pause here"}>
@@ -275,29 +305,40 @@
             {#if stop}<span class="unseen">Breakpoint{stop === "off" ? ", off" : ""}</span>{/if}
           </span>
           <span class="ran" style:opacity={ran}></span>
-          <span class="label" title={label}>{label}</span>
+          <span class="arrows">{#if label}<span class="label unseen">{label}</span>{/if}</span>
           <span class="address">{hex4(address)}</span>
           <span class="bytes"
             >{#if within > 0}{hexes(bytes.subarray(0, within))} <b title={hex4(address + within)}
                 >{hex2(bytes[within])}</b
               > {hexes(bytes.subarray(within + 1))}{:else}{hexes(bytes)}{/if}</span
           >
-          {#if row === chosen && target !== null}
-            <!-- Every mnemonic has three letters. -->
-            <span class="text"
-              >{text.slice(0, 4)}<span class="names" title="Go there. Enter does the same.">{text.slice(4)}</span></span
-            >
-          {:else}
+          {#if !isCode}
             <span class="text">{text}</span>
+          {:else if row === chosen && target !== null}
+            <span class="text names" title="Go there. Enter does the same."><Assembly {text} /></span>
+          {:else}
+            <span class="text"><Assembly {text} /></span>
           {/if}
+          {#if now && exactly}<span class="note"><mark>{exactly}</mark></span>
+          {:else if isCode}<span class="note">{note}</span>{/if}
         </div>
+        {/if}
       {/each}
+      <svg class="jumps" style:top="{first * tall}px" width={LANES * LANE + 8} height={rows.length * tall} aria-hidden="true">
+        {#each drawn as { from, line, end, isPointed } (from)}
+          <g class={{ pointed: isPointed }}>
+            <path d={line} />
+            <path class="head" d="M{LANES * LANE + 6} {end}l-5 -3.5v7z" />
+          </g>
+        {/each}
+      </svg>
     </div>
   </div>
 </section>
 
 <style>
   .panel {
+    --side: 0px;
     container-type: inline-size;
     padding-right: 0;
     padding-left: 0;
@@ -345,11 +386,15 @@
     height: var(--row);
   }
 
-  .line {
+  .whole {
     position: relative;
+  }
+
+  .line,
+  .name {
     display: grid;
-    grid-template-columns: 1.75rem 0.25rem minmax(0, 11rem) 4.5ch 9ch 1fr;
-    gap: 0 0.75rem;
+    grid-template-columns: 1.375rem 0.1875rem 2.25rem 4.5ch 9ch minmax(16ch, 24ch) minmax(0, 1fr);
+    gap: 0 0.5rem;
     height: var(--row);
     padding-right: 0.5rem;
     line-height: var(--row);
@@ -357,10 +402,62 @@
     cursor: default;
   }
 
+  .name span {
+    grid-column: 4 / -1;
+    overflow: hidden;
+    color: var(--ran);
+    font-weight: 600;
+    text-overflow: ellipsis;
+  }
+
+  .arrows {
+    position: relative;
+  }
+
+  .jumps {
+    position: absolute;
+    left: 2.25rem;
+    pointer-events: none;
+  }
+
+  .jumps path {
+    fill: none;
+    stroke: var(--muted);
+    opacity: 0.55;
+  }
+
+  .jumps .head {
+    fill: var(--muted);
+    stroke: none;
+  }
+
+  .pointed path {
+    stroke: var(--accent);
+    stroke-width: 1.75;
+    opacity: 1;
+  }
+
+  .pointed .head {
+    fill: var(--accent);
+  }
+
+  mark {
+    padding: 0 0.3em;
+    border-radius: 4px;
+    background: var(--lit);
+    color: var(--text);
+  }
+
+  .note {
+    overflow: hidden;
+    color: var(--muted);
+    text-overflow: ellipsis;
+  }
+
   .gutter {
     display: grid;
     place-items: center;
-    margin-right: -0.75rem;
+    margin-right: -0.5rem;
     cursor: pointer;
   }
 
@@ -397,15 +494,9 @@
     background: var(--ran);
   }
 
-  .label,
   .text {
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  .label {
-    color: var(--ran);
-    font-weight: 600;
   }
 
   .address,
@@ -423,7 +514,7 @@
 
   /* Eight bytes don't fit where an instruction's do, so they get its place too. */
   .data {
-    grid-template-columns: 1.75rem 0.25rem minmax(0, 11rem) 4.5ch auto minmax(0, 1fr);
+    grid-template-columns: 1.375rem 0.1875rem 2.25rem 4.5ch 24ch minmax(0, 1fr);
   }
 
   .data .bytes {
@@ -453,36 +544,15 @@
     box-shadow: inset 0 0 0 1px var(--muted);
   }
 
+  /* The instruction says the same as its bytes. */
   @container (max-width: 34rem) {
-    .line {
-      grid-template-columns: 1.5rem 0.25rem minmax(0, 8.5rem) 4.5ch 1fr;
-      gap: 0 0.5rem;
-    }
-
-    .gutter {
-      margin-right: -0.5rem;
+    .line:not(.data),
+    .name {
+      grid-template-columns: 1.375rem 0.1875rem 2.25rem 4.5ch minmax(16ch, 24ch) minmax(0, 1fr);
     }
 
     .line:not(.data) .bytes {
       display: none;
-    }
-
-    /* Beside the bytes there is room for a name or the characters. */
-    .data {
-      grid-template-columns: 1.5rem 0.25rem minmax(0, 1fr) 4.5ch auto;
-    }
-
-    .data.unnamed {
-      grid-template-columns: 1.5rem 0.25rem 4.5ch auto minmax(0, 1fr);
-    }
-
-    .data:not(.unnamed) .text,
-    .unnamed.data .label {
-      display: none;
-    }
-
-    .data .bytes {
-      word-spacing: -0.4ch;
     }
   }
 
@@ -503,8 +573,12 @@
   }
 
   @container (max-width: 24rem) {
-    .line:not(.data) {
-      grid-template-columns: 1.5rem 0.25rem minmax(0, 6.5rem) 4.5ch 1fr;
+    .data .bytes {
+      word-spacing: -0.4ch;
+    }
+
+    .data {
+      grid-template-columns: 1.375rem 0.1875rem 2.25rem 4.5ch 21ch minmax(0, 1fr);
     }
   }
 </style>

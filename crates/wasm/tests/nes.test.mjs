@@ -457,3 +457,17 @@ test("runs far faster than the real one", () => {
   assert.ok(taken < 500, `a second took ${taken} ms`);
   console.log(`# a second of NES time took ${taken.toFixed(0)} ms`);
 });
+
+test("says what the next instruction will do, waiting included", () => {
+  const nes = after(nightTrain, 60);
+  let waited = 0;
+  for (let i = 0; i < 20_000 && waited < 3; i++) {
+    const { cycles, cpu } = nes.lookAhead();
+    nes.stepInstruction();
+    if (!cycles.some(({ stalled }) => stalled)) continue;
+    waited++;
+    assert.deepEqual(nes.cpu, cpu);
+    assert.deepEqual(nes.recentCycles(1), cycles.slice(-1));
+  }
+  assert.equal(waited, 3);
+});

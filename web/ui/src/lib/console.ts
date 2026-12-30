@@ -1,5 +1,6 @@
 import type { CommandCtx, CommandSpec, PosArg, Value } from "@benjamin-small/browser-terminal";
 import type { BankWindow, Breakpoint, BusCycle, C64, ChipName, FlagsState, Line, Nes } from "emu6502-wasm";
+import { effects, plural, summarize } from "./ahead";
 import {
   describeCondition, describeGoal, describeMaker, describePlace, describeRange, promise, readCondition, readRange, WHENS, type When,
 } from "./breakpoints";
@@ -174,6 +175,18 @@ export function commands(machine: Machine): Command[] {
     {
       name: "regs", short: "r", summary: "Registers, flags and the next instruction",
       run: () => registers(machine),
+    },
+    {
+      name: "next", short: "n", summary: "What the next instruction will do, before it does",
+      run: (_, { say }) => machine.asItRuns(() => {
+        const ahead = machine.computer.lookAhead();
+        say(summarize(machine, ahead));
+        const waits = ahead.cycles.filter(({ stalled }) => stalled).length;
+        if (waits > 0) say(`It waits ${plural(waits, "cycle")} for another chip.`);
+        const rows = effects(machine, ahead);
+        if (rows.length === 0 && ahead.takes_branch === null && !machine.lockedUp) say("Nothing changes.");
+        return rows;
+      }),
     },
     {
       name: "mem", short: "m", summary: "Memory",

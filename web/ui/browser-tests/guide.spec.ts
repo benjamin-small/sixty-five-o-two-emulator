@@ -1,5 +1,6 @@
 // Follows docs/debugging.md step by step. If this fails, change that too.
 import { expect, test } from "@playwright/test";
+import { why } from "./helpers";
 
 test("the guide's bug can be found and fixed as it says", async ({ page }) => {
   test.setTimeout(120_000);
@@ -8,7 +9,7 @@ test("the guide's bug can be found and fixed as it says", async ({ page }) => {
   const code = page.getByRole("region", { name: "Code", exact: true });
   const chosen = code.locator('[aria-selected="true"]');
   const next = code.locator('[aria-current="true"]');
-  const trail = page.getByRole("region", { name: "How it got here" });
+  const calls = page.getByRole("region", { name: "Calls" });
   const variables = page.getByRole("region", { name: "Variables" });
   const bytes = page.getByRole("region", { name: "Bytes" });
   const press = (name: string) => page.getByRole("button", { name, exact: true }).click();
@@ -40,11 +41,12 @@ test("the guide's bug can be found and fixed as it says", async ({ page }) => {
   await chosen.locator(".gutter").click();
   await paused();
   expect(await patch()).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
-  await expect(page.getByRole("region", { name: "Processor" })).toContainText("Paused at 13DA (take_turnip): LDA #$01");
+  await expect(why(page)).toHaveText("Paused at 13DA (take_turnip): LDA #$01");
 
   // Who called this?
-  await expect(trail).toContainText(/pull\s*called take_turnip at 1176/);
-  await trail.getByRole("button", { name: /^pull/ }).click();
+  await page.getByRole("tab", { name: "Calls" }).click();
+  await expect(calls).toContainText(/pull\s*called take_turnip at 1176/);
+  await calls.getByRole("button", { name: /^pull/ }).click();
   await expect(chosen).toContainText("JSR take_turnip");
   await code.getByRole("button", { name: "Follow" }).click();
 
@@ -52,6 +54,7 @@ test("the guide's bug can be found and fixed as it says", async ({ page }) => {
   await press("Instruction");
   await expect(next).toContainText("BEQ set_spot");
   await expect(page.locator('[data-register="A"]')).toHaveText("01");
+  await expect(page.getByRole("region", { name: "What happens next" })).toContainText("Z is 0, so it carries on below");
   await press("Instruction");
   await expect(next).toContainText("plant_turnip");
   await press("Back");
@@ -60,8 +63,8 @@ test("the guide's bug can be found and fixed as it says", async ({ page }) => {
   await expect(next).toContainText("plant_turnip");
 
   // Where should it have gone?
-  await code.locator('[data-line="5084"]').click();
-  await code.locator('[data-line="5084"] .names').click();
+  await code.locator('[role=option][data-line="5084"]').click();
+  await code.locator('[role=option][data-line="5084"] .names').click();
   await expect(chosen).toContainText("STA patch,Y");
   await press("Out");
   await expect(next).toContainText("1179");

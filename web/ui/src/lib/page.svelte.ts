@@ -3,7 +3,8 @@ import { readAddress, writeAddress } from "./address";
 import type { Machine } from "./machine.svelte";
 import type { Names } from "./names";
 import { nameOf, type ComputerName } from "./computers";
-import { VIEWS, viewOn, type Card, type PanelName, type View, type ViewId } from "./views";
+import { layOut, type Layout } from "./listing";
+import { cardsOf, VIEWS, viewOn, type Card, type PanelName, type View, type ViewId } from "./views";
 
 /** The byte panel starts at a multiple of this. */
 const LINE = 16;
@@ -17,7 +18,7 @@ interface Place {
   line: number | null;
   /** Whether it keeps the processor in view. */
   following: boolean;
-  /** The first line in view, and how many pixels of it are above the edge. */
+  /** The first line in view, and how many pixels of it are above the edge. If its name shows above it, less than 0. */
   first: number;
   above: number;
 }
@@ -60,6 +61,12 @@ export class Page {
   showing = 0;
 
   #machine: Machine;
+  #lastListing: Layout | undefined;
+  /** What is code, what is data, and where each row of the code begins. The same object until something moves. */
+  listing: Layout = $derived.by(() => {
+    this.#machine.steady;
+    return (this.#lastListing = layOut(this.#machine.computer, this.#machine.names, this.#lastListing));
+  });
   #back: Place[] = $state.raw([]);
   #forward: Place[] = $state.raw([]);
   /** Which program all that is about. */
@@ -185,8 +192,7 @@ export class Page {
   /** Bring a panel to the front, in every view that has it in a tab. */
   show(panel: PanelName): void {
     for (const id of Object.keys(VIEWS) as ViewId[]) {
-      const { columns } = viewOn(id, nameOf(this.#machine.computer));
-      for (const card of columns.flatMap(({ cards }) => cards)) {
+      for (const card of cardsOf(viewOn(id, nameOf(this.#machine.computer)).body)) {
         if (card.tabs && card.panels.includes(panel)) this.openTab(card, panel);
       }
     }

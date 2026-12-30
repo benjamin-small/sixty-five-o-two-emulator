@@ -107,7 +107,7 @@ test("the type definitions list every field", () => {
     SpriteState: vic.sprites[0], LineCycle: vic.line_cycles[0], VideoRead: vic.line_cycles[0].first,
     SpriteShown: withSprites().vic.last_sprites_shown[0], KeyboardState: keyboard, JoystickState: joystick1, RomFiles: roms,
     ActivityState: activity, BusCycle: cycle,
-    Line: c64.disassemble(0xc000, 1)[0],
+    Line: c64.disassemble(0xc000, 1)[0], Ahead: c64.lookAhead(),
     C64State: Object.fromEntries(PARTS.map((name) => [name, true])),
   };
   for (const [name, value] of Object.entries(shapes)) {
@@ -140,6 +140,22 @@ test("changes nested values and leaves the rest alone", () => {
   assert.equal(c64.cia1.clock.frozen.minutes, 3);
   c64.change({ cia1: { clock: { frozen: null } } });
   assert.equal(c64.cia1.clock.frozen, null);
+});
+
+test("says what the next instruction will do", () => {
+  const c64 = running(0xa9, 0x05, 0x10, 0x02); // LDA #$05, then BPL
+  const { instruction, interrupt, cycles, cpu, takes_branch } = c64.lookAhead();
+  assert.deepEqual([instruction.text, interrupt, takes_branch], ["LDA #$05", null, null]);
+  assert.deepEqual(cycles.map(({ address, value, purpose }) => [address, value, purpose]), [
+    [0xc000, 0xa9, "fetch opcode"], [0xc001, 0x05, "read value"],
+  ]);
+  assert.deepEqual([cpu.a, c64.cpu.a], [5, 0]);
+
+  c64.stepInstruction();
+  assert.deepEqual(c64.cpu, cpu);
+  assert.equal(c64.lookAhead().takes_branch, true);
+  c64.tick();
+  assert.equal(c64.lookAhead().cycles.length, 2, "what is left of it");
 });
 
 test("the current opcode can be swapped by its byte", () => {
@@ -179,6 +195,7 @@ test("looking changes nothing", () => {
   c64.recentCycles(100);
   c64.currentInstruction();
   c64.nextAccess();
+  c64.lookAhead();
   c64.missingHardware();
   assert.deepEqual(everything(c64), before);
 });

@@ -2,7 +2,7 @@
 
 use std::io::{self, BufRead, Write};
 
-use emu6502_machine::cpu::{disassemble, Instruction};
+use emu6502_machine::cpu::{disassemble, BusCycle, Instruction, Stage};
 use emu6502_machine::{
     Breakpoint, CallKind, Cause, Condition, Goal, History, Pause, Touch, When, LONGEST_STEP,
 };
@@ -27,6 +27,7 @@ Moving:
   reset                 press the reset button
 Looking:
   regs                  registers and flags               (r)
+  next                  what the next instruction will do (n)
   mem <address> [count] memory                            (m)
   dis [address] [count] assembly                          (d)
   stack                 what is on the stack
@@ -180,6 +181,7 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
             }
 
             ("regs" | "r", _) => Ok(self.position()),
+            ("next" | "n", _) => Ok(self.next()),
             ("mem" | "m", [start, rest @ ..]) => {
                 Ok(self.memory(parse_address(start)?, count(rest.first(), 64)?))
             }
@@ -490,6 +492,79 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
         format!("{registers}\n{}", self.show(&line))
     }
 
+    /// What the next instruction will do, before it does.
+    fn next(&self) -> String {
+        let machine = &self.target.machine;
+        let (now, ahead) = (machine.cpu(), machine.look_ahead());
+        let waits = ahead.cycles.iter().filter(|cycle| cycle.stalled).count();
+        let takes = plural(ahead.cycles.len() - waits, "cycle");
+        let is_whole = now.is_between_instructions();
+        let mut lines = vec![match (ahead.instruction, ahead.interrupt) {
+            _ if now.is_jammed() => return "The processor has jammed, so nothing.".into(),
+            (Some(line), _) => {
+                let rest = if is_whole { "" } else { "The rest of " };
+                let end = match ahead.takes_branch() {
+                    _ if ahead.cpu.is_jammed() => ", and jams the processor",
+                    Some(true) => ", and jumps",
+                    Some(false) => ", and doesn't jump",
+                    None => "",
+                };
+                format!("{rest}{line} takes {takes}{end}.")
+            }
+            (None, interrupt) => {
+                let name = interrupt.map_or(String::new(), |it| format!("{it:?}").to_uppercase());
+                let rest = if is_whole { "" } else { "The rest of " };
+                format!("{rest}{name} interrupt takes {takes}.")
+            }
+        }];
+        if waits > 0 {
+            lines.push(format!(
+                "It waits {} for another chip.",
+                plural(waits, "cycle")
+            ));
+        }
+        for cycle in ahead.cycles.iter().filter(|cycle| is_the_point(cycle)) {
+            let does = if cycle.is_write { "written" } else { "read" };
+            lines.push(format!("{:04X}  {does} {:02X}", cycle.address, cycle.value));
+        }
+        let then = &ahead.cpu;
+        let after = ahead.instruction.map(|line| line.next_address());
+        if Some(then.pc) != after && !then.is_jammed() {
+            lines.push(format!("PC    to {:04X}", then.pc));
+        }
+        let registers = [
+            ("A", now.a, then.a),
+            ("X", now.x, then.x),
+            ("Y", now.y, then.y),
+            ("SP", now.sp, then.sp),
+        ];
+        for (name, from, to) in registers {
+            if from != to {
+                lines.push(format!("{name:<4}  {from:02X} to {to:02X}"));
+            }
+        }
+        for (name, from, to) in [
+            ("N", now.flags.negative, then.flags.negative),
+            ("V", now.flags.overflow, then.flags.overflow),
+            ("D", now.flags.decimal, then.flags.decimal),
+            (
+                "I",
+                now.flags.interrupt_disable,
+                then.flags.interrupt_disable,
+            ),
+            ("Z", now.flags.zero, then.flags.zero),
+            ("C", now.flags.carry, then.flags.carry),
+        ] {
+            if from != to {
+                lines.push(format!("{name:<4}  {} to {}", from as u8, to as u8));
+            }
+        }
+        if lines.len() == 1 && ahead.takes_branch().is_none() && !then.is_jammed() {
+            lines.push("Nothing changes.".into());
+        }
+        lines.join("\n")
+    }
+
     /// Rows of 16 bytes, with their characters.
     fn memory(&self, start: u16, count: usize) -> String {
         let bytes: Vec<u8> = (0..count.min(0x10000))
@@ -513,6 +588,33 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
             .collect();
         rows.join("\n")
     }
+}
+
+/// Whether a cycle does what its instruction is for, and not something on the way
+/// there, such as reading the instruction itself.
+fn is_the_point(cycle: &BusCycle) -> bool {
+    !cycle.stalled
+        && matches!(
+            cycle.stage,
+            Stage::PointerLow
+                | Stage::PointerHigh
+                | Stage::Read
+                | Stage::Write
+                | Stage::Push
+                | Stage::PushPcHigh
+                | Stage::PushPcLow
+                | Stage::PushStatus
+                | Stage::Pull
+                | Stage::PullStatus
+                | Stage::PullPcLow
+                | Stage::PullPcHigh
+                | Stage::VectorLow
+                | Stage::VectorHigh
+        )
+}
+
+fn plural(count: usize, what: &str) -> String {
+    format!("{count} {what}{}", if count == 1 { "" } else { "s" })
 }
 
 fn parse_byte(text: &str) -> Result<u8, String> {

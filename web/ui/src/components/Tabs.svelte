@@ -86,6 +86,18 @@
     font-weight: 600;
   }
 
+  :global(.window) .tabs {
+    flex: none;
+    gap: 0;
+    padding: 0.1875rem 0.375rem;
+    border-bottom: 1px solid var(--line);
+    background: var(--bar);
+  }
+
+  :global(.window) button {
+    min-height: 1.5rem;
+  }
+
   .open {
     display: flex;
     flex: 1;

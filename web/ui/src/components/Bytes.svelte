@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import { hex2, hex4 } from "../lib/hex";
+  import { characterOf } from "../lib/listing";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
   import { rowsIn } from "../lib/rows";
@@ -12,7 +13,9 @@
   const FEWEST = 4;
   const LAST = 0xffff;
   /** Narrower than this, in pixels, sixteen bytes don't fit on a line. */
-  const ROOM_FOR_16 = 470;
+  const ROOM_FOR_16 = 440;
+  /** The same for what they are as characters. */
+  const ROOM_FOR_TEXT = 560;
   /** Brighter than this counts as just used. */
   const LIT = 0.3;
 
@@ -22,6 +25,7 @@
   let editing: { address: number; value: string; draft?: string } | null = $state(null);
 
   const across = $derived(width < ROOM_FOR_16 ? 8 : 16);
+  const spelled = $derived(width >= ROOM_FOR_TEXT);
   const down = $derived(rowsIn(height, FEWEST));
   $effect(() => {
     page.showing = across * down;
@@ -38,6 +42,7 @@
       const start = first + row * across;
       return {
         start,
+        text: Array.from(bytes.subarray(start - first, start - first + across), characterOf(computer)).join(""),
         bytes: Array.from({ length: across }, (_, column) => {
           const address = start + column;
           const use =
@@ -106,8 +111,8 @@
     aria-label="Bytes of memory. Arrow keys move, Enter changes one."
     onkeydown={keyDown}
   >
-    {#each lines as { start, bytes }, row (row)}
-      <div class="line" role="row" style:--across={across}>
+    {#each lines as { start, bytes, text }, row (row)}
+      <div class={["line", { spelled }]} role="row" style:--across={across}>
         <span class="address" role="rowheader">{hex4(start)}</span>
         {#each bytes as { address, value, use }, column (column)}
           {#if editing?.address === address}
@@ -135,6 +140,7 @@
               onclick={() => edit(address)}>{value}</button>
           {/if}
         {/each}
+        {#if spelled}<span class="text" role="gridcell" aria-label="As characters: {text}">{text}</span>{/if}
       </div>
     {/each}
   </div>
@@ -170,8 +176,23 @@
     line-height: var(--row);
   }
 
-  .address {
+  .spelled {
+    grid-template-columns: 5ch repeat(var(--across), minmax(0, 1fr)) calc(var(--across) * 1ch + 1.5ch);
+  }
+
+  .address,
+  .text {
     color: var(--muted);
+  }
+
+  .text {
+    padding-left: 1.5ch;
+    white-space: pre;
+  }
+
+  /* Halves are easier to count along. */
+  .line > :nth-child(10) {
+    margin-left: 0.25ch;
   }
 
   .line button {

@@ -3,7 +3,7 @@ import type {
   BoardState, Breakpoint, BusCycle, CpuState, FlagsState, Goal, Hit, NewBreakpoint, Program, RomFiles, RunResult,
   SoundVoice,
 } from "emu6502-wasm";
-import { C64, Nes, programs } from "emu6502-wasm";
+import { type Ahead, C64, Nes, programs } from "emu6502-wasm";
 import { isSame, type Range, type When } from "./breakpoints";
 import { Clock } from "./clock";
 import { cyclesLeft, describe, nameOf, type Computer, type ComputerName } from "./computers";
@@ -69,6 +69,8 @@ export interface Look {
   /** The routine or area of memory it is in. */
   where: string;
   last: BusCycle | undefined;
+  /** The processor when it last stopped before this, to see what changed. Null while running. */
+  before: CpuState | null;
 }
 
 /** Why the machine paused by itself. */
@@ -170,6 +172,8 @@ export class Machine {
   #soundRate = 0;
   /** The banks that showed when code was last marked by name. */
   #markedFor = "";
+  /** The processor each of the last two times it stopped, latest first. */
+  #stops: [CpuState | null, CpuState | null] = [null, null];
   /** Code that was known before any names. */
   #knownCode: Uint16Array | number[] = [];
 
@@ -320,6 +324,7 @@ export class Machine {
     }
     this.#hasOldKeys = false;
     this.#boardBefore = null;
+    this.#stops = [null, null];
     this.lookingAt = null;
     this.computer = computer;
     this.voices = computer.voices;
@@ -498,6 +503,26 @@ export class Machine {
     this.nes?.change({ cartridge: { board: this.#boardBefore } });
     this.#boardBefore = null;
     this.lookingAt = null;
+  }
+
+  /** Find something out with the banks the program chose, even while someone looks at another. */
+  asItRuns<T>(look: () => T): T {
+    const { nes } = this;
+    if (!nes || !this.#boardBefore) return look();
+    const shown = nes.board;
+    nes.change({ cartridge: { board: this.#boardBefore } });
+    this.names.update();
+    try {
+      return look();
+    } finally {
+      nes.change({ cartridge: { board: shown } });
+      this.names.update();
+    }
+  }
+
+  /** What the next instruction will do when it runs. */
+  lookAhead(): Ahead {
+    return this.asItRuns(() => this.computer.lookAhead());
   }
 
   /** Stop looking at another bank. */
@@ -864,12 +889,19 @@ export class Machine {
     const at = computer.currentInstruction();
     this.names.update();
     if (this.names.banks !== this.#markedFor) this.#markCode();
+    const { cpu } = computer;
+    if (!this.running) {
+      // Changing something by hand takes no time, and shows as a change too.
+      const [last, before] = this.#stops;
+      this.#stops = [cpu, last && last.cycles !== cpu.cycles ? last : before];
+    }
     this.look = {
-      cpu: computer.cpu,
+      cpu,
       at,
       instruction: computer.disassemble(at, 1)[0].text,
       where: this.names.whereIs(at, computer.regions()),
       last: computer.recentCycles(1)[0],
+      before: this.running ? null : this.#stops[1],
     };
     this.canGoBack = this.running || computer.canGoBack;
     if (this.running) this.#fade(now - this.#lookedAt);

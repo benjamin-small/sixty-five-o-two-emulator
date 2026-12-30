@@ -189,13 +189,27 @@
   .fit .space {
     display: grid;
     flex: 1 1 0;
-    min-height: 11rem;
+    min-height: 7rem;
+    background: var(--bezel);
     place-items: center;
     container-type: size;
   }
 
   .fit .frame {
     width: min(100cqw, 100cqh * var(--shape));
+  }
+
+  .fit .frame {
+    border-radius: 0;
+  }
+
+  .fit .frame:focus {
+    outline-offset: -3px;
+  }
+
+  .fit .below {
+    padding: 0.25rem 0.75rem;
+    font-size: 0.8125rem;
   }
 
   .fit .goal {

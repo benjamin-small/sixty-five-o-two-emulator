@@ -1,45 +1,13 @@
 <script lang="ts">
-  import { tick } from "svelte";
-  import type { FlagsState } from "emu6502-wasm";
   import { describeGoal, describeStop } from "../lib/breakpoints";
   import { describeWait } from "../lib/computers";
   import { hex2, hex4 } from "../lib/hex";
-  import type { Machine, RegisterName } from "../lib/machine.svelte";
-  import HexInput from "./HexInput.svelte";
+  import type { Machine } from "../lib/machine.svelte";
+  import Flags from "./Flags.svelte";
+  import RegisterList from "./RegisterList.svelte";
 
   let { machine }: { machine: Machine } = $props();
 
-  const FLAGS: { flag: keyof FlagsState; letter: string; meaning: string }[] = [
-    { flag: "negative", letter: "N", meaning: "Negative: the last result had its top bit set" },
-    { flag: "overflow", letter: "V", meaning: "Overflow: the last sum didn't fit as a signed number" },
-    { flag: "decimal", letter: "D", meaning: "Decimal: sums work in decimal digits" },
-    { flag: "interrupt_disable", letter: "I", meaning: "Interrupts off: requests to interrupt are ignored" },
-    { flag: "zero", letter: "Z", meaning: "Zero: the last result was zero" },
-    { flag: "carry", letter: "C", meaning: "Carry: the last sum carried over, or a shift pushed out a 1" },
-  ];
-
-  let editing: RegisterName | null = $state(null);
-  const buttons: Partial<Record<RegisterName, HTMLButtonElement>> = $state({});
-
-  function edit(id: RegisterName) {
-    machine.pause();
-    editing = id;
-  }
-
-  async function finish(id: RegisterName, byKey: boolean) {
-    editing = null;
-    await tick();
-    if (byKey) buttons[id]?.focus();
-  }
-
-  const cpu = $derived(machine.look.cpu);
-  const registers: { id: RegisterName; name: string; value: string; meaning: string }[] = $derived([
-    { id: "a", name: "A", value: hex2(cpu.a), meaning: "Accumulator: where arithmetic happens" },
-    { id: "x", name: "X", value: hex2(cpu.x), meaning: "X: counts, and picks items from lists" },
-    { id: "y", name: "Y", value: hex2(cpu.y), meaning: "Y: counts, and picks items from lists" },
-    { id: "sp", name: "SP", value: hex2(cpu.sp), meaning: "Stack pointer: the next free place on the stack" },
-    { id: "pc", name: "PC", value: hex4(cpu.pc), meaning: "Program counter: the address of the next program byte" },
-  ]);
   const last = $derived(machine.look.last);
   /** Why it paused by itself, or what a long step is waiting for. */
   const why = $derived.by(() => {
@@ -52,40 +20,8 @@
 
 <div class="fitted">
 <section aria-label="Processor">
-  <dl class="registers">
-    {#each registers as { id, name, value, meaning } (id)}
-      <div title={meaning}>
-        <dt>{name}</dt>
-        <dd data-register={name}>
-          {#if editing === id}
-            <HexInput
-              label="New value for {name}"
-              digits={value.length}
-              {value}
-              onset={(number) => machine.setRegister(id, number)}
-              onclose={(byKey) => finish(id, byKey)}
-            />
-          {:else}
-            <button bind:this={buttons[id]} aria-label="{name} is {value}. Change it" onclick={() => edit(id)}>{value}</button>
-          {/if}
-        </dd>
-      </div>
-    {/each}
-  </dl>
-
-  <ul class="flags" aria-label="Flags">
-    {#each FLAGS as { flag, letter, meaning } (flag)}
-      <li>
-        <button
-          class={{ on: cpu.flags[flag] }}
-          title={meaning}
-          aria-label={meaning.split(":")[0]}
-          aria-pressed={cpu.flags[flag]}
-          onclick={() => machine.flipFlag(flag)}
-        >{letter}</button>
-      </li>
-    {/each}
-  </ul>
+  <RegisterList {machine} />
+  <Flags {machine} />
 
   <p class="now">
     <span class="where">{machine.look.where}</span>
@@ -119,84 +55,6 @@
     align-items: center;
     gap: 0.375rem 1.75rem;
     padding: 0.75rem 1.125rem;
-  }
-
-  .registers {
-    display: flex;
-    gap: 1.125rem;
-  }
-
-  .registers div {
-    display: flex;
-    align-items: baseline;
-    gap: 0.4rem;
-  }
-
-  dt {
-    color: var(--muted);
-    font-size: var(--small);
-  }
-
-  dd {
-    font: 600 var(--large)/1.2 var(--mono);
-  }
-
-  /* Buttons that look like the values they hold, and take no more room. */
-  dd button,
-  li button {
-    min-height: 0;
-    padding: 0;
-    border: 0;
-    border-radius: 6px;
-    font: inherit;
-    /* These change too often to fade. */
-    transition: none;
-  }
-
-  dd button {
-    margin: 0 -0.1875rem;
-    padding: 0 0.1875rem;
-    background: none;
-  }
-
-  dd button:hover {
-    background: var(--sunken);
-    text-decoration: underline;
-    text-decoration-color: var(--accent);
-    text-underline-offset: 0.2em;
-  }
-
-  dd :global(.box) {
-    margin: 0 -0.25rem;
-  }
-
-  dd :global(input) {
-    font-size: 1.125rem;
-    font-weight: 600;
-  }
-
-  .flags {
-    display: flex;
-    gap: 0.25rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  li button {
-    width: 1.625rem;
-    background: var(--sunken);
-    color: var(--muted);
-    font: 600 var(--small)/1.625rem var(--mono);
-  }
-
-  li button:hover {
-    box-shadow: inset 0 0 0 1px var(--accent);
-  }
-
-  li button.on {
-    background: var(--accent);
-    color: var(--on-accent);
   }
 
   /* These change many times a second, so nothing may move when they do. */
@@ -252,13 +110,10 @@
       grid-template-columns: 1fr;
     }
 
-    .registers {
+    section :global(dl) {
+      --register: 1.125rem;
       justify-content: space-between;
       gap: 0.5rem;
-    }
-
-    dd {
-      font-size: 1.125rem;
     }
 
     .cycle {

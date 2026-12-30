@@ -89,7 +89,7 @@ happened on it. **Follow** goes back to the cycle that ran last. Look at these:
 So one sprite cost five cycles of 63, on this line and on every other that it covers.
 
 Now watch it happen. Press **Cycle** until the title says cycle 54, then a few times more.
-Under the registers it says "waiting for sprite 0", and the address of the next instruction
+Under the code it says "waiting for sprite 0", and the address of the next instruction
 stays the same. Then the processor carries on as if nothing had happened.
 
 Every eighth line is different. The chip then also reads a new row of characters and their

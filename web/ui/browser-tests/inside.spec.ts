@@ -60,10 +60,10 @@ test.describe("views", () => {
 
   test("an address brings back its view and program", async ({ page }) => {
     await page.goto("./#view=inside&program=pellet-eater");
-    await expect(page.getByRole("region", { name: "How it got here" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Just ran" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Now: ?Pellet Eater/ })).toBeVisible();
     await page.evaluate(() => (location.hash = "#view=split"));
-    await expect(page.getByRole("region", { name: "How it got here" })).toBeHidden();
+    await expect(page.getByRole("region", { name: "Just ran" })).toBeHidden();
     await expect(page.getByRole("region", { name: "Breakpoints" })).toBeVisible();
   });
 
@@ -390,7 +390,7 @@ test.describe("for everyone", () => {
 
   test("panels with a lot to read change at most four times a second", async ({ page }) => {
     await open(page, "inside");
-    expect(await updates(page, ["Code", "How it got here", "Variables", "Bytes"])).toBeLessThanOrEqual(13);
+    expect(await updates(page, ["Code", "Just ran", "Variables", "Bytes", "Stack", "All of memory"])).toBeLessThanOrEqual(13);
   });
 
   test.describe("with less motion asked for", () => {
@@ -400,7 +400,7 @@ test.describe("for everyone", () => {
       test(`${view}: panels change at most twice a second`, async ({ page }) => {
         await open(page, view);
         await page.waitForTimeout(600);
-        const changes = await updates(page, ["Processor", "Code", "How it got here", "Variables", "Bytes"]);
+        const changes = await updates(page, ["Processor", "Registers", "Status", "What happens next", "All of memory", "Code", "Just ran", "Stack", "Variables", "Bytes"]);
         expect(changes).toBeGreaterThan(0);
         expect(changes).toBeLessThanOrEqual(7);
       });
