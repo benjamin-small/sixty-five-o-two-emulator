@@ -240,6 +240,12 @@ shows. Buttons count too, so "Press **Pause**" fails if that button gets another
 **What has to wait for the new layout:** Point, Room, and the final wording of anything in bold. So
 parts 2 to 4 wait, and part 1 doesn't. What is Registers here is Processor on the page today.
 
+**The proposal for the new layout answers both.** Its registers are called Registers, and every button keeps
+its name. A lesson's text gets a pane at the left: a tab in front of Routines and Variables in
+Inside, a column of its own in Split, and a place after the screen on a phone. The line about the
+next instruction also says what each clock cycle did, so the step with four cycles in lesson 1 should
+point there.
+
 ### How lessons are tested
 
 One set of tests, without a browser, takes each lesson and plays it with the page's own `Machine`
@@ -441,7 +447,7 @@ You can now stop a computer wherever you like, and watch it do one thing. Next,
 - **Whether people learn from it.** Nobody has taken one. Lesson 1 goes to a few people before the
   others are finished, and their trouble decides what changes.
 - **Whether lessons 3 to 5 work on a phone,** where the code and the screen aren't in view together.
-- **Whether `Room` fits the new layout.** It has to be settled with whoever designs that, before
-  part 2.
+- **Whether the pane at the left is enough room** on a small laptop, where Split then has three
+  columns. Part 2 finds out.
 - **How BASIC lessons know what was typed.** They come later, and need two more things: a command
   that types, and a check of the text on the screen.
