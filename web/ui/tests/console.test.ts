@@ -181,7 +181,7 @@ test("takes a name wherever an address goes", async () => {
   await type("poke lives 9");
   expect(await rows("mem lives 1")).toEqual([{ address: "000A", bytes: "09", text: "." }]);
   expect((await rows("dis bank_pellets 1"))[0]).toMatchObject({ label: "bank_pellets", code: "LDX cheeks" });
-  expect(await row("jump BANK_PELLETS")).toMatchObject({ pc: "09AC", next: "LDX cheeks", where: "bank_pellets" });
+  expect(await row("jump BANK_PELLETS")).toMatchObject({ pc: "09C1", next: "LDX cheeks", where: "bank_pellets" });
 });
 
 test("changing something leaves the game running", async () => {
@@ -224,7 +224,7 @@ test("stops at a routine, and says so", async () => {
   await type("break bank_pellets");
   untilPaused(20);
   expect(machine.running).toBe(false);
-  expect(describeStop(machine, machine.stop!)).toBe("Paused at 09AC (bank_pellets): LDX cheeks");
+  expect(describeStop(machine, machine.stop!)).toBe("Paused at 09C1 (bank_pellets): LDX cheeks");
 });
 
 test("says what changed a watched byte", async () => {
@@ -247,7 +247,7 @@ test("lists what will pause it, and forgets it again", async () => {
   await type("break bank_pellets");
   await type("watch lives");
   expect(await rows("break")).toEqual([
-    { pauses: "at", address: "09AC", name: "bank_pellets", now: "LDX cheeks", only_if: "", times: 0, on: "yes" },
+    { pauses: "at", address: "09C1", name: "bank_pellets", now: "LDX cheeks", only_if: "", times: 0, on: "yes" },
     { pauses: "when it changes", address: "000A", name: "lives", now: "03", only_if: "", times: 0, on: "yes" },
   ]);
   await type("delete lives");
@@ -268,7 +268,7 @@ test("pauses for a condition, with names in it", async () => {
     expect(machine.stop !== null, `${lives} lives`).toBe(lives < 3);
   }
   expect(describeStop(machine, machine.stop!)).toBe(
-    "Paused: 000A (lives) was written with 01 by STA lives, at 09AE (in bank_pellets).",
+    "Paused: 000A (lives) was written with 01 by STA lives, at 09C3 (in bank_pellets).",
   );
   expect(await rows("break")).toMatchObject([{ pauses: "when it is written", only_if: "lives < 03", times: 1 }]);
 });
@@ -332,7 +332,7 @@ test("lists the busiest routines, busiest first", async () => {
 test("finds names by part of them", async () => {
   expect(await rows("names bank")).toEqual([
     { name: "unbanked", address: "000E", kind: "variable" },
-    { name: "bank_pellets", address: "09AC", kind: "program" },
+    { name: "bank_pellets", address: "09C1", kind: "program" },
   ]);
   machine.startAtPrompt();
   expect(await rows("names")).toEqual([]);

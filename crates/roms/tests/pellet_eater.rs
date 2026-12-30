@@ -579,7 +579,7 @@ fn the_screen_only_changes_while_the_beam_is_away() {
 // An ordinary program
 
 #[test]
-fn it_needs_no_system_software_sprites_or_sound() {
+fn it_needs_no_system_software_or_sprites() {
     let play = |roms: Roms| {
         let mut c64 = C64::new(roms);
         c64.load_program(PELLET_EATER.file).unwrap();

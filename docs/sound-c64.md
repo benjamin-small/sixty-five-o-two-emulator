@@ -119,6 +119,15 @@ A tune, a bass and drums already take all three. So C64 musicians got one voice 
 known trick is to go round the notes of a chord, 50 times a second, on one voice. You hear a
 bubbling chord. Games take a voice away from the tune for each effect, as on the NES.
 
+Our own programs show three ways to share them out, with the same short routine,
+[`sid.s`](../roms/shared/sid.s):
+
+- [Turnip Patrol](../roms/turnip-patrol#how-it-sounds) has no tune, only a beat that quickens. Its
+  effects are in order of importance.
+- [Pellet Eater](../roms/pellet-eater#how-it-sounds) tells you how full your cheeks are, by ear.
+- [Koi Pond](../roms/koi-pond#how-it-sounds) has a tune in all three voices, with a moving filter, and
+  lends one of them to each drip.
+
 ## In the console, and without the page
 
 `voices` in the console lists what each voice does, and the filter. `writes` lists the orders. In

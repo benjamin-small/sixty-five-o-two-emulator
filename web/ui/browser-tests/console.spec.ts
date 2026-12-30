@@ -61,7 +61,7 @@ test("a breakpoint shows in the console, the code and the pause button", async (
   await open(page, "split", "pellet-eater");
   await openConsole(page);
   await type(page, "break draw_column");
-  await expect(shown(page)).toContainText("Paused at 1417 (draw_column): LDA strip");
+  await expect(shown(page)).toContainText("Paused at 143A (draw_column): LDA strip");
   await expect(page.getByRole("button", { name: "Resume" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Code", exact: true })).toContainText("LDA strip");
   await type(page, "delete draw_column");
@@ -116,7 +116,7 @@ test("Tab finishes a name, and Escape leaves", async ({ page }) => {
   await page.waitForTimeout(300); // Time for it to refit its text, if it were to.
   expect(await shown(page).innerText()).toBe(before);
   await page.keyboard.press("Enter");
-  await expect(shown(page)).toContainText("Will pause at 09AC (bank_pellets)");
+  await expect(shown(page)).toContainText("Will pause at 09C1 (bank_pellets)");
 });
 
 test("comes back after its own hide command", async ({ page }) => {

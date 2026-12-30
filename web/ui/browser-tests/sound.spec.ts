@@ -83,8 +83,8 @@ test.describe("what reaches the speakers", () => {
       await page.getByRole("button", { name: /Choose what runs/ }).click();
       await page.getByRole("button", { name }).click();
     };
-    // It is still on, but this one plays nothing yet.
-    await choose(/^Pellet Eater/);
+    // It is still on, but this one plays nothing until someone tells it to.
+    await choose(/^BASIC/);
     await expect(button(page, "Sound on")).toBeVisible();
     await page.waitForTimeout(100);
     expect(loudest(await hear(page, 0.3))).toBe(0);

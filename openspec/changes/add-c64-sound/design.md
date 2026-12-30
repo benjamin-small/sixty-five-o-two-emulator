@@ -149,6 +149,10 @@ Pellet Eater takes nearly three turns to build a new maze. Notes that fade by th
 
 Koi Pond gets a tune in three voices, one through a slowly moving filter, and a drip for each ripple.
 
+*As built:* the routine takes up to 397 cycles. No drawing had to get shorter. Koi Pond's own limit for its busiest turn
+went from 5,500 cycles to 5,900, by exactly the routine's 400. The beam gives it about 9,800. Notes never use the chip's
+fastest rise: with it, about one in nine would start 33 ms late, as on a real C64.
+
 **Sound can't change a game.** Nothing reads the chip, and random numbers stay as they are. So all demos must still end on
 the pictures VICE made.
 

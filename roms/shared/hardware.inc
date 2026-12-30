@@ -29,6 +29,18 @@ VIC_SPRITE_SHARED_2 = $D026
 VIC_SPRITE_COLORS = $D027       ; Then each sprite's own
 COLORS          = $D800         ; The color of each place on the screen
 
+SOUND_PITCH     = $D400         ; The first voice of the sound chip. The others are
+SOUND_PITCH_HIGH = $D401        ; VOICE_SIZE and twice that further on
+SOUND_WIDTH_HIGH = $D403        ; How much of a pulse is high
+SOUND_WAVE      = $D404         ; Which wave, and whether its note is held
+SOUND_RISE      = $D405         ; How fast a note rises, and falls after that
+SOUND_HOLD      = $D406         ; Where it stays, and how fast it fades in the end
+VOICE_SIZE      = 7
+SOUND_EDGE_LOW  = $D415         ; The filter's edge: eighths of a step
+SOUND_EDGE      = $D416         ; and whole ones
+SOUND_FILTER    = $D417         ; Which voices go through it
+SOUND_VOLUME    = $D418         ; How loud, and what the filter lets through
+
 CIA1_PORT_A     = $DC00         ; Joystick 2, and which keys to look at
 CIA1_PORT_B     = $DC01         ; Joystick 1, and those keys
 CIA1_DIRECTION_A = $DC02

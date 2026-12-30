@@ -25,7 +25,7 @@ also runs on a PAL C64 and in other emulators.
 
 ## Reading the source
 
-It is about 3,300 lines of 6502 assembly, a fifth of them pictures. If you are
+It is about 3,500 lines of 6502 assembly, a fifth of them pictures. If you are
 new to assembly, read [Pellet Eater](../pellet-eater) first. It is simpler, and
 its guide explains a few habits of 6502 programs. Then this order works well:
 
@@ -42,6 +42,7 @@ its guide explains a few habits of 6502 programs. Then this order works well:
 | `draw.s` | Two screens, and an interrupt that changes colors halfway down |
 | `demo.s` | How it plays itself, with the same stick as you |
 | `patch.s`, `art.s`, `status.s` | The soil, pictures and text |
+| `effects.s` | Everything you hear |
 
 What it shares with Pellet Eater, such as the letters, is in
 [`roms/shared`](../shared).
@@ -63,6 +64,44 @@ that changes has to be drawn twice, once on each.
 
 **Spread out the work.** Only one row of the fleet moves at a time, so no turn has
 to do it all. That is also why the fleet ripples.
+
+## How it sounds
+
+There is no tune, only a beat: four low notes, over and over. Everything you hear was made for
+this game, and is in `effects.s`.
+
+**An effect** is a short list of notes for one of the sound chip's three voices. This is a shot:
+
+```
+shoot_sound:
+        like PEW
+        slide <-6
+        note E6, 8
+        stop
+```
+
+`PEW` is one line of numbers: a thin pulse that starts at once and fades in a sixth of a
+second. The chip does the fading by itself. All the program does is start the note, and then
+lower its pitch a little in each of its 8 turns.
+
+**The beat quickens** as you shoot aliens. The next note comes 10 turns after the last, and one
+more for each alien that is left. So a full fleet of 32 beats a little faster than once a
+second, and the last alien more than four times a second. That is one addition, in `keep_beat`.
+
+**Who gets the voice.** More can happen at once than three voices can play. Each effect has a
+number, and if two want the same voice, the higher one has it. Slime that hits you cuts off your
+shot, but no shot cuts off the slime.
+
+**It has to be quick.** In the busiest turn, drawing leaves about 1,000 cycles. The routine that
+plays all this, [`sid.s`](../shared/sid.s), may take 400. To keep to that it starts at most one
+note a turn, and a second one waits a 50th of a second. Nobody hears that.
+
+To hear it, press **Sound off** on the page, which then says **Sound on**. The **Sound** panel in
+Split and Inside shows each voice at work. To save 30 seconds of it playing by itself:
+
+```sh
+cargo run -p emu6502-cli -- sound crates/roms/turnip-patrol/turnip-patrol.prg --seconds 30 --wav patrol.wav
+```
 
 ## Watching it run
 
@@ -101,3 +140,4 @@ Things to try:
 3. Redraw an alien in `art.s`. The pictures are made of letters.
 4. Let the mole have three peas in the air. The table in `things.s` has seven
    places. Is there time to draw an eighth?
+5. Give the aliens another beat. Its four notes are in `effects.s`, from `beat_1`.

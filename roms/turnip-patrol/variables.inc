@@ -106,6 +106,8 @@ fleet_turn:     .res 1          ; The way to go after going down
 fleet_part:     .res 1          ; Adds up `fleet_speed` until a row is due
 flap:           .res 1          ; Counts each time the whole fleet has moved
 fleet_text:     .res 2          ; Where this fleet's shape is, in levels.s
+next_beat:      .res 1          ; Turns until the next beat of its tune
+beats:          .res 1          ; How many there have been
 
 ; This level's difficulty, copied from levels.s.
 fleet_speed:    .res 1          ; 256ths of a row to move each turn

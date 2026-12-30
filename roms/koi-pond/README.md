@@ -9,13 +9,13 @@ Dusk, a pond, and twelve koi. You are a duckling.
 - There's no score and nothing to lose. Leave the duckling alone for 20 seconds
   and it swims off by itself.
 
-It is here to show what the C64's video chip can do. It is an ordinary C64 program,
+It is here to show what the C64's video chip can do, with a slow tune to go with it. It is an ordinary C64 program,
 [`koi-pond.prg`](../../crates/roms/koi-pond/koi-pond.prg), so it also runs on a PAL
-C64 and in other emulators. It makes no sound.
+C64 and in other emulators.
 
 ## Reading the source
 
-It is about 2,200 lines of 6502 assembly, a fifth of them pictures. If you are new to
+It is about 2,600 lines of 6502 assembly, a fifth of them pictures. If you are new to
 assembly, read [Pellet Eater](../pellet-eater) first. Then this order works well:
 
 | File | What to look for |
@@ -27,6 +27,7 @@ assembly, read [Pellet Eater](../pellet-eater) first. Then this order works well
 | `duckling.s` | Speed that builds up and dies away, and swimming without anyone at the stick |
 | `paint.s` | Drawing a picture dot by dot, which takes far less room than storing it |
 | `shapes.s`, `art.s` | Pictures made of letters, turned over to face eight ways |
+| `music.s` | The tune, and a filter that is always on the move |
 
 What it shares with the games is in [`roms/shared`](../shared).
 
@@ -61,6 +62,29 @@ There are two more things to see in the reflection. It ripples because an interr
 the picture sideways on every second line. And the sky has black where the pond has
 blue, though they share one background color, because it changes between them.
 
+## How it sounds
+
+The tune is ours too. It is in `music.s`, takes 28 seconds, and then goes round.
+
+**Three voices.** One holds long low notes, one has the tune, and one plays high notes like a
+bell. They use only five notes of each octave: D, F, G, A and C. Any of those go well
+together, so it doesn't matter how long one note goes on into the next.
+
+**A filter that moves.** The low voice goes through the chip's filter, which takes away what is
+above its edge. In each turn `move_filter` moves that edge by an eighth of a step, up for 12
+seconds and then down. So the same notes get slowly brighter and darker.
+
+**Drips.** Each time the duckling leaves a ring on the water, you hear a drip. There is no
+fourth voice, so it borrows the bell's. The tune goes on counting meanwhile, and the bell comes
+in again with its next note, still in time.
+
+To hear it, press **Sound off** on the page, which then says **Sound on**. The **Sound** panel in
+Split and Inside shows each voice at work. To save 30 seconds of it playing by itself:
+
+```sh
+cargo run -p emu6502-cli -- sound crates/roms/koi-pond/koi-pond.prg --seconds 30 --wav pond.wav
+```
+
 ## Watching it run
 
 Open [Koi Pond in Split](https://benjamin-small.github.io/sixty-five-o-two-emulator/#view=split&program=koi-pond).
@@ -93,4 +117,5 @@ Things to try:
 1. Give the koi other colors. They are in `koi_colors`, in `show.s`.
 2. Draw a boat in `art.s` instead of the duckling.
 3. Make the waves bigger, or slower: `prepare_ripple` is at the end of `show.s`.
-4. Let koi swim over the whole pond. What happens when seven are level with each other?
+4. Write another tune in `music.s`. Three tracks of the same length is all it needs.
+5. Let koi swim over the whole pond. What happens when seven are level with each other?

@@ -6,6 +6,8 @@ start_demo:
         bne new_game            ; Always
 
 start_game:
+        lda #START
+        jsr play_effect
         lda #0
 new_game:
         sta demo
@@ -94,6 +96,7 @@ play:
         jsr launch_raider
         jsr drop_slime
         jsr move_raiders
+        jsr keep_beat
         ; Carry on, to see whether that was the end.
 
 check_end:
@@ -114,6 +117,8 @@ check_end:
         bne @left
         dex
         bpl :-
+        lda #OVER
+        jsr play_effect
         jsr say_game_over       ; There are no turnips anywhere
         lda demo
         beq :+
@@ -125,6 +130,8 @@ check_end:
         bne @done
         jsr grow_turnip
         jsr say_cleared
+        lda #CLEAR
+        jsr play_effect
         lda #CLEARED
         ldx #100
         jmp pause_in_mode
@@ -191,6 +198,7 @@ place_fleet:
         sta next_row
         lda #RIGHT
         sta fleet_way
+        sta next_beat           ; 1, so the first comes at once
         rts
 
 first_top:

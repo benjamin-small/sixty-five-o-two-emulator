@@ -33,13 +33,13 @@ Each step starts with a failing test. Each part can land by itself, with its own
 
 ## 3. Our own programs
 
-- [ ] 3.1 The shared sound routine, tested for its time and for which sound wins a voice
-- [ ] 3.2 Turnip Patrol: effects, and the beat that quickens. No turn is missed in ten minutes
-- [ ] 3.3 Pellet Eater: effects. No turn takes longer than it may
-- [ ] 3.4 Koi Pond: the tune, the moving filter and the drips
-- [ ] 3.5 All demos still end on their known pictures
-- [ ] 3.6 Docs: each program's guide says how its sound works
-- [ ] 3.7 The validation commands in `AGENTS.md`, and the full suites
+- [x] 3.1 The shared sound routine, tested for its time and for which sound wins a voice
+- [x] 3.2 Turnip Patrol: effects, and the beat that quickens. No turn is missed in ten minutes
+- [x] 3.3 Pellet Eater: effects. No turn takes longer than it may
+- [x] 3.4 Koi Pond: the tune, the moving filter and the drips
+- [x] 3.5 All demos still end on their known pictures
+- [x] 3.6 Docs: each program's guide says how its sound works
+- [x] 3.7 The validation commands in `AGENTS.md`, and the full suites
 - [ ] 3.8 A person has listened to all of it, on a computer and on a phone
 
 **Try it:** play Turnip Patrol with sound on, and listen as the last few aliens speed up.

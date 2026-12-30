@@ -34,8 +34,8 @@ its nest. This pauses the game there:
 
 ```
 ❯ break bank_pellets
-Will pause at 09AC (bank_pellets).
-Paused at 09AC (bank_pellets): LDX cheeks
+Will pause at 09C1 (bank_pellets).
+Paused at 09C1 (bank_pellets): LDX cheeks
 ```
 
 Now look around. `stack` shows how it got there, `dis` shows what comes next,
@@ -51,7 +51,7 @@ continue
 ```
 ❯ watch cheeks
 Will pause when 000F (cheeks) changes from 02.
-Paused: 000F (cheeks) changed from 02 to 03 by INC cheeks, at 0FC3 (in arrive).
+Paused: 000F (cheeks) changed from 02 to 03 by INC cheeks, at 0FE6 (in arrive).
 ```
 
 So it is a routine called `arrive`. You can read it in
@@ -94,8 +94,8 @@ poke raid_wait 1
 
 ```
 ❯ break take_turnip
-Will pause at 1398 (take_turnip).
-Paused at 1398 (take_turnip): LDA #$00
+Will pause at 13DA (take_turnip).
+Paused at 13DA (take_turnip): LDA #$00
 ```
 
 **See an interrupt.** The sky and the soil have different colors because the video

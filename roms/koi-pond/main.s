@@ -12,6 +12,7 @@
 .include "hardware.inc"
 .include "pictures.inc"
 .include "variables.inc"
+.include "sid.inc"
 
 .segment "HEADER"
         .word $0801             ; Where the C64 should load the file
@@ -43,6 +44,7 @@ start:
         jsr prepare_ripple      ; An interrupt may need this before the first turn
         jsr prepare_sprites
         jsr prepare_interrupt
+        jsr start_tune
         cli
 
 ; One turn, once per frame. Everything happens from here, but for two jobs that
@@ -50,7 +52,9 @@ start:
 turn:
         jsr wait_for_frame
         jsr show_pond           ; Quick, while the beam is off the picture
+        jsr play_sound
         inc turns
+        jsr move_filter
         jsr read_controls
         jsr startle_koi
         jsr steer_if_alone
@@ -67,3 +71,5 @@ turn:
 .include "koi.s"
 .include "duckling.s"
 .include "show.s"
+.include "sid.s"
+.include "music.s"

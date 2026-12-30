@@ -23,7 +23,7 @@ test("the guide's bug can be found and fixed as it says", async ({ page }) => {
   };
 
   // Put the bug in
-  await change("1399", "01");
+  await change("13DB", "01");
   await press("Resume");
 
   // Is the patch what it seems?
@@ -40,10 +40,10 @@ test("the guide's bug can be found and fixed as it says", async ({ page }) => {
   await chosen.locator(".gutter").click();
   await paused();
   expect(await patch()).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
-  await expect(page.getByRole("region", { name: "Processor" })).toContainText("Paused at 1398 (take_turnip): LDA #$01");
+  await expect(page.getByRole("region", { name: "Processor" })).toContainText("Paused at 13DA (take_turnip): LDA #$01");
 
   // Who called this?
-  await expect(trail).toContainText(/pull\s*called take_turnip at 1153/);
+  await expect(trail).toContainText(/pull\s*called take_turnip at 1176/);
   await trail.getByRole("button", { name: /^pull/ }).click();
   await expect(chosen).toContainText("JSR take_turnip");
   await code.getByRole("button", { name: "Follow" }).click();
@@ -60,15 +60,15 @@ test("the guide's bug can be found and fixed as it says", async ({ page }) => {
   await expect(next).toContainText("plant_turnip");
 
   // Where should it have gone?
-  await code.locator('[data-line="5018"]').click();
-  await code.locator('[data-line="5018"] .names').click();
+  await code.locator('[data-line="5084"]').click();
+  await code.locator('[data-line="5084"] .names').click();
   await expect(chosen).toContainText("STA patch,Y");
   await press("Out");
-  await expect(next).toContainText("1156");
+  await expect(next).toContainText("1179");
   expect(await patch()).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
 
   // Fix it
-  await change("1399", "00");
+  await change("13DB", "00");
   await press("Resume");
   await paused();
   await press("Out");

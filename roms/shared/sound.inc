@@ -20,22 +20,8 @@ TRIANGLE = 2
 NOISE    = 3
 VOICES   = 4
 
-; A note's number is how far it is above the lowest C. `Fs4` is F sharp and `Bb4` is B
-; flat, both in the octave that starts at middle C.
-.repeat 5, i
-        .ident(.sprintf("C%d",  i + 2)) = i * 12
-        .ident(.sprintf("Cs%d", i + 2)) = i * 12 + 1
-        .ident(.sprintf("D%d",  i + 2)) = i * 12 + 2
-        .ident(.sprintf("Eb%d", i + 2)) = i * 12 + 3
-        .ident(.sprintf("E%d",  i + 2)) = i * 12 + 4
-        .ident(.sprintf("F%d",  i + 2)) = i * 12 + 5
-        .ident(.sprintf("Fs%d", i + 2)) = i * 12 + 6
-        .ident(.sprintf("G%d",  i + 2)) = i * 12 + 7
-        .ident(.sprintf("Ab%d", i + 2)) = i * 12 + 8
-        .ident(.sprintf("A%d",  i + 2)) = i * 12 + 9
-        .ident(.sprintf("Bb%d", i + 2)) = i * 12 + 10
-        .ident(.sprintf("B%d",  i + 2)) = i * 12 + 11
-.endrepeat
+.include "notes.inc"
+name_notes 2, 5                 ; Five octaves, and C2 is 0
 ; The noise has no notes, but 16 speeds, from HISS+0 for a hiss to HISS+15 for a
 ; rumble. Each of them can buzz instead.
 HISS = 60

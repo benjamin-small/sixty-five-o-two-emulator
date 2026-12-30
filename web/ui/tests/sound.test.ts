@@ -126,6 +126,7 @@ test("a C64's note is right too, with no gaps", async () => {
 });
 
 test("changing the game keeps the choice, and one that plays nothing is silent", async () => {
+  machine.start(bundled("basic"));
   await turnOn();
   expect(machine.voices.length).toBe(3);
   pass(0.5); // It sets its volume, which can be heard.
@@ -133,7 +134,7 @@ test("changing the game keeps the choice, and one that plays nothing is silent",
   machine.start(bundled("deep-roots"));
   expect(machine.voices.length).toBe(5);
   expect(peak(pass(1))).toBeGreaterThan(0.05);
-  machine.start(bundled("turnip-patrol"));
+  machine.start(bundled("basic"));
   expect(sound.on).toBe(true);
   expect(lastHeard(pass(0.2))).toBeLessThan(0.006);
 });
