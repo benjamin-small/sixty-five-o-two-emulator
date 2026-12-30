@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { isAtLine } from "../lib/breakpoints";
+  import { isAtLine, stopsOf } from "../lib/breakpoints";
   import { followJump, pressInCode, toggle } from "../lib/code-keys";
   import { hex2, hex4 } from "../lib/hex";
   import { arrowsFor, describeItem, noteFor } from "../lib/listing";
@@ -10,6 +10,7 @@
   import { whereIn } from "../lib/uses";
   import Assembly from "./Assembly.svelte";
   import GoTo from "./GoTo.svelte";
+  import Stop from "./Stop.svelte";
 
   let { machine, page }: { machine: Machine; page: Page } = $props();
 
@@ -61,7 +62,6 @@
       const here = breakpoints.filter(
         (it) => it.when === "run" && it.first <= end && line.address <= it.last && (it.bank ?? bank) === bank,
       );
-      const on = here.find((it) => it.enabled);
       return {
         ...line,
         row,
@@ -74,7 +74,7 @@
         ran: heat.fetches[line.address],
         // The one that a click beside the row takes away
         stopsAt: here.find((it) => it.first === it.last)?.first,
-        stop: on ? (on.condition ? "sometimes" : "always") : here.length > 0 ? "off" : "",
+        stop: stopsOf(here),
       };
     });
   });
@@ -321,10 +321,7 @@
           aria-posinset={layout.lines[row] + 1}
           data-line={address}
         >
-          <span class="gutter" title={stop ? "Don't pause here" : "Pause here"}>
-            <span class={["dot", stop]}></span>
-            {#if stop}<span class="unseen">Breakpoint{stop === "off" ? ", off" : ""}</span>{/if}
-          </span>
+          <Stop {stop} />
           <span class="ran" style:opacity={ran}></span>
           <span class="arrows">{#if label}<span class="label unseen">{label}</span>{/if}</span>
           <span class="address">{hex4(address)}</span>
@@ -512,39 +509,6 @@
     overflow: hidden;
     color: var(--muted);
     text-overflow: ellipsis;
-  }
-
-  .gutter {
-    display: grid;
-    place-items: center;
-    margin-right: -0.5rem;
-    cursor: pointer;
-  }
-
-  .dot {
-    width: 0.75rem;
-    height: 0.75rem;
-    border: 2px solid var(--stop);
-    border-radius: 50%;
-    opacity: 0;
-  }
-
-  .always,
-  .sometimes,
-  .off {
-    opacity: 1;
-  }
-
-  .always {
-    background: var(--stop);
-  }
-
-  .sometimes {
-    border-width: 4px;
-  }
-
-  .gutter:hover .dot:not(.always, .sometimes, .off) {
-    opacity: 0.5;
   }
 
   .ran {

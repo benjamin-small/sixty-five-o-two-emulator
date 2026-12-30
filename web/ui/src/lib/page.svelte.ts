@@ -80,7 +80,7 @@ export class Page {
   /** Where the source panel is. */
   reading: Reading = $state.raw({ file: 0, first: 0, above: 0 });
   /** The line that was chosen in the source, and the line of code that chose. */
-  #read: (SourcePlace & { address: number | null }) | null = $state.raw(null);
+  #read: (SourcePlace & { address: number | null; isEmpty: boolean }) | null = $state.raw(null);
 
   /** The address of the routine, variable or place that someone chose, wherever that was. */
   about: number | null = $state(null);
@@ -238,13 +238,18 @@ export class Page {
     return line === null ? null : this.lineOf(line);
   }
 
+  /** Whether the chosen line of source made nothing, and nor did any under it. The code then stays where it was. */
+  get madeNothing(): boolean {
+    return this.#read !== null && this.#read.address === this.code.line && this.#read.isEmpty;
+  }
+
   /** Choose a line of source, and the code it made. A label or a comment is about what is under it. */
   chooseSource(line: SourcePlace): void {
     const { source } = this;
     const maker = source?.makerFrom(line);
     const spans = maker ? source!.madeBy(maker) : [];
     if (spans.length === 0) {
-      this.#read = { ...line, address: this.code.line };
+      this.#read = { ...line, address: this.code.line, isEmpty: true };
       return;
     }
     // What is repeated is in several places. Take one that shows, if there is one.
@@ -254,7 +259,7 @@ export class Page {
       this.choose(address);
       this.wanted = address;
     } else this.goToCode(address, bank);
-    this.#read = { file: line.file, line: line.line, address: this.code.line };
+    this.#read = { file: line.file, line: line.line, address: this.code.line, isEmpty: false };
   }
 
   // What uses what
@@ -277,9 +282,12 @@ export class Page {
     return found.sort((one, other) => one.by - other.by);
   }
 
-  /** Show what uses an address, and take the keyboard there. */
-  askUses(address: number): void {
-    this.about = address;
+  /**
+   * Show what uses an address, and take the keyboard there. If it is in a bank that
+   * isn't showing, that pauses and shows it.
+   */
+  askUses(address: number, bank: number | null = null): void {
+    this.about = this.#bringIntoView(address, bank);
     this.show("uses");
     this.wantsFocus = "uses";
   }

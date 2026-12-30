@@ -70,12 +70,12 @@
       {#if about === null}What uses something
       {:else}<span class="mono">{name}</span>: {rows.length === 1 ? "1 use" : `${rows.length} uses`}{/if}
     </p>
-    <GoTo bind:this={goTo} {machine} label="See what uses a name or address" onplace={(address) => page.askUses(address)} />
+    <GoTo bind:this={goTo} {machine} label="See what uses a name or address" onplace={(address, bank) => page.askUses(address, bank)} />
   </div>
   <ul class="scrolls" bind:this={list}>
     {#each rows as { by, does, isWrite, place, text }, index (index)}
       <li>
-        <button title="Show it in the code" onclick={() => show(by)} onkeydown={keyDown}>
+        <button title="Go there" onclick={() => show(by)} onkeydown={keyDown}>
           <span class={["does", { isWrite }]}>{does}</span>
           <span class="place">{place}</span>
           <Assembly {text} />

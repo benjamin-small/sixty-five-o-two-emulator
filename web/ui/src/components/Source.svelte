@@ -1,18 +1,21 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { followJump, pressInCode, toggle } from "../lib/code-keys";
+  import { stopsOf } from "../lib/breakpoints";
+  import { ABOUT_A_LINE, followJump, pressInCode, toggle } from "../lib/code-keys";
   import { hex2, hex4 } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
   import { rowHeight } from "../lib/rows";
   import { placeAt, type SourcePlace, wordsIn } from "../lib/source";
   import GoTo from "./GoTo.svelte";
+  import Stop from "./Stop.svelte";
 
   let { machine, page }: { machine: Machine; page: Page } = $props();
 
   const FEWEST = 10;
   /** How many bytes to list of those that have changed. */
   const MOST_CHANGED = 3;
+  const NOTHING = "Nothing in this file from here on is code or data.";
   const id = $props.id();
   let list: HTMLDivElement | undefined = $state();
   let goTo: GoTo;
@@ -63,7 +66,6 @@
           return it.first < address + size && address <= it.last && (it.bank ?? its) === its;
         }),
       );
-      const on = here.find((it) => it.enabled);
       const shown = places.find(({ bank }) => bank === null);
       const memory = shown && computer.peekRange(shown.address, shown.size);
       const isChanged = shown && memory!.some((byte, at) => byte !== names.program[shown.first + at]);
@@ -76,7 +78,7 @@
             ? { ...word, address, kind: names.isRoutine(address) ? "routine" : "variable" }
             : { ...word, address: null };
         }),
-        stop: on ? (on.condition ? "sometimes" : "always") : here.length > 0 ? "off" : "",
+        stop: stopsOf(here),
         stopsAt: here.find((it) => it.first === it.last)?.first,
         changed: isChanged ? `${Array.from(memory!.subarray(0, MOST_CHANGED), hex2).join(" ")}${memory!.length > MOST_CHANGED ? " …" : ""}` : "",
       };
@@ -104,11 +106,14 @@
     });
   });
 
-  // Keep in step with the code, unless a mouse is about to click something.
+  // Keep in step with the code, unless a mouse is about to click something. Only when the line
+  // changes, so that someone can look around in the meantime.
   const step = $derived(wanted && `${wanted.file}:${wanted.line}`);
+  let shown: string | null = null;
   $effect(() => {
-    if (!step || (pointing && machine.running)) return;
-    untrack(() => bringIntoView(wanted!));
+    if (step === shown || (step && pointing && machine.running)) return;
+    shown = step;
+    if (step) untrack(() => bringIntoView(wanted!));
   });
 
   // Move the list itself to where it should be.
@@ -130,7 +135,13 @@
   function onscroll() {
     if (!list || Math.abs(list.scrollTop - scrolled) < 1) return;
     const line = Math.floor(list.scrollTop / tall);
-    page.reading = { ...page.reading, first: line, above: list.scrollTop - line * tall };
+    lookAt({ ...page.reading, first: line, above: list.scrollTop - line * tall });
+  }
+
+  /** Someone moved it themselves, so stay there and don't follow the processor. */
+  function lookAt(place: typeof page.reading) {
+    page.reading = place;
+    if (page.code.following) page.code = { ...page.code, following: false };
   }
 
   /** Whether all of a line can be seen, not off by less than a pixel. */
@@ -161,9 +172,8 @@
     const name = target.closest<HTMLElement>("[data-name]");
     if (name) page.about = Number(name.dataset.name);
     if (!target.closest(".gutter")) return;
-    const { stopsAt } = rows.find((it) => it.line === line)!;
-    const address = stopsAt ?? page.subject;
-    said = address !== null && page.sourceLine?.line === line ? toggle(machine, address) : "Nothing below this line runs.";
+    const address = rows.find((it) => it.line === line)?.stopsAt ?? page.subject;
+    said = page.madeNothing || address === null ? NOTHING : toggle(machine, address);
   }
 
   function point(event: PointerEvent) {
@@ -181,6 +191,11 @@
     page.pointed = page.over = null;
   }
 
+  /** Go to what the name in a line stands for. */
+  function follow(event: MouseEvent) {
+    if ((event.target as HTMLElement).closest("[data-name]")) said = page.madeNothing ? NOTHING : followJump(machine, page);
+  }
+
   function keyDown(event: KeyboardEvent) {
     const steps: Record<string, number> = { ArrowUp: -1, ArrowDown: 1, PageUp: -down, PageDown: down };
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
@@ -189,6 +204,7 @@
     else if (plain && event.key === "Home") choose(1);
     else if (plain && event.key === "End") choose(count);
     else if (plain && event.key.toLowerCase() === "g") goTo.focus();
+    else if (plain && page.madeNothing && ABOUT_A_LINE.includes(event.key.toLowerCase())) said = NOTHING;
     else {
       const done = pressInCode(machine, page, event);
       if (done === null) return;
@@ -206,7 +222,7 @@
         class="small"
         aria-label="File"
         value={page.reading.file}
-        onchange={(event) => (page.reading = { file: Number(event.currentTarget.value), first: 0, above: 0 })}
+        onchange={(event) => lookAt({ file: Number(event.currentTarget.value), first: 0, above: 0 })}
       >
         {#each source.files as { name, path }, index (path)}<option value={index}>{name}</option>{/each}
       </select>
@@ -243,7 +259,7 @@
       aria-label="{file?.name ?? 'Source'}. Arrow keys choose a line, Enter goes to the address it names, B makes it pause there. The Keys button lists more."
       aria-activedescendant={rows.some(({ line }) => isAt(chosen, line)) ? `${id}-${chosen!.line}` : undefined}
       onclick={click}
-      ondblclick={(event) => (event.target as HTMLElement).closest("[data-name]") && (said = followJump(machine, page))}
+      ondblclick={follow}
       onkeydown={keyDown}
       onpointerover={point}
       onpointerenter={(event) => (pointing = event.pointerType === "mouse")}
@@ -261,10 +277,7 @@
             aria-posinset={line}
             data-line={line}
           >
-            <span class="gutter" title={stop ? "Don't pause here" : "Pause here"}>
-              <span class={["dot", stop]}></span>
-              {#if stop}<span class="unseen">Breakpoint{stop === "off" ? ", off" : ""}</span>{/if}
-            </span>
+            <Stop {stop} />
             <span class="number">{line}</span>
             <!-- On one line, as spaces show. -->
             <span class="text">{#each words as { text, kind, address }, index (index)}{#if address !== null}<span class={[kind, { marked: page.isMarked(address) }]} data-name={address}>{text}</span>{:else}<span class={kind}>{text}</span>{/if}{/each}{#if changed}<span class="changed" title="Memory isn't as this line made it any more">now {changed}</span>{/if}</span>

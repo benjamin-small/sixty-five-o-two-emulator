@@ -6,6 +6,9 @@ import { act, letterFor } from "./shortcuts";
 /** What a key press did: something to tell a screen reader, or nothing worth saying. Null if it did nothing. */
 type Done = string | null;
 
+/** The keys that are about the chosen line, in small letters. */
+export const ABOUT_A_LINE = ["enter", "b", "u", "x"];
+
 /** Add a breakpoint at a line, or take it away, and say which. */
 export function toggle(machine: Machine, address: number): string {
   const place = describePlace(machine, address);

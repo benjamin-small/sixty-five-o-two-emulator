@@ -63,6 +63,39 @@ test("choosing a line in either shows it in the other, and both have the breakpo
   for (const name of ["Code", "Source"] as const) await expect(chosen(page, name)).not.toContainText("Breakpoint");
 });
 
+test("a breakpoint has the same red dot in the code and its source, whichever it was set in", async ({ page }) => {
+  await open(page, "inside");
+  await press(page, "Pause");
+  await goTo(page, "pull");
+  // How it is drawn, as a dot that nobody can see is still on the page.
+  const dot = (name: "Code" | "Source") => chosen(page, name).locator(".gutter > :first-child").evaluate((it) => {
+    const { opacity, backgroundColor, borderTopColor, borderTopWidth } = getComputedStyle(it);
+    const { width, height } = it.getBoundingClientRect();
+    return { opacity, backgroundColor, borderTopColor, borderTopWidth, width, height };
+  });
+  const change = (part: string) => page.evaluate((part) => {
+    const [it] = window.c64.breakpoints;
+    window.c64.breakpoints = [{ ...it, ...JSON.parse(part) }];
+  }, JSON.stringify(part === "off" ? { enabled: false } : part === "sometimes" ? { condition: "a = 1" } : {}));
+  for (const name of ["Source", "Code"] as const) {
+    await page.mouse.move(2, 2);
+    for (const each of ["Code", "Source"] as const) await expect.poll(async () => (await dot(each)).opacity).toBe("0");
+    await chosen(page, name).locator(".gutter").click();
+    await page.mouse.move(2, 2);
+    for (const each of ["Code", "Source"] as const) await expect.poll(async () => (await dot(each)).opacity).toBe("1");
+    const drawn = await dot("Code");
+    expect(drawn.width).toBeGreaterThan(8);
+    expect(drawn.backgroundColor).toBe(drawn.borderTopColor);
+    expect(await dot("Source")).toEqual(drawn);
+    for (const how of ["sometimes", "off"]) {
+      await change(how);
+      await expect.poll(async () => (await dot("Code")).backgroundColor).not.toBe(drawn.backgroundColor);
+      await expect.poll(async () => await dot("Source")).toEqual(await dot("Code"));
+    }
+    await page.evaluate(() => (window.c64.breakpoints = []));
+  }
+});
+
 test("in Split, or with less room, the source has a tab that opens at the right line", async ({ page }) => {
   await open(page, "split");
   await press(page, "Pause");
@@ -81,6 +114,7 @@ test("in Split, or with less room, the source has a tab that opens at the right 
 test("says where memory isn't what the source made any more", async ({ page }) => {
   await open(page, "inside");
   await press(page, "Pause");
+  const at = await page.evaluate(() => window.c64.currentInstruction());
   await goTo(page, "take_turnip");
   await expect(chosen(page, "Source")).toContainText("lda #0");
   await expect(chosen(page, "Source")).not.toContainText("now");
@@ -241,4 +275,66 @@ test("on an NES, a routine in another bank shows that bank and its source", asyn
   await expect(code(page).locator(".name").filter({ hasText: name }).first()).toBeVisible();
   await expect(chosen(page, "Source")).toBeInViewport();
   await expect(region(page, "Used here").or(uses(page)).first()).toBeVisible();
+});
+
+test("a line that made nothing can't change what is somewhere else", async ({ page }) => {
+  await open(page, "inside");
+  await press(page, "Pause");
+  const at = await page.evaluate(() => window.c64.currentInstruction());
+  await goTo(page, "take_turnip");
+  await expect(chosen(page, "Source")).toContainText("lda #0");
+  await source(page).getByLabel("File").selectOption({ label: "variables.inc" });
+  const line = source(page).getByRole("listbox").getByRole("option").filter({ hasText: "Everything the game remembers" });
+  await line.locator(".gutter").click();
+  await expect(line).toHaveAttribute("aria-selected", "true");
+  await expect(source(page).getByRole("status")).toHaveText("Nothing in this file from here on is code or data.");
+  for (const key of ["b", "u", "x", "Enter"]) await page.keyboard.press(key);
+  expect(await page.evaluate(() => window.c64.breakpoints)).toEqual([]);
+  // The code is still where it was, and the source can go back to it.
+  await expect(chosen(page, "Code")).toContainText("13DA");
+  // Nor did it run on to there.
+  expect(await page.evaluate(() => window.c64.currentInstruction())).toBe(at);
+});
+
+test("on an NES, Uses shows the bank that was asked for", async ({ page }) => {
+  await open(page, "inside", "deep-roots");
+  await press(page, "Pause");
+  const other = region(page, "Routines").getByRole("button").filter({ hasText: /[1-6]:[89AB]/ }).last();
+  const [bank, address] = (await other.textContent())!.match(/([1-6]):([0-9A-F]{4})/)!.slice(1);
+  const name = (await other.locator(".name").textContent())!;
+  await tab(page, "Uses").click();
+  await uses(page).getByLabel("See what uses a name or address").fill(`${bank}:${address}`);
+  await page.keyboard.press("Enter");
+  await expect(uses(page).locator(".heading")).toContainText(name);
+  expect(await page.evaluate((address) => window.nes.bankAt(address), parseInt(address, 16))).toBe(Number(bank));
+});
+
+for (const state of ["paused", "running"]) test(`someone can look around in the source while it is ${state}, and it stays there`, async ({ page }) => {
+  await open(page, "inside");
+  await expect(now(page, "Source")).toBeInViewport();
+  if (state === "paused") {
+    await press(page, "Pause");
+    await goTo(page, "take_turnip");
+  }
+  const list = source(page).getByRole("listbox");
+  const file = source(page).getByLabel("File").locator("option:checked");
+  await source(page).getByLabel("File").selectOption({ label: "score.s" });
+  const top = list.getByRole("option").first();
+  // Into the list with the mouse, and out again.
+  for (const part of [list, code(page), list, code(page)]) {
+    await part.hover();
+    await page.waitForTimeout(400);
+    await expect(file).toHaveText("score.s");
+    await expect(top).toContainText(/^\s*1\D/);
+  }
+  await list.evaluate((it) => it.scrollBy(0, 200));
+  await expect(top).not.toContainText(/^\s*1\D/);
+  const first = await top.textContent();
+  await list.hover();
+  await code(page).hover();
+  await page.waitForTimeout(400);
+  expect(await top.textContent()).toBe(first);
+  // Then back to the processor.
+  await code(page).getByRole("button", { name: "Follow" }).click();
+  await expect(now(page, "Source").first()).toBeInViewport();
 });

@@ -31,6 +31,16 @@ export const isSame = (one: Range & { when: When }, other: Range & { when: When 
 export const isAtLine = (it: Breakpoint, address: number, bank: number | null = null) =>
   isSame(it, { first: address, last: address, when: "run", bank });
 
+/** Whether a line pauses always, only sometimes as it has a condition, or not for now. Empty without a breakpoint. */
+export type Stops = "always" | "sometimes" | "off" | "";
+
+/** What the breakpoints at a line come to. */
+export function stopsOf(all: Breakpoint[]): Stops {
+  const on = all.find((it) => it.enabled);
+  if (on) return on.condition ? "sometimes" : "always";
+  return all.length > 0 ? "off" : "";
+}
+
 /**
  * Read a name, an address, or the first and last of several: `0200-02FF`. With
  * a number before it, as in `3:8123`, it is only about that bank.
