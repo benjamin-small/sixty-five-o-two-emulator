@@ -81,6 +81,7 @@ for (const view of ["split", "inside"] as const) {
     for (const words of ["Next: LDY raider_spot,X", "0049 + X (00) is 0049", "reads 0049 and finds 04", "Y goes from 00 to 04", "4 cycles"]) {
       await expect(next).toContainText(words);
     }
+    await expect(next).toContainText("is 0049 reads 0049 and finds 04 Y goes from 00 to 04");
     await expect(code(page).locator("[aria-current]")).toContainText("raider_spot+0 = $04");
     await expect(region(page, "Status")).toContainText("Paused at 1174 (in pull): LDY raider_spot,X");
     await press(page, "Instruction");
@@ -173,3 +174,42 @@ test("every panel is still there, on both computers", async ({ page }) => {
     await expect(page.getByRole("tab")).toHaveCount(BOTH.length + own.length);
   }
 });
+
+// Those with the most to say about them.
+const WORDY: [name: string, ...bytes: number[]][] = [
+  ["LDA ($FB),Y", 0xb1, 0xfb],
+  ["ADC ($FB),Y", 0x71, 0xfb],
+  ["SBC ($FB,X)", 0xe1, 0xfb],
+  ["RRA ($FB),Y", 0x73, 0xfb],
+  ["JSR $13DA", 0x20, 0xda, 0x13],
+  ["BRK", 0x00],
+  ["PLP", 0x28],
+  ["RTI", 0x40],
+];
+
+for (const [view, width, height] of [
+  ["split", 375, 812], ["inside", 375, 812], ["split", 700, 900], ["split", 1024, 768], ["inside", 1024, 768], ["split", 1280, 800], ["inside", 1280, 800],
+] as const) {
+  test(`${view} at ${width} wide has room for all that the next instruction does`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, view);
+    await press(page, "Pause");
+    const next = region(page, "What happens next");
+    for (const [name, ...bytes] of WORDY) {
+      await page.evaluate((bytes) => {
+        const { c64 } = window;
+        [...bytes, 0xea, 0xea].forEach((byte, index) => c64.poke(0xc000 + index, byte));
+        c64.poke(0xfb, 0xf0);
+        c64.poke(0xfc, 0x60);
+        for (let at = 0x100; at < 0x200; at++) c64.poke(at, 0xc3);
+        const flags = { interrupt_disable: true, carry: false, zero: true, negative: false, overflow: false, decimal: true };
+        c64.change({ cpu: { a: 0x7f, x: 0x00, y: 0x08, flags } });
+        c64.jumpTo(0xc000);
+      }, bytes);
+      await expect(next).toContainText(name);
+      const cut = await next.evaluate((next) =>
+        [...next.querySelectorAll("p")].filter((line) => line.scrollHeight > line.clientHeight + 1).map((line) => line.innerText));
+      expect.soft(cut, name).toEqual([]);
+    }
+  });
+}

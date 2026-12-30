@@ -6,15 +6,15 @@ Each step starts with a failing test.
 
 - [x] 1.1 In `crates/machine`: what the next instruction will do, checked against what it then does, for every instruction and with interrupts
 - [x] 1.2 The same in the JavaScript API, `emu6502 debug` and the console, as `next`
-- [ ] 1.3 Views made of rows and columns, with one column on phones as now
-- [ ] 1.4 Inside and Split as one window: every button there is now in one row, or two if it is narrow, panes edge to edge, and the line at the bottom
-- [ ] 1.5 The strip of memory
-- [ ] 1.6 Code: colors, names on their own lines, arrows, and notes at the end
-- [ ] 1.7 The line about the next instruction, in words, for every kind of instruction, and about each cycle partway through one
-- [ ] 1.8 Registers with what changed, the stack with its return addresses named, calls, and what just ran
-- [ ] 1.9 Memory with 16 bytes to a row and their characters
-- [ ] 1.10 Every panel that was there still is, on both computers
-- [ ] 1.11 The slowed-down speed test passes in every view
+- [x] 1.3 Views made of rows and columns, with one column on phones as now
+- [x] 1.4 Inside and Split as one window: every button there is now in one row, or two if it is narrow, panes edge to edge, and the line at the bottom
+- [x] 1.5 The strip of memory
+- [x] 1.6 Code: colors, names on their own lines, arrows, and notes at the end
+- [x] 1.7 The line about the next instruction, in words, for every kind of instruction, and about each cycle partway through one
+- [x] 1.8 Registers with what changed, the stack with its return addresses named, calls, and what just ran
+- [x] 1.9 Memory with 16 bytes to a row and their characters
+- [x] 1.10 Every panel that was there still is, on both computers
+- [x] 1.11 The slowed-down speed test passes in every view
 
 ## 2. Second pull request: source, and what uses what
 

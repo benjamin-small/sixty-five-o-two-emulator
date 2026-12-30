@@ -4,9 +4,15 @@
 
   let { machine }: { machine: Machine } = $props();
 
-  /** Narrower than this, in pixels, the words need more lines. */
-  const ROOM_FOR_TWO_LINES = 544;
-  let width = $state(ROOM_FOR_TWO_LINES);
+  /** How many lines the longest words need, from this many pixels up. A test tries them all. */
+  const LINES = [
+    { from: 860, next: 2, last: 1 },
+    { from: 600, next: 3, last: 1 },
+    { from: 440, next: 4, last: 1 },
+    { from: 0, next: 6, last: 2 },
+  ];
+  let width = $state(LINES[0].from);
+  const lines = $derived(LINES.find(({ from }) => width >= from)!);
 
   const shows = $derived(machine.readable);
   const next = $derived.by(() => {
@@ -18,11 +24,12 @@
   const last = $derived(shows && machine.look.last ? describeCycle(machine, machine.look.last) : null);
 </script>
 
-<section class={{ narrow: width < ROOM_FOR_TWO_LINES }} aria-label="What happens next" bind:clientWidth={width}>
+<section aria-label="What happens next" style:--next={lines.next} style:--last={lines.last} bind:clientWidth={width}>
   <p class="next">
     {#if next}
       <span class="what">{next.begun ? "Now" : "Next"}: {#if next.code}<code>{next.code}</code>{/if}</span>
-      {#each next.says as words, index (index)}<span>{words}</span> {/each}
+      <!-- The spaces are for screen readers, and for copying. -->
+      {#each next.says as words, index (index)}{" "}<span>{words}</span>{/each}
     {:else}
       <span class="muted">Running. Pause to see what the next instruction will do.</span>
     {/if}
@@ -41,9 +48,8 @@
   /* Always the same height, so that nothing around it moves. */
   section {
     --line-height: 1.25rem;
-    --lines: 2;
     flex: none;
-    height: calc((var(--lines) + 1) * var(--line-height) + 0.75rem);
+    height: calc((var(--next) + var(--last)) * var(--line-height) + 0.75rem);
     padding: 0.375rem 0.75rem;
     overflow: hidden;
     background: var(--sunken);
@@ -52,20 +58,16 @@
   }
 
   p {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 1.25rem;
+    height: calc(var(--last) * var(--line-height));
+    overflow: hidden;
   }
 
   .next {
-    align-content: start;
-    height: calc(var(--lines) * var(--line-height));
-    overflow: hidden;
+    height: calc(var(--next) * var(--line-height));
   }
 
-  .last {
-    height: var(--line-height);
-    overflow: hidden;
+  p > span:not(:last-child) {
+    margin-right: 0.875rem;
   }
 
   .what {
@@ -76,21 +78,18 @@
     color: var(--muted);
   }
 
+  /* Or its line would be a little higher than the others. */
   code {
     font-family: var(--mono);
+    line-height: 1;
   }
 
   .last code {
     color: var(--text);
   }
 
-  .narrow {
-    --lines: 3;
-  }
-
   @media (max-width: 40rem) {
     section {
-      --lines: 4;
       padding-inline: 1.125rem;
     }
   }
