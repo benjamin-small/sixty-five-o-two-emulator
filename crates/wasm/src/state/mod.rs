@@ -17,11 +17,13 @@ use emu6502_c64::machine::cpu::{
     BusCycle, Cpu, Current, Flags, Interrupt, Opcode, OtherAccess, Stage,
 };
 use emu6502_c64::machine::{
-    Activity, ChipFilter, Cut, Filter, Levels, RegisterWrite, Sound, MOST_VOICES,
+    Activity, Ahead, ChipFilter, Cut, Filter, Levels, RegisterWrite, Sound, MOST_VOICES,
 };
 use js_sys::{Array, Object, Reflect};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use wasm_bindgen::{JsCast, JsValue};
+
+use crate::Line;
 
 /// A machine whose parts can be read and replaced by name.
 pub trait Parts: Clone {
@@ -302,6 +304,30 @@ pub struct CycleState {
     other: Option<OtherAccess>,
     #[serde(skip_deserializing)]
     purpose: &'static str,
+}
+
+/// What the next instruction will do.
+#[derive(Serialize)]
+pub struct AheadState {
+    instruction: Option<Line>,
+    #[serde(with = "servicing")]
+    interrupt: Option<Interrupt>,
+    cycles: Vec<CycleState>,
+    #[serde(with = "CpuState")]
+    cpu: Cpu,
+    takes_branch: Option<bool>,
+}
+
+impl From<Ahead> for AheadState {
+    fn from(ahead: Ahead) -> Self {
+        Self {
+            takes_branch: ahead.takes_branch(),
+            instruction: ahead.instruction.map(Line::from),
+            interrupt: ahead.interrupt,
+            cycles: ahead.cycles.iter().map(CycleState::from).collect(),
+            cpu: ahead.cpu,
+        }
+    }
 }
 
 impl From<&BusCycle> for CycleState {

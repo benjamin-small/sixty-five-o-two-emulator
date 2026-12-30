@@ -380,6 +380,13 @@ macro_rules! shared_methods {
                 to_js(&Next { address, write })
             }
 
+            /// What the next instruction will do, with every cycle of it. Nothing
+            /// changes. Partway through one, that is what is left of it.
+            #[wasm_bindgen(js_name = lookAhead, unchecked_return_type = "Ahead")]
+            pub fn look_ahead(&self) -> JsValue {
+                to_js(&AheadState::from(self.it.machine.look_ahead()))
+            }
+
             /// The latest bus cycles, oldest first.
             #[wasm_bindgen(js_name = recentCycles, unchecked_return_type = "BusCycle[]")]
             pub fn recent_cycles(&self, count: usize) -> JsValue {

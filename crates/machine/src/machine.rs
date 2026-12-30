@@ -5,7 +5,7 @@ use core::fmt;
 
 use emu6502_cpu::{BusCycle, Cpu, Instruction};
 
-use crate::{Activity, Levels, Sound, SoundVoice};
+use crate::{Activity, Ahead, Levels, Sound, SoundVoice};
 
 /// A named stretch of memory, for labelling addresses in an app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -231,6 +231,46 @@ pub trait Machine {
             }
         }
         LONGEST_STEP
+    }
+
+    /// What [`step_instruction`](Self::step_instruction) would do now. Nothing
+    /// changes.
+    ///
+    /// This runs it on a copy, so it takes everything into account, even a
+    /// chip that is about to interrupt. The same start always gives the same
+    /// result, so unless someone changes the machine first, this is what will
+    /// happen.
+    ///
+    /// Partway through an instruction it is found in the recent cycles, so that
+    /// needs activity recording on.
+    fn look_ahead(&self) -> Ahead
+    where
+        Self: Clone,
+    {
+        let interrupt = self.cpu().current.servicing;
+        let instruction = interrupt
+            .is_none()
+            .then(|| self.disassemble(self.current_instruction()));
+        let mut copy = self.clone();
+        copy.activity_mut().enabled = false;
+        if let Some(sound) = copy.sound_mut() {
+            sound.enabled = false;
+        }
+        let mut cycles = Vec::new();
+        for _ in 0..LONGEST_STEP {
+            let done = copy.tick();
+            cycles.push(done);
+            let cpu = copy.cpu();
+            if cpu.is_jammed() || (cpu.is_between_instructions() && !done.stalled) {
+                break;
+            }
+        }
+        Ahead {
+            instruction,
+            interrupt,
+            cycles,
+            cpu: copy.cpu().clone(),
+        }
     }
 
     /// Run a number of clock cycles.

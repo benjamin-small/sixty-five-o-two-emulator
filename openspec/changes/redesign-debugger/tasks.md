@@ -4,8 +4,8 @@ Each step starts with a failing test.
 
 ## 1. First pull request: the new window
 
-- [ ] 1.1 In `crates/machine`: what the next instruction will do, checked against what it then does, for every instruction and with interrupts
-- [ ] 1.2 The same in the JavaScript API, `emu6502 debug` and the console, as `next`
+- [x] 1.1 In `crates/machine`: what the next instruction will do, checked against what it then does, for every instruction and with interrupts
+- [x] 1.2 The same in the JavaScript API, `emu6502 debug` and the console, as `next`
 - [ ] 1.3 Views made of rows and columns, with one column on phones as now
 - [ ] 1.4 Inside and Split as one window: every button there is now in one row, or two if it is narrow, panes edge to edge, and the line at the bottom
 - [ ] 1.5 The strip of memory

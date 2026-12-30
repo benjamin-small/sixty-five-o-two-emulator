@@ -12,7 +12,7 @@ use wasm_bindgen::Clamped;
 use crate::console::{Console, Filmed, Picture};
 use crate::debug::{self, RunResult};
 use crate::shared::shared_methods;
-use crate::state::{self, to_js, CycleState};
+use crate::state::{self, to_js, AheadState, CycleState};
 use crate::{error, Line};
 
 /// An emulated NES with a cartridge in it.

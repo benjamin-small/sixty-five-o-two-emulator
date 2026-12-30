@@ -193,6 +193,7 @@ Several have a one-letter short form, shown in brackets.
 | `jump <address>` (`j`) | Carry on from another address |
 | `reset` | Press the computer's reset button. A C64 goes to its prompt, and an NES game starts over |
 | `regs` (`r`) | Registers, flags and the next instruction |
+| `next` (`n`) | What the next instruction will read, write and change, before it does |
 | `mem <address> [count]` (`m`) | Memory, 64 bytes unless you say |
 | `dis [address] [count]` (`d`) | Assembly, 10 instructions unless you say |
 | `stack` | What is on the stack, last thing pushed first |

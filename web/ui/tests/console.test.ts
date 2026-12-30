@@ -41,7 +41,7 @@ const address = (name: string) => machine.names.find(name)!;
 test("has the commands agreed on", () => {
   expect(commands(machine).map(({ name }) => name)).toEqual([
     "step", "tick", "over", "out", "until", "back", "continue", "pause", "jump", "reset",
-    "regs", "mem", "dis", "stack", "calls", "hot", "names",
+    "regs", "next", "mem", "dis", "stack", "calls", "hot", "names",
     "banks", "switches", "voices", "writes", "line", "sprites",
     "set", "poke", "break", "watch", "off", "on", "delete",
   ]);
@@ -54,6 +54,7 @@ test("answers as `emu6502 debug` does", async () => {
   for (const part of session.split(/^> /m).slice(1)) {
     const [command, ...reply] = part.trimEnd().split("\n");
     let result: Value;
+    said.length = 0;
     try {
       result = await type(command);
     } catch (error) {
@@ -67,6 +68,11 @@ test("answers as `emu6502 debug` does", async () => {
       reply.shift(); // "Breakpoint."
     }
     if (reply[0].startsWith("Went back")) expect(said.at(-1), command).toBe(reply.shift());
+    if (command === "next") {
+      const words = (result as Row[]).map(({ what, does }) => `${String(what).padEnd(4)}  ${does}`);
+      expect([...said.splice(0), ...words], command).toEqual(reply);
+      continue;
+    }
     if (!Array.isArray(result)) {
       const { a, x, y, sp, flags, next } = result as Row;
       expect(`A=${a} X=${x} Y=${y} SP=${sp} ${flags}`, command).toBe(reply[0]);
@@ -371,8 +377,8 @@ test("a locked up processor needs jump or reset", async () => {
 test("short names do the same", () => {
   const names: string[] = [];
   register({ registerCommand: ({ name }) => names.push(name) }, machine);
-  expect(names.filter((name) => name.length === 1).sort()).toEqual(["b", "c", "d", "j", "m", "o", "r", "s", "t", "u"]);
-  expect(names).toHaveLength(30 + 10);
+  expect(names.filter((name) => name.length === 1).sort()).toEqual(["b", "c", "d", "j", "m", "n", "o", "r", "s", "t", "u"]);
+  expect(names).toHaveLength(31 + 11);
 });
 
 test("Tab offers what fits", () => {

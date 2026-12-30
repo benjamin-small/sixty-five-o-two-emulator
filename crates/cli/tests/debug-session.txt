@@ -12,9 +12,15 @@ A=00 X=00 Y=08 SP=F9 ----Z-
 0610  7D 01 02  ADC $0201,X
 0613  9D 02 02  STA $0202,X
 0616  E8        INX
+> next
+LDA #$00 takes 2 cycles.
+Nothing changes.
 > step 3
 A=01 X=00 Y=08 SP=F9 ------
 0607  8D 01 02  STA $0201
+> next
+STA $0201 takes 4 cycles.
+0201  written 01
 > tick 6
        8  0607 = 8D  read   fetch opcode
        9  0608 = 01  read   read address low byte
@@ -26,6 +32,10 @@ A=01 X=00 Y=08 SP=F9 ----Z-
 > step
 A=01 X=00 Y=08 SP=F9 ----Z-
 060D  BD 00 02  LDA $0200,X
+> next
+LDA $0200,X takes 4 cycles.
+0200  read 00
+A     01 to 00
 > mem 0600 20
 0600  A9 00 8D 00 02 A9 01 8D 01 02 A2 00 18 BD 00 02  ................
 0610  7D 01 02 9D                                      }...

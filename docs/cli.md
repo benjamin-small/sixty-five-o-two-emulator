@@ -135,6 +135,16 @@ one step, `out` to finish the one you are in, and `until <address>` to run to a
 place. `calls` shows which calls led to where you are. `step` and `tick` with a
 count stop early at a breakpoint.
 
+`next` says what the next instruction will do, without doing it: what it reads and
+writes, which registers and flags change, and how many cycles it takes.
+
+```
+> next
+LDA $0200,X takes 4 cycles.
+0200  read 00
+A     01 to 00
+```
+
 `back` undoes the last instruction, and `back 100` the last hundred. Everything is as
 it was then, changes of your own included. It works by keeping copies of the machine,
 one for each second of a C64's time and one after each change you make. `--copies`

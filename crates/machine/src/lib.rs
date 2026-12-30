@@ -65,6 +65,17 @@
 //! # Ok::<(), emu6502_machine::LoadError>(())
 //! ```
 //!
+//! Find out what the next instruction will do, before it does:
+//!
+//! ```
+//! # use emu6502_machine::{FlatMachine, Machine};
+//! # let machine = FlatMachine::with_program(0x0600, &[0xA2, 0x03, 0xCA, 0xD0, 0xFD, 0x00])?;
+//! let ahead = machine.look_ahead();
+//! assert_eq!(ahead.cpu.x, 3);
+//! assert_eq!(machine.cpu.x, 0);
+//! # Ok::<(), emu6502_machine::LoadError>(())
+//! ```
+//!
 //! Go back through what ran, with a [`History`]:
 //!
 //! ```
@@ -83,6 +94,7 @@
 extern crate alloc;
 
 mod activity;
+mod ahead;
 mod code;
 mod condition;
 mod debugger;
@@ -92,6 +104,7 @@ mod machine;
 mod sound;
 
 pub use activity::Activity;
+pub use ahead::Ahead;
 pub use code::{ByteKind, CodeMap};
 pub use condition::{Comparison, Condition, ConditionError, Subject};
 pub use debugger::{Breakpoint, Call, CallKind, Cause, Debugger, Goal, Pause, Touch, When};
