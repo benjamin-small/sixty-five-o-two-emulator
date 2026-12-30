@@ -31,6 +31,11 @@
     gap: 0.5rem 1.25rem;
   }
 
+  /* Its button for arranging has the corner. */
+  .panel:not(.noted) .values {
+    padding-right: var(--corner, 0px);
+  }
+
   .values > :global(dl) {
     --register: 1rem;
     gap: 0.875rem;

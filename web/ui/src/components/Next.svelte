@@ -50,7 +50,7 @@
     --line-height: 1.25rem;
     flex: none;
     height: calc((var(--next) + var(--last)) * var(--line-height) + 0.75rem);
-    padding: 0.375rem 0.75rem;
+    padding: 0.375rem calc(0.75rem + var(--corner, 0px)) 0.375rem 0.75rem;
     overflow: hidden;
     background: var(--sunken);
     font-size: var(--small);

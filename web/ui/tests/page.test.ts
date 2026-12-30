@@ -2,7 +2,8 @@ import { programs } from "emu6502-wasm";
 import { beforeEach, expect, test } from "vitest";
 import { Machine } from "../src/lib/machine.svelte";
 import { Page } from "../src/lib/page.svelte";
-import { cardsOf, VIEWS } from "../src/lib/views";
+import { Arrangements } from "../src/lib/arrangements";
+import { cardsOf, VIEWS, type PanelName } from "../src/lib/views";
 import { pressInCode } from "../src/lib/code-keys";
 import { usedHere, whereIn } from "../src/lib/uses";
 import { bundled } from "./bundled";
@@ -233,4 +234,64 @@ test("another program has other source, and someone's own has none", async () =>
   expect([page.source, page.sourceFailed]).toEqual([null, false]);
   await page.fetchSource();
   expect(page.source).toBeNull();
+});
+
+// Arranging the panes
+
+const cardOf = (panel: PanelName) => cardsOf(page.layout.body).find(({ panels }) => panels.includes(panel))!;
+
+test("showing a panel finds it wherever someone has moved it, and opens what they folded", () => {
+  page.view = "inside";
+  page.move({ panel: "bytes" }, { into: cardOf("stack").id!, at: 1 });
+  page.openTab(cardOf("bytes"), "stack");
+  page.fold(cardOf("bytes"), true);
+  page.showByte(0xd020);
+  expect([page.tab(cardOf("bytes")), cardOf("bytes").folded]).toEqual(["bytes", undefined]);
+  // The rest of its old card still opens with what was open there.
+  expect(page.tab(cardOf("map"))).toBe("map");
+});
+
+test("a jump in the code opens a folded pane, unless the source shows the same", () => {
+  page.view = "inside";
+  page.fold(cardOf("code"), true);
+  page.goToCode(0x0900);
+  expect(cardOf("code").folded).toBe(undefined);
+});
+
+test("showing another panel ends one filling the window, but not showing that one", () => {
+  page.view = "inside";
+  page.fill(cardOf("bytes"));
+  page.showByte(0xd020);
+  expect(page.filling).toBe(cardOf("bytes").id);
+  page.show("uses");
+  expect(page.filling).toBe(null);
+  expect(page.isArranged).toBe(false);
+});
+
+test("an arrangement is kept once a boundary is let go, for that view only", () => {
+  const kept = new Map<string, string>();
+  const store = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) };
+  page = new Page(machine, new Arrangements(store));
+  page.view = "inside";
+  const root = page.layout.body;
+  page.resize(root.id!, { [root.parts[0].id!]: { grow: 7 } }, false);
+  expect([page.layout.body.parts[0].grow, kept.size]).toEqual([7, 0]);
+  page.resize(root.id!, { [root.parts[0].id!]: { grow: 8 } }, true);
+  const again = new Page(machine, new Arrangements(store));
+  again.view = "inside";
+  expect(again.layout.body.parts[0].grow).toBe(8);
+  again.view = "split";
+  expect(again.isArranged).toBe(false);
+});
+
+test("in one column the panes are where they usually are, and a panel can still be shown", () => {
+  page.view = "inside";
+  page.move({ panel: "uses" }, { beside: null, side: "left" });
+  page.fold(cardOf("uses"), true);
+  page.hasRoom = false;
+  expect(cardOf("uses").panels).toContain("here");
+  page.show("uses");
+  expect(page.tab(cardOf("uses"))).toBe("uses");
+  page.hasRoom = true;
+  expect(cardOf("uses").panels).toEqual(["uses"]);
 });
