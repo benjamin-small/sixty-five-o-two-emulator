@@ -70,6 +70,14 @@ each other. It stays data, and phones still get one column from it.
 "Busiest" becomes a bar behind each name in Routines, with a choice to sort by it. In Split,
 Source is a tab beside Code and Graph, and so it is in Inside on windows under 80rem wide.
 
+**Every button stays, with the name it has.** Restart is one of them. On windows too narrow for one
+row, the controls take two.
+
+**There is room for a lesson.** The guided lessons being planned need
+a place for their text that covers nothing. It is a pane at the left: a tab in front of Routines and
+Variables in Inside, and a column of its own in Split. On a phone it follows the screen. It isn't
+there without a lesson, and this change only makes sure that a view can have it.
+
 **Nothing jumps.** Every pane keeps its size whatever is in it. The line about the next
 instruction keeps its place while a program runs, and says that it is running.
 
@@ -95,6 +103,10 @@ about anything a chip does in the meantime. The same start always gives the same
 the copy can't be wrong. The apps put it into words.
 
 It is only shown while paused. The copy has no activity counts and makes no sound.
+
+**Partway through an instruction, the same line says what the last clock cycle did,** as the page
+does now: "wrote FF to DC00", and why. Then it says how many cycles are left. That also
+works while running slowly enough to read.
 
 ### What uses this
 
@@ -165,6 +177,6 @@ processor. `emu6502 debug` and the console get words instead: `next`, `uses`, `b
 - **Smaller rows are harder to touch.** On touch screens they keep today's height.
 - **Rows move when a name's line appears** above one, as more code is found. The line at the top of
   the list stays where it is, as now.
-- **Guided lessons** are being planned at the same time, and will point at panels. They should name
-  panels, never places.
+- **Guided lessons** will point at panels. They name them, never where they are, so each panel keeps
+  one name that both use.
 - **The guide and its picture show today's Inside.** Each pull request updates them.

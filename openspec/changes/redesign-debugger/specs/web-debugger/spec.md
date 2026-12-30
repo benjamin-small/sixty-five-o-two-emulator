@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: One window
-Split and Inside SHALL fill the window with panes that meet edge to edge, with the controls in one row at the top, and SHALL say at the bottom why the machine paused, what the video chip is drawing and how many cycles have run. Inside SHALL show code, registers, the stack, memory and the screen together without choosing a tab. Panes SHALL NOT change size when what they show changes.
+Split and Inside SHALL fill the window with panes that meet edge to edge, with every control they have now at the top, and SHALL say at the bottom why the machine paused, what the video chip is drawing and how many cycles have run. Inside SHALL show code, registers, the stack, memory and the screen together without choosing a tab. Panes SHALL NOT change size when what they show changes.
 
 #### Scenario: On a laptop
 - **WHEN** someone opens Inside in a window 1280 wide and 800 high
@@ -21,7 +21,7 @@ Split and Inside SHALL show across the top what each part of memory holds, such 
 - **THEN** the code shows that address
 
 ### Requirement: What happens next
-While paused, Split and Inside SHALL say in words what the next instruction will do: what it reads or writes and where, what that changes, whether a branch will be taken, and how many cycles it takes. If an interrupt comes first, it SHALL say so. Running the instruction SHALL then do exactly that.
+While paused, Split and Inside SHALL say in words what the next instruction will do: what it reads or writes and where, what that changes, whether a branch will be taken, and how many cycles it takes. If an interrupt comes first, it SHALL say so. Running the instruction SHALL then do exactly that. Partway through an instruction, it SHALL say what the last clock cycle did.
 
 #### Scenario: Reading from a list
 - **WHEN** Turnip Patrol is paused at `LDY raider_spot,X` with X at 0 and 4 at that address
@@ -30,6 +30,10 @@ While paused, Split and Inside SHALL say in words what the next instruction will
 #### Scenario: A branch
 - **WHEN** the next instruction is `BCC` and the carry flag is 1
 - **THEN** the page says that it carries on to the line below instead of jumping
+
+#### Scenario: One cycle at a time
+- **WHEN** someone runs the four cycles of `STA $DC00` one by one
+- **THEN** the page says for each what was read or written, where, and why
 
 ### Requirement: Code that explains itself
 In the code, each name SHALL have a line of its own that says what uses it. Jumps and branches SHALL have an arrow to where they go, if that is in view. Each line SHALL show how often it has run lately, and a note where something certain can be said, such as a number in decimal or a variable's value.

@@ -9,8 +9,8 @@ and someone learning the 6502 needs them even more.
 
 ## What Changes
 
-**One dense window instead of cards,** in Inside and Split. Panes meet edge to edge, with one
-row of controls at the top and a line at the bottom that says where the machine is.
+**One dense window instead of cards,** in Inside and Split. Panes meet edge to edge, with the
+controls in a slim bar at the top and a line at the bottom that says where the machine is.
 
 **From OllyDbg**
 
