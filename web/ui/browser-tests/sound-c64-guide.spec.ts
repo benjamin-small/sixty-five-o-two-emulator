@@ -60,13 +60,23 @@ test("the C64 sound guide's slow note can be followed, forwards and back", async
   await start(page);
   for (const line of ["POKE 54296,15", "POKE 54273,29", "POKE 54277,9", "POKE 54276,32"]) await type(page, line);
   await expect.poll(() => level(page)).toBe(0);
-  // Don't wait for BASIC here. The note is over in less than a second.
-  await page.keyboard.type("POKE 54276,33");
-  await page.keyboard.press("Enter");
-  await page.waitForFunction(() => window.c64.notes[0].level > 0);
-  await press(page, "Pause");
-  const paused = await level(page);
-  expect(paused).toBeGreaterThan(0);
+  // Don't wait for BASIC here. The note is over in less than a second. If a slow computer
+  // presses Pause too late for it, play it again.
+  let paused = 0;
+  await expect(async () => {
+    const resume = page.getByRole("button", { name: "Resume", exact: true });
+    if (await resume.isVisible()) {
+      await resume.click();
+      await page.getByRole("application").focus();
+      await type(page, "POKE 54276,32");
+    }
+    await page.keyboard.type("POKE 54276,33");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => window.c64.notes[0].level > 0);
+    await press(page, "Pause");
+    paused = await level(page);
+    expect(paused).toBeGreaterThan(0);
+  }).toPass();
   // On a slow computer it is nearly over by now, and then a level lasts for a few frames.
   await expect(async () => {
     await press(page, "Frame");

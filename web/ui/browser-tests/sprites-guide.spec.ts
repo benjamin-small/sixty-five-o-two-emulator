@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { openBasic, text } from "./helpers";
 
 test("the guide's sprite can be made and watched as it says", async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   await openBasic(page, "inside");
   const sprites = page.getByRole("region", { name: "Sprites" });
   const line = page.getByRole("region", { name: "Line", exact: true });
@@ -30,9 +30,15 @@ test("the guide's sprite can be made and watched as it says", async ({ page }) =
     for (let i = 0; i < 100 && Number(await speed.inputValue()) < 50; i++) await page.keyboard.press("ArrowRight");
     await expect(speed).toHaveAttribute("aria-valuetext", /^(9\d\d|1,[01]\d\d) cycles a second$/);
     await expect(page.locator(".beam")).toBeVisible({ timeout: 10_000 });
-    const isPartway = () => page.evaluate(() => window.c64.vic.line >= 105 && window.c64.vic.line < 115);
-    await expect.poll(isPartway, { timeout: 40_000, intervals: [50] }).toBe(true);
-    await press("Pause");
+    // The sprites go down to line 120. A slow computer can press Pause too late for that,
+    // so do as the guide says: resume, and wait for the beam to come around.
+    await expect(async () => {
+      const resume = page.getByRole("button", { name: "Resume", exact: true });
+      if (await resume.isVisible()) await resume.click();
+      await page.waitForFunction(() => window.c64.vic.line >= 102 && window.c64.vic.line < 109, undefined, { timeout: 40_000 });
+      await press("Pause");
+      expect(await page.evaluate(() => window.c64.vic.line)).toBeLessThan(117);
+    }).toPass({ timeout: 100_000 });
   };
 
   // Make one
