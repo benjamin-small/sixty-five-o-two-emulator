@@ -34,7 +34,7 @@ Looking:
   banks                 what a cartridge shows, and its latest switches
   line                  what the C64's video chip does on each cycle of a line
   sprites               each sprite in the C64's picture, and where
-  voices                what an NES plays, and the latest writes to its sound chip
+  voices                what each voice plays, and the latest writes to the sound chip
 Changing:
   set <name> <value>    a x y sp pc, or n v d i z c irq nmi rdy as 0 or 1
   poke <address> <byte> [byte...]
@@ -227,7 +227,7 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
             }
             ("voices", _) => {
                 let voices = self.target.machine.describe_voices();
-                voices.ok_or("This machine has no sound yet.".into())
+                voices.ok_or("This machine has no sound chip.".into())
             }
 
             ("line", _) => self.target.machine.line().ok_or(NOT_A_C64.into()),

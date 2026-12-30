@@ -127,6 +127,9 @@ The same tab as on the NES, after Sprites and Line:
 
 `SoundChip.svelte` splits into what both chips share and a small part for each. A test keeps the NES's panel as it is.
 
+*As built:* one panel for both, `SoundChip.svelte`. A C64 adds `NoteCurve.svelte` and `SoundFilter.svelte`, and the words come from
+`sid.ts` instead of `apu.ts`.
+
 ### Our own programs
 
 | | Free in the file's space | Free cycles in a turn, of 19,656 |

@@ -8,7 +8,7 @@
 mod c64;
 mod nes;
 
-pub use c64::{key, key_name, list_sprites};
+pub use c64::{key, key_name, list_sprites, sid_notes};
 pub use nes::{board, mirroring, notes, switches, windows};
 
 use std::collections::VecDeque;
@@ -509,6 +509,21 @@ macro_rules! list {
             }
         }
     };
+}
+
+/// A value that is plain data already.
+mod plain {
+    use super::*;
+
+    pub fn serialize<T: Serialize, S: Serializer>(value: &T, to: S) -> Result<S::Ok, S::Error> {
+        value.serialize(to)
+    }
+
+    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+        from: D,
+    ) -> Result<T, D::Error> {
+        T::deserialize(from)
+    }
 }
 
 list!(filters, Filter, "FilterState");

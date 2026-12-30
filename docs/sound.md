@@ -130,6 +130,8 @@ Below real speed everything sounds lower by as much, as a record does when you s
 finger. Below a tenth there is nothing left to hear. Slow it to 1,000 cycles a second or less,
 or pause it, and a line on each wave shows where in it the chip is.
 
+The C64's chip has fewer voices and more tricks. [How the C64 makes sound](sound-c64.md) goes on from here.
+
 ## Without the page
 
 `emu6502 sound game.nes --wav out.wav` saves what a cartridge plays as a file. In `emu6502

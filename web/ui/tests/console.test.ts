@@ -126,6 +126,37 @@ test("answers about sound as `emu6502 debug` does", async () => {
   }
 });
 
+test("answers about a C64's sound as `emu6502 debug` does", async () => {
+  const program = readFileSync("../../examples/note-c64.prg");
+  await machine.openFile(new File([program], "note-c64.prg"));
+  machine.pause();
+  const session = readFileSync("../../crates/cli/tests/debug-session-c64-sound.txt", "utf8").replaceAll("\r", "");
+  for (const part of session.split(/^> /m).slice(1)) {
+    const [command, ...reply] = part.trimEnd().split("\n");
+    const result = await type(command);
+    if (command === "continue") untilPaused(1);
+    if (command !== "voices") continue;
+    const line = (name: string) => reply.find((it) => it.startsWith(name))!.slice(11);
+    for (const { voice, note, pitch, level, doing } of result as Row[]) {
+      const expected = line(String(voice));
+      expect(String(doing).startsWith("Silent."), expected).toBe(expected.startsWith("silent"));
+      if (expected.startsWith("silent")) continue;
+      const [, plays, loud, stage] = expected.match(/^(.*?) +level (\d+) of 255, (\w+)/)!;
+      expect(plays.split(/\s+/).join(" ")).toBe(note ? `${note} ${pitch}` : "no note");
+      // The chip's timers never stop, so where they are when a program starts isn't always the same.
+      expect(Math.abs(Number(loud) - Number(level)), expected).toBeLessThanOrEqual(2);
+      expect(doing).toMatch({ rising: /Rising/, falling: /Falling/, holding: /Held/, fading: /Fading/ }[stage]!);
+      expect(String(doing).includes("Filtered"), expected).toBe(expected.endsWith("filtered"));
+    }
+    const filter = said.at(-1);
+    expect(filter).toMatch(line("Filter").startsWith("no voice") ? /No voice goes through it/ : /below 6,012 Hz .*strength 0 of 15/);
+    expect(filter).toContain(`Volume ${line("Volume")}.`);
+    const writes = reply.slice(6).map((it) => it.trim().split(/ +/).slice(1).join(" "));
+    const listed = ((await type("writes")) as Row[]).slice(0, writes.length).reverse();
+    expect(listed.map(({ address, value, by }) => `${address} = ${value}, by ${by}`)).toEqual(writes);
+  }
+});
+
 test("the console's writes say what they told the chip", async () => {
   machine.start(bundled("night-train"));
   const { nes } = machine;
@@ -134,7 +165,8 @@ test("the console's writes say what they told the chip", async () => {
   expect(latest).toMatchObject({ address: "4015", value: "01", told: "Switch on Pulse 1, and the rest off", by: "hand" });
   expect(others.map(({ by }) => by)).toContain("start_note");
   machine.start(bundled("pellet-eater"));
-  await expect(type("voices")).rejects.toThrow("A C64 is running.");
+  machine.c64.busWrite(0xd418, 15);
+  expect((await rows("writes"))[0]).toMatchObject({ address: "D418", value: "0F", told: "Volume 15 of 15", by: "hand" });
 });
 
 /** A row of a table, laid out as the command line tool would. */

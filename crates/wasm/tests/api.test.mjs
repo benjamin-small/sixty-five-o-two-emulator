@@ -34,7 +34,7 @@ function everything(c64) {
 }
 const PARTS = [
   "cpu", "ram", "color_memory", "port", "vic", "sid", "cia1", "cia2",
-  "keyboard", "joystick1", "joystick2", "roms", "sound", "activity",
+  "keyboard", "joystick1", "joystick2", "roms", "instruction", "sound", "activity",
 ];
 
 test("starts up to the prompt with the bundled ROMs", () => {
@@ -101,6 +101,7 @@ test("the type definitions list every field", () => {
     CpuState: cpu, FlagsState: cpu.flags, CurrentState: cpu.current, OpcodeState: cpu.current.opcode,
     PortState: port, VicState: vic, CellState: vic.drawing, SidState: sid,
     SidVoiceState: sid.voices[0], EnvelopeState: sid.voices[0].envelope,
+    SidNoteState: c64.notes[0], RegisterWrite: humming().sid.writes[0],
     SoundState: sound, ChipFilterState: sound.chip_filter,
     CiaState: cia1, TimerState: cia1.timer_a, ClockState: cia1.clock, TimeState: cia1.clock.time,
     SpriteState: vic.sprites[0], LineCycle: vic.line_cycles[0], VideoRead: vic.line_cycles[0].first,
@@ -637,6 +638,34 @@ test("shows a C64's waves with sound off, and stays where it is", () => {
   const drops = first.filter((level, at) => level + 100 < first[at - 1]).length;
   assert.ok(drops === 4 || drops === 5, `${drops}`);
   assert.ok([...second, ...third].every((level) => level === 0));
+});
+
+test("says what each of a C64's voices plays, and who told it to", () => {
+  const c64 = humming();
+  c64.runFrame();
+  const [first, second] = c64.notes;
+  assert.ok(Math.abs(first.hertz - 440) < 0.1);
+  assert.deepEqual({ ...first, hertz: 0 }, { hertz: 0, level: 255, stage: "Decay", holds_at: 255, holds: true, silent: null });
+  assert.equal(second.silent, "Over");
+
+  const { writes, most_writes: most } = c64.sid;
+  assert.equal(most, 64);
+  assert.deepEqual(writes.map(({ address, value }) => [address, value]).at(-1), [0xd404, 0x21]);
+  assert.equal(writes.at(-1).instruction, null, "by hand");
+  const program = running(0xa9, 0x0f, 0x8d, 0x18, 0xd4); // LDA #15, STA $D418
+  program.run(6);
+  assert.deepEqual(program.sid.writes.at(-1).instruction, 0xc002);
+});
+
+test("says what a C64's filter lets through", () => {
+  const c64 = humming();
+  assert.equal(c64.filterPasses(440), 0);
+  c64.busWrite(0xd418, 0x1f); // what is low
+  c64.busWrite(0xd416, 100);
+  assert.ok(Math.abs(c64.filterEdge - 6_012) < 1, `${c64.filterEdge}`);
+  const low = c64.filterPasses(100);
+  assert.ok(low > 0.4 && low <= 1, `${low}`);
+  assert.ok(c64.filterPasses(12_000) < low / 10);
 });
 
 test("a C64's sound chip can be changed by hand", () => {

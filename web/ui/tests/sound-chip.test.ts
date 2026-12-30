@@ -3,7 +3,8 @@ import { beforeEach, expect, test } from "vitest";
 import { describeMaker } from "../src/lib/breakpoints";
 import { describeChips } from "../src/lib/chips";
 import { Machine } from "../src/lib/machine.svelte";
-import { describeVoices, describeWrites, nameNote } from "../src/lib/sound-chip";
+import { nameNote } from "../src/lib/notes";
+import { describeVoices, describeWrites } from "../src/lib/sound-chip";
 import { bundled } from "./bundled";
 
 let machine: Machine;

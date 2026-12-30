@@ -25,7 +25,8 @@ That is Turnip Patrol, our own C64 game. The page also has:
 
 The [source of them all](roms) is there to read. [The hardware inside a
 cartridge](docs/cartridges.md) explains what the NES games are up to, and
-[How the NES makes sound](docs/sound.md) how they play.
+[How the NES makes sound](docs/sound.md) how they play. [The C64's sound chip](docs/sound-c64.md) has
+a guide too, which you follow by typing in BASIC.
 
 **Status: public beta.** The processor works and matches the real chip on every
 clock cycle of 2.5 million public test cases. The Commodore 64 draws nearly everything a
@@ -141,7 +142,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 - [Finding a bug on the page](docs/debugging.md)
 - [Watching a sprite take its time](docs/sprites.md)
 - [The hardware inside a cartridge](docs/cartridges.md)
-- [How the NES makes sound](docs/sound.md)
+- [How the NES makes sound](docs/sound.md), and [how the C64 does](docs/sound-c64.md)
 - [Writing programs in BASIC](docs/basic.md)
 - [Command line tool](docs/cli.md)
 - [JavaScript API](crates/wasm/README.md)

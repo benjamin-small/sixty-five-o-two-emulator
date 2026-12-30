@@ -74,6 +74,7 @@ sound on:
 ```
 
 Change the 33 to 17 for a softer sound, or 129 for noise. The 32 lets go of the note before.
+[How the C64 makes sound](sound-c64.md) says what else you can try.
 
 And this looks at BASIC's own memory. Your program is kept at 2049, and you will find
 your own text in it, with a single number standing for each word of the language:

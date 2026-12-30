@@ -20,13 +20,13 @@ Each step starts with a failing test. Each part can land by itself, with its own
 
 ## 2. Seeing it
 
-- [ ] 2.1 `Sid::writes` and `Sid::note`, and both in words, tested without a browser
-- [ ] 2.2 Split the panel into shared and separate parts, with the NES's unchanged
-- [ ] 2.3 The rising and fading curve, and the filter's
-- [ ] 2.4 The panel tested by keyboard, for screen readers, with less motion, at every size and with wide letters. Buttons stay put
-- [ ] 2.5 `voices` in `emu6502 debug`, and `voices` and `writes` in the console, for the C64
-- [ ] 2.6 Real speed with the panel open, slowed four times
-- [ ] 2.7 Docs: a guide to this chip beside the NES's, whose steps a test follows
+- [x] 2.1 `Sid::writes` and `Sid::note`, and both in words, tested without a browser
+- [x] 2.2 Split the panel into shared and separate parts, with the NES's unchanged
+- [x] 2.3 The rising and fading curve, and the filter's
+- [x] 2.4 The panel tested by keyboard, for screen readers, with less motion, at every size and with wide letters. Buttons stay put
+- [x] 2.5 `voices` in `emu6502 debug`, and `voices` and `writes` in the console, for the C64
+- [x] 2.6 Real speed with the panel open, slowed four times
+- [x] 2.7 Docs: a guide to this chip beside the NES's, whose steps a test follows
 - [ ] 2.8 A person has used the panel to find which routine plays a sound
 
 **Try it:** slow a note down until you can watch the dot move along its curve.

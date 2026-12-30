@@ -1,0 +1,98 @@
+> voices
+Voice 1    silent: it has no note to play
+Voice 2    silent: it has no note to play
+Voice 3    silent: it has no note to play
+Filter     no voice goes through it
+Volume     0 of 15
+> step 12
+A=2A X=00 Y=08 SP=F9 ---I--
+C01C  8D 05 D4  STA $D405
+> voices
+Voice 1    silent: it has no note to play
+Voice 2    silent: it has no note to play
+Voice 3    silent: it has no note to play
+Filter     lets through what is below 6012 Hz, strength 0 of 15
+Volume     15 of 15
+The latest writes, by clock cycle:
+           7  D418 = 1F, by C003
+          13  D416 = 64, by C008
+          19  D417 = 01, by C00D
+          25  D400 = 13, by C012
+          31  D401 = 1A, by C017
+> break c04c
+Will stop at $C04C.
+> continue
+Breakpoint.
+A=81 X=00 Y=08 SP=F9 N--I--
+C04C  4C 4C C0  JMP $C04C
+> voices
+Voice 1    silent: its note is about to begin
+Voice 2    G2      98 Hz  level 2 of 255, rising
+Voice 3    silent: its note is about to begin
+Filter     lets through what is below 6012 Hz, strength 0 of 15
+Volume     15 of 15
+The latest writes, by clock cycle:
+          49  D404 = 21, by C026
+          55  D407 = 85, by C02B
+          61  D408 = 06, by C030
+          67  D40D = F0, by C035
+          73  D40B = 11, by C03A
+          79  D40F = 20, by C03F
+          85  D413 = 08, by C044
+          91  D412 = 81, by C049
+> delete c04c
+Will no longer stop at $C04C.
+> step 8000
+A=81 X=00 Y=08 SP=F9 N--I--
+C04C  4C 4C C0  JMP $C04C
+> voices
+Voice 1    G4     392 Hz  level 251 of 255, falling, filtered
+Voice 2    G2      98 Hz  level 255 of 255, holding
+Voice 3    no note        level 197 of 255, fading away
+Filter     lets through what is below 6012 Hz, strength 0 of 15
+Volume     15 of 15
+The latest writes, by clock cycle:
+          49  D404 = 21, by C026
+          55  D407 = 85, by C02B
+          61  D408 = 06, by C030
+          67  D40D = F0, by C035
+          73  D40B = 11, by C03A
+          79  D40F = 20, by C03F
+          85  D413 = 08, by C044
+          91  D412 = 81, by C049
+> step 200000
+A=81 X=00 Y=08 SP=F9 N--I--
+C04C  4C 4C C0  JMP $C04C
+> voices
+Voice 1    G4     392 Hz  level 136 of 255, holding, filtered
+Voice 2    G2      98 Hz  level 255 of 255, holding
+Voice 3    silent: its note is held, but has faded away
+Filter     lets through what is below 6012 Hz, strength 0 of 15
+Volume     15 of 15
+The latest writes, by clock cycle:
+          49  D404 = 21, by C026
+          55  D407 = 85, by C02B
+          61  D408 = 06, by C030
+          67  D40D = F0, by C035
+          73  D40B = 11, by C03A
+          79  D40F = 20, by C03F
+          85  D413 = 08, by C044
+          91  D412 = 81, by C049
+> back 208000
+A=81 X=00 Y=08 SP=F9 N--I--
+C04C  4C 4C C0  JMP $C04C
+> voices
+Voice 1    silent: its note is about to begin
+Voice 2    G2      98 Hz  level 2 of 255, rising
+Voice 3    silent: its note is about to begin
+Filter     lets through what is below 6012 Hz, strength 0 of 15
+Volume     15 of 15
+The latest writes, by clock cycle:
+          49  D404 = 21, by C026
+          55  D407 = 85, by C02B
+          61  D408 = 06, by C030
+          67  D40D = F0, by C035
+          73  D40B = 11, by C03A
+          79  D40F = 20, by C03F
+          85  D413 = 08, by C044
+          91  D412 = 81, by C049

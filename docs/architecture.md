@@ -44,7 +44,7 @@ what its third voice is doing. Its filter doesn't, as no program can tell. See
 Each tick runs the sound chip, then two dots of the video chip, then the processor,
 then the third dot. The video chip has a bus of its own, which the processor reaches only
 through its registers. The sound chip remembers the latest writes to it in
-`nes.apu.writes`, each with the instruction that made it, if one did.
+`nes.apu.writes`, each with the instruction that made it, if one did. A C64's does in `c64.sid.writes`.
 
 A cartridge is a part of the machine, not a file it loads. `nes.cartridge` holds
 its chips and a `Board`, which decides which part of which chip answers at each

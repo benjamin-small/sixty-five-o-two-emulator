@@ -24,7 +24,36 @@ parts!(C64, "C64", {
     roms: RomFiles,
     sound: SoundState,
     activity: ActivityState,
+    instruction: plain,
 });
+
+/// What each voice plays, or why it is silent.
+pub fn sid_notes(sid: &Sid) -> JsValue {
+    #[derive(Default, Serialize)]
+    struct NoteState {
+        hertz: Option<f32>,
+        level: u8,
+        stage: Option<String>,
+        holds_at: u8,
+        holds: bool,
+        silent: Option<String>,
+    }
+    let notes = (0..sid.voices.len()).map(|voice| match sid.note(voice) {
+        Ok(note) => NoteState {
+            hertz: note.hertz,
+            level: note.level,
+            stage: Some(format!("{:?}", note.stage)),
+            holds_at: note.holds_at,
+            holds: note.holds,
+            silent: None,
+        },
+        Err(why) => NoteState {
+            silent: Some(format!("{why:?}")),
+            ..Default::default()
+        },
+    });
+    to_js(&notes.collect::<Vec<_>>())
+}
 
 /// The key with a name such as `"Space"`.
 pub fn key(name: &str) -> Result<Key, String> {
@@ -192,6 +221,9 @@ struct SidState {
     voices: [Voice; 3],
     bus: u8,
     bus_stays: u16,
+    #[serde(with = "register_writes")]
+    writes: VecDeque<RegisterWrite>,
+    most_writes: usize,
 }
 
 #[derive(Serialize, Deserialize)]

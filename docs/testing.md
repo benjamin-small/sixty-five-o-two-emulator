@@ -57,8 +57,8 @@ cargo llvm-cov --workspace --summary-only
   a voice muted must change nothing else. What it says each voice plays must be so, and changing it
   by hand at any moment must leave it working. Whether it sounds right needs a person.
 - **The C64's sound chip**, the same way: pitch, the four waves, how notes rise and fade, voices that
-  disturb each other, the filter, speech played through the volume, and what programs read back. Muting, going back
-  and changing it by hand are tested as for the NES's.
+  disturb each other, the filter, speech played through the volume, and what programs read back. Muting, going back,
+  changing it by hand and what it says each voice plays are tested as for the NES's.
 - **The C64's sound chip against VICE.** 25 notes of our own, in
   [`notes.txt`](../crates/c64/tests/notes/notes.txt), are compared with how loud VICE plays each
   of them in every octave. See [Notes from VICE](#notes-from-vice).
@@ -117,8 +117,8 @@ tools in [`web/ui`](../web/ui/README.md):
   heard late. The page's clock and the sound card's are kept together for twenty made-up minutes.
 - **The Sound panel's words and waves**, without a browser: what each voice and each write is said to
   do, and that a steady note stands still.
-- **The console's commands**, without a browser. Two sessions, `debug-session.txt` and
-  `debug-session-nes.txt` in `crates/cli/tests`, are run through both `emu6502 debug` and
+- **The console's commands**, without a browser. Three sessions, `debug-session.txt`,
+  `debug-session-nes.txt` and `debug-session-c64-sound.txt` in `crates/cli/tests`, are run through both `emu6502 debug` and
   the console, and both must give the answers in them.
 - **The page itself**, in Chromium, Firefox and Safari's engine, WebKit, and on
   simulated Android and iPhone screens. It opens on a moving game, starts one
@@ -127,10 +127,11 @@ tools in [`web/ui`](../web/ui/README.md):
   paused, breakpoints and steps, reading and scrolling through all of memory,
   the cartridge's banks as they switch, playing with two fingers at once, use by keyboard alone, names for screen readers, reduced motion, and large
   areas flashing more than three times a second. The guides to
-  [debugging](debugging.md), to [sprites](sprites.md) and to [sound](sound.md) are followed step by step. Each view must also keep, for either computer, within
+  [debugging](debugging.md), to [sprites](sprites.md) and to sound on [the NES](sound.md) and [the C64](sound-c64.md) are followed step by step. Each view must also keep, for either computer, within
   2% of real speed for ten seconds with the browser slowed down four times, and
-  so must watching a byte from the console, and having a hundred breakpoints. An NES
-  must do so with sound on, without a gap, and with the Sound panel open too. The Sprites and Line panels must too, with as many
+  so must watching a byte from the console, and having a hundred breakpoints. Both
+  must do so with sound on, without a gap, and with the Sound panel open too. The C64's has all three voices
+  in the filter. The Sprites and Line panels must too, with as many
   sprites as there can be, in all three browsers. Only Chromium can be slowed down from
   outside, so in the others the test keeps the page busy for longer. A recorder in front of
   the speakers hears what each browser is really given. The console, and the part that plays

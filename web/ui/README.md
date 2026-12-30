@@ -37,7 +37,8 @@ pnpm test:browser   # the real page, in three browsers
 | `src/lib/sound.svelte.ts` | Whether someone wants sound, and what to send to the speakers |
 | `src/lib/speakers.ts`, `speakers.worklet.ts` | The speakers, and the small program that feeds them beside the page |
 | `src/lib/sound-queue.ts`, `sound-clock.ts` | What is waiting to be played, how it fades, and keeping two clocks together |
-| `src/lib/sound-chip.ts`, `waves.ts` | What the sound chip plays and was told, in words, and lining up its waves |
+| `src/lib/sound-chip.ts` | What the sound chip plays and was told, in words. `apu.ts` has the NES's, `sid.ts` the C64's, and `notes.ts` what they share |
+| `src/lib/waves.ts`, `envelope.ts` | Lining up waves, and the curve of a C64's note |
 | `src/lib/input.ts` | Keys and touches into a joystick, C64 keys and an NES controller |
 | `src/lib/shortcuts.ts` | The debugger's keys, and what each does. Add one here. |
 | `src/lib/touch-typing.ts` | What someone typed on a phone, from what its keyboard did to a text box |
@@ -96,8 +97,9 @@ On each refresh `Machine` says how fast it is going, and `Sound` answers with ho
 about 75 ms after its cause, of which the browser takes about 20. It must stay a file of its own,
 imported with `?worker&url`, as the page's rules refuse scripts from anywhere else.
 
-The Sound panel gets its waves from `nes.wavesAhead`, which plays a copy of the chip a little further. So it needs
+The Sound panel gets its waves from `wavesAhead`, which plays a copy of the chip a little further. So it needs
 neither sound nor a running game. `lineUp` in `src/lib/waves.ts` starts each picture at the same point of the wave.
+`SoundChip.svelte` is the panel on both computers. A C64 adds `NoteCurve` and `SoundFilter`.
 
 `browser-tests/speakers.ts` puts a recorder in front of the speakers, and lets nobody hear the tests.
 

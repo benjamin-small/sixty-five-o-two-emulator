@@ -9,11 +9,11 @@ export type PanelName =
 
 /** Panels about something that only one of the computers has. */
 const ONLY_ON: Partial<Record<PanelName, ComputerName>> = {
-  cartridge: "nes", tiles: "nes", sound: "nes",
+  cartridge: "nes", tiles: "nes",
   sprites: "c64", line: "c64",
 };
 
-/** Those that come first in their card, with more room. Many C64 programs have no sprites, so there Memory does. */
+/** Those that come first in an NES's card, with more room. Many C64 programs have no sprites, so there Memory does. */
 const LEADING: PanelName[] = ["cartridge", "tiles", "sound"];
 
 /** What a panel's tab says, for those that can be in one. */
@@ -59,7 +59,8 @@ const MORE_ROOM = 2;
 export function viewOn(id: ViewId, computer: ComputerName): View {
   const { columns, ...view } = VIEWS[id];
   const fits = (panel: PanelName) => (ONLY_ON[panel] ?? computer) === computer;
-  const leads = (panel: PanelName) => LEADING.includes(panel);
+  const rank = (panel: PanelName) => (computer === "nes" && LEADING.includes(panel) ? LEADING.indexOf(panel) : LEADING.length);
+  const leads = (panel: PanelName) => rank(panel) < LEADING.length;
   return {
     ...view,
     columns: columns.map(({ cards, ...column }) => ({
@@ -69,7 +70,7 @@ export function viewOn(id: ViewId, computer: ComputerName): View {
           const panels = card.panels.filter(fits);
           if (!panels.some(leads)) return { ...card, panels };
           // They are what makes it different.
-          panels.sort((one, other) => Number(leads(other)) - Number(leads(one)));
+          panels.sort((one, other) => rank(one) - rank(other));
           return { ...card, panels, grow: (card.grow ?? 0) + MORE_ROOM };
         })
         .filter(({ panels }) => panels.length > 0),
@@ -133,7 +134,7 @@ export const VIEWS: Record<ViewId, View> = {
         cards: [
           { panels: ["screen"], grow: 3 },
           { panels: ["variables"], grow: 4 },
-          { panels: ["bytes", "map", "sprites", "line", "bus", "stack", "chips", "routines", "cartridge", "tiles", "sound"], tabs: true, grow: 4 },
+          { panels: ["bytes", "map", "sprites", "line", "sound", "bus", "stack", "chips", "routines", "cartridge", "tiles"], tabs: true, grow: 4 },
         ],
       },
     ],

@@ -1,7 +1,8 @@
-import { type ApuState, type CiaState, type ControllerState, Nes, type PpuState, type SpriteShown, type TimerState, type VicState } from "emu6502-wasm";
+import { type C64, type CiaState, type ControllerState, Nes, type PpuState, type SpriteShown, type TimerState, type VicState } from "emu6502-wasm";
 import { describeBoard, SCREENS } from "./cartridge";
 import type { Computer } from "./computers";
 import { hex2, hex4 } from "./hex";
+import { describeFilter } from "./sid";
 import { describeVoices } from "./sound-chip";
 import { spritesNow, summarize } from "./video";
 
@@ -41,6 +42,7 @@ export function describeChips(computer: Computer): Chip[] {
     { name: "Video chip", facts: describeVic(computer.vic, bankOf(computer.cia2), computer.spritesInPicture()) },
     { name: "Timer chip 1: keyboard, joysticks and IRQ", facts: describeCia(computer.cia1, computer.cyclesPerSecond) },
     { name: "Timer chip 2: serial port and NMI", facts: describeCia(computer.cia2, computer.cyclesPerSecond) },
+    { name: "Sound chip", facts: describeSid(computer) },
   ];
 }
 
@@ -149,13 +151,20 @@ function countSprites(sprites: Uint8Array): number {
   return count;
 }
 
+/** What each voice plays, as in the Sound panel. */
+function voicesAsFacts(computer: Computer): Fact[] {
+  return describeVoices(computer).map(({ name, note, pitch, volume, level, words }) => {
+    const sound = [note, pitch, volume && `volume ${volume} of 15`, level && `level ${level} of 255`].filter(Boolean).join(", ");
+    return { name, text: sound ? `${sound}. ${words}` : words };
+  });
+}
+
+const describeSid = (c64: C64): Fact[] => [...voicesAsFacts(c64), { name: "Filter", text: describeFilter(c64).words }];
+
 /** What each voice plays, as in the Sound panel, and what else programs use this chip for: keeping time. */
 function describeSound(nes: Nes): Fact[] {
   const { recording, frame_control, interrupting } = nes.apu;
-  const facts = describeVoices(nes).map(({ name, note, pitch, volume, words }): Fact => {
-    const sound = [note, pitch, volume && `volume ${volume} of 15`].filter(Boolean).join(", ");
-    return { name, text: sound ? `${sound}. ${words}` : words };
-  });
+  const facts = voicesAsFacts(nes);
   facts.push({ name: "Interrupts", text: frame_control & 0xc0 ? "Not allowed" : "60 times a second" });
   if (interrupting || recording.interrupting) facts.push({ name: "Waiting", text: "An interrupt" });
   return facts;
