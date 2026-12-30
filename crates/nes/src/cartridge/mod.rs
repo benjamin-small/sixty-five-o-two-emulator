@@ -13,6 +13,7 @@
 mod file;
 mod mmc1;
 mod mmc3;
+mod namco108;
 
 use alloc::collections::VecDeque;
 use alloc::sync::Arc;
@@ -21,6 +22,7 @@ use alloc::vec::Vec;
 pub use file::FileError;
 pub use mmc1::Mmc1;
 pub use mmc3::Mmc3;
+pub use namco108::Namco108;
 
 const KB: usize = 0x400;
 
@@ -133,10 +135,49 @@ pub enum Board {
         /// The bank of shapes.
         picture_bank: u8,
     },
+    /// The same, but told in another way, and with more shapes. Color Dreams made
+    /// it without Nintendo's permission. (Mapper 11)
+    ColorDreams {
+        /// The bank at `$8000`.
+        program_bank: u8,
+        /// The bank of shapes.
+        picture_bank: u8,
+    },
+    /// Switches the whole program at once. (BNROM, mapper 34)
+    Bnrom {
+        /// The bank at `$8000`.
+        bank: u8,
+    },
+    /// Switches the whole program, and each half of the shapes. It is told by
+    /// writes to the last three bytes of its extra memory, which keeps them too.
+    /// It has nothing to do with BNROM, but files give both the same number.
+    /// (NINA-001, mapper 34)
+    Nina001 {
+        /// The bank at `$8000`.
+        program_bank: u8,
+        /// The bank of shapes in each half.
+        picture_banks: [u8; 2],
+    },
+    /// Camerica's version of UxROM, told what to do from `$C000` up. (Mapper 71)
+    Camerica {
+        /// The bank at `$8000`.
+        bank: u8,
+        /// Whether the second screen is the one showing, once a program has
+        /// said. Only Fire Hawk does. Until then the wiring decides.
+        second_screen: Option<bool>,
+    },
+    /// A smaller chip that came before the MMC3, with the same banks. (DxROM,
+    /// mapper 206)
+    Dxrom(Namco108),
 }
 
+/// The addresses that NINA-001 listens to.
+const NINA_PROGRAM: u16 = 0x7FFD;
+const NINA_PICTURES: [u16; 2] = [0x7FFE, 0x7FFF];
+
 impl Board {
-    /// The board with a mapper number, set up as when it is switched on.
+    /// The board with a mapper number, set up as when it is switched on. For 34,
+    /// which is two boards, this is BNROM.
     pub fn new(mapper: u16) -> Option<Self> {
         Some(match mapper {
             0 => Board::Nrom,
@@ -152,8 +193,34 @@ impl Board {
                 program_bank: 0,
                 picture_bank: 0,
             },
+            11 => Board::ColorDreams {
+                program_bank: 0,
+                picture_bank: 0,
+            },
+            34 => Board::Bnrom { bank: 0 },
+            71 => Board::Camerica {
+                bank: 0,
+                second_screen: None,
+            },
+            206 => Board::Dxrom(Namco108::default()),
             _ => return None,
         })
+    }
+
+    /// A NINA-001, set up as when it is switched on.
+    pub fn nina_001() -> Self {
+        Board::Nina001 {
+            program_bank: 0,
+            picture_banks: [0; 2],
+        }
+    }
+
+    /// The same board, set up as when it is switched on.
+    pub fn switched_on(&self) -> Self {
+        match self {
+            Board::Nina001 { .. } => Self::nina_001(),
+            _ => Self::new(self.mapper()).expect("every board has a number"),
+        }
     }
 
     /// Its mapper number, which is how files name it.
@@ -166,6 +233,10 @@ impl Board {
             Board::Mmc3(_) => 4,
             Board::Axrom { .. } => 7,
             Board::Gxrom { .. } => 66,
+            Board::ColorDreams { .. } => 11,
+            Board::Bnrom { .. } | Board::Nina001 { .. } => 34,
+            Board::Camerica { .. } => 71,
+            Board::Dxrom(_) => 206,
         }
     }
 
@@ -179,14 +250,23 @@ impl Board {
             Board::Mmc3(_) => "MMC3",
             Board::Axrom { .. } => "AxROM",
             Board::Gxrom { .. } => "GxROM",
+            Board::ColorDreams { .. } => "Color Dreams",
+            Board::Bnrom { .. } => "BNROM",
+            Board::Nina001 { .. } => "NINA-001",
+            Board::Camerica { .. } => "Camerica",
+            Board::Dxrom(_) => "DxROM",
         }
     }
 
     /// The size of its program banks, in bytes.
     pub fn program_bank_size(&self) -> usize {
         match self {
-            Board::Mmc3(_) => 8 * KB,
-            Board::Axrom { .. } | Board::Gxrom { .. } => 32 * KB,
+            Board::Mmc3(_) | Board::Dxrom(_) => 8 * KB,
+            Board::Axrom { .. }
+            | Board::Gxrom { .. }
+            | Board::ColorDreams { .. }
+            | Board::Bnrom { .. }
+            | Board::Nina001 { .. } => 32 * KB,
             _ => 16 * KB,
         }
     }
@@ -194,8 +274,8 @@ impl Board {
     /// The size of its picture banks, in bytes.
     pub fn picture_bank_size(&self) -> usize {
         match self {
-            Board::Mmc1(_) => 4 * KB,
-            Board::Mmc3(_) => KB,
+            Board::Mmc1(_) | Board::Nina001 { .. } => 4 * KB,
+            Board::Mmc3(_) | Board::Dxrom(_) => KB,
             _ => 8 * KB,
         }
     }
@@ -206,13 +286,16 @@ impl Board {
         match self {
             Board::Nrom | Board::Cnrom { .. } => (window, true),
             Board::Mmc1(chip) => chip.program_bank(window, banks),
-            Board::Uxrom { bank } => match window {
+            Board::Uxrom { bank } | Board::Camerica { bank, .. } => match window {
                 0 => (*bank as usize, false),
                 _ => (banks - 1, true),
             },
             Board::Mmc3(chip) => chip.program_bank(window, banks),
-            Board::Axrom { bank, .. } => (*bank as usize, false),
-            Board::Gxrom { program_bank, .. } => (*program_bank as usize, false),
+            Board::Axrom { bank, .. } | Board::Bnrom { bank } => (*bank as usize, false),
+            Board::Gxrom { program_bank, .. }
+            | Board::ColorDreams { program_bank, .. }
+            | Board::Nina001 { program_bank, .. } => (*program_bank as usize, false),
+            Board::Dxrom(chip) => chip.program_bank(window, banks),
         }
     }
 
@@ -222,7 +305,11 @@ impl Board {
             Board::Mmc1(chip) => (chip.picture_bank(window), false),
             Board::Cnrom { bank } => (*bank as usize, false),
             Board::Mmc3(chip) => (chip.picture_bank(window), false),
-            Board::Gxrom { picture_bank, .. } => (*picture_bank as usize, false),
+            Board::Gxrom { picture_bank, .. } | Board::ColorDreams { picture_bank, .. } => {
+                (*picture_bank as usize, false)
+            }
+            Board::Nina001 { picture_banks, .. } => (picture_banks[window] as usize, false),
+            Board::Dxrom(chip) => (chip.picture_bank(window), false),
             _ => (window, true),
         }
     }
@@ -373,11 +460,15 @@ impl Cartridge {
         match &mut self.board {
             Board::Nrom | Board::Cnrom { .. } => {}
             Board::Mmc1(chip) => chip.show_program_bank(bank),
-            Board::Uxrom { bank: register } | Board::Axrom { bank: register, .. } => {
-                *register = bank as u8;
-            }
+            Board::Uxrom { bank: register }
+            | Board::Axrom { bank: register, .. }
+            | Board::Bnrom { bank: register }
+            | Board::Camerica { bank: register, .. } => *register = bank as u8,
             Board::Mmc3(chip) => chip.banks[7] = bank as u8,
-            Board::Gxrom { program_bank, .. } => *program_bank = bank as u8,
+            Board::Gxrom { program_bank, .. }
+            | Board::ColorDreams { program_bank, .. }
+            | Board::Nina001 { program_bank, .. } => *program_bank = bank as u8,
+            Board::Dxrom(chip) => chip.banks[7] = bank as u8,
         }
         showing(self)
     }
@@ -390,11 +481,14 @@ impl Cartridge {
         match &self.board {
             Board::Mmc1(chip) => chip.mirroring(),
             Board::Mmc3(chip) => chip.mirroring.unwrap_or(self.wiring),
-            Board::Axrom {
-                second_screen: true,
+            Board::Axrom { second_screen, .. }
+            | Board::Camerica {
+                second_screen: Some(second_screen),
                 ..
-            } => Mirroring::SecondOnly,
-            Board::Axrom { .. } => Mirroring::FirstOnly,
+            } => match second_screen {
+                true => Mirroring::SecondOnly,
+                false => Mirroring::FirstOnly,
+            },
             _ => self.wiring,
         }
     }
@@ -402,9 +496,7 @@ impl Cartridge {
     /// Forget everything a battery doesn't keep, as when the console is switched
     /// off.
     pub fn switch_off(&mut self) {
-        if let Some(board) = Board::new(self.board.mapper()) {
-            self.board = board;
-        }
+        self.board = self.board.switched_on();
         if !self.battery {
             self.prg_ram.fill(0);
         }
@@ -450,8 +542,8 @@ impl Cartridge {
     }
 
     /// The processor writes. In the program's addresses that can't change the
-    /// program, so it is how boards are told what to do. `cycle` is the current
-    /// clock cycle.
+    /// program, so it is how most boards are told what to do. `cycle` is the
+    /// current clock cycle.
     ///
     /// Returns the windows that changed, each with the bank it showed before.
     pub fn write(&mut self, address: u16, value: u8, cycle: u64) -> Vec<(usize, Window)> {
@@ -463,7 +555,9 @@ impl Cartridge {
                     *byte = value;
                 }
             }
-            return Vec::new();
+            if !matches!(&self.board, Board::Nina001 { .. }) {
+                return Vec::new();
+            }
         }
         let before = self.board.clone();
         match &mut self.board {
@@ -485,6 +579,33 @@ impl Cartridge {
                 *program_bank = value >> 4 & 0x03;
                 *picture_bank = value & 0x03;
             }
+            Board::ColorDreams {
+                program_bank,
+                picture_bank,
+            } => {
+                *program_bank = value & 0x03;
+                *picture_bank = value >> 4;
+            }
+            Board::Bnrom { bank } => *bank = value,
+            Board::Nina001 {
+                program_bank,
+                picture_banks,
+            } => {
+                if address == NINA_PROGRAM {
+                    *program_bank = value & 0x01;
+                } else if let Some(half) = NINA_PICTURES.iter().position(|&at| at == address) {
+                    picture_banks[half] = value & 0x0F;
+                }
+            }
+            Board::Camerica {
+                bank,
+                second_screen,
+            } => match address {
+                0x9000..=0x9FFF => *second_screen = Some(value & 0x10 != 0),
+                0xC000.. => *bank = value & 0x0F,
+                _ => {}
+            },
+            Board::Dxrom(chip) => chip.write(address, value),
         }
         if self.board == before {
             return Vec::new();

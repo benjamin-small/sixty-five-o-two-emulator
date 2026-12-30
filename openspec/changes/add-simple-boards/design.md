@@ -79,8 +79,9 @@ NINA-001 is told what to do at `$7FFD`–`$7FFF`, on top of its memory. A write 
 both, and reading gives back what was written.
 
 Mapper 71 has the same trouble in small. Only *Fire Hawk* picks which screen shows, by writing to
-`$9000`. The newer format says so. Otherwise the board keeps to its wires until something writes to
-`$9000`–`$9FFF`, and ignores `$8000`–`$8FFF`, as other emulators do.
+`$9000`. The board keeps to its wires until something writes to `$9000`–`$9FFF`, and ignores
+`$8000`–`$8FFF`, as other emulators do. That works for every game, so what the newer format
+says about it isn't needed.
 
 `Board::new` only takes the mapper number, and switching the console off uses it to start the
 board again. That would turn a NINA-001 into a BNROM, so a board learns to start itself again.

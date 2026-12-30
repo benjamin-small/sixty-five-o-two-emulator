@@ -20,6 +20,11 @@ const BOARDS: Record<string, string> = {
   MMC3: "Switches small pieces, and counts the picture's lines",
   AxROM: "Switches the whole program at once",
   GxROM: "Switches the whole program and all the shapes, by one write",
+  "Color Dreams": "Switches the whole program and all the shapes, by one write",
+  BNROM: "Switches the whole program at once",
+  "NINA-001": "Switches the whole program and each half of the shapes, by writes to its memory",
+  Camerica: "Switches the first half of the program, by one write",
+  DxROM: "Switches small pieces. It came before the MMC3",
 };
 
 /** `16 KB`, or bytes for less than one. */

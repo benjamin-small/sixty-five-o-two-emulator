@@ -4,12 +4,12 @@ Each step starts with a failing test.
 
 ## 1. First pull request: boards that only choose banks
 
-- [ ] 1.1 Read the submapper, and let a board start itself again
-- [ ] 1.2 DxROM, mapper 206
-- [ ] 1.3 Color Dreams, mapper 11, against Holy Mapperel
-- [ ] 1.4 BNROM, against Holy Mapperel, and NINA-001, telling them apart
-- [ ] 1.5 Camerica, mapper 71, with and without a submapper
-- [ ] 1.6 All of them in JavaScript, `emu6502 cartridge` and `banks`, and the panels
+- [x] 1.1 Read the submapper, and let a board start itself again
+- [x] 1.2 DxROM, mapper 206
+- [x] 1.3 Color Dreams, mapper 11, against Holy Mapperel
+- [x] 1.4 BNROM, against Holy Mapperel, and NINA-001, telling them apart
+- [x] 1.5 Camerica, mapper 71, and the one game that picks its screen
+- [x] 1.6 All of them in JavaScript, `emu6502 cartridge` and `banks`, and the panels
 
 ## 2. Second pull request: boards that do something new
 
