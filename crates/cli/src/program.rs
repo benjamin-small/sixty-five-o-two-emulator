@@ -8,7 +8,7 @@ use emu6502_c64::{Roms, C64};
 use emu6502_machine::{FlatMachine, Machine};
 use emu6502_nes::cartridge::Cartridge;
 use emu6502_nes::Nes;
-use emu6502_roms::open_roms;
+use emu6502_roms::{open_roms, Program, PROGRAMS};
 
 use crate::video::Video;
 use crate::{MachineArgs, MachineKind, ProgramArgs, RomArgs};
@@ -43,6 +43,8 @@ pub struct Target<M: ?Sized = dyn Video> {
     /// Whether the machine can interrupt the program by itself. If it can, an
     /// instruction that jumps to itself is waiting rather than stuck.
     pub interrupts: bool,
+    /// Which of the bundled programs it is running, if it is one.
+    pub ours: Option<&'static Program>,
 }
 
 /// Forget which kind of machine it is.
@@ -51,6 +53,7 @@ impl<M: Video + 'static> From<Target<M>> for Target {
         Target {
             machine: target.machine,
             interrupts: target.interrupts,
+            ours: target.ours,
         }
     }
 }
@@ -64,6 +67,15 @@ pub fn start(program: &ProgramArgs, args: &MachineArgs) -> Result<Target, Box<dy
     })
 }
 
+/// The bundled program that a file is a copy of, unless it goes somewhere else in memory.
+fn find_ours(args: &ProgramArgs) -> Result<Option<&'static Program>, Box<dyn Error>> {
+    if args.load.is_some() {
+        return Ok(None);
+    }
+    let file = read(&args.file)?;
+    Ok(PROGRAMS.iter().find(|program| program.file == file))
+}
+
 /// Start the flat machine with a program in it.
 pub fn start_flat(
     program: &ProgramArgs,
@@ -75,6 +87,7 @@ pub fn start_flat(
     Ok(Target {
         machine: Box::new(load(program)?.machine),
         interrupts: false,
+        ours: find_ours(program)?,
     })
 }
 
@@ -83,6 +96,7 @@ pub fn start_c64(program: &ProgramArgs, args: &MachineArgs) -> Result<Target<C64
     Ok(Target {
         machine: Box::new(load_c64(program, &args.roms)?),
         interrupts: true,
+        ours: find_ours(program)?,
     })
 }
 
@@ -94,6 +108,7 @@ pub fn start_nes(program: &ProgramArgs, args: &MachineArgs) -> Result<Target<Nes
     Ok(Target {
         machine: Box::new(load_nes(program)?),
         interrupts: true,
+        ours: find_ours(program)?,
     })
 }
 

@@ -47,10 +47,15 @@ pub fn instruction(bank: Option<u16>, line: &Instruction) -> String {
     format!("{place}  {:<8} {mark}{line}", bytes.join(" "))
 }
 
+/// `A9 05`
+pub fn hex(bytes: &[u8]) -> String {
+    let bytes: Vec<String> = bytes.iter().map(|byte| format!("{byte:02X}")).collect();
+    bytes.join(" ")
+}
+
 /// `0601  AD 34     .byte $AD, $34`, for bytes that aren't a whole instruction.
 pub fn data(address: u16, bytes: &[u8]) -> String {
-    let hex: Vec<String> = bytes.iter().map(|byte| format!("{byte:02X}")).collect();
-    format!("{address:04X}  {:<8}  {}", hex.join(" "), data_text(bytes))
+    format!("{address:04X}  {:<8}  {}", hex(bytes), data_text(bytes))
 }
 
 fn data_text(bytes: &[u8]) -> String {
