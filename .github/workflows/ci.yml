@@ -42,7 +42,11 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends cc65
           ./scripts/build-games.sh
-          git diff --exit-code crates/roms
+          git add --intent-to-add crates/roms
+          git diff --exit-code crates/roms || {
+            echo "::error::The files in crates/roms don't match the source in roms. Run ./scripts/build-games.sh and commit what it changes."
+            exit 1
+          }
       - uses: actions/setup-node@v7
         with:
           node-version: 24

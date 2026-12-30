@@ -36,9 +36,12 @@
 //! assert_eq!(c64.peek(lives), 3);
 //! # Ok::<(), emu6502_c64::ProgramError>(())
 //! ```
+//!
+//! [`source`] has what each of them was made from, line by line.
 #![no_std]
 
 mod programs;
+pub mod source;
 
 use emu6502_c64::Roms;
 
