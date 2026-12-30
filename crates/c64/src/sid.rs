@@ -11,7 +11,9 @@
 //! The voices are then mixed, some of them through a filter that takes away high or low notes.
 //! What comes out is collected in [`C64::sound`](crate::C64::sound).
 
-use emu6502_machine::{ChipFilter, Levels, SoundVoice, MOST_VOICES};
+use alloc::collections::VecDeque;
+
+use emu6502_machine::{ChipFilter, Levels, RegisterWrite, SoundVoice, MOST_VOICES};
 
 use crate::CYCLES_PER_SECOND;
 
@@ -535,8 +537,51 @@ const RESTS_AT: i64 = 1_000_000;
 /// How much smaller to make the sum of the voices, so that all three fit in a sample.
 const QUIETER: i64 = 1_600;
 
+/// What a voice is playing, as [`Sid::note`] works it out.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Note {
+    /// How many waves a second. `None` for noise, which has no pitch.
+    pub hertz: Option<f32>,
+    /// How loud the note is, from 0 to 255.
+    pub level: u8,
+    /// Whether it is rising or fading.
+    pub stage: Stage,
+    /// The level it stays at while the program holds it, from 0 to 255.
+    pub holds_at: u8,
+    /// Whether it stays at `holds_at` until the program lets go. Otherwise it fades to nothing by
+    /// itself.
+    pub holds: bool,
+}
+
+/// Why a voice plays nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Silence {
+    /// The program let go of its note, which has faded away. Or there never was one.
+    Over,
+    /// The program still holds its note, but it has faded to nothing.
+    Faded,
+    /// Its note was just started, and hasn't begun to rise.
+    Starting,
+    /// No wave is chosen.
+    NoWave,
+    /// The program holds the wave at its start, with the test bit.
+    Stopped,
+    /// Its pitch is 0, so its wave never moves.
+    Still,
+    /// Its pulse is always high, as its width is 0.
+    Flat,
+    /// The bits behind its noise are all 0. Another wave pulled them down.
+    Stuck,
+    /// The third voice is switched off, for programs that only want to read it.
+    Off,
+    /// It goes into the filter, and none of the filter's parts are passed on.
+    Filtered,
+    /// The volume of the whole chip is 0.
+    Quiet,
+}
+
 /// The sound chip.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sid {
     /// The registers, as programs last wrote them. Seven for each voice, then the filter
     /// and the volume.
@@ -548,13 +593,49 @@ pub struct Sid {
     pub bus: u8,
     /// How many cycles until that has faded.
     pub bus_stays: u16,
+    /// What was last written to it, oldest first.
+    pub writes: VecDeque<RegisterWrite>,
+    /// How many writes to keep.
+    pub most_writes: usize,
+}
+
+impl Default for Sid {
+    fn default() -> Self {
+        Self {
+            registers: [0; 32],
+            voices: [Voice::default(); 3],
+            bus: 0,
+            bus_stays: 0,
+            writes: VecDeque::new(),
+            most_writes: 64,
+        }
+    }
+}
+
+/// Pass on what is below the filter's edge.
+const LOW: u8 = 0x10;
+/// Pass on what is near it.
+const MIDDLE: u8 = 0x20;
+/// Pass on what is above it.
+const HIGH: u8 = 0x40;
+/// Leave out the third voice, unless it goes through the filter. For programs that only
+/// want to read it.
+const THIRD_OFF: u8 = 0x80;
+
+/// The voice that can start a voice's wave over, or turn its triangle upside down: the one before
+/// it, and the third for the first.
+const fn before(voice: usize) -> usize {
+    (voice + 2) % 3
 }
 
 impl Sid {
-    /// Press the reset button. Everything stops. Only where the voices are in their waves stays.
+    /// Press the reset button. Everything stops. Where the voices are in their waves stays, and
+    /// so does the list of writes.
     pub fn reset(&mut self) {
         let phases = self.voices.map(|voice| voice.phase);
-        *self = Self::default();
+        let was = core::mem::take(self);
+        self.writes = was.writes;
+        self.most_writes = was.most_writes;
         for (voice, phase) in self.voices.iter_mut().zip(phases) {
             voice.phase = phase;
         }
@@ -568,6 +649,103 @@ impl Sid {
             *level = ((voice.wave as u32 * voice.envelope.level as u32) >> 12) as u8;
         }
         levels
+    }
+
+    /// What a voice is playing, or why nothing is heard from it. This is worked out from its
+    /// registers and counters, as the chip does it. Muting has nothing to do with it.
+    pub fn note(&self, voice: usize) -> Result<Note, Silence> {
+        let envelope = &self.voices[voice].envelope;
+        let registers = &self.registers[voice * 7..voice * 7 + 7];
+        let how = registers[4];
+        let waves = how & 0xF0;
+        let holds_at = (registers[6] >> 4) * 17;
+        if envelope.level == 0 {
+            return Err(if !envelope.held {
+                Silence::Over
+            } else if envelope.held_for < 3 || envelope.stage == Stage::Attack {
+                Silence::Starting
+            } else {
+                Silence::Faded
+            });
+        }
+        let is_filtered = self.filtered()[voice];
+        if waves == 0 {
+            return Err(Silence::NoWave);
+        }
+        // A triangle that stands still is still turned over by the voice that rings it.
+        let is_rung = self.is_rung(voice) && self.moves(before(voice)).is_ok();
+        if !is_rung {
+            self.moves(voice)?;
+        }
+        if waves == control::PULSE && registers[2] == 0 && registers[3] & 0x0F == 0 {
+            return Err(Silence::Flat);
+        }
+        if waves & control::NOISE != 0 && self.voices[voice].noise & TAPPED == 0 {
+            return Err(Silence::Stuck);
+        }
+        let mixing = self.registers[0x18];
+        if mixing & 0x0F == 0 {
+            return Err(Silence::Quiet);
+        }
+        if is_filtered && mixing & (LOW | MIDDLE | HIGH) == 0 {
+            return Err(Silence::Filtered);
+        }
+        if voice == 2 && !is_filtered && mixing & THIRD_OFF != 0 {
+            return Err(Silence::Off);
+        }
+        Ok(Note {
+            hertz: (waves & control::NOISE == 0).then(|| self.hertz(voice)),
+            level: envelope.level,
+            stage: envelope.stage,
+            holds_at,
+            // From below that level, it only fades.
+            holds: envelope.held
+                && holds_at > 0
+                && (envelope.stage == Stage::Attack || envelope.level >= holds_at),
+        })
+    }
+
+    /// Whether a voice goes through its wave, or why it stands still.
+    fn moves(&self, voice: usize) -> Result<(), Silence> {
+        let registers = &self.registers[voice * 7..];
+        if registers[4] & control::TEST != 0 {
+            Err(Silence::Stopped)
+        } else if registers[0] == 0 && registers[1] == 0 {
+            Err(Silence::Still)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Whether the voice before it turns its triangle over. (Known as ring modulation)
+    fn is_rung(&self, voice: usize) -> bool {
+        const HOW: u8 = control::RING | control::TRIANGLE | control::SAWTOOTH;
+        self.registers[voice * 7 + 4] & HOW == control::RING | control::TRIANGLE
+    }
+
+    /// How many times a second a voice's wave comes round.
+    fn hertz(&self, voice: usize) -> f32 {
+        let of = |voice: usize, register: usize| self.registers[voice * 7 + register];
+        let pitch = |voice| u16::from_le_bytes([of(voice, 0), of(voice, 1)]);
+        let (how, other) = (of(voice, 4), before(voice));
+        // One that is started over by another comes round as often as that one does.
+        // So does one that only moves because the other turns it over.
+        let follows = self.moves(other).is_ok()
+            && (how & control::SYNC != 0 || self.is_rung(voice) && self.moves(voice).is_err());
+        let pitch = pitch(if follows { other } else { voice });
+        // Another wave drags down the sawtooth's top bit. That is the counter's own, so it goes round
+        // in half the time.
+        let is_mixed = how & control::SAWTOOTH != 0 && how & 0xD0 != 0;
+        let times = if is_mixed && !follows { 2.0 } else { 1.0 };
+        times * pitch as f32 * CYCLES_PER_SECOND as f32 / (PHASE + 1) as f32
+    }
+
+    /// Note a write, and forget the oldest one if there are too many.
+    pub fn remember(&mut self, write: RegisterWrite) {
+        self.writes.push_back(write);
+        while self.writes.len() > self.most_writes {
+            self.writes.pop_front();
+        }
     }
 
     /// Which of the voices go through the filter, in the order of [`VOICES`].
@@ -584,6 +762,25 @@ impl Sid {
         (edge * (256 - past) + next * past) / 256
     }
 
+    /// How much of a pure tone's strength gets through the filter: 0 for nothing and 1 for all of
+    /// it. This is for drawing what the filter does. Strength goes with the square of how far
+    /// a wave swings, so half as far is a quarter.
+    pub fn filter_passes(&self, hertz: f32) -> f32 {
+        let how = self.registers[0x18];
+        let part = |bit: u8| (how & bit != 0) as u8 as f32;
+        let resists = self.filter_resists() as f32 / 1024.0;
+        // How far above its edge the tone is
+        let past = hertz / self.filter_edge().max(1) as f32;
+        let square = past * past;
+        // The low part and the high one swing against each other, and the middle one is a
+        // quarter of a wave away from both.
+        let along = part(LOW) - part(HIGH) * square;
+        let across = part(MIDDLE) * past;
+        let over = (1.0 - square) * (1.0 - square) + square * resists * resists;
+        let keeps = FILTER_KEEPS as f32 / 16.0;
+        keeps * keeps * (along * along + across * across) / over
+    }
+
     /// How little the filter rings at its edge, for [`ChipFilter::pass`]. Programs choose from 16
     /// strengths, and even the last only rings a little on the older chip.
     pub fn filter_resists(&self) -> i64 {
@@ -593,16 +790,6 @@ impl Sid {
     /// Mix the voices as the chip does, leaving out the muted ones. 0 is silence. `filter` is what
     /// its filter remembers.
     pub fn mix(&self, muted: [bool; MOST_VOICES], filter: &mut ChipFilter) -> i32 {
-        /// Pass on what is below the filter's edge.
-        const LOW: u8 = 0x10;
-        /// Pass on what is near it.
-        const MIDDLE: u8 = 0x20;
-        /// Pass on what is above it.
-        const HIGH: u8 = 0x40;
-        /// Leave out the third voice, unless it goes through the filter. For programs that only
-        /// want to read it.
-        const THIRD_OFF: u8 = 0x80;
-
         let how = self.registers[0x18];
         let filtered = self.filtered();
         let (mut straight, mut through) = (0, 0);
@@ -643,8 +830,6 @@ impl Sid {
             voice.envelope.tick([mine[5], mine[6]]);
             rose[number] = voice.step(mine);
         }
-        // Each voice listens to the one before it, and the first to the last.
-        let before = |voice: usize| (voice + 2) % 3;
         let is_synced = |voice: usize| of(voice)[4] & control::SYNC != 0 && rose[before(voice)];
         for number in 0..3 {
             // One that is being started over itself doesn't start another.

@@ -99,6 +99,8 @@ export interface C64State {
   roms: RomFiles;
   sound: SoundState;
   activity: ActivityState;
+  /** Where the instruction in progress is. */
+  instruction: number;
 }
 
 /** The processor. */
@@ -375,7 +377,36 @@ export interface SidState {
   voices: SidVoiceState[];
   bus: number;
   bus_stays: number;
+  /** What was last written to it, oldest first. */
+  writes: RegisterWrite[];
+  most_writes: number;
 }
+
+/** What a voice of the C64 is playing. */
+export interface SidNoteState {
+  /** How many waves a second. Null for noise, which has no pitch, and in silence. */
+  hertz: number | null;
+  /** How loud the note is, from 0 to 255. */
+  level: number;
+  /** Whether it is rising or fading, or null in silence. */
+  stage: EnvelopeStageName | null;
+  /** The level it stays at while the program holds it, from 0 to 255. */
+  holds_at: number;
+  /** Whether it stays there until the program lets go. Otherwise it fades to nothing by itself. */
+  holds: boolean;
+  /** Why nothing is heard from it, or null if something is. */
+  silent: SidSilenceName | null;
+}
+
+/**
+ * Over: its note was let go of and has faded away, or there never was one. Faded: its note is
+ * still held, but has faded to nothing. Starting: a note was just started. NoWave: no wave is
+ * chosen. Stopped: the wave is held at its start. Still: its pitch is 0. Flat: its pulse is always
+ * high. Stuck: the noise has nothing but zeros left. Off: the third voice is switched off.
+ * Filtered: the filter lets nothing through. Quiet: the volume is 0.
+ */
+export type SidSilenceName =
+  | "Over" | "Faded" | "Starting" | "NoWave" | "Stopped" | "Still" | "Flat" | "Stuck" | "Off" | "Filtered" | "Quiet";
 
 export interface SidVoiceState {
   /** How far through its wave it is, of 16,777,216. */

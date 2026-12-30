@@ -191,12 +191,3 @@ test("with less motion asked for, it changes half as often", async ({ page }) =>
   });
   expect(changes).toBeLessThanOrEqual(7);
 });
-
-test("a C64 has no Sound panel", async ({ page }) => {
-  for (const view of ["split", "inside"] as const) {
-    await page.goto("about:blank");
-    await open(page, view);
-    await expect(page.getByRole("tab", { name: "Memory" })).toBeVisible();
-    await expect(page.getByRole("tab", { name: "Sound", exact: true })).toHaveCount(0);
-  }
-});

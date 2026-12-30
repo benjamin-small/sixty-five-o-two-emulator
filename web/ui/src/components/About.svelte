@@ -29,7 +29,8 @@
     C64, and <a href="{REPOSITORY}/tree/main/roms/deep-roots">Deep Roots</a> and
     <a href="{REPOSITORY}/tree/main/roms/night-train">Night Train</a> for the NES. There are also
     guides to <a href="{REPOSITORY}/blob/main/docs/cartridges.md">the hardware inside cartridges</a>,
-    to <a href="{REPOSITORY}/blob/main/docs/sound.md">how the NES makes sound</a> and to <a href="{REPOSITORY}/blob/main/docs/basic.md">writing your own programs in BASIC</a>.
+    to <a href="{REPOSITORY}/blob/main/docs/sound.md">how the NES makes sound</a> and
+    <a href="{REPOSITORY}/blob/main/docs/sound-c64.md">how the C64 does</a>, and to <a href="{REPOSITORY}/blob/main/docs/basic.md">writing your own programs in BASIC</a>.
   </p>
   <p>
     You can reach the running machine from your browser's developer console: it is called

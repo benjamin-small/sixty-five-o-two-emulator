@@ -162,7 +162,7 @@
   {:else if name === "tiles" && machine.nes}<Tiles {machine} {page} />
   {:else if name === "sprites" && machine.is("c64")}<Sprites {machine} {page} />
   {:else if name === "line" && machine.is("c64")}<Line {machine} />
-  {:else if name === "sound" && machine.nes}<SoundChip {machine} {page} />
+  {:else if name === "sound"}<SoundChip {machine} {page} />
   {/if}
 {/snippet}
 

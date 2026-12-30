@@ -207,6 +207,7 @@ pub fn load_c64(args: &ProgramArgs, roms: &RomArgs) -> Result<C64, Box<dyn Error
     }
     // Count from the program's first instruction, not from switching on.
     c64.cpu.cycles = 0;
+    c64.sid.writes.clear();
     Ok(c64)
 }
 

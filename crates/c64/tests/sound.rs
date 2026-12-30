@@ -355,6 +355,14 @@ fn the_filter_takes_away_high_or_low_notes() {
         let wet = around(&mut filtered_noise(0x40, how), pitches);
         let quieter = [0, 1, 2, 3, 4, 5].map(|at| dry[at] - wet[at]);
         println!("{how:02X}: {quieter:.1?}");
+        // Which is what the chip says about itself
+        let sid = filtered_noise(0x40, how).sid;
+        for (pitch, quieter) in pitches.into_iter().zip(quieter) {
+            let says = -10.0 * sid.filter_passes(pitch as f32).log10() as f64;
+            // The gap between low and high is deeper than noise around it can show.
+            let near = (says - quieter).abs() < 1.5 || says.min(quieter) > 25.0;
+            assert!(near, "{pitch}: {says} {quieter}");
+        }
         quieter
     };
     // Everything loses a little. Past the edge it is 12 dB more for each octave.
@@ -368,6 +376,10 @@ fn the_filter_takes_away_high_or_low_notes() {
     assert!(near(high[2], lost + 12.0) && near(high[1], lost + 24.0));
     let middle = quieter(0x2F);
     assert!(middle[3] + 5.0 < middle[1] && middle[3] + 5.0 < middle[5]);
+    // All three together let most of everything through, and low with high leave a gap between.
+    quieter(0x7F);
+    let gap = quieter(0x5F);
+    assert!(gap[3] > gap[1] + 15.0 && gap[3] > gap[5] + 15.0);
     // Strong makes what is at the edge louder than the rest.
     let mut strong = filtered_noise(0x40, 0x1F);
     strong.bus_write(0xD417, 0xF1);

@@ -131,7 +131,7 @@ break start_note
 ```
 
 `out` finishes the job, and `writes` lists the numbers it gave the sound chip, in words.
-[How the NES makes sound](sound.md) explains them.
+[How the NES makes sound](sound.md) explains them, and [so does the C64's guide](sound-c64.md).
 
 **Look for one bank only.** `8000` is a different place in each. This one waits for the
 crystal caves:
@@ -203,8 +203,8 @@ Several have a one-letter short form, shown in brackets.
 | `switches` | NES only: the latest times the cartridge changed what is where, latest first |
 | `line` | C64 only: what the video chip did on each cycle of a line, and when the processor waited |
 | `sprites` | C64 only: each time a sprite is shown in the picture, and where |
-| `voices` | NES only: what each voice of the sound chip plays, or why it is silent |
-| `writes` | NES only: what the sound chip was told, latest first |
+| `voices` | What each voice of the sound chip plays, or why it is silent |
+| `writes` | What the sound chip was told, latest first |
 | `set <name> <value>` | Change `a`, `x`, `y`, `sp` or `pc`, or a flag: `n`, `v`, `d`, `i`, `z`, `c` |
 | `poke <address> <byte>...` | Change memory, one byte or several in a row |
 | `break` (`b`) | List what will pause it |

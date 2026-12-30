@@ -8,7 +8,8 @@ import { describe } from "./computers";
 import { hex2, hex4, parseHex } from "./hex";
 import { named } from "./listing";
 import type { Machine, RegisterName } from "./machine.svelte";
-import { describeVoices, describeWrites } from "./sound-chip";
+import { describeFilter } from "./sid";
+import { describeVoices, describeWrites, writesOf } from "./sound-chip";
 import { stackEntries } from "./stack";
 import { blocksOf, CYCLES, describeShowing, spritesNow, type Block } from "./video";
 
@@ -268,16 +269,18 @@ export function commands(machine: Machine): Command[] {
       },
     },
     {
-      name: "voices", summary: "NES only: what each voice of the sound chip plays now",
-      run: () =>
-        describeVoices(soundOf(machine)).map(({ name, note, pitch, volume, words }) => ({
-          voice: name, note, pitch, volume: volume ?? "", doing: words,
-        })),
+      name: "voices", summary: "what each voice of the sound chip plays now",
+      run(_, { say }) {
+        if (!machine.nes) say(`Filter: ${describeFilter(machine.c64).words}`);
+        return describeVoices(machine.computer).map(({ name, note, pitch, volume, level, words }) => ({
+          voice: name, note, pitch, ...(level === undefined ? { volume: volume ?? "" } : { level }), doing: words,
+        }));
+      },
     },
     {
-      name: "writes", summary: "NES only: the latest things the sound chip was told, and by what, latest first",
+      name: "writes", summary: "the latest things the sound chip was told, and by what, latest first",
       run(_, { say }) {
-        const orders = describeWrites(soundOf(machine).apu.writes);
+        const orders = describeWrites(writesOf(machine.computer));
         if (orders.length === 0) say("Nothing has been written to it yet.");
         return orders.map(({ write, words }) => ({
           cycle: write.cycle, address: hex4(write.address), value: hex2(write.value), told: words, by: describeMaker(machine, write),
@@ -512,11 +515,6 @@ function findAddress(machine: Machine, text: string): number {
 const CHIPS: Record<ChipName, string> = {
   ProgramRom: "program ROM", ProgramRam: "program RAM", PictureRom: "picture ROM", PictureRam: "picture RAM",
 };
-
-function soundOf({ nes }: Machine): Nes {
-  if (!nes) throw new Error("A C64 is running. This only works on an NES so far.");
-  return nes;
-}
 
 function cartridgeOf({ nes }: Machine): Nes {
   if (!nes) throw new Error("A C64 is running. This is about the cartridge in an NES.");

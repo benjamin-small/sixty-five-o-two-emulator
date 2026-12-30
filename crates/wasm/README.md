@@ -100,7 +100,8 @@ Take them often, as only the latest 96,000 are kept.
 
 This is about listening, and the machine doesn't notice any of it. The sound chip itself is
 `nes.apu`, with the latest writes to it in `nes.apu.writes`. A write made by hand has `null` as its
-`instruction`. On a C64 it is `c64.sid`, with the counters of its three voices in `c64.sid.voices`.
+`instruction`. On a C64 it is `c64.sid`, with its writes in `c64.sid.writes` and the counters of its
+three voices in `c64.sid.voices`.
 
 ```js
 nes.notes[2];                             // { hertz: 98.1, volume: 15, silent: null, ... }
@@ -109,8 +110,16 @@ nes.wavesAhead(16, 1864)[2];              // the triangle's next 60th of a secon
 ```
 
 `notes` has the four voices that play notes, and `silent` says why one doesn't. `wavesAhead` is for drawing.
-A copy of the chip plays on, so it works while paused and with `soundRate` at 0. `notes`
-is only for an NES so far. All the rest works on a `C64` too.
+A copy of the chip plays on, so it works while paused and with `soundRate` at 0.
+
+All of this works on a `C64` too. Its notes rise and fade, and its chip has a filter:
+
+```js
+c64.notes[0];                             // { hertz: 440, level: 136, stage: "Decay", holds_at: 136, ... }
+c64.sid.writes.at(-1);                    // { address: 0xd404, value: 33, instruction: 0xc026, ... }
+c64.filterEdge;                           // 6012, in waves a second
+c64.filterPasses(12_000);                 // how much of that pitch gets through, from 0. The chip never lets all of it, 1
+```
 
 ## Breakpoints
 

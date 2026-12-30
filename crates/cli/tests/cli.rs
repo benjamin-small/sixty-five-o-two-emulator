@@ -572,10 +572,17 @@ fn debug_answers_about_sound_as_in_the_session_shared_with_the_web_page() {
 }
 
 #[test]
+fn debug_answers_about_a_c64s_sound_as_in_the_session_shared_with_the_web_page() {
+    let note = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/note-c64.prg");
+    let arguments = ["debug", note, "--machine", "c64"];
+    answers_as_in(include_str!("debug-session-c64-sound.txt"), &arguments);
+}
+
+#[test]
 fn voices_are_only_for_machines_with_sound() {
-    let output = debug(&fibonacci(), "voices\n");
+    let output = debug(&program("raw.bin", &[0xEA]), "voices\n");
     assert!(
-        output.contains("This machine has no sound yet."),
+        output.contains("This machine has no sound chip."),
         "{output}"
     );
 }

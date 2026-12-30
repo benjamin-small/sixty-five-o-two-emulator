@@ -46,8 +46,8 @@ test("every panel in a tab has a name for it", () => {
 test("only a C64 has the panels about its video chip, and Memory still opens first", () => {
   const tabs = (id: "split" | "inside", computer: "c64" | "nes") =>
     viewOn(id, computer).columns.flatMap(({ cards }) => cards).find((card) => card.tabs && card.panels.includes("bytes"))!;
-  expect(tabs("split", "c64").panels).toEqual(["bytes", "map", "sprites"]);
-  expect(tabs("inside", "c64").panels).toEqual(["bytes", "map", "sprites", "line", "bus", "stack", "chips", "routines"]);
+  expect(tabs("split", "c64").panels).toEqual(["bytes", "map", "sprites", "sound"]);
+  expect(tabs("inside", "c64").panels).toEqual(["bytes", "map", "sprites", "line", "sound", "bus", "stack", "chips", "routines"]);
   expect(tabs("split", "c64").grow).toBe(VIEWS.split.columns[0].cards[1].grow);
   // The NES's own go first, as before.
   expect(tabs("split", "nes").panels).toEqual(["cartridge", "tiles", "sound", "bytes", "map"]);
@@ -55,12 +55,11 @@ test("only a C64 has the panels about its video chip, and Memory still opens fir
   expect([tabs("split", "nes").grow, tabs("inside", "nes").grow]).toEqual([5, 6]);
 });
 
-test("the Sound panel is beside the cartridge's on an NES, and nowhere on a C64", () => {
+test("the Sound panel is beside the cartridge's on an NES, and after the video chip's on a C64", () => {
   const tabs = (id: keyof typeof VIEWS, computer: "c64" | "nes") =>
     viewOn(id, computer).columns.flatMap(({ cards }) => cards).filter(({ tabs }) => tabs).at(-1)!.panels;
   expect(viewOn("split", "nes").columns[0].cards[1].panels).toEqual(["cartridge", "tiles", "sound", "bytes", "map"]);
   expect(tabs("inside", "nes").slice(0, 3)).toEqual(["cartridge", "tiles", "sound"]);
-  for (const id of Object.keys(VIEWS) as (keyof typeof VIEWS)[]) {
-    expect(viewOn(id, "c64").columns.flatMap(({ cards }) => cards.flatMap(({ panels }) => panels))).not.toContain("sound");
-  }
+  expect(viewOn("split", "c64").columns[0].cards[1].panels).toEqual(["bytes", "map", "sprites", "sound"]);
+  expect(tabs("inside", "c64").slice(2, 5)).toEqual(["sprites", "line", "sound"]);
 });

@@ -113,6 +113,32 @@ impl JsC64 {
         self.part("sid")
     }
 
+    /// What each of the three voices is playing, or why nothing is heard from it, as the chip
+    /// itself works it out.
+    #[wasm_bindgen(getter, unchecked_return_type = "SidNoteState[]")]
+    pub fn notes(&self) -> JsValue {
+        state::sid_notes(&self.it.machine.sid)
+    }
+
+    /// Where the edge of the sound chip's filter is, in waves a second.
+    #[wasm_bindgen(getter, js_name = filterEdge)]
+    pub fn filter_edge(&self) -> u32 {
+        self.it.machine.sid.filter_edge()
+    }
+
+    /// How much of a pure tone's strength gets through the sound chip's filter: 0 for
+    /// nothing and 1 for all of it.
+    #[wasm_bindgen(js_name = filterPasses)]
+    pub fn filter_passes(&self, hertz: f32) -> f32 {
+        self.it.machine.sid.filter_passes(hertz)
+    }
+
+    /// Where the instruction in progress is.
+    #[wasm_bindgen(getter)]
+    pub fn instruction(&self) -> u16 {
+        self.it.machine.instruction
+    }
+
     /// The first timer chip, which also reads the keyboard and joysticks.
     #[wasm_bindgen(getter, unchecked_return_type = "CiaState")]
     pub fn cia1(&self) -> JsValue {

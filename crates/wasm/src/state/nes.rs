@@ -391,21 +391,6 @@ struct OneSwitch(#[serde(with = "SwitchState")] Switch);
 
 // Fields that need a little help
 
-/// A value that is plain data already.
-mod plain {
-    use super::*;
-
-    pub fn serialize<T: Serialize, S: Serializer>(value: &T, to: S) -> Result<S::Ok, S::Error> {
-        value.serialize(to)
-    }
-
-    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
-        from: D,
-    ) -> Result<T, D::Error> {
-        T::deserialize(from)
-    }
-}
-
 /// A block of bytes with a set size.
 mod block {
     use super::*;

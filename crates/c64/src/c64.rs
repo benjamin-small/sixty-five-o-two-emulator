@@ -5,7 +5,9 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use emu6502_machine::cpu::{Bus, BusCycle, Cpu};
-use emu6502_machine::{Activity, Filter, Levels, Machine, Region, Screen, Sound, SoundVoice};
+use emu6502_machine::{
+    Activity, Filter, Levels, Machine, Region, RegisterWrite, Screen, Sound, SoundVoice,
+};
 
 use crate::cia::Cia;
 use crate::keyboard::{Joystick, Keyboard};
@@ -55,6 +57,8 @@ pub struct C64 {
     pub sound: Sound,
     /// What the processor has been touching.
     pub activity: Activity,
+    /// Where the instruction in progress is.
+    pub instruction: u16,
 }
 
 impl C64 {
@@ -81,6 +85,7 @@ impl C64 {
                 ..Sound::new(CYCLES_PER_SECOND as u32)
             },
             activity: Activity::default(),
+            instruction: 0,
         }
     }
 
@@ -133,8 +138,8 @@ impl C64 {
     }
 }
 
-/// How the processor reaches everything else.
-impl Bus for C64 {
+impl C64 {
+    /// Read a byte as a program does, which some chips react to.
     fn read(&mut self, address: u16) -> u8 {
         let register = address as u8;
         if self.is_chip(address) {
@@ -155,7 +160,8 @@ impl Bus for C64 {
         self.peek(address)
     }
 
-    fn write(&mut self, address: u16, value: u8) {
+    /// `by` is where the instruction that does it is. An app has none.
+    fn write_at(&mut self, address: u16, value: u8, cycle: u64, by: Option<u16>) {
         let register = address as u8;
         if address < 2 {
             self.port.write(address, value);
@@ -167,7 +173,16 @@ impl Bus for C64 {
         } else {
             match address & 0x0F00 {
                 0x0000..=0x0300 => self.vic.write(register, value),
-                0x0400..=0x0700 => self.sid.write(register, value),
+                0x0400..=0x0700 => {
+                    self.sid.remember(RegisterWrite {
+                        cycle,
+                        instruction: by,
+                        instruction_bank: None,
+                        address,
+                        value,
+                    });
+                    self.sid.write(register, value);
+                }
                 0x0800..=0x0B00 => {
                     self.color_memory[address as usize & 0x03FF] = value & 0x0F;
                 }
@@ -179,13 +194,30 @@ impl Bus for C64 {
     }
 }
 
+/// How the processor reaches everything else.
+struct Wires<'a> {
+    c64: &'a mut C64,
+    cycle: u64,
+}
+
+impl Bus for Wires<'_> {
+    fn read(&mut self, address: u16) -> u8 {
+        self.c64.read(address)
+    }
+
+    fn write(&mut self, address: u16, value: u8) {
+        let by = Some(self.c64.instruction);
+        self.c64.write_at(address, value, self.cycle, by);
+    }
+}
+
 /// How the processor reaches everything else while the video chip has the bus.
 /// It is paused, and the chips can't hear it, so its reads have no effect.
-struct CutOff<'a>(&'a mut C64);
+struct CutOff<'a>(Wires<'a>);
 
 impl Bus for CutOff<'_> {
     fn read(&mut self, address: u16) -> u8 {
-        self.0.peek(address)
+        self.0.c64.peek(address)
     }
 
     fn write(&mut self, address: u16, value: u8) {
@@ -226,12 +258,19 @@ impl Machine for C64 {
         // for a moment so that both can be changed.
         let mut cpu = core::mem::take(&mut self.cpu);
         let cut_off = self.vic.has_bus();
+        let mut wires = Wires {
+            cycle: cpu.cycles,
+            c64: self,
+        };
         let cycle = if cut_off {
-            cpu.tick(&mut CutOff(self))
+            cpu.tick(&mut CutOff(wires))
         } else {
-            cpu.tick(self)
+            cpu.tick(&mut wires)
         };
         self.cpu = cpu;
+        if cycle.is_opcode_fetch {
+            self.instruction = cycle.address;
+        }
         let own_register = !cut_off && cycle.address & 0x0C00 == 0 && self.is_chip(cycle.address);
         self.vic.overhear(cycle.value, own_register);
         self.vic.note_wait(cycle.stalled);
@@ -365,7 +404,7 @@ impl Machine for C64 {
     }
 
     fn bus_write(&mut self, address: u16, value: u8) {
-        self.write(address, value);
+        self.write_at(address, value, self.cpu.cycles, None);
     }
 
     fn regions(&self) -> &[Region] {

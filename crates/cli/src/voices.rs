@@ -1,5 +1,8 @@
 //! What a sound chip is playing, for `voices` at the `debug` prompt.
 
+use std::collections::VecDeque;
+
+use emu6502_c64::sid::{self, Sid, Stage};
 use emu6502_c64::C64;
 use emu6502_machine::{FlatMachine, Machine, RegisterWrite};
 use emu6502_nes::apu::{Apu, Note, Silence};
@@ -16,7 +19,19 @@ pub trait Voices {
 }
 
 impl Voices for FlatMachine {}
-impl Voices for C64 {}
+impl Voices for C64 {
+    fn describe_voices(&self) -> Option<String> {
+        let voices = self.voices().iter().enumerate();
+        let mut lines: Vec<String> = voices
+            .map(|(number, voice)| format!("{:<9}  {}", voice.name, singing(&self.sid, number)))
+            .collect();
+        lines.push(format!("Filter     {}", filter(&self.sid)));
+        let volume = self.sid.registers[0x18] & 0x0F;
+        lines.push(format!("Volume     {volume} of 15"));
+        list_writes(&mut lines, &self.sid.writes);
+        Some(lines.join("\n"))
+    }
+}
 impl Voices for Nes {
     fn describe_voices(&self) -> Option<String> {
         let mut lines: Vec<String> = self
@@ -25,13 +40,75 @@ impl Voices for Nes {
             .enumerate()
             .map(|(number, voice)| format!("{:<9}  {}", voice.name, playing(&self.apu, number)))
             .collect();
-        let recent = self.apu.writes.iter().rev().take(8).rev();
-        let writes: Vec<String> = recent.map(describe).collect();
-        if !writes.is_empty() {
-            lines.push("The latest writes, by clock cycle:".into());
-            lines.extend(writes);
-        }
+        list_writes(&mut lines, &self.apu.writes);
         Some(lines.join("\n"))
+    }
+}
+
+/// What a voice of the C64 plays.
+fn singing(sid: &Sid, number: usize) -> String {
+    let note = match sid.note(number) {
+        Ok(note) => note,
+        Err(why) => return format!("silent: {}", why_silent(why)),
+    };
+    let pitch = match note.hertz {
+        Some(hertz) => format!("{:<3} {hertz:>6.0} Hz", nearest(hertz)),
+        None => "no note      ".into(),
+    };
+    let doing = match note.stage {
+        Stage::Attack => "rising",
+        Stage::Decay if note.holds && note.level == note.holds_at => "holding",
+        Stage::Decay if note.holds => "falling",
+        _ => "fading away",
+    };
+    let filtered = if sid.filtered()[number] {
+        ", filtered"
+    } else {
+        ""
+    };
+    format!("{pitch}  level {} of 255, {doing}{filtered}", note.level)
+}
+
+fn why_silent(why: sid::Silence) -> &'static str {
+    use sid::Silence::*;
+    match why {
+        Over => "it has no note to play",
+        Faded => "its note is held, but has faded away",
+        Starting => "its note is about to begin",
+        NoWave => "no wave is chosen",
+        Stopped => "its wave is held at its start",
+        Still => "its pitch is 0",
+        Flat => "its pulse is always high",
+        Stuck => "the bits behind its noise are all 0",
+        Off => "it is switched off, for programs that only read it",
+        Filtered => "the filter lets nothing through",
+        Quiet => "the chip's volume is 0",
+    }
+}
+
+/// What the C64's filter lets through.
+fn filter(sid: &Sid) -> String {
+    if sid.filtered() == [false; 3] {
+        return "no voice goes through it".into();
+    }
+    let mixing = sid.registers[0x18];
+    let parts: Vec<_> = [(0x10, "below"), (0x20, "near"), (0x40, "above")]
+        .into_iter()
+        .filter(|(bit, _)| mixing & bit != 0)
+        .map(|(_, part)| part)
+        .collect();
+    if parts.is_empty() {
+        return "lets nothing through".into();
+    }
+    let strength = sid.registers[0x17] >> 4;
+    let (parts, edge) = (parts.join(" and "), sid.filter_edge());
+    format!("lets through what is {parts} {edge} Hz, strength {strength} of 15")
+}
+
+fn list_writes(lines: &mut Vec<String>, writes: &VecDeque<RegisterWrite>) {
+    if !writes.is_empty() {
+        lines.push("The latest writes, by clock cycle:".into());
+        lines.extend(writes.iter().rev().take(8).rev().map(describe));
     }
 }
 

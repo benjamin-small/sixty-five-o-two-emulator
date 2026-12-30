@@ -3,12 +3,16 @@
   import { hex2, hex4 } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
-  import { describeVoices, describeWrites, type Order } from "../lib/sound-chip";
+  import { LOWEST_HEARD, type Order } from "../lib/notes";
+  import { describeVoices, describeWrites, writesOf } from "../lib/sound-chip";
   import { lineUp, outline } from "../lib/waves";
+  import NoteCurve from "./NoteCurve.svelte";
+  import SoundFilter from "./SoundFilter.svelte";
 
   let { machine, page }: { machine: Machine; page: Page } = $props();
 
-  const nes = $derived(machine.nes!);
+  const computer = $derived(machine.computer);
+  const isC64 = $derived(machine.is("c64"));
   /** How many cycles apart the levels are that waves are drawn from. */
   const APART = 16;
   /** Every wave is this much of a second wide, so that a higher note has more of them. */
@@ -19,16 +23,20 @@
   const FEW = 12;
   const LOUDEST = 15;
 
-  const length = $derived(Math.round(nes.cyclesPerSecond / PART / APART));
+  const length = $derived(Math.round(computer.cyclesPerSecond / PART / APART));
   const showsNow = $derived(!machine.running || machine.speed <= FOLLOWED);
+
+  /** The curve of a C64's note is slow enough to follow at any speed. */
+  const marks = $derived(isC64 ? (showsNow ? "The marks are" : "The dot is") : showsNow ? "The line is" : "");
 
   const voices = $derived.by(() => {
     machine.steady;
-    const pitches = nes.notes.map(({ hertz }) => hertz ?? Infinity);
-    const longest = nes.cyclesPerSecond / Math.min(...pitches);
-    const waves = nes.wavesAhead(APART, length + Math.ceil(longest / APART) + 2);
+    // Nobody hears a lower one, and it would take long to come round.
+    const pitches = computer.notes.map(({ hertz }) => Math.max(hertz ?? Infinity, LOWEST_HEARD));
+    const longest = computer.cyclesPerSecond / Math.min(...pitches);
+    const waves = computer.wavesAhead(APART, length + Math.ceil(longest / APART) + 2);
     const { muted } = machine;
-    return describeVoices(nes).map((voice, index) => {
+    return describeVoices(computer).map((voice, index) => {
       // Only a note comes round again.
       const { levels, now } = voice.pitch ? lineUp(waves[index], length) : { levels: waves[index].subarray(0, length), now: null };
       const { highest } = machine.voices[index];
@@ -38,7 +46,7 @@
 
   const orders = $derived.by(() => {
     machine.steady;
-    const { writes } = nes.apu;
+    const writes = writesOf(computer);
     return describeWrites(machine.running ? writes.slice(-FEW - 1) : writes).slice(0, machine.running ? FEW : undefined);
   });
   function goTo({ write: { instruction, instruction_bank: bank } }: Order) {
@@ -55,27 +63,32 @@
 <section class={["panel", { brief: page.view === "inside" }]} aria-label="Sound">
   <div class="heading">
     <h2>Sound</h2>
-    <p>Each wave: 1/{PART} second{showsNow ? ". The line is now" : ""}</p>
+    <p>Each wave: 1/{PART} second{marks ? `. ${marks} now` : ""}</p>
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="scrolls" role="group" aria-label="What each voice plays" tabindex="0">
     <ul>
-      {#each voices as { name, note, pitch, volume, words, highest, path, now, isMuted, isAlone, isSilent }, index (name)}
-        <li class={["voice", { muted: isMuted, silent: isSilent }]} aria-label={name}>
+      {#each voices as { name, note, pitch, volume, level, words, highest, path, now, isMuted, isAlone, isSilent }, index (name)}
+        <li class={["voice", { muted: isMuted, silent: isSilent, curved: isC64 }]} aria-label={name}>
           <h3>{name}</h3>
           <p class="note">
             <b>{note}</b> <span class={{ pitch: note }}>{pitch}</span>
             {#if volume}<span class="volume-text">volume {volume}</span>{/if}
+            {#if level}<span class="volume-text">level {level}</span>{/if}
           </p>
           <svg viewBox="0 {-highest * 0.08} {length} {highest * 1.16}" preserveAspectRatio="none" role="img" aria-label="Its wave">
             <path d={path} />
             {#if showsNow && now !== null}<line x1={now} x2={now} y1={-highest * 0.08} y2={highest * 1.08} />{/if}
           </svg>
-          <span class="volume" aria-hidden="true">
-            {#if volume !== null}
-              {#each { length: LOUDEST }, step}<i class={{ on: step < volume }}></i>{/each}
-            {/if}
-          </span>
+          {#if isC64}
+            <NoteCurve {machine} voice={index} />
+          {:else}
+            <span class="volume" aria-hidden="true">
+              {#if volume !== null}
+                {#each { length: LOUDEST }, step}<i class={{ on: step < volume }}></i>{/each}
+              {/if}
+            </span>
+          {/if}
           <span class="buttons">
             <button class="small" aria-pressed={isMuted} aria-label="Mute {name}" title="Mute" onclick={() => machine.mute(index, !isMuted)}>
               <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -94,6 +107,7 @@
         </li>
       {/each}
     </ul>
+    {#if isC64}<SoundFilter {machine} />{/if}
     <h3 id="writes">Latest writes</h3>
     <p class="about">What the chip was told, latest first</p>
     <ol aria-labelledby="writes">
@@ -138,6 +152,11 @@
     align-items: center;
     gap: 0.125rem 0.625rem;
     margin-bottom: 0.625rem;
+  }
+
+  /* A C64's notes also have a curve beside the wave. */
+  .curved {
+    grid-template: "name note buttons" "wave wave curve" "words words words" / auto 1fr 6.5rem;
   }
 
   .voice h3 {
@@ -294,6 +313,10 @@
       margin-bottom: 0.25rem;
     }
 
+    :global(.wide) .brief .curved {
+      grid-template: "name wave curve note buttons" / 3.75rem 1fr 4rem minmax(1.75rem, auto) auto;
+    }
+
     :global(.wide) .brief .voice > svg {
       height: 1.5rem;
     }
@@ -314,6 +337,10 @@
     .voice {
       grid-template: "name wave note volume buttons" ". words words words words" / 4.5rem 1fr 5.75rem 4rem auto;
       margin-bottom: 0.25rem;
+    }
+
+    .curved {
+      grid-template: "name wave curve note buttons" ". words words words words" / 4.5rem 1fr 6.5rem 5.75rem auto;
     }
 
     .voice > svg {
