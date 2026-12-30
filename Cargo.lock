@@ -181,7 +181,7 @@ dependencies = [
 
 [[package]]
 name = "emu6502-c64"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "emu6502-machine",
  "emu6502-roms",
@@ -191,7 +191,7 @@ dependencies = [
 
 [[package]]
 name = "emu6502-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "clap",
  "emu6502-c64",
@@ -206,7 +206,7 @@ dependencies = [
 
 [[package]]
 name = "emu6502-cpu"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -214,21 +214,21 @@ dependencies = [
 
 [[package]]
 name = "emu6502-machine"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "emu6502-cpu",
 ]
 
 [[package]]
 name = "emu6502-nes"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "emu6502-machine",
 ]
 
 [[package]]
 name = "emu6502-roms"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "emu6502-c64",
  "emu6502-nes",
@@ -238,7 +238,7 @@ dependencies = [
 
 [[package]]
 name = "emu6502-wasm"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "console_error_panic_hook",
  "emu6502-c64",
