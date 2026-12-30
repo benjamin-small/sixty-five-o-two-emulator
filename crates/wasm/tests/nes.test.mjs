@@ -43,6 +43,7 @@ function cartridge(mapper, { battery = false } = {}) {
 }
 
 const dxrom = new Nes(cartridge(206));
+const punchBoard = new Nes(cartridge(9));
 
 test("has every method the C64 has, but for what only a C64 can do", () => {
   const own = (type) => Object.getOwnPropertyNames(type.prototype);
@@ -87,13 +88,14 @@ test("the type definitions list every field", () => {
   const { kind: _1, ...mmc1 } = cartridge.board;
   const { kind: _2, ...mmc3 } = after(nightTrain, 60).board;
   const { kind: _3, ...namco108 } = dxrom.board;
+  const { kind: _4, ...mmc2 } = punchBoard.board;
   const shapes = {
     PpuState: ppu, SpriteSearchState: ppu.search, LineSpriteState: ppu.loaded[0],
     BackgroundState: ppu.background, ApuState: apu, VoiceState: apu.voices[0],
     FadeState: apu.voices[0].fade, SlideState: apu.slides[0], RegisterWrite: apu.writes[0],
     SoundState: sound, FilterState: sound.filters[0], RecordingState: apu.recording, CopierState: copier, ControllerState: controller1,
     ButtonsState: controller1.buttons, CartridgeState: cartridge,
-    Mmc1State: mmc1, Mmc3State: mmc3, Namco108State: namco108, BankWindow: roots.programWindows()[0],
+    Mmc1State: mmc1, Mmc3State: mmc3, Namco108State: namco108, Mmc2State: mmc2, BankWindow: roots.programWindows()[0],
     Switch: roots.switches[0], NesState: Object.fromEntries(PARTS.map((name) => [name, true])),
     OtherAccess: { address: 0, value: 0, is_write: false },
   };
@@ -140,6 +142,13 @@ test("reads and sets every board's registers", () => {
     [cartridge(34), 34, { kind: "Bnrom", bank: 2 }],
     [nina, 34, { kind: "Nina001", program_bank: 1, picture_banks: [2, 5] }],
     [cartridge(71), 71, { kind: "Camerica", bank: 2, second_screen: true }],
+    ...[[9, "Mmc2"], [10, "Mmc4"]].map(([mapper, kind]) => [cartridge(mapper), mapper, {
+      kind, program_bank: 1, picture_banks: [[1, 2], [3, 4]], second: [true, false], mirroring: "Horizontal",
+    }]),
+    ...[[118, "Txsrom"], [119, "Tqrom"]].map(([mapper, kind]) => {
+      const { kind: _, ...chip } = new Nes(cartridge(4)).board;
+      return [cartridge(mapper), mapper, { kind, ...chip, banks: [1, 2, 3, 4, 5, 6, 7, 1] }];
+    }),
     [cartridge(206), 206, { kind: "Dxrom", select: 3, banks: [1, 2, 3, 4, 5, 6, 7, 1] }],
   ]) {
     const nes = new Nes(file);
@@ -149,6 +158,22 @@ test("reads and sets every board's registers", () => {
   }
   // Until a program has said, its wires decide.
   assert.equal(new Nes(cartridge(71)).board.second_screen, null);
+});
+
+test("says which screen is where", () => {
+  assert.deepEqual(after(nightTrain, 60).screens, [0, 1, 0, 1]);
+  const nes = new Nes(cartridge(118));
+  // The small windows come first, and each bank's highest bit picks a screen.
+  nes.change({ cartridge: { ...nes.cartridge, board: { ...nes.board, select: 0x80, banks: [0, 0, 0, 0x80, 0x80, 0, 0, 1] } } });
+  assert.deepEqual([nes.screens, nes.mirroring], [[0, 1, 1, 0], "Chosen"]);
+});
+
+test("changing a register of an MMC2 shows the new bank", () => {
+  const nes = new Nes(cartridge(9));
+  const banks = () => nes.pictureWindows().map(({ bank }) => bank);
+  assert.deepEqual(banks(), [0, 0]);
+  nes.change({ cartridge: { ...nes.cartridge, board: { ...nes.board, picture_banks: [[0, 1], [0, 0]] } } });
+  assert.deepEqual(banks(), [1, 0]);
 });
 
 test("pauses only when a chosen bank is there", () => {

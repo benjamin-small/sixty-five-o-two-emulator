@@ -74,6 +74,25 @@ async function startDeepRoots(page: Page): Promise<number> {
   return variable(page, "mode", "deep-roots");
 }
 
+test("shows both banks a picture can switch between, and which it picked", async ({ page }) => {
+  await open(page, "inside", "deep-roots");
+  const odd = Buffer.from(cartridge("night-train"));
+  odd[6] = (odd[6] & 0x0f) | 0x90; // Mapper 9, the MMC2
+  await page.getByRole("button", { name: /Choose what runs/ }).click();
+  await page.getByLabel(/Open a .prg file/).setInputFiles(file("boxers.nes", odd));
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await page.evaluate(() => {
+    const { nes } = window;
+    const board = { ...nes.board, picture_banks: [[1, 2], [3, 0]], second: [true, false] };
+    nes.change({ cartridge: { ...nes.cartridge, board } as typeof nes.cartridge });
+  });
+  const choices = panel(page).getByRole("list", { name: "The picture picks" });
+  await expect(choices.getByRole("listitem")).toHaveText([/0000\s*bank 1\s*after shape FD\s*bank 2\s*after shape FE/, /1000\s*bank 3.*bank 0/s]);
+  await expect(choices.getByRole("button", { name: "showing" })).toHaveText(["bank 2", "bank 3"]);
+  await choices.getByRole("button", { name: "Bank 1" }).click();
+  await expect(page.getByRole("region", { name: "Tiles" })).toBeVisible();
+});
+
 test("the Cartridge panel shows a bank being switched, and by what", async ({ page }) => {
   await open(page, "split", "deep-roots");
   const before = await shown(page);

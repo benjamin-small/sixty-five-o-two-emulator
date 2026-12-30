@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use emu6502_nes::apu::{Apu, Fade, Recording, Slide, Voice};
 use emu6502_nes::cartridge::{
-    Board, Cartridge, Chip, Mirroring, Mmc1, Mmc3, Namco108, Switch, Window,
+    Board, Cartridge, Chip, Mirroring, Mmc1, Mmc2, Mmc3, Namco108, Switch, Window,
 };
 use emu6502_nes::ppu::{Background, LineSprite, Ppu, SpriteSearch, HEIGHT, WIDTH};
 use emu6502_nes::{Buttons, Controller, Copier, Nes};
@@ -336,6 +336,20 @@ enum BoardState {
         second_screen: Option<bool>,
     },
     Dxrom(#[serde(with = "Namco108State")] Namco108),
+    Mmc2(#[serde(with = "Mmc2State")] Mmc2),
+    Mmc4(#[serde(with = "Mmc2State")] Mmc2),
+    Txsrom(#[serde(with = "Mmc3State")] Mmc3),
+    Tqrom(#[serde(with = "Mmc3State")] Mmc3),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Mmc2")]
+struct Mmc2State {
+    program_bank: u8,
+    picture_banks: [[u8; 2]; 2],
+    second: [bool; 2],
+    #[serde(with = "chosen_mirroring")]
+    mirroring: Option<Mirroring>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -383,6 +397,7 @@ enum MirroringName {
     FirstOnly,
     SecondOnly,
     FourScreens,
+    Chosen,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -418,6 +433,8 @@ struct SwitchState {
     address: u16,
     value: u8,
     from: usize,
+    #[serde(with = "ChipName")]
+    from_chip: Chip,
     #[serde(with = "WindowState")]
     window: Window,
 }

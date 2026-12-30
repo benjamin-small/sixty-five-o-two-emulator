@@ -22,7 +22,8 @@ Those last two are what makes MMC2 hard to get right, so our own tests have to c
 the same chip, they hold the same struct:
 
 - `Mmc3`, `Txsrom` and `Tqrom` each hold an `Mmc3`.
-- `Mmc2` and `Mmc4` each hold a `PictureLatch`: four bank numbers for the shapes, and
+- `Mmc2` and `Mmc4` each hold an `Mmc2`, as the two chips have the same registers: four
+  bank numbers for the shapes, and
   which of each pair was picked last.
 
 What differs is the wiring, and that is in `Board`. It is how the real ones were made.
@@ -58,14 +59,15 @@ the console's two screens for each of the four places. So:
   uses it for every board, so there is one way to ask.
 - `Mirroring` gains `Chosen`, for when none of the other names fits.
 
-In JavaScript that is `nes.screens`, such as `[0, 1, 1, 0]`. The page says "Chosen by the
-game, one by one".
+In JavaScript that is `nes.screens`, such as `[0, 1, 1, 0]`. The page says "Chosen one by
+one: first, second, second, first".
 
 ## Shapes in ROM and in memory
 
 A cartridge has had one or the other until now. On TQROM, bit 6 of each bank number picks
 the chip. `Window` already says which chip it shows, so the panel can draw both, and only
-the code that finds a byte has to ask window by window.
+the code that finds a byte has to ask window by window. A window can now go from one chip to
+the other, so a `Switch` also says which chip it came from.
 
 `.nes` files in the original format have no way to mention the 8 KB of memory beside the ROM,
 so the board adds it.

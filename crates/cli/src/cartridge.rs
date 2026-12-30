@@ -42,16 +42,21 @@ impl Banks for Nes {
         let recent = self.cartridge.switches.iter().rev().take(8).rev();
         let switches: Vec<String> = recent
             .map(|it| {
+                let (from, to) = (it.from, it.window.bank);
+                let banks = if is_program(it.window.chip) {
+                    format!("bank {from} to {to}")
+                } else if it.from_chip == it.window.chip {
+                    format!("picture bank {from} to {to}")
+                } else {
+                    format!(
+                        "{} {from} to {} {to}",
+                        name(it.from_chip),
+                        name(it.window.chip)
+                    )
+                };
                 format!(
-                    "  {:>10}  {}bank {} to {} at {:04X}, by {}",
+                    "  {:>10}  {banks} at {:04X}, by {}",
                     it.cycle,
-                    if is_program(it.window.chip) {
-                        ""
-                    } else {
-                        "picture "
-                    },
-                    it.from,
-                    it.window.bank,
                     it.window.start,
                     format::place(it.instruction_bank, it.instruction),
                 )
@@ -102,6 +107,7 @@ fn arrangement(mirroring: Mirroring) -> &'static str {
         Mirroring::FirstOnly => "only the first",
         Mirroring::SecondOnly => "only the second",
         Mirroring::FourScreens => "four different ones",
+        Mirroring::Chosen => "chosen by the program, one by one",
     }
 }
 

@@ -107,6 +107,18 @@ and type `break new_part` in the console. Nothing calls that routine. It runs be
 the cartridge interrupted, and the picture is only drawn down to the line where it
 did. Under **Chips**, the cartridge's counter says how many lines are left.
 
+## A picture that switches its own shapes
+
+Punch-Out!! has a boxer who fills half of the screen, and there are too many shapes in him and the crowd
+to see at once. An interrupt would be too slow, as the change comes partway through a line.
+
+So the MMC2 lets the picture do it. Each half of the shapes has two banks. When the video chip
+has read shape `FD`, the chip in the cartridge shows the first bank, and after shape `FE` the second. The game
+puts those two shapes in its picture wherever it wants the change, and the processor has nothing to do.
+
+With a game on this board, the **Cartridge** panel lists both banks for each half, under
+**The picture picks**. These changes aren't in **Latest switches**, as no instruction made them.
+
 ## The boards
 
 The chips sat on a small circuit board, and games are grouped by which one they
@@ -126,6 +138,10 @@ used. These are emulated:
 | MMC1 | Switches program and shapes, and how the screens are arranged | The Legend of Zelda, Metroid |
 | DxROM | Switches both in smaller pieces | Gauntlet, Karnov |
 | MMC3 | Switches both in smaller pieces, and counts lines | Super Mario Bros. 3, Kirby's Adventure |
+| TxSROM | An MMC3 that also picks a screen for each of the four places | Armadillo, NES Play Action Football |
+| TQROM | An MMC3 with shapes in ROM and in memory at once | Pin-Bot, High Speed |
+| MMC2 | Lets the picture switch its own shapes | Mike Tyson's Punch-Out!! |
+| MMC4 | The same, with larger pieces of program | Fire Emblem, in Japan |
 
 Not all of these are Nintendo's. Color Dreams, American Video Entertainment (who made NINA-001)
 and Camerica sold games without its permission, and each found its own way to wire a cartridge.
@@ -134,7 +150,7 @@ A `.nes` file names its board by number, and two boards share the number 34. If 
 doesn't say which, we go by the shapes: BNROM can't switch any, so a file with more than it could
 show must be for the other.
 
-Camerica and DxROM have no public test that we know of, and neither does NINA-001. Ours follow published
+Camerica, DxROM and TQROM have no public test that we know of, and neither does NINA-001. Ours follow published
 descriptions. If a game for one of them goes wrong, please
 [tell us](https://github.com/benjamin-small/sixty-five-o-two-emulator/issues).
 

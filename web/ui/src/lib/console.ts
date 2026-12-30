@@ -4,7 +4,7 @@ import { effects, plural, summarize } from "./ahead";
 import {
   describeCondition, describeGoal, describeMaker, describePlace, describeRange, promise, readCondition, readRange, WHENS, type When,
 } from "./breakpoints";
-import { SCREENS, sizeInWords } from "./cartridge";
+import { describeScreens, sizeInWords } from "./cartridge";
 import { describe } from "./computers";
 import { hex2, hex4, parseHex } from "./hex";
 import { named } from "./listing";
@@ -275,7 +275,7 @@ export function commands(machine: Machine): Command[] {
             always: fixed ? "yes" : "",
           };
         };
-        say(`Its board is ${nes.boardName}. Its screens: ${SCREENS[nes.mirroring].toLowerCase()}.`);
+        say(`Its board is ${nes.boardName}. Its screens: ${describeScreens(nes).toLowerCase()}.`);
         return [
           ...nes.programWindows().map(row("processor")),
           ...nes.pictureWindows().map(row("video chip")),
@@ -287,9 +287,9 @@ export function commands(machine: Machine): Command[] {
       run(_, { say }) {
         const { switches } = cartridgeOf(machine);
         if (switches.length === 0) say("Nothing has been switched yet.");
-        return switches.reverse().map(({ cycle, instruction, instruction_bank: bank, address, value, from, window }) => ({
+        return switches.reverse().map(({ cycle, instruction, instruction_bank: bank, address, value, from, from_chip, window }) => ({
           cycle, at: hex4(window.start), chip: CHIPS[window.chip], size: sizeInWords(window.size),
-          from, to: window.bank, wrote: `${hex2(value)} to ${hex4(address)}`,
+          from: from_chip === window.chip ? from : `${CHIPS[from_chip]} ${from}`, to: window.bank, wrote: `${hex2(value)} to ${hex4(address)}`,
           by: machine.names.isShowing({ address: instruction, bank }) ? place(instruction) : `${bank}:${hex4(instruction)}`,
         }));
       },

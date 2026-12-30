@@ -106,11 +106,11 @@ fi
 
 # Only the boards that are emulated. bsdtar reads .7z files; elsewhere 7z does.
 boards() { find "$dir/holy-mapperel" -name '*.nes' | wc -l | tr -d ' '; }
-if [ "$(boards)" != 29 ]; then
+if [ "$(boards)" != 33 ]; then
   unpacked="$(mktemp -d)"
   tar -xf "$dir/holy-mapperel.7z" -C "$unpacked" 2>/dev/null ||
     7z x -y -bso0 -o"$unpacked" "$dir/holy-mapperel.7z"
-  for board in 0 1 2 3 4 7 11 34 66; do
+  for board in 0 1 2 3 4 7 9 10 11 34 66 118; do
     find "$unpacked" -name "M${board}_*.nes" -exec cp {} "$dir/holy-mapperel/" \;
   done
   rm -rf "$unpacked"
@@ -121,7 +121,7 @@ count="$(find "$dir/singlestep-6502" -name '*.json' | wc -l | tr -d ' ')"
 count="$(find "$dir/singlestep-nes" -name '*.json' | wc -l | tr -d ' ')"
 [ "$count" = 256 ] || { echo "expected 256 NES opcode files, found $count" >&2; exit 1; }
 count="$(boards)"
-[ "$count" = 29 ] || { echo "expected 29 cartridge boards, found $count" >&2; exit 1; }
+[ "$count" = 33 ] || { echo "expected 33 cartridge boards, found $count" >&2; exit 1; }
 count="$(find "$dir/vice" -name '*.prg' | wc -l | tr -d ' ')"
 [ "$count" = 157 ] || { echo "expected 157 of VICE's test programs, found $count" >&2; exit 1; }
 count="$(find "$dir/vice-sound" -name '*.prg' | wc -l | tr -d ' ')"
