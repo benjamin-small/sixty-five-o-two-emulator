@@ -15,17 +15,26 @@ use crate::{MachineArgs, MachineKind, ProgramArgs, RomArgs};
 
 const DEFAULT_LOAD_ADDRESS: u16 = 0x0600;
 
-/// Refuse to save a picture or sound over the program it comes from, whichever way
-/// its path is written.
-pub fn check_not_replaced(program: &Path, output: &Path) -> Result<(), Box<dyn Error>> {
-    match (fs::canonicalize(program), fs::canonicalize(output)) {
-        (Ok(program), Ok(same)) if program == same => Err(format!(
-            "{} is the program itself. Save to another file",
-            output.display()
-        )
-        .into()),
-        _ => Ok(()),
-    }
+/// Refuse to save a picture or sound over the program it comes from, or a ROM that was
+/// given with it, whatever name or path it goes by.
+pub fn check_not_replaced(
+    program: &Path,
+    roms: &RomArgs,
+    output: &Path,
+) -> Result<(), Box<dyn Error>> {
+    // If this fails, one of them isn't there yet, so nothing is replaced.
+    let is_target = |file: &Path| same_file::is_same_file(file, output).unwrap_or(false);
+    let mut roms = [&roms.kernal, &roms.basic, &roms.characters]
+        .into_iter()
+        .flatten();
+    let what = if is_target(program) {
+        "the program itself"
+    } else if roms.any(|rom| is_target(rom)) {
+        "a ROM that it reads"
+    } else {
+        return Ok(());
+    };
+    Err(format!("{} is {what}. Save to another file", output.display()).into())
 }
 
 /// A machine with a program ready to run, whichever kind it is.

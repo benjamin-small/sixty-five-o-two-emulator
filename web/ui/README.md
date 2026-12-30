@@ -88,8 +88,7 @@ to read, have it follow `machine.steady`, which changes at a readable pace.
 
 ## Sound
 
-It is off on every visit. **Sound off**, beside Restart, turns it on, and is only there for a computer whose
-sound is emulated: the NES, for now. Below real speed everything sounds lower by as
+It is off on every visit. **Sound off**, beside Restart, turns it on. Below real speed everything sounds lower by as
 much, and below a tenth of it there is nothing to hear. Steps are silent.
 
 On each refresh `Machine` says how fast it is going, and `Sound` answers with how many samples to make. They go to

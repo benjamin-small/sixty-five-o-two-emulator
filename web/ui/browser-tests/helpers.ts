@@ -120,6 +120,18 @@ export async function openBusy(page: Page): Promise<number> {
   });
 }
 
+/** A `.prg` file that gives the C64's sound chip these numbers, and does nothing more. */
+export const tune = (chip: Record<number, number>) =>
+  prg(
+    "tune.prg", 0x00, 0xc0,
+    0x78, 0xa2, 0x18, //       SEI, LDX #24
+    0xbd, 0x0f, 0xc0, //       LDA $C00F,X
+    0x9d, 0x00, 0xd4, //       STA $D400,X
+    0xca, 0x10, 0xf7, //       DEX, BPL to LDA
+    0x4c, 0x0c, 0xc0, //       JMP to itself
+    ...Array.from({ length: 25 }, (_, register) => chip[register] ?? 0),
+  );
+
 /** The usual letters, and wide ones, as many computers with Linux have. */
 export const LETTERS = [null, "Verdana, 'DejaVu Sans'"];
 

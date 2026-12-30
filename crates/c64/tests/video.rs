@@ -22,7 +22,6 @@ fn ours(name: &str) -> Vec<u8> {
     for _ in 0..10_000_000 {
         let cycle = c64.tick();
         if cycle.is_write && cycle.address == 0xD7FF {
-            assert_eq!(c64.unsupported.names().count(), 0, "{name}");
             return c64.vic.picture;
         }
     }

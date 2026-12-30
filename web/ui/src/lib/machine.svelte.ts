@@ -107,8 +107,6 @@ export class Machine {
 
   /** What went wrong with the last file, or nothing. */
   problem = $state("");
-  /** Hardware the program has used that isn't emulated. */
-  missing: string[] = $state.raw([]);
   /** The program ran an instruction that stops the processor for good. */
   lockedUp = $state(false);
   /** Why it paused by itself, until it moves on. */
@@ -336,7 +334,6 @@ export class Machine {
     this.title = launch.title;
     this.setMode(launch.mode);
     this.problem = "";
-    this.missing = [];
     this.lockedUp = false;
     this.stop = null;
     this.goal = null;
@@ -814,8 +811,6 @@ export class Machine {
 
   #afterRunning(): void {
     this.input.settle(this.computer.cpu.cycles);
-    const missing = this.computer.missingHardware();
-    if (missing.length !== this.missing.length) this.missing = missing;
   }
 
   /** Finish the picture, looking now and then at which routine is running. */

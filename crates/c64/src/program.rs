@@ -84,7 +84,6 @@ impl C64 {
                 self.ram[pointer + 1] = high;
             }
         }
-        self.unsupported = Default::default();
         let start = match sys_address(address, program) {
             Some(start) => start,
             None => {

@@ -97,7 +97,7 @@ export interface C64State {
   joystick1: JoystickState;
   joystick2: JoystickState;
   roms: RomFiles;
-  unsupported: UnsupportedState;
+  sound: SoundState;
   activity: ActivityState;
 }
 
@@ -369,10 +369,47 @@ export interface SpriteState {
   second_of_pair: boolean;
 }
 
-/** The sound chip. It makes no sound yet. */
+/** The C64's sound chip. The Rust documentation for `Sid` explains each field. */
 export interface SidState {
   registers: Uint8Array;
+  voices: SidVoiceState[];
+  bus: number;
+  bus_stays: number;
 }
+
+export interface SidVoiceState {
+  /** How far through its wave it is, of 16,777,216. */
+  phase: number;
+  pulse_is_high: boolean;
+  /** How high its wave is, from 0 to 4,095. */
+  wave: number;
+  wave_stays: number;
+  noise: number;
+  noise_moving: number;
+  held_at_start: number;
+  envelope: EnvelopeState;
+}
+
+/** How a note rises and fades. */
+export interface EnvelopeState {
+  /** How loud the note is, from 0 to 255. */
+  level: number;
+  shown: number;
+  stage: EnvelopeStageName;
+  rate: EnvelopeStageName;
+  timer: number;
+  slowed_by: number;
+  slowed: number;
+  ended: boolean;
+  /** Whether a program is holding the note. */
+  held: boolean;
+  held_for: number;
+  acts_in: number;
+  steps_in: number;
+}
+
+/** Attack: getting louder. Decay: fading to where it holds. Release: let go of, and fading away. */
+export type EnvelopeStageName = "Attack" | "Decay" | "Release";
 
 /** A timer chip. */
 export interface CiaState {
@@ -439,10 +476,6 @@ export interface RomFiles {
   characters: Uint8Array | null;
 }
 
-export interface UnsupportedState {
-  sound: boolean;
-}
-
 /** What the processor has been touching: one count per address. */
 export interface ActivityState {
   /** While false, nothing is recorded. */
@@ -479,11 +512,18 @@ export interface SoundState {
   recent: number[][];
   recent_limit: number;
   filters: FilterState[];
+  /** What the filter inside the chip remembers, on a C64. */
+  chip_filter: ChipFilterState;
   heard: [number[], boolean[]] | null;
   level: number;
   progress: number;
   wave: number;
   coming: number[];
+}
+
+export interface ChipFilterState {
+  low: number;
+  middle: number;
 }
 
 export interface FilterState {

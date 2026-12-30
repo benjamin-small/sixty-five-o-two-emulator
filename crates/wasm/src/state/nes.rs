@@ -453,31 +453,6 @@ mod switch_list {
     }
 }
 
-/// Makes a module that converts a list with a set length.
-macro_rules! row {
-    ($module:ident, $Type:ident, $state:literal, $count:literal) => {
-        mod $module {
-            use super::*;
-
-            #[derive(Serialize, Deserialize)]
-            struct Wrapped(#[serde(with = $state)] $Type);
-
-            pub fn serialize<S: Serializer>(
-                row: &[$Type; $count],
-                to: S,
-            ) -> Result<S::Ok, S::Error> {
-                row.clone().map(Wrapped).serialize(to)
-            }
-
-            pub fn deserialize<'de, D: Deserializer<'de>>(
-                from: D,
-            ) -> Result<[$Type; $count], D::Error> {
-                Ok(<[Wrapped; $count]>::deserialize(from)?.map(|wrapped| wrapped.0))
-            }
-        }
-    };
-}
-
 row!(loaded, LineSprite, "LineSpriteState", 8);
 row!(voices, Voice, "VoiceState", 4);
 row!(slides, Slide, "SlideState", 2);

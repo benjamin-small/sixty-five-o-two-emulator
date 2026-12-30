@@ -111,10 +111,25 @@ test("turned on, it plays the game, and turned off, it stops", async () => {
   expect(opened, "the speakers are only opened once").toBe(1);
 });
 
-test("changing the game keeps the choice, and a C64 is silent", async () => {
+test("a C64's note is right too, with no gaps", async () => {
+  // At $C000: no interrupts, copy these to the sound chip, and stay there.
+  const program = [0x00, 0xc0, 0x78, 0xa2, 0x18, 0xbd, 0x0f, 0xc0, 0x9d, 0x00, 0xd4, 0xca, 0x10, 0xf7, 0x4c, 0x0c, 0xc0];
+  const chip = new Array(25).fill(0);
+  [chip[0], chip[1], chip[4], chip[6], chip[24]] = [0x44, 0x1d, 0x11, 0xf0, 0x0f]; // 440 on a triangle
+  await machine.openFile(new File([new Uint8Array([...program, ...chip])], "note.prg"));
   await turnOn();
-  expect(machine.voices).toEqual([]);
-  expect(isSilent(pass(0.5))).toBe(true);
+  pass(0.5);
+  const heard = pass(1);
+  noClick(heard);
+  expect(Math.abs(pitch(heard) - 440)).toBeLessThan(4);
+  for (let at = 0; at < heard.length; at += 480) expect(peak(heard.slice(at, at + 480))).toBeGreaterThan(0.05);
+});
+
+test("changing the game keeps the choice, and one that plays nothing is silent", async () => {
+  await turnOn();
+  expect(machine.voices.length).toBe(3);
+  pass(0.5); // It sets its volume, which can be heard.
+  expect(peak(pass(0.5))).toBeLessThan(0.001);
   machine.start(bundled("deep-roots"));
   expect(machine.voices.length).toBe(5);
   expect(peak(pass(1))).toBeGreaterThan(0.05);
@@ -382,7 +397,7 @@ test("what is muted stays so when a game starts over, and not in another", () =>
   machine.start(bundled("deep-roots"));
   expect(machine.muted).toEqual([false, false, false, false, false]);
   machine.start(bundled("pellet-eater"));
-  expect(machine.muted).toEqual([]);
+  expect(machine.muted).toEqual([false, false, false]);
 });
 
 test("a voice muted from the browser's console counts too", () => {

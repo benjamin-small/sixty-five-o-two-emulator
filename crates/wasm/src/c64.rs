@@ -81,10 +81,11 @@ impl JsC64 {
         self.part("color_memory")
     }
 
-    /// What the program has tried to use that isn't emulated yet.
-    #[wasm_bindgen(getter, unchecked_return_type = "UnsupportedState")]
-    pub fn unsupported(&self) -> JsValue {
-        self.part("unsupported")
+    /// What it plays, for a script to take. Nothing is collected until
+    /// `change({ sound: { enabled: true } })`.
+    #[wasm_bindgen(getter, unchecked_return_type = "SoundState")]
+    pub fn sound(&self) -> JsValue {
+        self.part("sound")
     }
 
     /// The processor's own pins, which choose what it sees in memory.

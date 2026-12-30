@@ -2,7 +2,7 @@
 
 use std::f64::consts::TAU;
 
-use emu6502_machine::{Cut, Filter, Levels, Sound, MOST_VOICES};
+use emu6502_machine::{ChipFilter, Cut, Filter, Levels, Sound, MOST_VOICES};
 
 /// An NES's.
 const CLOCK: u32 = 1_789_773;
@@ -282,4 +282,82 @@ fn it_goes_on_whatever_is_in_it() {
         survives(&|sound| sound.coming = [value; 16]);
     }
     survives(&|sound| sound.progress = u64::MAX);
+}
+
+/// How strong a note of 480 waves a second is after a chip's own filter, against itself without
+/// one, in decibels. The three are what is below the filter's edge, near it and above it.
+fn through_a_filter(edge: u32, resists: i64) -> [f64; 3] {
+    // 2,048 cycles for each wave, and a whole number of waves in the samples.
+    const CLOCK: u32 = 983_040;
+    const COUNT: usize = 1_000;
+    let strength = |part: Option<usize>| {
+        let mut sound = Sound {
+            enabled: true,
+            rate: 48_000,
+            ..Sound::new(CLOCK)
+        };
+        let follows = ChipFilter::follows(edge, CLOCK);
+        for cycle in 0..200_000 {
+            let level = ((TAU * cycle as f64 / 2_048.0).sin() * 8_000.0) as i32;
+            sound.hear_mixed(Levels::default(), |_, filter| {
+                let (low, middle, high) = filter.pass(level, follows, resists);
+                part.map_or(level, |part| [low, middle, high][part])
+            });
+        }
+        notes(&as_numbers(&sound, COUNT))[10]
+    };
+    let dry = strength(None);
+    [0, 1, 2].map(|part| decibels(strength(Some(part)), dry))
+}
+
+#[test]
+fn a_chips_own_filter_splits_sound_at_its_edge() {
+    // Two octaves past the edge, there is 24 dB less.
+    let [low, middle, high] = through_a_filter(1_920, ChipFilter::GENTLE);
+    assert!(low.abs() < 0.2, "{low}");
+    assert!((high + 24.0).abs() < 0.5, "{high}");
+    assert!((middle + 12.0).abs() < 0.5, "{middle}");
+    let [low, _, high] = through_a_filter(120, ChipFilter::GENTLE);
+    assert!((low + 24.0).abs() < 0.5, "{low}");
+    assert!(high.abs() < 0.2, "{high}");
+    // Right at the edge it is 3 dB, or louder than it went in if it rings.
+    let [low, _, high] = through_a_filter(480, ChipFilter::GENTLE);
+    assert!((low + 3.0).abs() < 0.2 && (high + 3.0).abs() < 0.2);
+    let [low, ..] = through_a_filter(480, 512);
+    assert!((low - 6.0).abs() < 0.3, "{low}");
+}
+
+#[test]
+fn a_chip_that_mixes_itself_hears_which_voices_are_muted() {
+    let mut sound = listening(48_000);
+    sound.muted[1] = true;
+    let (second, mut asked) = (sound.muted, 0);
+    for _ in 0..100 {
+        sound.hear_mixed(one(7), |muted, _| {
+            assert_eq!(muted, second);
+            asked += 1;
+            1_000
+        });
+    }
+    assert_eq!(asked, 100, "on every cycle");
+    assert_eq!(sound.recent.back(), Some(&one(7)));
+    // With nobody listening it isn't asked.
+    sound.enabled = false;
+    sound.hear_mixed(one(7), |_, _| unreachable!());
+}
+
+#[test]
+fn a_chips_filter_starts_afresh_each_time_someone_listens() {
+    let mut sound = listening(48_000);
+    let mix = |_, filter: &mut ChipFilter| filter.pass(9_000, 1_000, ChipFilter::GENTLE).0;
+    for _ in 0..50_000 {
+        sound.hear_mixed(one(1), mix);
+    }
+    assert_ne!(sound.chip_filter, ChipFilter::default());
+    let old = sound.chip_filter;
+    sound.enabled = false;
+    sound.hear_mixed(one(1), mix);
+    sound.enabled = true;
+    sound.hear_mixed(one(1), mix);
+    assert!(sound.chip_filter.low < old.low / 2);
 }

@@ -79,7 +79,7 @@ test("slowed down, the beam shows and time crawls", async ({ page }) => {
   await expect(page.locator(".beam")).toBeVisible();
 });
 
-test("runs someone's own program and says that its sound is missing", async ({ page }) => {
+test("runs someone's own program that plays a note, and has nothing to warn about", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: /Choose what runs/ }).click();
   await page
@@ -88,11 +88,11 @@ test("runs someone's own program and says that its sound is missing", async ({ p
     .setInputFiles(prg("bird.prg", 0x00, 0xc0, 0xa9, 0x11, 0x8d, 0x04, 0xd4, 0x4c, 0x05, 0xc0));
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(page.getByRole("application")).toBeFocused();
-  await expect(
-    page.getByText("bird.prg plays sound, which this C64 can't do yet. You won't hear it, but the rest should work."),
-  ).toBeVisible();
   const before = await cycles(page);
   await expect.poll(() => cycles(page)).toBeGreaterThan(before);
+  expect(await page.evaluate(() => window.c64.sid.voices[0].envelope.held)).toBe(true);
+  await expect(page.getByText("can't do yet")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Sound off" })).toBeVisible();
 });
 
 test("shows a program's sprite, and has nothing to warn about", async ({ page }) => {

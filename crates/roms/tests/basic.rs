@@ -765,3 +765,30 @@ fn the_guides_programs_run() {
         );
     }
 }
+
+/// The scale in the guide plays the eight notes it lists.
+#[test]
+fn the_guides_scale_is_in_tune() {
+    let guide = include_str!("../../../docs/basic.md").replace('\r', "");
+    let mut programs = guide.split("```basic\n").skip(1);
+    let scale = programs.find(|it| it.contains("DATA 262")).unwrap();
+    let lines: Vec<_> = scale.split("```").next().unwrap().lines().collect();
+    let mut basic = Basic::with(&lines);
+    basic.type_line("run");
+    let mut played = Vec::new();
+    for _ in 0..400 {
+        basic.frames(1);
+        let sid = &basic.c64.sid;
+        let pitch = u16::from_le_bytes([sid.registers[0], sid.registers[1]]);
+        let hertz = pitch as f64 * 985_248.0 / 16_777_216.0;
+        if sid.voices[0].envelope.level > 200 && played.last() != Some(&hertz) {
+            played.push(hertz);
+        }
+    }
+    let scale = [262.0, 294.0, 330.0, 349.0, 392.0, 440.0, 494.0, 523.0];
+    assert_eq!(played.len(), scale.len(), "{played:?}");
+    for (hertz, wanted) in played.iter().zip(scale) {
+        // A twelfth of the way to the next key on a piano.
+        assert!((hertz / wanted - 1.0).abs() < 0.005, "{played:?}");
+    }
+}

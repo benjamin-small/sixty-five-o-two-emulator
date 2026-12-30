@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { open, openBusy, prg, VIEWS } from "./helpers";
+import { open, openBusy, prg, tune, VIEWS } from "./helpers";
 import { SLOWDOWN, speed } from "./slowly";
 import { putEarsIn } from "./speakers";
 
@@ -27,6 +27,23 @@ for (const [where, view, game, panel] of [
   expect(Math.abs((await speed(page)) - 1)).toBeLessThan(0.02);
   const waiting = await page.evaluate(() => window.ears.waiting);
   // About fifty reports a second. Null is a gap.
+  expect(waiting.length).toBeGreaterThan(300);
+  expect(waiting.filter((seconds) => seconds === null)).toEqual([]);
+});
+
+// Three voices, each two waves at once, through every part of the filter.
+for (const view of VIEWS) test(`a C64 in ${view} keeps real speed on a computer ${SLOWDOWN} times slower, and its sound has no gaps`, async ({ page }) => {
+  await putEarsIn(page);
+  await open(page, view);
+  await page.getByRole("button", { name: /Choose what runs/ }).click();
+  const chord = [0, 7, 14].flatMap((voice) => [[voice, 0x44], [voice + 1, 0x1d + voice], [voice + 3, 4], [voice + 4, 0x53], [voice + 6, 0xf0]]);
+  await page.getByLabel("Open a .prg file").setInputFiles(tune({ ...Object.fromEntries(chord), 0x16: 0x40, 0x17: 0xf7, 0x18: 0x7f }));
+  await page.getByRole("button", { name: "Sound off" }).click();
+  await expect.poll(() => page.evaluate(() => window.ears.waiting.at(-1) ?? 0)).toBeGreaterThan(0);
+  // Not while the computer is only now becoming slower.
+  setTimeout(() => page.evaluate(() => (window.ears.waiting = [])), 1000);
+  expect(Math.abs((await speed(page)) - 1)).toBeLessThan(0.02);
+  const waiting = await page.evaluate(() => window.ears.waiting);
   expect(waiting.length).toBeGreaterThan(300);
   expect(waiting.filter((seconds) => seconds === null)).toEqual([]);
 });

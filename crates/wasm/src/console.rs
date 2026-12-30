@@ -22,9 +22,6 @@ pub trait Console: Machine + Parts {
 
     /// Where the next pixels go, or `None` while that is outside the picture.
     fn beam(&self) -> Option<(usize, usize)>;
-
-    /// The names of missing hardware the program has tried to use.
-    fn missing(&self) -> Vec<String>;
 }
 
 impl Console for C64 {
@@ -33,10 +30,6 @@ impl Console for C64 {
     fn beam(&self) -> Option<(usize, usize)> {
         self.vic.beam()
     }
-
-    fn missing(&self) -> Vec<String> {
-        self.unsupported.names().map(String::from).collect()
-    }
 }
 
 impl Console for Nes {
@@ -44,11 +37,6 @@ impl Console for Nes {
 
     fn beam(&self) -> Option<(usize, usize)> {
         self.ppu.beam()
-    }
-
-    /// Nothing is.
-    fn missing(&self) -> Vec<String> {
-        Vec::new()
     }
 }
 

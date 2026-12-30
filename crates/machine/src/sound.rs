@@ -85,6 +85,8 @@ pub struct Sound {
     pub recent_limit: usize,
     /// What the wiring after the chip takes away, in order.
     pub filters: Vec<Filter>,
+    /// What the filter inside the chip remembers, if it has one that programs control.
+    pub chip_filter: ChipFilter,
     /// The levels it last heard, and what was muted then. `None` before it
     /// has heard any.
     pub heard: Option<(Levels, [bool; MOST_VOICES])>,
@@ -113,6 +115,7 @@ impl Sound {
             recent: VecDeque::new(),
             recent_limit: 800,
             filters: Vec::new(),
+            chip_filter: ChipFilter::default(),
             heard: None,
             level: 0,
             progress: 0,
@@ -146,6 +149,40 @@ impl Sound {
             }
             self.heard = Some((levels, self.muted));
         }
+        self.advance(levels);
+    }
+
+    /// Listen for one clock cycle to a chip that mixes its voices itself, from finer
+    /// numbers than `levels` or through a filter of its own.
+    ///
+    /// `mix` gets which voices to leave out, and what that filter remembers. That is kept
+    /// here because it depends on who is listening: muting a voice changes it. It is asked
+    /// on every cycle, and should give 0 for silence and at most 32,767.
+    pub fn hear_mixed(
+        &mut self,
+        levels: Levels,
+        mix: impl FnOnce([bool; MOST_VOICES], &mut ChipFilter) -> i32,
+    ) {
+        if !self.enabled {
+            self.heard = None;
+            return;
+        }
+        if self.heard.is_none() {
+            self.chip_filter = ChipFilter::default();
+            let level = mix(self.muted, &mut self.chip_filter);
+            self.begin_at(level);
+        } else {
+            let level = mix(self.muted, &mut self.chip_filter);
+            if level != self.level {
+                self.change_to(level);
+            }
+        }
+        self.heard = Some((levels, self.muted));
+        self.advance(levels);
+    }
+
+    /// Move on by a cycle, and finish a sample if it is time for one.
+    fn advance(&mut self, levels: Levels) {
         let clock = self.clock.max(1) as u64;
         let rate = self.rate.min(self.clock) as u64;
         self.progress = self.progress.saturating_add(rate);
@@ -206,6 +243,71 @@ impl Sound {
         while self.recent.len() > self.recent_limit {
             self.recent.pop_front();
         }
+    }
+}
+
+/// What a filter inside a sound chip remembers from one cycle to the next.
+///
+/// It splits sound into three: what is lower than its edge, what is near it, and what is
+/// higher. Each cycle, the low part follows the middle one, and the middle one follows the high
+/// one. (Known as a state-variable filter)
+///
+/// ```
+/// use emu6502_machine::ChipFilter;
+///
+/// let mut filter = ChipFilter::default();
+/// // An edge of 1,000 waves a second, on a chip that runs a million cycles a second.
+/// let follows = ChipFilter::follows(1_000, 1_000_000);
+/// let mut low = 0;
+/// for _ in 0..10_000 {
+///     (low, _, _) = filter.pass(5_000, follows, ChipFilter::GENTLE);
+/// }
+/// // A level that never changes is as low as sound gets, so all of it is there.
+/// assert_eq!(low, 5_000);
+/// ```
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ChipFilter {
+    /// The part below its edge, in 4096ths.
+    pub low: i64,
+    /// The part near its edge, in 4096ths.
+    pub middle: i64,
+}
+
+impl ChipFilter {
+    /// The `resists` for a filter that is smooth and has no peak at its edge: the square root of
+    /// 2, in 1024ths.
+    pub const GENTLE: i64 = 1_448;
+
+    /// How far its parts follow each other in a cycle, for an edge at `hertz` on a chip of `clock`
+    /// cycles a second: 2π × `hertz` / `clock`, in 2 to the power of 20ths.
+    pub const fn follows(hertz: u32, clock: u32) -> i64 {
+        // 2π is 6434 / 1024.
+        let follows = hertz as u64 * 6434 * 1024 / if clock == 0 { 1 } else { clock as u64 };
+        // Past this it would swing ever further.
+        if follows > 1 << 20 {
+            1 << 20
+        } else {
+            follows as i64
+        }
+    }
+
+    /// Put one cycle's level through it, and get the low, middle and high parts.
+    ///
+    /// The smaller `resists` is, in 1024ths, the more it rings: the part at its edge then
+    /// comes out louder than it went in. (Known as resonance)
+    pub fn pass(&mut self, level: i32, follows: i64, resists: i64) -> (i32, i32, i32) {
+        // More than any chip's levels need. It keeps the sums below from overflowing.
+        const MOST: i64 = 1 << 40;
+        let low = self.low.clamp(-MOST, MOST);
+        let middle = self.middle.clamp(-MOST, MOST);
+        self.low = low + ((middle * follows) >> 20);
+        let high = ((level as i64) << SMOOTH_BITS) - self.low - ((middle * resists) >> 10);
+        self.middle = middle + ((high.clamp(-MOST, MOST) * follows) >> 20);
+        let whole = |part: i64| {
+            let rounded = (part + (1 << (SMOOTH_BITS - 1))) >> SMOOTH_BITS;
+            rounded.clamp(i32::MIN as i64, i32::MAX as i64) as i32
+        };
+        (whole(self.low), whole(self.middle), whole(high))
     }
 }
 

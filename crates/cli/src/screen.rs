@@ -7,8 +7,7 @@ use std::path::Path;
 use emu6502_c64::{Machine, Stop, C64};
 use emu6502_nes::Nes;
 
-/// Run some frames, and warn on standard error about anything that keeps the
-/// picture from being what a real C64 would show.
+/// Run some frames, and warn on standard error if the processor stops.
 pub fn run(c64: &mut C64, frames: u64) {
     for frame in 0..frames {
         if c64.run_frame(|_| false) != Some(Stop::FrameDone) {
@@ -16,7 +15,6 @@ pub fn run(c64: &mut C64, frames: u64) {
             break;
         }
     }
-    warn(c64.unsupported.names().collect());
 }
 
 /// The same on an NES.
@@ -28,15 +26,6 @@ pub fn run_nes(nes: &mut Nes, frames: u64) {
             break;
         }
         nes.tick();
-    }
-}
-
-fn warn(missing: Vec<&str>) {
-    if !missing.is_empty() {
-        eprintln!(
-            "warning: this program uses {}, which this version does not emulate",
-            missing.join(" and ")
-        );
     }
 }
 
