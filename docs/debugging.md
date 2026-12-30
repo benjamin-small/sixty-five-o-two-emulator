@@ -18,8 +18,15 @@ game, pretend we don't know where it is, and track it down.
   as code, variables or the screen, and the black mark is where the processor is.
   Click it to see that place in the code.
 - **Code**, in the middle, has a line for each instruction. Arrows show where a jump goes.
+  Each name has a line of its own, with what uses it.
   At the end of a line is a note where something is certain: a number in decimal, what a
   variable holds, or what a branch asks.
+- **Source**, beside it, is what the programmer wrote, comments and all. The two stay in
+  step: choose a line in either, and the other shows the same place. In Split or a smaller
+  window it has a tab beside **Code**. Only the page's own programs have source here.
+- **Routines**, on the left, are under the files they are in. The longer the bar behind one,
+  the more of the time it takes. **Variables** has a tab beside it.
+- **Point at a name, or choose it,** and it gets a frame everywhere it shows.
 - **Under the code** is what the next instruction will do, in words, worked out by
   running it on a copy. Below that is what the last clock cycle did.
 - **Registers** marks in red what changed since the last stop.
@@ -42,7 +49,7 @@ it. But all eight turnips are still in the ground. That's our bug.
 Perhaps the turnip is gone, and the game forgot to draw the hole. The game's
 variables will tell.
 
-1. In **Variables**, type `patch` in the box. This byte and the seven after it
+1. Open **Variables**, beside **Routines**, and type `patch` in the box. This byte and the seven after it
    say which spots have a turnip.
 2. Click its name to see all eight in **Memory**. Each is `01`.
 
@@ -65,6 +72,10 @@ Something should clear that byte. Let's find out what, and whether it runs.
    ```
    Paused at 13DA (take_turnip): LDA #$01
    ```
+
+The source beside it says `now A9 01`, as memory isn't what that line made any more.
+That gives our bug away, because we put it into memory by hand. Let's pretend not to have
+seen it: a real one would be in the source too.
 
 So the routine does run. The line it's paused at runs next, and hasn't yet.
 
@@ -98,8 +109,9 @@ again. Then press **Instruction** to go on.
 That's odd. Taking a turnip has led to planting one. And `plant_turnip` looks for
 an empty spot, finds none, and gives up. That's why nothing changes.
 
-Where should it have gone? Click the line `BEQ set_spot`, then click `set_spot`
-in it. The list goes there:
+Where should it have gone? Click the line `BEQ set_spot`. In the source, the comment beside
+it says "Always": whoever wrote it meant this jump to happen every time. Now click `set_spot`
+in that line. The list goes there:
 
 ```
 set_spot   13EB   STA patch,Y
@@ -109,7 +121,7 @@ It stores A in the patch. To take a turnip away, A has to be zero. And if A were
 zero, Z would be 1, and `BEQ` would come here. Both faults have the same cause:
 `LDA #$01` should be `LDA #$00`.
 
-The arrows beside the box go back to where you were, and forward again.
+To go back to where you were, press Escape or use the arrows beside the box.
 
 ## Fix it, and make sure
 
@@ -122,11 +134,18 @@ The arrows beside the box go back to where you were, and forward again.
 4. Click the red dot to remove it, and press **Resume**. There is a hole in the
    ground.
 
-[The game's source](../roms/turnip-patrol/patch.s) has the line as it should be,
-with a note that the branch after it is always taken.
+Now that memory is as the source made it, the mark beside that line is gone. You can read
+the whole file [in the project](../roms/turnip-patrol/patch.s) too.
 
 ## What else there is
 
+- **What uses this?** Choose a line of code and press **X**, and **Uses** lists every
+  instruction that calls, reads or writes what it names. Those that write are marked. It's a
+  quick way to find out what could have changed a variable. Some code gets to memory
+  through a pointer, and only running it tells where, so **Uses** can also pause when
+  a variable is read or written.
+- **Used here** lists the variables that the current routine names, with their values. If
+  X or Y points at one byte of several, that one is marked.
 - **Pause when a byte changes.** Each variable has a dot of its own, to the right.
   Click it, and the game pauses when that variable changes and says what changed
   it. It wouldn't have helped here, as nothing did.
@@ -151,7 +170,7 @@ with a note that the branch after it is always taken.
   it touches. Choose one to see it outlined on the screen. **Line** shows what the video
   chip does on each cycle of a line, and when the processor has to wait for it.
   [Watching a sprite take its time](sprites.md) uses both.
-- **Busiest** shows which routines take the time.
+- **Busiest first**, in **Routines**, sorts them by how much of the time they take.
 
 ## Keys
 
@@ -169,10 +188,12 @@ Click the code or Tab to it, and letters work too, most of them the ones that
 [`emu6502 debug`](cli.md) has: **C** pauses or resumes, **S** steps, **Shift+S** steps back, **O** steps over,
 **Shift+O** steps out, **T** is one clock cycle and **F** finishes the picture.
 **B** adds a breakpoint or removes it, **U** runs to the chosen line, and **G**
-goes to a name or address.
+goes to a name or address. **X** shows what uses the thing that the chosen line names, and
+**Shift+X** what uses the line itself. They work in the source too.
 
 The arrow keys, Page Up, Page Down, Home and End choose a line, Enter goes where
-it points, and Escape follows the processor again. The **Keys** button lists them
+it points, and Escape goes back to where you were before that. Once there is nowhere left to
+go back to, it follows the processor again. The **Keys** button lists them
 all.
 
 The page's [console](console.md) has the same breakpoints and steps as commands,

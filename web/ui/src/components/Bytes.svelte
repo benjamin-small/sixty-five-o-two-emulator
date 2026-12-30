@@ -132,7 +132,7 @@
           {:else}
             <button
               role="gridcell"
-              class={[use, { chosen: address === page.selected }]}
+              class={[use, { chosen: address === page.selected, marked: page.isMarked(address) }]}
               tabindex={address === page.selected ? 0 : -1}
               aria-label="{hex4(address)} is {value}"
               aria-selected={address === page.selected}

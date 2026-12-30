@@ -305,6 +305,7 @@ test("a line of code can be chosen by touch, and pauses there", async ({ page })
   expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(40);
   await button.tap();
   await expect(code.locator(`[data-line="${address}"]`)).toContainText("Breakpoint");
+  await page.getByRole("tab", { name: "Breakpoints" }).tap();
   await expect(page.getByRole("region", { name: "Breakpoints" }).getByRole("listitem")).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });
@@ -312,6 +313,7 @@ test("a line of code can be chosen by touch, and pauses there", async ({ page })
 test("a variable can be changed by touch, and a jump followed", async ({ page }) => {
   await open(page, "inside", "pellet-eater");
   const variables = page.getByRole("region", { name: "Variables" });
+  await page.getByRole("tab", { name: "Variables" }).tap();
   await variables.getByRole("searchbox").fill("lives");
   const value = variables.getByRole("button", { name: /^lives, 000A, is/ });
   expect((await value.boundingBox())!.height).toBeGreaterThanOrEqual(36);

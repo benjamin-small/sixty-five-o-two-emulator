@@ -192,6 +192,7 @@ test("a view that is switched to shows the same place", async ({ page }) => {
 
 test("changing a variable by name changes the game", async ({ page }) => {
   await openTurnipPatrol(page, "inside");
+  await page.getByRole("tab", { name: "Variables" }).click();
   await variables(page).getByRole("searchbox").fill("mole_x");
   await expect(variables(page).getByRole("listitem")).toHaveCount(1);
   await variables(page).getByRole("button", { name: /^mole_x, 000F, is/ }).click();
@@ -209,6 +210,7 @@ test("changing a variable by name changes the game", async ({ page }) => {
 test("a byte listed twice opens one box, where it was clicked", async ({ page }) => {
   await openTurnipPatrol(page, "inside");
   // The second byte of the score, on its own
+  await page.getByRole("tab", { name: "Variables" }).click();
   const box = variables(page).getByRole("searchbox");
   await box.fill("000b");
   await page.keyboard.press("Enter");
@@ -239,6 +241,7 @@ test("without names, addresses can be added and removed", async ({ page }) => {
   await page.getByRole("button", { name: /Choose what runs/ }).click();
   // INC D020 forever
   await page.getByLabel("Open a .prg file").setInputFiles(prg("border.prg", 0x00, 0xc0, 0xee, 0x20, 0xd0, 0x4c, 0x00, 0xc0));
+  await page.getByRole("tab", { name: "Variables" }).click();
   await expect(variables(page)).toContainText("This program came without names.");
   const box = variables(page).getByRole("searchbox");
   await box.fill("d020");
@@ -256,6 +259,7 @@ test("without names, addresses can be added and removed", async ({ page }) => {
 test("says who called this, and choosing that shows the call", async ({ page }) => {
   await openTurnipPatrol(page, "inside");
   const list = page.getByRole("region", { name: "Breakpoints", exact: true });
+  await page.getByRole("tab", { name: "Breakpoints" }).click();
   await list.getByLabel("Name or address").fill("take_turnip");
   await list.getByRole("button", { name: "Add" }).click();
   await paused(page);

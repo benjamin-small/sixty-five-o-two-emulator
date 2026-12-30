@@ -1,18 +1,21 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { describePlace, isAtLine } from "../lib/breakpoints";
+  import { isAtLine } from "../lib/breakpoints";
+  import { followJump, pressInCode, toggle } from "../lib/code-keys";
   import { hex2, hex4 } from "../lib/hex";
-  import { arrowsFor, DATA, describeItem, noteFor } from "../lib/listing";
+  import { arrowsFor, describeItem, noteFor } from "../lib/listing";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
   import { rowHeight } from "../lib/rows";
-  import { act, letterFor } from "../lib/shortcuts";
+  import { whereIn } from "../lib/uses";
   import Assembly from "./Assembly.svelte";
   import GoTo from "./GoTo.svelte";
 
   let { machine, page }: { machine: Machine; page: Page } = $props();
 
   const FEWEST = 10;
+  /** How many of the instructions that use something to name beside it. */
+  const MOST_USERS = 2;
   const id = $props.id();
   let list: HTMLDivElement;
   let goTo: GoTo;
@@ -23,6 +26,13 @@
   let said = $state("");
 
   const layout = $derived(page.listing);
+
+  /** The first few instructions that use what is at an address, and how many more there are. */
+  function usersOf(address: number) {
+    const all = page.usesOf(address);
+    const first = all.slice(0, MOST_USERS).map(({ by }) => ({ by, place: whereIn(machine, by) }));
+    return { first, more: all.length - first.length };
+  }
 
   /** A row's size as it is on the page, which larger text changes. */
   let sample: DOMRectReadOnly | undefined = $state();
@@ -59,7 +69,8 @@
         // The one above may be out of view.
         note: noteFor(line, lines[index - 1] ?? (row > 0 ? layout.read(computer, row - 1) : null), computer, layout),
         // The byte that was chosen, if it isn't the first
-        within: row === chosen ? wantedIn(row) - line.address : 0,
+        within: row === chosen ? subject! - line.address : 0,
+        users: line.isName ? usersOf(line.address) : null,
         ran: heat.fetches[line.address],
         // The one that a click beside the row takes away
         stopsAt: here.find((it) => it.first === it.last)?.first,
@@ -88,20 +99,10 @@
     }),
   );
 
-  /**
-   * The address someone chose in a row. In a row of data that can be any byte,
-   * as it may turn out to be code once it runs.
-   */
-  function wantedIn(row: number): number {
-    const start = layout.starts[row];
-    return layout.kinds[start] === DATA ? page.code.line! : start;
-  }
-
-  /** The line that the buttons are about. While it runs, that must be chosen. */
-  const subject = $derived.by(() => {
-    if (chosen !== null) return wantedIn(chosen);
-    return machine.running || !page.code.following ? null : at;
-  });
+  /** The line that the buttons are about. */
+  const subject = $derived(page.subject);
+  /** Whether clicking what an instruction names goes there. The first click only chooses the line. */
+  const goes = (row: number, target: number | null) => row === chosen && target !== null;
   const pausesHere = $derived(subject !== null && machine.breakpoints.some((it) => isAtLine(it, subject, machine.bankAt(subject))));
 
   $effect(() => {
@@ -174,36 +175,49 @@
     if (!isInView(row)) startAt(row - Math.floor(down / 3));
   }
 
-  function toggle(address: number) {
-    const place = describePlace(machine, address);
-    said = machine.toggleBreakpoint(address) ? `Will pause at ${place}.` : `Will no longer pause at ${place}.`;
-  }
-
   /** Go somewhere, and on with the keys from there. */
   function goToPlace(address: number, bank: number | null) {
     page.goToCode(address, bank);
-    list.focus({ preventScroll: true });
+    page.wantsFocus = "code";
   }
 
-  /** Go to the address that the chosen line names. */
-  function followJump() {
-    if (chosen === null) return;
-    const { target } = layout.read(machine.computer, chosen);
-    if (target === null) return;
-    page.goToCode(target);
-    said = `Now at ${describePlace(machine, target)}.`;
-  }
+  $effect(() => {
+    if (page.wantsFocus !== "code") return;
+    page.wantsFocus = null;
+    list.scrollIntoView({ block: "nearest" });
+    list.focus({ preventScroll: true });
+  });
 
   function click(event: MouseEvent) {
     const target = event.target as HTMLElement;
     const line = target.closest<HTMLElement>("[data-line]");
     if (!line) return;
-    if (target.closest(".names")) return followJump();
-    if (target.closest(".name")) return page.choose(Number(line.dataset.line));
+    if (target.closest(".names")) return void (said = followJump(machine, page));
     const address = Number(line.dataset.line);
+    const user = target.closest<HTMLElement>("[data-by]");
+    if (user) return page.goToCode(Number(user.dataset.by));
+    if (target.closest(".more")) return page.askUses(address);
+    if (target.closest(".name")) {
+      page.choose(address);
+      page.about = address;
+      return;
+    }
     page.choose(address);
     // In a row of data, the breakpoint can be at another byte.
-    if (target.closest(".gutter")) toggle(rows.find((it) => it.address === address)?.stopsAt ?? address);
+    if (target.closest(".gutter")) said = toggle(machine, rows.find((it) => it.address === address)?.stopsAt ?? address);
+  }
+
+  function point(event: PointerEvent) {
+    const target = event.target as HTMLElement;
+    const name = target.closest<HTMLElement>("[data-name]");
+    const line = target.closest<HTMLElement>("[data-line]");
+    page.pointed = name ? Number(name.dataset.name) : null;
+    page.over = line ? Number(line.dataset.line) : null;
+  }
+
+  function leave() {
+    pointing = false;
+    page.pointed = page.over = null;
   }
 
   /** Choose a row, scrolling no further than it takes. */
@@ -218,20 +232,18 @@
   }
 
   function keyDown(event: KeyboardEvent) {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
     const steps: Record<string, number> = { ArrowUp: -1, ArrowDown: 1, PageUp: -down, PageDown: down };
+    const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
     const now = layout.rowOf(at);
-    const command = letterFor(event);
-    if (command) act(machine, command, event.repeat);
-    else if (event.key in steps) choose(chosen !== null ? chosen + steps[event.key] : isInView(now) ? now : first);
-    else if (event.key === "Home") choose(0);
-    else if (event.key === "End") choose(layout.rows - 1);
-    else if (event.key === "Enter") followJump();
-    else if (event.key.toLowerCase() === "b" && subject !== null) toggle(subject);
-    else if (event.key.toLowerCase() === "u" && chosen !== null && !machine.lockedUp) machine.runTo(subject!);
-    else if (event.key.toLowerCase() === "g") goTo.focus();
-    else if (event.key === "Escape") page.follow();
-    else return;
+    if (plain && event.key in steps) choose(chosen !== null ? chosen + steps[event.key] : isInView(now) ? now : first);
+    else if (plain && event.key === "Home") choose(0);
+    else if (plain && event.key === "End") choose(layout.rows - 1);
+    else if (plain && event.key.toLowerCase() === "g") goTo.focus();
+    else {
+      const done = pressInCode(machine, page, event);
+      if (done === null) return;
+      said = done;
+    }
     event.preventDefault();
   }
 </script>
@@ -260,7 +272,7 @@
       title="Pause whenever the chosen line is about to run"
       aria-pressed={pausesHere}
       disabled={subject === null}
-      onclick={() => toggle(subject!)}>Pause here</button>
+      onclick={() => (said = toggle(machine, subject!))}>Pause here</button>
     <button
       class="small"
       title="Run until the chosen line is next, then pause. From that line, it goes once around to it."
@@ -282,16 +294,25 @@
     onclick={click}
     onkeydown={keyDown}
     onpointerenter={(event) => (pointing = event.pointerType === "mouse")}
-    onpointerleave={() => (pointing = false)}
+    onpointerleave={leave}
+    onpointerover={point}
   >
     <div class="whole" style:height="{layout.rows * tall}px" style:padding-top="{first * tall}px" role="presentation">
-      {#each rows as { row, address, label, bytes, text, isName, isCode, target, within, now, ran, stop, note } (row)}
+      {#each rows as { row, address, label, bytes, text, isName, isCode, target, within, now, ran, stop, note, users } (row)}
         {#if isName}
           <!-- The line under it says this too, to those who hear it. -->
-          <div class="name" role="presentation" data-line={address}><span aria-hidden="true">{label}</span></div>
+          <div class="name" role="presentation" aria-hidden="true" data-line={address}>
+            <span class={["called", { marked: page.isMarked(address) }]} data-name={address}>{label}</span>
+            {#if users && users.first.length > 0}
+              <span class="users">
+                <span class="first">used by {#each users.first as { by, place }, index (index)}{index === 0 ? "" : users.more > 0 ? ", " : " and "}<span class="link" data-by={by} title="Go there">{place}</span>{/each}</span>
+                {#if users.more > 0}<span class="rest">and <span class="link more" title="List them all">{users.more} more</span></span>{/if}
+              </span>
+            {/if}
+          </div>
         {:else}
         <div
-          class={["line", { now, data: !isCode }]}
+          class={["line", { now, data: !isCode, over: page.over !== null && row === layout.rowOf(page.over) }]}
           role="option"
           id="{id}-{row}"
           aria-selected={row === chosen}
@@ -314,13 +335,14 @@
           >
           {#if !isCode}
             <span class="text">{text}</span>
-          {:else if row === chosen && target !== null}
-            <span class="text names" title="Go there. Enter does the same."><Assembly {text} /></span>
           {:else}
-            <span class="text"><Assembly {text} /></span>
+            <span
+              class={["text", { names: goes(row, target), alone: !note && !(now && exactly) }]}
+              title={goes(row, target) ? "Go there. Enter does the same." : undefined}
+            ><Assembly {text} {target} marked={page.isMarked(target)} /></span>
           {/if}
-          {#if now && exactly}<span class="note"><mark>{exactly}</mark></span>
-          {:else if isCode}<span class="note">{note}</span>{/if}
+          {#if now && exactly}<span class="note" title={exactly}><mark><span class="whose">{exactly.slice(0, exactly.lastIndexOf("+"))}</span>{exactly.slice(exactly.lastIndexOf("+"))}</mark></span>
+          {:else if isCode && note}<span class="note">{note}</span>{/if}
         </div>
         {/if}
       {/each}
@@ -390,10 +412,10 @@
     position: relative;
   }
 
-  .line,
-  .name {
+  .name,
+  .line {
     display: grid;
-    grid-template-columns: 1.375rem 0.1875rem 2.25rem 4.5ch 9ch minmax(16ch, 24ch) minmax(0, 1fr);
+    grid-template-columns: 1.375rem 0.1875rem 2.25rem 4.5ch 9ch minmax(0, 24ch) minmax(14ch, 1fr);
     gap: 0 0.5rem;
     height: var(--row);
     padding-right: 0.5rem;
@@ -402,12 +424,50 @@
     cursor: default;
   }
 
-  .name span {
-    grid-column: 4 / -1;
+  .name {
+    grid-template-columns: 1.375rem 0.1875rem 2.25rem minmax(0, max-content) minmax(0, 1fr);
+  }
+
+  .called {
+    grid-column: 4;
     overflow: hidden;
     color: var(--ran);
     font-weight: 600;
     text-overflow: ellipsis;
+  }
+
+  .users {
+    display: flex;
+    gap: 0.5ch;
+    min-width: 0;
+    padding-left: 1ch;
+    color: var(--muted);
+    font-family: var(--sans);
+  }
+
+  .first {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* This leads to all of them, so it shows even if there is no room for their names. */
+  .rest {
+    flex: none;
+  }
+
+  .link {
+    color: var(--read);
+    font-family: var(--mono);
+    cursor: pointer;
+  }
+
+  .more {
+    font-family: inherit;
+  }
+
+  .link:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
 
   .arrows {
@@ -499,6 +559,11 @@
     text-overflow: ellipsis;
   }
 
+  /* Without a note, a long name can have its place. */
+  .alone {
+    grid-column: span 2;
+  }
+
   .address,
   .bytes {
     color: var(--muted);
@@ -546,12 +611,13 @@
 
   /* The instruction says the same as its bytes. */
   @container (max-width: 34rem) {
-    .line:not(.data),
-    .name {
-      grid-template-columns: 1.375rem 0.1875rem 2.25rem 4.5ch minmax(16ch, 24ch) minmax(0, 1fr);
+    .line:not(.data) {
+      grid-template-columns: 1.375rem 0.1875rem 2.25rem 4.5ch minmax(0, 24ch) minmax(14ch, 1fr);
     }
 
-    .line:not(.data) .bytes {
+    /* The instruction says that name as well. */
+    .line:not(.data) .bytes,
+    .whose {
       display: none;
     }
   }
@@ -572,7 +638,12 @@
     }
   }
 
+  /* On a phone, whole names matter more than whole notes. */
   @container (max-width: 24rem) {
+    .line:not(.data) {
+      grid-template-columns: 1.375rem 0.1875rem 2.25rem 4.5ch minmax(17ch, 24ch) minmax(0, 1fr);
+    }
+
     .data .bytes {
       word-spacing: -0.4ch;
     }

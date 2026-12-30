@@ -233,6 +233,23 @@ input.small::placeholder {
   }
 }
 
+/* The same name in every panel, when the mouse is at it in one or someone chose it. */
+.marked {
+  border-radius: 3px;
+  outline: 1.5px solid var(--accent);
+  outline-offset: 0;
+}
+
+button.marked:focus-visible {
+  outline-width: 3px;
+}
+
+/* The same line in the code and its source, while the mouse is at one. */
+.over {
+  outline: 1px dashed var(--muted);
+  outline-offset: -1px;
+}
+
 /*
  * A panel that shows as many rows as there is room for. `--rows` is the fewest
  * it needs, and exactly how many it gets when the page can scroll.

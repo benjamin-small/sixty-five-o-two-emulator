@@ -39,7 +39,7 @@ for (const [width, height] of [[1024, 768], [1280, 800], [1600, 1000]]) {
     test(`Inside shows ${program} all at once at ${width} by ${height}, with nothing cut off`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await open(page, "inside", program);
-      for (const name of ["Code", "Registers", "Stack", "Variables", "Breakpoints", "Just ran", "What happens next", "All of memory", "Status", "Speed and stepping"]) {
+      for (const name of ["Code", "Registers", "Stack", "Routines", "Used here", "Just ran", "What happens next", "All of memory", "Status", "Speed and stepping"]) {
         await expect(region(page, name)).toBeInViewport({ ratio: ALL });
       }
       await expect(page.getByRole("application")).toBeInViewport({ ratio: ALL });
@@ -144,13 +144,14 @@ test("choosing a place in the strip shows it in the code, by mouse and by key", 
 });
 
 test("names have lines of their own, and jumps have arrows", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
   await open(page, "inside");
   await pauseAt(page, 0x1174);
   const name = code(page).locator(".name", { hasText: "pull" });
   await expect(name).toBeVisible();
   // It is no line of its own to those who can't see it, but part of the one it is for.
   await expect(code(page).getByRole("option", { name: /pull/ }).first()).toHaveAttribute("data-line", String(0x116e));
-  await name.click();
+  await name.getByText("pull", { exact: true }).click();
   await expect(chosen(page)).toHaveAttribute("data-line", String(0x116e));
   await expect(chosen(page)).toContainText("LDA raider_time,X");
   await expect(code(page).locator(".jumps .pointed")).toHaveCount(0);
@@ -161,7 +162,7 @@ test("names have lines of their own, and jumps have arrows", async ({ page }) =>
 });
 
 test("every panel is still there, on both computers", async ({ page }) => {
-  const BOTH = ["Memory", "Map", "Sound", "Bus", "Chips", "Stack", "Calls"];
+  const BOTH = ["Memory", "Map", "Sound", "Bus", "Chips", "Stack", "Calls", "Used here", "Uses", "Breakpoints", "Routines", "Variables"];
   for (const [program, own] of [["turnip-patrol", ["Sprites", "Line"]], ["night-train", ["Cartridge", "Tiles"]]] as const) {
     await open(page, "inside", program);
     await page.reload();

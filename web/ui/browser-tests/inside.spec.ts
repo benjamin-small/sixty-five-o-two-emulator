@@ -64,7 +64,7 @@ test.describe("views", () => {
     await expect(page.getByRole("button", { name: /Now: ?Pellet Eater/ })).toBeVisible();
     await page.evaluate(() => (location.hash = "#view=split"));
     await expect(page.getByRole("region", { name: "Just ran" })).toBeHidden();
-    await expect(page.getByRole("region", { name: "Breakpoints" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Used here" })).toBeVisible();
   });
 
   test("all three fit a laptop without scrolling sideways, and Split and Inside fill it", async ({ page }) => {
@@ -81,8 +81,9 @@ test.describe("views", () => {
 test.describe("watching", () => {
   test("Split names the busiest routines, with their shares", async ({ page }) => {
     await open(page, "split", "pellet-eater");
-    await page.getByRole("tab", { name: "Busiest" }).click();
-    const busiest = page.getByRole("region", { name: "Busiest routines" }).getByRole("listitem");
+    await page.getByRole("tab", { name: "Routines" }).click();
+    await press(page, "Busiest first");
+    const busiest = page.getByRole("region", { name: "Routines" }).getByRole("listitem");
     await expect(busiest.first()).toContainText(/^\s*[a-z_]+.*\d+%\s*$/);
     await expect(busiest.filter({ hasText: "draw_column" })).toBeVisible();
   });
@@ -390,7 +391,7 @@ test.describe("for everyone", () => {
 
   test("panels with a lot to read change at most four times a second", async ({ page }) => {
     await open(page, "inside");
-    expect(await updates(page, ["Code", "Just ran", "Variables", "Bytes", "Stack", "All of memory"])).toBeLessThanOrEqual(13);
+    expect(await updates(page, ["Code", "Source", "Just ran", "Used here", "Bytes", "Stack", "All of memory"])).toBeLessThanOrEqual(13);
   });
 
   test.describe("with less motion asked for", () => {
@@ -400,7 +401,7 @@ test.describe("for everyone", () => {
       test(`${view}: panels change at most twice a second`, async ({ page }) => {
         await open(page, view);
         await page.waitForTimeout(600);
-        const changes = await updates(page, ["Processor", "Registers", "Status", "What happens next", "All of memory", "Code", "Just ran", "Stack", "Variables", "Bytes"]);
+        const changes = await updates(page, ["Processor", "Registers", "Status", "What happens next", "All of memory", "Code", "Just ran", "Stack", "Routines", "Used here", "Bytes"]);
         expect(changes).toBeGreaterThan(0);
         expect(changes).toBeLessThanOrEqual(7);
       });

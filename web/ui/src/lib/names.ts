@@ -128,6 +128,11 @@ export class Names {
     return this.#all;
   }
 
+  /** Whether something in view has exactly this name, with the same capitals. */
+  has(name: string): boolean {
+    return this.#now.labels.some((it) => it.name === name);
+  }
+
   /** Whether something with a name starts here, and it is code. */
   isRoutine(address: number): boolean {
     return this.#now.byAddress.get(address)?.code ?? false;

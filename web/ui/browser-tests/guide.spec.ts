@@ -12,6 +12,7 @@ test("the guide's bug can be found and fixed as it says", async ({ page }) => {
   const calls = page.getByRole("region", { name: "Calls" });
   const variables = page.getByRole("region", { name: "Variables" });
   const bytes = page.getByRole("region", { name: "Bytes" });
+  const source = page.getByRole("region", { name: "Source", exact: true });
   const press = (name: string) => page.getByRole("button", { name, exact: true }).click();
   const paused = () => expect(page.getByRole("button", { name: "Resume" })).toBeVisible({ timeout: 60_000 });
   const patch = () => page.evaluate(() => Array.from(window.c64.peekRange(0x60f8, 8)));
@@ -28,6 +29,7 @@ test("the guide's bug can be found and fixed as it says", async ({ page }) => {
   await press("Resume");
 
   // Is the patch what it seems?
+  await page.getByRole("tab", { name: "Variables" }).click();
   await variables.getByRole("searchbox").fill("patch");
   const row = variables.getByRole("listitem").filter({ has: page.getByRole("button", { name: "patch", exact: true }) });
   await expect(row).toContainText("60F8");
@@ -42,6 +44,7 @@ test("the guide's bug can be found and fixed as it says", async ({ page }) => {
   await paused();
   expect(await patch()).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
   await expect(why(page)).toHaveText("Paused at 13DA (take_turnip): LDA #$01");
+  await expect(source.locator("[role=option]", { hasText: "now A9 01" })).toHaveCount(1);
 
   // Who called this?
   await page.getByRole("tab", { name: "Calls" }).click();
@@ -64,14 +67,18 @@ test("the guide's bug can be found and fixed as it says", async ({ page }) => {
 
   // Where should it have gone?
   await code.locator('[role=option][data-line="5084"]').click();
+  await expect(source.locator("[role=option]", { hasText: "beq set_spot" })).toContainText("; Always");
   await code.locator('[role=option][data-line="5084"] .names').click();
   await expect(chosen).toContainText("STA patch,Y");
+  await page.keyboard.press("Escape");
+  await expect(chosen).toContainText("BEQ set_spot");
   await press("Out");
   await expect(next).toContainText("1179");
   expect(await patch()).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
 
   // Fix it
   await change("13DB", "00");
+  await expect(source.getByText("now A9")).toHaveCount(0);
   await press("Resume");
   await paused();
   await press("Out");

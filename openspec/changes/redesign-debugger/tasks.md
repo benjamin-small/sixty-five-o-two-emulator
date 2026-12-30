@@ -18,16 +18,16 @@ Each step starts with a failing test.
 
 ## 2. Second pull request: source, and what uses what
 
-- [ ] 2.1 `build-games.sh` writes the map of lines, and CI checks it. Every instruction has a line
-- [ ] 2.2 Source in `crates/roms`, for one program at a time, without making the WebAssembly file larger
-- [ ] 2.3 The Source pane, in step with the code both ways, and marked where memory has changed
-- [ ] 2.4 `source` in `emu6502 debug` and the console
-- [ ] 2.5 In `crates/machine`: what uses an address, checked against every write to a variable in our games
-- [ ] 2.6 The same in the JavaScript API, `emu6502 debug` and the console, as `uses`
-- [ ] 2.7 "Used by" beside names, the list for `X`, and Used here
-- [ ] 2.8 Routines under their files, with how busy each is
-- [ ] 2.9 Lighting up a name or line everywhere
-- [ ] 2.10 Escape goes back, then to the processor
+- [x] 2.1 `build-games.sh` writes the map of lines, and CI checks it. Every instruction has a line
+- [x] 2.2 Source in `crates/roms`, for one program at a time, without making the WebAssembly file larger
+- [x] 2.3 The Source pane, in step with the code both ways, and marked where memory has changed
+- [x] 2.4 `source` in `emu6502 debug` and the console
+- [x] 2.5 In `crates/machine`: what uses an address, checked against every write to a variable in our games
+- [x] 2.6 The same in the JavaScript API, `emu6502 debug` and the console, as `uses`
+- [x] 2.7 "Used by" beside names, the list for `X`, and Used here
+- [x] 2.8 Routines under their files, with how busy each is
+- [x] 2.9 Lighting up a name or line everywhere
+- [x] 2.10 Escape goes back, then to the processor
 
 ## 3. Third pull request: the graph
 

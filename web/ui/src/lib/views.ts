@@ -210,8 +210,8 @@ export const VIEWS: Record<ViewId, View> = {
               way: "across",
               grow: 4,
               parts: [
-                { panels: ["bytes", "map", "sprites", "line", "sound", "bus", "chips", "cartridge", "tiles"], tabs: true, grow: 8 },
-                { panels: ["here", "uses", "breakpoints"], tabs: true, grow: 7 },
+                { panels: ["bytes", "map", "sprites", "line", "sound", "bus", "chips", "cartridge", "tiles"], tabs: true, grow: 9 },
+                { panels: ["here", "uses", "breakpoints"], tabs: true, grow: 6 },
               ],
             },
           ],

@@ -68,6 +68,8 @@ export class Page {
   #open: Partial<Record<PanelName, PanelName>> = $state({});
   /** How many bytes the byte panel has room for. */
   showing = 0;
+  /** Whether routines are listed by how busy they are, and not by the file they are in. */
+  busiestFirst = $state(false);
   /** Whether there is room for the code and its source beside each other. */
   isWide = $state(false);
 

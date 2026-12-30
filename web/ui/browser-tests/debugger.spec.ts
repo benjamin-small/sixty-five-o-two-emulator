@@ -9,6 +9,7 @@ const paused = (page: Page) => expect(page.getByRole("button", { name: "Resume" 
 
 /** Add a breakpoint with the form. */
 async function add(page: Page, place: string, when?: string, condition?: string) {
+  await page.getByRole("tab", { name: "Breakpoints" }).click();
   await list(page).getByLabel("Name or address").fill(place);
   if (when) await list(page).getByLabel("When to pause").selectOption(when);
   if (condition) await list(page).getByLabel("Only if").fill(condition);
@@ -177,9 +178,8 @@ for (const view of ["split", "inside"] as const) {
     await pauseIn(page, "draw_column");
     const shown = async () => [
       // The code scrolls only when it has to, so other lines may be in view.
-      ...(await page.locator('section:not([aria-label="Code"])').allInnerTexts()),
-      await code(page).locator("[aria-current]").innerText(),
-      ...(await page.getByRole("tabpanel").allInnerTexts()),
+      ...(await page.locator('section:not([aria-label="Code"], [aria-label="Source"])').allInnerTexts()),
+      ...(await page.locator('[aria-label="Code"] [aria-current], [aria-label="Source"] [aria-current]').allInnerTexts()),
       await page.evaluate(() => document.querySelector<HTMLCanvasElement>("[role=application] canvas, canvas")!.toDataURL()),
     ];
     for (let step = 0; step < 6; step++) await press(page, "Instruction");
@@ -216,9 +216,9 @@ test("Back says when there is nothing further back, and works again after a step
 test("breakpoints from the console are in the list, and tabs work by keyboard", async ({ page }) => {
   await open(page, "split");
   await page.evaluate(() => (window.c64.breakpoints = [{ address: 0x0400, last: 0x07e7, when: "read", condition: "x = 5", enabled: false }]));
+  await page.getByRole("tab", { name: "Breakpoints" }).click();
   await expect(list(page).getByRole("listitem")).toContainText("0400-07E7");
   await expect(list(page).getByRole("listitem")).toContainText("When it is read, if x = 05");
-  await page.getByRole("tab", { name: "Breakpoints" }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tab", { name: "Variables" })).toBeFocused();
   await expect(page.getByRole("region", { name: "Variables" })).toBeVisible();
