@@ -22,4 +22,5 @@ emu6502-nes = { path = "../nes" }
 emu6502-roms = { path = "../roms" }
 clap = { version = "4", features = ["derive"] }
 png = "0.18"
+same-file = "1"
 serde_json = "1"

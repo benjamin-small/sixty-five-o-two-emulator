@@ -996,6 +996,23 @@ fn saving_never_replaces_the_program_itself() {
     assert!(problem.contains("is the program itself"), "{problem}");
 }
 
+/// A hard link is another name for the same bytes, and neither name leads to the other.
+#[test]
+fn saving_never_replaces_a_file_by_its_other_name() {
+    let (tune, rom) = (c64_tune(), program("linked.rom", &[0xEA; 0x2000]));
+    for (file, what) in [(&tune, "the program itself"), (&rom, "a ROM that it reads")] {
+        let before = std::fs::read(file).unwrap();
+        let link = format!("{file}.link");
+        let _ = std::fs::remove_file(&link);
+        std::fs::hard_link(file, &link).unwrap();
+        for save in [["sound", "--wav"], ["screen", "--png"]] {
+            let problem = failure(&[save[0], &tune, "--kernal", &rom, save[1], &link]);
+            assert!(problem.contains(what), "{problem}");
+            assert!(std::fs::read(file).unwrap() == before, "{save:?} {what}");
+        }
+    }
+}
+
 #[test]
 fn saving_never_replaces_a_rom_it_was_given() {
     let tune = c64_tune();
