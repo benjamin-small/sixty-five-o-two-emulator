@@ -2,6 +2,10 @@
 import { expect, type Page, test } from "@playwright/test";
 import { openBasic } from "./helpers";
 
+// Typing at BASIC goes at the speed of a C64. On a slow computer it takes even longer.
+test.describe.configure({ timeout: 120_000 });
+const BASIC_IS_DONE = { timeout: 60_000 };
+
 const panel = (page: Page) => page.getByRole("region", { name: "Sound", exact: true });
 const first = (page: Page) => panel(page).getByRole("listitem", { name: "Voice 1", exact: true });
 const filter = (page: Page) => panel(page).getByRole("group", { name: "Filter" });
@@ -23,7 +27,7 @@ async function type(page: Page, line: string) {
   await page.keyboard.press("Enter");
   await expect.poll(() => page.evaluate(() => window.c64.text().join("\n"))).not.toBe(before);
   await expect.poll(() => page.evaluate((line) => window.c64.text().join("").includes(line), line)).toBe(true);
-  await expect.poll(async () => (await readies()) > 0 && (await page.evaluate(() => window.c64.text().filter((row) => row.trim()).at(-1)!.startsWith("READY.")))).toBe(true);
+  await expect.poll(async () => (await readies()) > 0 && (await page.evaluate(() => window.c64.text().filter((row) => row.trim()).at(-1)!.startsWith("READY."))), BASIC_IS_DONE).toBe(true);
 }
 
 test("the C64 sound guide plays a note as it says", async ({ page }) => {
