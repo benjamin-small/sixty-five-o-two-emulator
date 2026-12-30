@@ -1,7 +1,7 @@
 import { type ButtonsState, C64, Nes, programs } from "emu6502-wasm";
 import { beforeEach, expect, test } from "vitest";
 import { describeRange, describeStop, readRange } from "../src/lib/breakpoints";
-import { dotsOf, findUses, mapChips, UNUSED } from "../src/lib/cartridge";
+import { describeBoard, dotsOf, findUses, mapChips, UNUSED } from "../src/lib/cartridge";
 import { describeChips } from "../src/lib/chips";
 import { COMPUTERS, cyclesLeft } from "../src/lib/computers";
 import { commands, greeting } from "../src/lib/console";
@@ -408,6 +408,16 @@ test("runs someone's own cartridge", async () => {
   expect(machine.names.whereIs(0x9000, machine.computer.regions())).toBe("Cartridge program");
   await machine.openFile(file("other.nes", bundled("deep-roots").file));
   expect(machine.names.whereIs(0xc000, machine.computer.regions())).toBe("Cartridge program, bank 7");
+});
+
+test("says what every kind of cartridge does", async () => {
+  for (const mapper of [0, 1, 2, 3, 4, 7, 66]) {
+    const bytes = new Uint8Array(16 + 0x8000 + 0x2000);
+    bytes.set([0x4e, 0x45, 0x53, 0x1a, 2, 1, (mapper & 15) << 4, mapper & 0xf0]);
+    expect(await machine.openFile(file("mine.nes", bytes)), `mapper ${mapper}`).toBe(true);
+    // Its name, and a few words after it.
+    expect(describeBoard(machine.nes!)[0].text, `mapper ${mapper}`).toMatch(/^\w+\. \w.+ .+/);
+  }
 });
 
 test("names a board it doesn't have, and what was running goes on", async () => {

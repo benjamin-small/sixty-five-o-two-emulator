@@ -117,6 +117,17 @@ test("sees a bank change", () => {
   );
 });
 
+test("reads and sets both choices of a board that switches everything", () => {
+  const file = new Uint8Array(16 + 0x20000 + 0x8000);
+  file.set([0x4e, 0x45, 0x53, 0x1a, 8, 4, 0x20, 0x40]);
+  const nes = new Nes(file);
+  assert.deepEqual([nes.boardName, nes.bankAt(0x8000)], ["GxROM", 0]);
+  nes.busWrite(0x8000, 0x12);
+  assert.deepEqual(nes.board, { kind: "Gxrom", program_bank: 1, picture_bank: 2 });
+  nes.change({ cartridge: { ...nes.cartridge, board: { kind: "Gxrom", program_bank: 3, picture_bank: 0 } } });
+  assert.deepEqual([nes.bankAt(0xffff), nes.pictureWindows()[0].bank], [3, 0]);
+});
+
 test("pauses only when a chosen bank is there", () => {
   const nes = new Nes(cartridge(2));
   nes.breakpoints = [{ address: 0xc000, bank: 3 }];

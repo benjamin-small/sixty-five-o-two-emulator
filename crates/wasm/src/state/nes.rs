@@ -307,6 +307,7 @@ enum BoardState {
     Cnrom { bank: u8 },
     Mmc3(#[serde(with = "Mmc3State")] Mmc3),
     Axrom { bank: u8, second_screen: bool },
+    Gxrom { program_bank: u8, picture_bank: u8 },
 }
 
 #[derive(Serialize, Deserialize)]

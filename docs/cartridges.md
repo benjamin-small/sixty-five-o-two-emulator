@@ -110,7 +110,7 @@ did. Under **Chips**, the cartridge's counter says how many lines are left.
 ## The boards
 
 The chips sat on a small circuit board, and games are grouped by which one they
-used. These six are emulated:
+used. These seven are emulated:
 
 | Board | What it can do | Games that used it |
 |---|---|---|
@@ -118,6 +118,7 @@ used. These six are emulated:
 | UxROM | Switches half of the program | Mega Man, Castlevania |
 | CNROM | Switches all of the shapes | Arkanoid, Gradius |
 | AxROM | Switches the whole program, and which screen shows | Battletoads, Marble Madness |
+| GxROM | Switches the whole program and all of the shapes, by one write | Super Mario Bros. + Duck Hunt, Dragon Power |
 | MMC1 | Switches program and shapes, and how the screens are arranged | The Legend of Zelda, Metroid |
 | MMC3 | Switches both in smaller pieces, and counts lines | Super Mario Bros. 3, Kirby's Adventure |
 
@@ -128,6 +129,7 @@ board we don't have, the page names it.
 None of those games are here, as they belong to other people. A `.nes` file you own
 works: choose it with **Open a .prg file or .nes cartridge**. It stays on your computer.
 If it has a battery, your browser stands in for that, and keeps what the game saves.
+There is no light gun yet, so Duck Hunt starts but can't be played.
 
 ## Without the page
 

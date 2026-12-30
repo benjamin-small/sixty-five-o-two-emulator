@@ -204,6 +204,22 @@ fn the_simple_boards_switch_at_once() {
     axrom.write(0x8000, 0x12, 0);
     assert_eq!(program_banks(&axrom), [2]);
     assert_eq!(axrom.mirroring(), Mirroring::SecondOnly);
+
+    let mut gxrom = numbered(66, 128, 32);
+    assert_eq!(gxrom.board.name(), "GxROM");
+    let changed = gxrom.write(0xFFFF, 0x12, 0);
+    assert_eq!(
+        (program_banks(&gxrom), picture_banks(&gxrom)),
+        (vec![1], vec![2])
+    );
+    assert_eq!(changed.len(), 2, "both, at once");
+    gxrom.write(0x8000, 0xFF, 0);
+    assert_eq!(
+        (gxrom.peek(0x8000), gxrom.picture_byte(0)),
+        (Some(3), 3),
+        "four bits aren't connected"
+    );
+    assert_eq!(gxrom.mirroring(), Mirroring::Vertical, "as wired");
 }
 
 #[test]
@@ -260,6 +276,8 @@ fn windows_say_what_reads_give() {
         (3, 32, 32),
         (4, 256, 256),
         (7, 128, 0),
+        (66, 64, 16),
+        (66, 128, 32),
     ] {
         let mut cartridge = numbered(mapper, program, picture);
         cartridge.prg_ram = (0..0x2000).map(|at| at as u8).collect();
@@ -357,6 +375,7 @@ fn any_bank_can_be_put_in_view() {
         (2, 128),
         (4, 256),
         (7, 128),
+        (66, 64),
     ] {
         let mut cartridge = numbered(mapper, program_kb, 8);
         for bank in 0..cartridge.program_banks() as u16 {
