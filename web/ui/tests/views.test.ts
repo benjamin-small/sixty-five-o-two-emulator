@@ -1,5 +1,8 @@
 import { expect, test } from "vitest";
-import { cardsOf, isGroup, stacked, TABS, VIEWS, viewOn, type Card, type Part } from "../src/lib/views";
+import { cardsOf, isGroup, stacked, TABS, VIEWS, viewOn, type Card, type Part, type Setting } from "../src/lib/views";
+
+const C64: Setting = { computer: "c64", hasSource: true, isWide: false };
+const NES: Setting = { ...C64, computer: "nes" };
 
 /** Every card of a view, wherever it is. */
 function cardsIn(id: keyof typeof VIEWS): Card[] {
@@ -19,7 +22,7 @@ test("every view has the screen and the controls, and no panel twice", () => {
 });
 
 test("Inside shows everything there is to see", () => {
-  for (const panel of ["registers", "code", "next", "calls", "ran", "breakpoints", "variables", "routines", "map", "bytes", "bus", "stack", "chips", "sprites", "line", "strip", "status"]) {
+  for (const panel of ["registers", "code", "source", "next", "calls", "ran", "here", "uses", "breakpoints", "variables", "routines", "map", "bytes", "bus", "stack", "chips", "sprites", "line", "strip", "status"]) {
     expect(panels("inside")).toContain(panel);
   }
 });
@@ -54,8 +57,8 @@ test("Split and Inside are one window, with all of memory across the top and a s
 });
 
 test("Inside shows code, registers, the stack, memory and the screen without opening a tab", () => {
-  const first = cardsOf(VIEWS.inside.body).flatMap(({ panels, tabs }) => (tabs ? panels.slice(0, 1) : panels));
-  for (const panel of ["code", "next", "registers", "stack", "bytes", "screen", "variables", "breakpoints"]) expect(first).toContain(panel);
+  const first = cardsOf(viewOn("inside", { ...C64, isWide: true }).body).flatMap(({ panels, tabs }) => (tabs ? panels.slice(0, 1) : panels));
+  for (const panel of ["code", "source", "next", "registers", "stack", "bytes", "screen", "routines", "here"]) expect(first).toContain(panel);
 });
 
 test("every panel in a tab has a name for it", () => {
@@ -63,17 +66,17 @@ test("every panel in a tab has a name for it", () => {
   for (const name of cards.filter(({ tabs }) => tabs).flatMap(({ panels }) => panels)) expect(TABS[name], name).toBeTruthy();
 });
 
-const tabs = (id: "split" | "inside", computer: "c64" | "nes") =>
-  cardsOf(viewOn(id, computer).body).find((card) => card.tabs && card.panels.includes("bytes"))!;
+const tabs = (id: "split" | "inside", setting: Setting) =>
+  cardsOf(viewOn(id, setting).body).find((card) => card.tabs && card.panels.includes("bytes"))!;
 
 test("only a C64 has the panels about its video chip, and Memory still opens first", () => {
-  expect(tabs("split", "c64").panels).toEqual(["bytes", "map", "sprites", "sound"]);
-  expect(tabs("inside", "c64").panels).toEqual(["bytes", "map", "sprites", "line", "sound", "bus", "chips"]);
+  expect(tabs("split", C64).panels).toEqual(["bytes", "map", "sprites", "sound"]);
+  expect(tabs("inside", C64).panels).toEqual(["bytes", "map", "sprites", "line", "sound", "bus", "chips"]);
 });
 
 test("an NES's own panels go first", () => {
-  expect(tabs("split", "nes").panels).toEqual(["cartridge", "tiles", "sound", "bytes", "map"]);
-  expect(tabs("inside", "nes").panels).toEqual(["cartridge", "tiles", "sound", "bytes", "map", "bus", "chips"]);
+  expect(tabs("split", NES).panels).toEqual(["cartridge", "tiles", "sound", "bytes", "map"]);
+  expect(tabs("inside", NES).panels).toEqual(["cartridge", "tiles", "sound", "bytes", "map", "bus", "chips"]);
 });
 
 /** The groups that some panel is in, from the outside in, and its card. */
@@ -84,17 +87,39 @@ function around(part: Part, panel: string): Part[] {
 }
 
 test("the row with the cartridge is taller than the same row on a C64", () => {
-  const heights = (id: "split" | "inside", computer: "c64" | "nes") =>
-    around(viewOn(id, computer).body, "bytes")
+  const heights = (id: "split" | "inside", setting: Setting) =>
+    around(viewOn(id, setting).body, "bytes")
       .filter((_, index, all) => index > 0 && isGroup(all[index - 1]) && (all[index - 1] as { way: string }).way === "down")
       .map(({ grow }) => grow);
-  expect([heights("split", "c64"), heights("split", "nes")]).toEqual([[3], [5]]);
-  expect([heights("inside", "c64"), heights("inside", "nes")]).toEqual([[4], [6]]);
+  expect([heights("split", C64), heights("split", NES)]).toEqual([[3], [5]]);
+  expect([heights("inside", C64), heights("inside", NES)]).toEqual([[4], [6]]);
 });
 
 test("a view is only what it says, so making one for a computer leaves it as it was", () => {
   const before = JSON.stringify(VIEWS);
-  viewOn("inside", "nes");
-  viewOn("inside", "c64");
+  viewOn("inside", NES);
+  viewOn("inside", C64);
   expect(JSON.stringify(VIEWS)).toBe(before);
+});
+
+test("the source has a tab beside the code, or with enough room in Inside, a place of its own", () => {
+  const cards = (id: "split" | "inside", setting: Setting) =>
+    cardsOf(viewOn(id, setting).body).filter(({ panels }) => panels.includes("code") || panels.includes("source"));
+  const inTabs = [{ panels: ["code", "source"], tabs: true }];
+  expect(cards("split", C64)).toMatchObject(inTabs);
+  expect(cards("split", { ...C64, isWide: true })).toMatchObject(inTabs);
+  expect(cards("inside", C64)).toMatchObject(inTabs);
+  const wide = cards("inside", { ...C64, isWide: true });
+  expect(wide.map(({ panels, tabs }) => [panels, tabs])).toEqual([[["code"], undefined], [["source"], undefined]]);
+});
+
+test("without source, the code has all that room", () => {
+  for (const id of ["split", "inside"] as const) {
+    for (const isWide of [true, false]) {
+      const cards = cardsOf(viewOn(id, { ...C64, hasSource: false, isWide }).body);
+      expect(cards.flatMap(({ panels }) => panels)).not.toContain("source");
+      const code = cards.find(({ panels }) => panels.includes("code"))!;
+      expect([code.panels, code.tabs]).toEqual([["code"], undefined]);
+    }
+  }
 });

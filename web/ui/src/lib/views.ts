@@ -3,7 +3,8 @@ import type { ComputerName } from "./computers";
 export type PanelName =
   | "screen" | "processor" | "ribbon" | "controls"
   | "strip" | "status" | "next" | "registers"
-  | "code" | "calls" | "ran" | "breakpoints" | "variables" | "routines"
+  | "code" | "source" | "calls" | "ran"
+  | "here" | "uses" | "breakpoints" | "variables" | "routines"
   | "map" | "bytes" | "bus" | "stack" | "chips"
   | "cartridge" | "tiles" | "sound"
   | "sprites" | "line";
@@ -19,9 +20,13 @@ const LEADING: PanelName[] = ["cartridge", "tiles", "sound"];
 
 /** What a panel's tab says, for those that can be in one. */
 export const TABS: Partial<Record<PanelName, string>> = {
+  code: "Code",
+  source: "Source",
+  here: "Used here",
+  uses: "Uses",
   breakpoints: "Breakpoints",
   variables: "Variables",
-  routines: "Busiest",
+  routines: "Routines",
   bytes: "Memory",
   map: "Map",
   bus: "Bus",
@@ -40,6 +45,11 @@ export interface Card {
   panels: PanelName[];
   /** Show one panel at a time, with a tab for each. The first is open. */
   tabs?: true;
+  /**
+   * With enough room, show them all beside each other instead of in tabs, each with this
+   * share of the width.
+   */
+  beside?: number[];
   /** Its share of the spare room in its group. Without one, it fits its contents. */
   grow?: number;
 }
@@ -77,22 +87,40 @@ export const isGroup = (part: Part): part is Group => "parts" in part;
 /** Every card in part of a view, in order. */
 export const cardsOf = (part: Part): Card[] => (isGroup(part) ? part.parts.flatMap(cardsOf) : [part]);
 
-/** A view with only the panels that mean something on a computer. */
-export function viewOn(id: ViewId, computer: ComputerName): View {
-  const view = VIEWS[id];
-  return { ...view, body: fitted(view.body, computer) as Group };
+/** What a view has to fit. */
+export interface Setting {
+  computer: ComputerName;
+  /** Whether what runs has source to show. */
+  hasSource: boolean;
+  /** Whether there is room for panels that could be in tabs to be beside each other. */
+  isWide: boolean;
 }
 
-/** Part of a view on a computer, or null if nothing is left of it. */
-function fitted(part: Part, computer: ComputerName): Part | null {
+/** A view with only the panels that mean something for what runs, laid out for the room there is. */
+export function viewOn(id: ViewId, setting: Setting): View {
+  const view = VIEWS[id];
+  return { ...view, body: fitted(view.body, setting) as Group };
+}
+
+/** Part of a view as it should be, or null if nothing is left of it. */
+function fitted(part: Part, setting: Setting): Part | null {
+  const { computer, hasSource, isWide } = setting;
   const leads = (panel: PanelName) => computer === "nes" && LEADING.includes(panel);
   if (!isGroup(part)) {
-    const panels = part.panels.filter((panel) => (ONLY_ON[panel] ?? computer) === computer);
+    const panels = part.panels.filter((panel) => (ONLY_ON[panel] ?? computer) === computer && (hasSource || panel !== "source"));
+    if (panels.length === 0) return null;
+    const { beside, tabs, ...card } = part;
+    if (beside && isWide && panels.length > 1) {
+      const parts = panels.map((panel) => ({ panels: [panel], grow: beside[part.panels.indexOf(panel)] }));
+      return { way: "across", parts, grow: part.grow };
+    }
     const first = LEADING.filter((panel) => leads(panel) && panels.includes(panel));
-    return panels.length > 0 ? { ...part, panels: [...first, ...panels.filter((panel) => !leads(panel))] } : null;
+    const ordered = [...first, ...panels.filter((panel) => !leads(panel))];
+    // One panel needs no tab.
+    return { ...card, panels: ordered, ...(tabs && panels.length > 1 ? { tabs } : {}) };
   }
   const parts = part.parts.flatMap((inner) => {
-    const fits = fitted(inner, computer);
+    const fits = fitted(inner, setting);
     if (!fits) return [];
     // What makes this computer different gets more height.
     const isTaller = part.way === "down" && cardsOf(fits).some(({ panels }) => panels.some(leads));
@@ -157,9 +185,9 @@ export const VIEWS: Record<ViewId, View> = {
           grow: 1,
           parts: [
             { panels: ["registers"] },
-            { panels: ["code"], grow: 6 },
+            { panels: ["code", "source"], tabs: true, grow: 6 },
             { panels: ["next"] },
-            { panels: ["breakpoints", "variables", "routines"], tabs: true, grow: 3 },
+            { panels: ["here", "uses", "breakpoints", "variables", "routines"], tabs: true, grow: 3 },
           ],
         },
       ],
@@ -171,23 +199,19 @@ export const VIEWS: Record<ViewId, View> = {
     body: {
       way: "across",
       parts: [
-        {
-          way: "down",
-          grow: 4,
-          parts: [{ panels: ["variables"], grow: 3 }, { panels: ["routines"], grow: 2 }],
-        },
+        { panels: ["routines", "variables"], tabs: true, grow: 4 },
         {
           way: "down",
           grow: 14,
           parts: [
-            { panels: ["code"], grow: 7 },
+            { panels: ["code", "source"], tabs: true, beside: [8, 7], grow: 7 },
             { panels: ["next"] },
             {
               way: "across",
               grow: 4,
               parts: [
-                { panels: ["bytes", "map", "sprites", "line", "sound", "bus", "chips", "cartridge", "tiles"], tabs: true, grow: 9 },
-                { panels: ["breakpoints"], grow: 5 },
+                { panels: ["bytes", "map", "sprites", "line", "sound", "bus", "chips", "cartridge", "tiles"], tabs: true, grow: 8 },
+                { panels: ["here", "uses", "breakpoints"], tabs: true, grow: 7 },
               ],
             },
           ],
