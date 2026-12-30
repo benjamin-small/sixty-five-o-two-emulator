@@ -10,6 +10,86 @@ checkout, including the full CPU test suite.
 A release is a tag, such as `v0.1.0`, and its notes on GitHub. The crates are
 not on crates.io, so people install from the tag.
 
+## 0.3.0, C64 sound
+
+The C64 can be heard too, and you can see how its sound chip does it: three voices, notes that
+rise and fade by themselves, and a filter.
+
+[Open the page](https://benjamin-small.github.io/sixty-five-o-two-emulator/) and
+a game is already running. There is nothing to install.
+
+### What's new
+
+- **The C64 has sound.** Press **Sound off** on the page to turn it on. It starts off on every
+  visit. Programs you load yourself, and BASIC, can play too.
+- **Our C64 programs have sounds of their own.** Turnip Patrol's beat quickens as you shoot aliens.
+  In Pellet Eater you can hear how full your cheeks are. Koi Pond has a tune that slowly gets
+  brighter and darker.
+- **See how a note is made.** On a C64, the **Sound** panel in Split and Inside draws each voice's wave,
+  how its note rises and fades, and what the filter lets through. As on the NES, it plays one voice
+  alone and says which routine gave the chip each order.
+  [A guide](sound-c64.md) starts with a note that you type yourself in BASIC.
+- **More from the command line.** `emu6502 sound` now saves what a C64 program plays, as it did for the
+  NES. `voices` in `emu6502 debug`, and `voices` and `writes` in the page's console, work on a C64 too.
+  [The guide](cli.md) covers them.
+
+### What's fixed
+
+- `emu6502 screen --png` and `emu6502 sound --wav` no longer save over a ROM file you gave them, or
+  over the program by another of its names.
+
+### How closely it copies the real thing
+
+The C64's sound chip passes 100 of VICE's 102 test programs for it. The other two are about a newer
+version of the chip. Its four waves are as loud next to each other as in VICE, to within 1 dB. No two
+C64s have quite the same filter, so ours is in the middle of what people have measured.
+[Testing](testing.md) has the details.
+
+### What doesn't work yet
+
+- **Only the older of the C64's two sound chips**, the 6581. Music written for the newer one, the
+  8580, can sound different.
+- **No light pen on the C64**, and a program that changes how the picture is drawn partway
+  through a character can be a few dots out.
+- **Six kinds of NES cartridge** work. The page names any other.
+- **European timing for the C64, American for the NES.** Programs written for the other may run
+  at the wrong speed.
+- **No disks or tapes**, so a BASIC program is gone when you close the page. What
+  an NES cartridge's battery would keep, your browser keeps.
+- **A joystick in port 1** can act as keys in Pellet Eater, as the two share
+  wires. The page only uses port 2.
+- **Phones are only tested in simulation**, not on a real one.
+
+### Upgrading from 0.2.0
+
+If you only use the page, there is nothing to do. For the command line tool, run this again. It
+needs [Rust](https://rustup.rs) 1.87 or newer:
+
+```sh
+cargo install --locked --git https://github.com/benjamin-small/sixty-five-o-two-emulator --tag v0.3.0 emu6502-cli
+```
+
+Its `--json` output has not changed.
+
+If you use the library, change the tag in your `Cargo.toml`:
+
+```toml
+emu6502-machine = { git = "https://github.com/benjamin-small/sixty-five-o-two-emulator", tag = "v0.3.0" }
+```
+
+These may stop your code from working:
+
+- **The C64 has no `unsupported`**, in Rust or in JavaScript, as sound was the last thing in it. Take
+  out anything that reads it. In JavaScript, giving it to `change` is now an error, so take it out of any
+  state you saved with 0.2.0. In Rust, the type `Unsupported` is gone from `emu6502_c64` too.
+- **In Rust, `C64` is no longer a `Bus`.** To read or write as a program does, call `bus_read` and
+  `bus_write`, from `Machine`. They were there before, and work on every machine.
+- **In Rust, code that builds `C64`, `Sid` or `Sound` by naming every field** has to name the new ones
+  too.
+
+A C64 also takes a third to a half longer to run, as its sound chip works whether or not anyone listens.
+It still runs many times faster than a real one.
+
 ## 0.2.0, NES sound and C64 sprites
 
 The NES can be heard, and the C64 draws nearly everything a real one does. On both, new
