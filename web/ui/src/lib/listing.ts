@@ -121,13 +121,15 @@ const JMP = 0x4c;
 /** Every address that an instruction names to go on from. */
 function findJumps(memory: Uint8Array, kinds: Uint8Array): Set<number> {
   const found = new Set<number>();
-  kinds.forEach((kind, address) => {
-    if (kind !== START) return;
-    const [opcode, low, high] = [0, 1, 2].map((offset) => memory[(address + offset) % ALL]);
+  // This happens several times a second, for all of memory.
+  for (let address = 0; address < ALL; address++) {
+    if (kinds[address] !== START) continue;
+    const opcode = memory[address];
+    const low = memory[(address + 1) % ALL];
     // Branches say how far to go, up to 128 back or 127 on, from the instruction below.
     if ((opcode & 0x1f) === 0x10) found.add((address + 2 + ((low ^ 0x80) - 0x80) + ALL) % ALL);
-    else if (opcode === JSR || opcode === JMP) found.add(low | (high << 8));
-  });
+    else if (opcode === JSR || opcode === JMP) found.add(low | (memory[(address + 2) % ALL] << 8));
+  }
   return found;
 }
 
