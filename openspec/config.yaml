@@ -7,13 +7,14 @@ context: |
   plainly and explain 6502 terms the first time they appear.
 
   Rules every change must keep (see docs/architecture.md):
-  - Library crates (cpu, machine, c64) are no_std with no runtime dependencies.
+  - Library crates (cpu, machine, c64, nes, x86, pc) are no_std with no runtime dependencies.
     They never do I/O, read a clock or start threads. Apps do that.
   - All emulator state is public, documented, and changeable between cycles.
     Our own apps get no access that others lack.
   - Usability and clear names come before speed. The speed requirement is
     holding real time in a browser.
-  - One tick is one clock cycle and at most one bus access.
+  - One tick is one clock cycle and at most one bus access. On a PC, one tick is
+    one instruction, or one round of one that repeats.
   - The same start state, inputs and edits always give the same result.
   - Nothing copyrighted by others goes in the repository unless its license
     allows it. That includes Commodore ROMs and commercial games.
