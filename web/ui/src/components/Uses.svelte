@@ -54,7 +54,7 @@
   /** The arrow keys go from one to the next, and Escape goes back to the code. */
   function keyDown(event: KeyboardEvent) {
     const steps: Record<string, number> = { ArrowUp: -1, ArrowDown: 1 };
-    if (event.key === "Escape") page.wantsFocus = "code";
+    if (event.key === "Escape") page.leaveUses();
     else if (event.key in steps) {
       const buttons = [...list.querySelectorAll("button")];
       buttons[buttons.indexOf(document.activeElement as HTMLButtonElement) + steps[event.key]]?.focus();
