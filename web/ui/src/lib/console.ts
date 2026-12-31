@@ -1,3 +1,4 @@
+import { describeNow } from "emu6502-wasm";
 import type { CommandCtx, CommandSpec, PosArg, Value } from "@benjamin-small/browser-terminal";
 import type { BankWindow, Breakpoint, BusCycle, C64, ChipName, FlagsState, Line, Nes } from "emu6502-wasm";
 import { effects, plural, summarize } from "./ahead";
@@ -6,7 +7,9 @@ import {
 } from "./breakpoints";
 import { describeScreens, sizeInWords } from "./cartridge";
 import { describe } from "./computers";
-import { hex2, hex4, parseHex } from "./hex";
+import { entryAt, heardAt, heldBy, parseAddress } from "./explain";
+import { decimal, hex2, hex4, parseHex } from "./hex";
+import { loadLibrary, theLibrary } from "./library.svelte";
 import { named } from "./listing";
 import type { Machine, RegisterName } from "./machine.svelte";
 import { describeFilter } from "./sid";
@@ -22,7 +25,7 @@ export interface Command extends CommandSpec {
   /** A quicker way to type it. */
   short?: string;
   /** What the first word is, so that Tab can finish it. */
-  completes?: "address" | "register" | "name";
+  completes?: "address" | "register" | "name" | "entry";
   /**
    * What it does with the words after it. Returns rows for a table, so that
    * the console's own filters work on them. Talk to people through `say`.
@@ -189,6 +192,11 @@ export function commands(machine: Machine): Command[] {
         if (rows.length === 0 && ahead.takes_branch === null && !machine.lockedUp) say("Nothing changes.");
         return rows;
       }),
+    },
+    {
+      name: "explain", summary: "What an instruction, flag, register or word means, what is at an address, or the next instruction",
+      rest: { name: "name", shape: "str", desc: "Such as lda, z, the stack, d011 or $0400. Tab finishes it" }, completes: "entry",
+      run: (words, { say }) => explain(machine, words.join(" ") || undefined, say),
     },
     {
       name: "mem", short: "m", summary: "Memory",
@@ -512,6 +520,7 @@ export function complete(machine: Machine, command: string, wordsBefore: number)
   if (wordsBefore > 0) return [];
   const found = commands(machine).find(({ name, short }) => name === command || short === command);
   if (found?.completes === "register") return [...REGISTERS, ...Object.keys(FLAGS), ...LINES];
+  if (found?.completes === "entry") return (theLibrary()?.entries ?? []).map(({ id }) => id);
   return found?.completes ? machine.names.all() : [];
 }
 
@@ -636,6 +645,45 @@ function usesOf({ computer, names }: Machine, text: string, say: Context["say"])
     const line = computer.disassemble(by, 1)[0];
     return { does: DOES[kind], ...instructionRow(names, line), label: names.offset(by) };
   });
+}
+
+/** Say all there is to say about something, as `emu6502 explain` does, and how it is now. */
+async function explain(machine: Machine, name: string | undefined, say: Context["say"]): Promise<Value> {
+  const { facts } = await loadLibrary();
+  const { computer } = machine;
+  // Even while someone looks at another bank.
+  const opcode = machine.asItRuns(() => computer.peek(computer.currentInstruction()));
+  const now: string[] = [];
+  let entry = name === undefined ? facts.forOpcode(opcode).instruction : facts.entry(name);
+  const at = name === undefined ? null : addressOf(machine, name, entry !== null);
+  machine.asItRuns(() => {
+    if (at !== null) {
+      const value = computer.peek(at);
+      entry = entryAt(machine, at);
+      now.push(`reading ${hex4(at)} gives ${decimal(value)}.`, ...facts.describeValue(entry!.id, value));
+      const heard = heardAt(machine, at);
+      if (heard) now.push(`A store there is for the ${machine.nes!.boardName}: explain ${heard.id}.`);
+    } else if (name !== undefined && entry) {
+      const says = describeNow(entry.id, computer.cpu);
+      if (says !== null) now.push(`${says}.`);
+      const held = heldBy(machine, entry);
+      if (held.length === 1) now.push(`it holds ${decimal(held[0].value)}.`, ...facts.describeValue(entry.id, held[0].value));
+      else now.push(...held.map(({ address, value }) => `${hex4(address)} holds ${decimal(value)}.`));
+    }
+  });
+  // This says what is close to a name that nothing has.
+  const lines = facts.describe(entry?.id ?? name!);
+  if (now.length > 0) lines.push("", `Right now: ${now[0]}`, ...now.slice(1));
+  lines.forEach(say);
+  return [];
+}
+
+/**
+ * The address that someone means, if they do: `$D011`, or four digits. A name in the program counts too, unless it
+ * is one in the entries.
+ */
+function addressOf({ names }: Machine, text: string, isEntry: boolean): number | null {
+  return parseAddress(text) ?? (isEntry ? null : names.find(text));
 }
 
 /** Lines of source around the one that made what is at an address, with a mark at that one. */

@@ -181,6 +181,24 @@ button[aria-disabled="true"] {
   cursor: default;
 }
 
+/* Words that a click explains. They look like the words around them. */
+.explains,
+.explains:hover {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  text-align: inherit;
+}
+
+.explains:hover {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}
+
 /* Buttons and boxes that fit on that line. */
 .small {
   min-height: 1.875rem;
@@ -307,7 +325,7 @@ button.marked:focus-visible {
   align-items: center;
   min-height: 1.875rem;
   margin: 0 calc(-1 * var(--side, 0.75rem)) 0.25rem;
-  padding: 0.1875rem 0.75rem;
+  padding: 0.1875rem calc(0.75rem + var(--corner, 0px)) 0.1875rem 0.75rem;
   border-bottom: 1px solid var(--line);
   background: var(--bar);
 }
@@ -315,6 +333,7 @@ button.marked:focus-visible {
 /* Under tabs there is a bar already. */
 .window [role="tabpanel"] .heading {
   margin-bottom: 0;
+  padding-right: 0.75rem;
   border-bottom: 0;
   background: none;
 }
@@ -338,6 +357,15 @@ button.marked:focus-visible {
   }
 }
 
+/* So that holding a finger on something explains it, and selects nothing. */
+@media (any-pointer: coarse) {
+  [data-explain] {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
 .starting {
   padding: 30vh 1rem;
   color: var(--muted);
@@ -357,4 +385,11 @@ button.marked:focus-visible {
   * {
     transition: none !important;
   }
+}
+
+/* While a tap explains things, these are what it can explain. */
+.explaining [data-explain] {
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+  cursor: help;
 }

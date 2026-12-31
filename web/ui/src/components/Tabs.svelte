@@ -51,6 +51,7 @@
     <button
       bind:this={buttons[name]}
       id="{id}-{name}"
+      data-tab={name}
       role="tab"
       aria-selected={name === open}
       aria-controls="{id}-panel"
@@ -89,19 +90,22 @@
   :global(.window) .tabs {
     flex: none;
     gap: 0;
-    padding: 0.1875rem 0.375rem;
+    /* Its button for arranging is at the end. */
+    padding: 0.1875rem calc(0.375rem + var(--corner, 0px)) 0.1875rem 0.375rem;
     border-bottom: 1px solid var(--line);
     background: var(--bar);
+    touch-action: none;
+    user-select: none;
   }
 
   :global(.window) button {
     min-height: 1.5rem;
   }
 
-  /* Seven of them fit on one line even in a small window. */
-  @media (max-width: 75rem) {
+  /* Eight of them fit on one line in most windows. */
+  @media (max-width: 88rem) {
     :global(.window) button {
-      padding: 0 0.3125rem;
+      padding: 0 0.25rem;
     }
   }
 

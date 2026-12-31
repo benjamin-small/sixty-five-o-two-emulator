@@ -32,6 +32,24 @@ game, pretend we don't know where it is, and track it down.
 - **Registers** marks in red what changed since the last stop.
 - **The line at the bottom** says why it paused, and where the picture has got to.
 
+## Make room for what you need
+
+Nothing has to stay where it is, in Inside or in Split.
+
+- **Drag the line between two panes** to share the room out differently. Double-click it to put it back.
+- **Double-click a pane's title to fold it.** The panes beside it get its room. Click what is left of it to
+  open it again.
+- **Drag a tab or a title** to put it somewhere else: among another pane's tabs, or beside, above or below any
+  pane. An outline shows where it would go, and Escape stops.
+- **The dots in a pane's corner** open a small menu that does all of that without a mouse. From there a pane can
+  also fill the window for a while.
+
+By keyboard, Tab to a line and move it with the arrow keys. Enter puts it back.
+
+Your browser remembers how you left each view. **Put panes back**, at the top, starts over, and **Undo** changes
+your mind. To show someone a place on the page, add `&panes=usual` to its address. They see the panes where
+this guide has them, and keep their own for later.
+
 ## Put the bug in
 
 1. Open [Turnip Patrol in Inside](https://benjamin-small.github.io/sixty-five-o-two-emulator/#view=inside&program=turnip-patrol).
@@ -171,6 +189,20 @@ the whole file [in the project](../roms/turnip-patrol/patch.s) too.
   chip does on each cycle of a line, and when the processor has to wait for it.
   [Watching a sprite take its time](sprites.md) uses both.
 - **Busiest first**, in **Routines**, sorts them by how much of the time they take.
+
+## What does that mean?
+
+Rest the pointer on an instruction, what it works on, a flag, a register, a byte of memory or a bank of a
+cartridge, and a card says what it is for. While the game is paused, it also says what is so right now. **More** opens the rest and keeps it
+open while you step, so you can watch what it describes happen.
+
+By keyboard, press **?** on the chosen line, a flag or a register, and Escape to go back. On a phone or
+tablet, hold a finger on something, or press **Explain** and then tap things.
+
+**Look up**, beside **Memory**, lists everything there is a card for. Type a word, such as `pointer`, or an
+address, such as `$D011`, and click what you find.
+
+If you know all this, clear the box in **Keys**. Then only **?** and **Explain** show a card.
 
 ## Keys
 

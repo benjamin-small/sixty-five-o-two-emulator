@@ -170,6 +170,41 @@ there through a pointer isn't among them. A breakpoint catches those.
 c64.uses(0xd020);   // [{ by: 0x14f6, address: 0xd020, kind: "write" }, …]
 ```
 
+## What it all means
+
+`Facts` has what there is to say about each instruction, flag and register, what is at each address, and
+the boards in cartridges. The text isn't in the
+WebAssembly. It is in [`crates/facts/text`](../facts/text), so fetch those files when you need them:
+
+```js
+import { describeNow, Facts, measure } from "./pkg/emu6502_wasm.js";
+
+const facts = new Facts(text);            // the files, one after another
+facts.entry("flag/z").short;              // "Answers one question about the last result: …"
+facts.search("carry")[0].id;              // "flag/c"
+facts.describe("lda");                    // all of it, as lines of plain text
+facts.forOpcode(0xbd);                    // the entries for LDA, and for ways like $1234,X
+
+describeNow("flag/z", c64.cpu);           // "Z is 1, so BEQ would jump"
+measure(0xbd).cost;                       // "3 bytes. 4 cycles, or 5 into the next page."
+```
+
+To explain an address, say which region of which computer it is in now:
+
+```js
+const { name } = c64.regions().find(({ start, end }) => start <= 0xd011 && 0xd011 <= end);
+facts.at("c64", name, 0xd011).id;         // "c64/d011"
+facts.describeValue("c64/d011", 0x1b);    // each of its bits, and what they hold
+facts.at("nes", nes.boardName, 0xe000);   // what a store there tells the cartridge
+nes.boardRegister(0xe000);                // the byte it was last told, if it keeps one
+```
+
+`facts.part` does the same, but only finds what is about less than the whole region.
+
+`measure` runs the instruction to find out, and `forms("lda")` does that for every way to
+write one. The words can have `` `code` `` in them, and `spans` takes them apart for showing.
+You can add [entries of your own](../../docs/explanations.md) to the text.
+
 ## The NES
 
 An `Nes` has the same methods, and is made from a cartridge's file:

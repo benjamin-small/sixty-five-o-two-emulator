@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { explainOnPointing, setting } from "../lib/explaining.svelte";
   import { SHORTCUTS } from "../lib/shortcuts";
   import Dialog from "./Dialog.svelte";
 
@@ -29,6 +30,14 @@
       {/each}
     </tbody>
   </table>
+  <p>
+    To change the panes, Tab to the line between two of them and press the arrow keys, or Enter to put it back. The dots
+    in a pane's corner fold it, move it, or make it fill the window.
+  </p>
+  <label>
+    <input type="checkbox" checked={setting.onPointing} onchange={(event) => explainOnPointing(event.currentTarget.checked)} />
+    Explain what I point at. The ? key works either way.
+  </label>
 </Dialog>
 
 <style>
@@ -43,6 +52,10 @@
     font-weight: inherit;
     text-align: left;
     vertical-align: baseline;
+  }
+
+  table + p {
+    margin-top: 1rem;
   }
 
   td {

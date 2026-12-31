@@ -17,6 +17,7 @@ path = "src/main.rs"
 [dependencies]
 emu6502-cpu = { path = "../cpu" }
 emu6502-c64 = { path = "../c64" }
+emu6502-facts = { path = "../facts" }
 emu6502-machine = { path = "../machine" }
 emu6502-nes = { path = "../nes" }
 emu6502-pc = { path = "../pc" }

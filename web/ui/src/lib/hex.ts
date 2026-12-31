@@ -14,3 +14,6 @@ export function parseHex(typed: string, digits: number): number | null {
   const value = number === undefined ? NaN : parseInt(number, 16);
   return value < 16 ** digits ? value : null;
 }
+
+/** `2A, which is 42 in decimal`, if that isn't clear without. */
+export const decimal = (value: number): string => `${hex2(value)}${value > 9 ? `, which is ${value} in decimal` : ""}`;

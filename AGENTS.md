@@ -19,15 +19,16 @@ to learn, so clarity matters more than speed.
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo build -p emu6502-cpu -p emu6502-machine -p emu6502-c64 -p emu6502-nes -p emu6502-roms -p emu6502-x86 -p emu6502-pc --target wasm32-unknown-unknown
+cargo build -p emu6502-cpu -p emu6502-machine -p emu6502-c64 -p emu6502-nes -p emu6502-roms -p emu6502-facts -p emu6502-x86 -p emu6502-pc --target wasm32-unknown-unknown
 OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@2.4.2 validate --all --strict
 ```
 
-If you changed `crates/cpu`, `crates/c64`, `crates/nes` or `crates/x86`, also run the full suites:
+If you changed `crates/cpu`, `crates/c64`, `crates/nes`, `crates/facts` or `crates/x86`, also run the full suites:
 
 ```sh
 ./scripts/fetch-test-suites.sh   # about 2.6 GB, once
 cargo test --release -p emu6502-cpu --test full_suites -- --ignored
+cargo test --release -p emu6502-facts --test measured -- --ignored
 cargo test --release -p emu6502-c64 --test lorenz -- --ignored
 cargo test --release -p emu6502-c64 --test vice -- --ignored
 cargo test --release -p emu6502-c64 --test vice_sound -- --ignored
@@ -35,11 +36,11 @@ cargo test --release -p emu6502-nes --test suites -- --ignored
 cargo test --release -p emu6502-x86 --test suite every_case -- --ignored
 ```
 
-If you changed `crates/wasm`, `web/ui`, or a library crate's public fields:
+If you changed `crates/wasm`, `crates/facts`, `web/ui`, or a library crate's public fields:
 
 ```sh
 wasm-pack build crates/wasm --target web
-node --test crates/wasm/tests/api.test.mjs crates/wasm/tests/nes.test.mjs
+node --test crates/wasm/tests/api.test.mjs crates/wasm/tests/nes.test.mjs crates/wasm/tests/facts.test.mjs
 cd web/ui && pnpm install && pnpm check && pnpm test && pnpm test:browser
 ```
 

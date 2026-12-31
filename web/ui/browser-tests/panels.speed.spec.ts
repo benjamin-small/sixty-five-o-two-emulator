@@ -1,4 +1,5 @@
-// The Sprites and Line panels with the most that they can have to show, in every browser.
+// The Sprites and Line panels with the most that they can have to show, and panes that change size, in
+// every browser.
 import { expect, test } from "@playwright/test";
 import { open, openBusy } from "./helpers";
 import { SLOWDOWN, speed } from "./slowly";
@@ -19,3 +20,16 @@ for (const [view, panel] of [["split", "Sprites"], ["inside", "Sprites"], ["insi
     expect(Math.abs((await speed(page)) - 1)).toBeLessThan(0.02);
   });
 }
+
+test("dragging a boundary back and forth doesn't slow the game", async ({ page }) => {
+  await open(page, "inside");
+  const { x, y, width, height } = (await page.getByRole("separator", { name: "Between Routines and Code, Source and 3 more", exact: true }).boundingBox())!;
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  const before = await page.evaluate(() => [window.c64.cpu.cycles, performance.now()]);
+  for (let step = 0; step < 150; step++) await page.mouse.move(x + 60 + 60 * Math.sin(step / 5), y + height / 2);
+  const after = await page.evaluate(() => [window.c64.cpu.cycles, performance.now()]);
+  await page.mouse.up();
+  const speed = (after[0] - before[0]) / (((after[1] - before[1]) / 1000) * 985_248);
+  expect(Math.abs(speed - 1)).toBeLessThan(0.05);
+});

@@ -1,0 +1,342 @@
+import { type BankWindow, describeNow, type Entry, type Line } from "emu6502-wasm";
+import { describeIfNext, describeNext, onCopyAt, plural } from "./ahead";
+import { describeBoard, describeScreens } from "./cartridge";
+import { nameOf } from "./computers";
+import { decimal, hex2, hex4 } from "./hex";
+import { measure, theLibrary, waysToWrite } from "./library.svelte";
+import { named } from "./listing";
+import type { Machine } from "./machine.svelte";
+import { usuallyHolds } from "./strip";
+
+/** Something on the page that can be explained. */
+export type Subject =
+  /** An entry, and for one about several registers, the address of the one that is meant. */
+  | { kind: "entry"; id: string; at?: number }
+  /** The instruction at an address, or what it works on. */
+  | { kind: "instruction" | "operand"; at: number }
+  /** A byte of memory. */
+  | { kind: "byte"; at: number }
+  /** The board in the cartridge. */
+  | { kind: "board" }
+  /** A bank of one of a cartridge's chips: where it shows, or its number. */
+  | { kind: "bank"; chip: BankWindow["chip"]; start?: number; number?: number };
+
+export interface Explanation {
+  name: string;
+  meaning: string;
+  entry: Entry;
+  /** What an instruction costs and changes. */
+  measured: string;
+  /** The ways to write it and what each costs, if this isn't about one of them. */
+  ways: { example: string; cost: string }[];
+  /** How things are at this moment. */
+  now: { title: string; says: string[] } | null;
+  /** What a register holds, to go with its bits. */
+  value: number | null;
+  /** Other things to explain, the nearest first. */
+  links: { subject: Subject; name: string }[];
+}
+
+const NEVER_ENDS = "It never ends.";
+
+const entryOf = (id: string) => theLibrary()?.entry(id) ?? null;
+
+/** What to call an entry in a link. The registers of a board all have the board's name. */
+const titleOf = ({ id, name, meaning }: Entry) =>
+  meaning && theLibrary()!.entries.some((it) => it.name === name && it.id !== id) ? `${name}: ${meaning}` : name;
+
+/** The name of what is at an address now. */
+const areaAt = ({ computer }: Machine, address: number) =>
+  computer.regions().find(({ start, end }) => start <= address && address <= end)?.name ?? "";
+
+/** The entry for what a program reads at an address. */
+export function entryAt(machine: Machine, address: number): Entry | null {
+  const id = theLibrary()?.facts.at(nameOf(machine.computer), areaAt(machine, address), address)?.id;
+  return id ? entryOf(id) : null;
+}
+
+/** Something that was looked up, and which byte it is if someone gave an address. */
+export interface Found {
+  entry: Entry;
+  at: number | null;
+}
+
+/** The entries for what someone typed, the best first: an address on this computer, a name, or words in them. */
+export function lookUp(machine: Machine, text: string): Found[] {
+  const library = theLibrary();
+  if (!library || text.trim() === "") return [];
+  const address = parseAddress(text);
+  const named = library.facts.entry(text);
+  const there = address === null ? null : entryAt(machine, address);
+  const rest = library.facts.search(text).map(({ id }) => library.entry(id));
+  const all = new Set([there, named && library.entry(named.id), ...rest].filter((entry) => entry !== null));
+  return [...all].map((entry) => ({ entry, at: entry === there ? address : null }));
+}
+
+/** An address as people write one: `$D011`, or four digits. Fewer without the sign could be a name. */
+export function parseAddress(text: string): number | null {
+  const [, digits] = /^(?:\$(?=[0-9a-f]{1,4}$)|(?=[0-9a-f]{4}$))([0-9a-f]+)$/i.exec(text.trim()) ?? [];
+  return digits === undefined ? null : parseInt(digits, 16);
+}
+
+/** The entry for the register of a cartridge's board that hears what a program stores at an address. */
+export function heardAt({ nes }: Machine, address: number): Entry | null {
+  const id = nes && theLibrary()?.facts.part("nes", nes.boardName, address)?.id;
+  return id ? entryOf(id) : null;
+}
+
+/** A register on this computer. */
+interface Held {
+  address: number;
+  value: number;
+  isBoard: boolean;
+}
+
+/**
+ * The registers that an entry is about, and what each holds: those that are on this computer at the moment.
+ * With an address, only the one that is there.
+ */
+export function heldBy(machine: Machine, { bits, places }: Entry, at?: number): Held[] {
+  if (bits.length === 0) return [];
+  const { nes, computer } = machine;
+  return places.flatMap(({ computer: on, area, first, last, by }): Held[] => {
+    if (on !== nameOf(computer) || last - first === 0xffff) return [];
+    if (at !== undefined && (at < first || at > last || (at - first) % by !== 0)) return [];
+    if (nes?.boardName === area) {
+      const value = nes.boardRegister(first);
+      return value === undefined ? [] : [{ address: first, value, isBoard: true }];
+    }
+    return areaAt(machine, first) === area ? [{ address: first, value: computer.peek(first), isBoard: false }] : [];
+  });
+}
+
+/** Explain something. Null if there is nothing to say, or the entries haven't arrived. */
+export function explain(machine: Machine, subject: Subject): Explanation | null {
+  switch (subject.kind) {
+    case "instruction":
+      return explainInstruction(machine, subject.at);
+    case "operand":
+      return explainOperand(machine, subject.at);
+    case "byte":
+      return explainByte(machine, subject.at);
+    case "board": {
+      const board = machine.nes && theLibrary()?.facts.at("nes", machine.nes.boardName, 0);
+      return board ? explain(machine, { kind: "entry", id: board.id }) : null;
+    }
+    case "bank":
+      return from("nes/bank", nowOf(machine, bankNow(machine, subject)));
+  }
+  const entry = entryOf(subject.id);
+  if (!entry) return null;
+  const says = entryNow(machine, entry);
+  const isOneOfSeveral = heldBy(machine, entry).length > 1;
+  const held = heldBy(machine, entry, subject.at);
+  says.unshift(...held.map(({ address, value, isBoard }) =>
+    `${isBoard && !isOneOfSeveral ? "It" : hex4(address)} ${isBoard ? "holds" : "reads"} ${decimal(value)}`));
+  // The table of bits has room for one.
+  return from(subject.id, nowOf(machine, says), held.length === 1 ? held[0].value : null);
+}
+
+function from(id: string, now: Explanation["now"] = null, value: number | null = null): Explanation | null {
+  const entry = entryOf(id);
+  if (!entry) return null;
+  return { name: entry.name, meaning: entry.meaning, entry, ...costOf(id), now, value: now ? value : null, links: linksOf(entry) };
+}
+
+/** What an instruction costs in each way to write it, as `emu6502 explain` has it. */
+function costOf(id: string): Pick<Explanation, "measured" | "ways"> {
+  const ways = waysToWrite(id);
+  const [first] = ways;
+  if (!first) return { measured: "", ways: [] };
+  if (!first.measured) return { measured: NEVER_ENDS, ways: [] };
+  if (ways.length === 1) return { measured: `${first.measured.cost} ${first.measured.changes}`, ways: [] };
+  return { measured: first.measured.changes, ways: ways.map(({ example, undocumented, measured }) => ({ example: `${undocumented ? "*" : ""}${example}`, cost: measured?.cost ?? "" })) };
+}
+
+const linksOf = (entry: Entry) =>
+  entry.see.flatMap((id) => {
+    const other = entryOf(id);
+    return other ? [linkTo(other)] : [];
+  });
+
+const linkTo = (entry: Entry, at?: number) => ({ subject: { kind: "entry", id: entry.id, at } as Subject, name: titleOf(entry) });
+
+/** Links with some more before them, each only once. */
+const nearer = (more: (Entry | null)[], links: Explanation["links"], at?: number) => {
+  const first = more.flatMap((entry) => (entry ? [linkTo(entry, at)] : []));
+  return [...first, ...links.filter(({ name }) => !first.some((it) => it.name === name))];
+};
+
+/** What is so at this moment, unless it changes too fast to read. */
+const nowOf = (machine: Machine, says: string[], title = "Right now") =>
+  machine.readable && says.length > 0 ? { title, says } : null;
+
+const capital = (words: string) => words[0].toUpperCase() + words.slice(1);
+
+function explainInstruction(machine: Machine, at: number): Explanation | null {
+  const { computer, names, look } = machine;
+  const line = computer.disassemble(at, 1)[0];
+  const mnemonic = line.text.replace("*", "").slice(0, 3);
+  const entry = entryOf(mnemonic.toLowerCase());
+  if (!entry) return null;
+  const measured = measure(line.bytes[0]);
+  let now: Explanation["now"] = null;
+  if (machine.readable && machine.lookingAt === null) {
+    const isNext = at === look.at;
+    const { begun, says } = isNext ? describeNext(machine) : describeIfNext(machine, at);
+    const code = named(line, names).text;
+    // It always takes as long, and that is said below.
+    const isUsual = (it: string) => !begun && measured !== null && measured.fewest === measured.most && it === plural(measured.most, "cycle");
+    // Whether the video chip would be in the way depends on when, and that isn't now.
+    const isTimely = (it: string) => isNext || !it.startsWith("waits ");
+    now = { title: isNext ? `${code}, ${begun ? "running now" : "next"}` : `${code}, if it ran now`, says: says.filter((it) => isTimely(it) && !isUsual(it)).map(capital) };
+  }
+  const operand = operandEntry(machine, line);
+  const nearest = operand ? [{ subject: { kind: "operand", at } as Subject, name: titleOf(operand) }] : [];
+  const links = [...nearest, ...linksOf(entry).filter(({ name }) => name !== nearest[0]?.name)];
+  return {
+    name: entry.name, meaning: entry.meaning, entry, value: null, now, links, ways: [],
+    measured: measured ? `${measured.cost} ${measured.changes}` : NEVER_ENDS,
+  };
+}
+
+/** What an instruction names: how, and if that is one address that it uses, what is there. */
+function operandOf(machine: Machine, { text, bytes }: Line) {
+  const mode = theLibrary()?.facts.forOpcode(bytes[0]).mode;
+  // A jump goes there, and an index could lead anywhere.
+  const address = /[,(]/.test(text) || JUMPS.test(text) ? null : addressIn(text);
+  return {
+    address,
+    mode: mode ? entryOf(mode.id) : null,
+    there: address === null ? null : entryAt(machine, address),
+    heard: address !== null && STORES.test(text) ? heardAt(machine, address) : null,
+    isChip: address !== null && usuallyHolds(areaAt(machine, address)) === "chips",
+  };
+}
+
+const JUMPS = /^(B(?!IT|RK)|J)/;
+/** Those that store something, undocumented ones too. */
+const STORES = /^\*?(ST[AXY]|INC|DEC|ASL|LSR|ROL|ROR|SAX|SLO|RLA|SRE|RRA|DCP|ISC)/;
+
+/** The entry about what an instruction works on: a chip or one of its registers, or else the way it names it. */
+function operandEntry(machine: Machine, line: Line): Entry | null {
+  const { mode, there, heard, isChip } = operandOf(machine, line);
+  return heard ?? (isChip ? there : null) ?? mode;
+}
+
+function addressIn(text: string): number | null {
+  const [, digits] = /(?<!#)\$([0-9A-F]+)/.exec(text) ?? [];
+  return digits === undefined ? null : parseInt(digits, 16);
+}
+
+function explainOperand(machine: Machine, at: number): Explanation | null {
+  const [line] = machine.computer.disassemble(at, 1);
+  const { address, mode, there } = operandOf(machine, line);
+  const entry = operandEntry(machine, line);
+  if (!entry) return null;
+  if (entry !== mode) {
+    const about = explain(machine, { kind: "entry", id: entry.id, at: address ?? undefined });
+    if (!about) return null;
+    const now = about.value === null ? nowOf(machine, machine.lookingAt === null && entry === there ? operandNow(machine, at, line.text) : []) : about.now;
+    return { ...about, now, links: nearer([mode, there === entry ? null : there], about.links) };
+  }
+  const about = from(entry.id, nowOf(machine, machine.lookingAt === null ? operandNow(machine, at, line.text) : []));
+  return about && { ...about, links: nearer([there], about.links) };
+}
+
+/** Which byte an instruction would use, if it ran now. */
+function operandNow(machine: Machine, at: number, text: string): string[] {
+  const { cpu } = machine.computer;
+  const [, digits, index] = /^\*?\w{3} \$([0-9A-F]+),([XY])$/.exec(text) ?? [];
+  if (digits !== undefined) {
+    const by = index === "X" ? cpu.x : cpu.y;
+    const start = parseInt(digits, 16);
+    const address = (start + by) & (digits.length === 2 ? 0xff : 0xffff);
+    return [`${index} is ${hex2(by)}, so this is ${hex4(address)}`, holds(machine, address)];
+  }
+  if (text.includes("(")) {
+    return onCopyAt(machine, at, (copy) => {
+      const used = copy.lookAhead().cycles.find(({ stage }) => stage === "Read" || stage === "Write");
+      return used ? [`This leads to ${hex4(used.address)}`, holds(machine, used.address)] : [];
+    });
+  }
+  const address = addressIn(text);
+  if (address === null || JUMPS.test(text)) return [];
+  return [holds(machine, address)];
+}
+
+/** `raider_spot, at 0049, holds 04`. */
+function holds({ computer, names }: Machine, address: number): string {
+  const name = names.at(address);
+  const value = computer.peek(address);
+  return `${name ? `${name}, at ${hex4(address)},` : hex4(address)} holds ${decimal(value)}`;
+}
+
+function explainByte(machine: Machine, address: number): Explanation | null {
+  const entry = entryAt(machine, address);
+  if (!entry) return null;
+  const heard = heardAt(machine, address);
+  const isRegister = entry.bits.length > 0;
+  const says = [
+    isRegister ? `${hex4(address)} reads ${decimal(machine.computer.peek(address))}` : holds(machine, address),
+    ...bankOf(machine, address),
+    ...(entry.id === "memory/stack" ? entryNow(machine, entry) : []),
+  ];
+  const about = from(entry.id, nowOf(machine, says), isRegister ? machine.computer.peek(address) : null);
+  return about && { ...about, links: nearer([heard], about.links, address) };
+}
+
+/** Which bank an address is in, if there are several. */
+function bankOf({ nes }: Machine, address: number): string[] {
+  const window = nes?.programWindows().find(({ start, size }) => start <= address && address < start + size);
+  if (!nes || !window) return [];
+  const count = Math.ceil(nes.chipSizes[window.chip] / window.size);
+  return count > 1 ? [`It is in bank ${window.bank} of 0 to ${count - 1}`] : [];
+}
+
+/** What an entry's subject is up to, besides what it holds. */
+function entryNow(machine: Machine, { id, places, bits }: Entry): string[] {
+  const { computer, nes } = machine;
+  // As the registers and the flags on the page are.
+  const says = describeNow(id, machine.look.cpu);
+  if (says !== null) return [says];
+  if (id === "nes/bank") return bankNow(machine, null);
+  if (id === "nes/screens" && nes) return [describeScreens(nes)];
+  if (id === "memory/vectors") {
+    const [nmi, reset, irq] = [0xfffa, 0xfffc, 0xfffe].map((at) => hex4(computer.peek(at) | (computer.peek(at + 1) << 8)));
+    return [`An NMI goes to ${nmi}, a reset to ${reset}, and an IRQ to ${irq}`];
+  }
+  if (nes) return places.some(({ area }) => area === nes.boardName) && id.startsWith("board/") ? describeBoard(nes).slice(1).map(({ name, text }) => `${name} ${text}`) : [];
+  if (id === "c64/processor-port") {
+    const [first, second, third] = [0xa000, 0xd000, 0xe000].map((at) => {
+      const area = areaAt(machine, at);
+      return area === "RAM" ? area : `the ${area.replace(/^[VCST](?=[a-z])/, (letter) => letter.toLowerCase())}`;
+    });
+    return [`A000 leads to ${first}, D000 to ${second} and E000 to ${third}`];
+  }
+  const [area] = places.filter((it) => it.computer === "c64").map(({ area }) => area);
+  if (!area) return [];
+  const isThere = computer.regions().some(({ name }) => name === area);
+  if (area === "Character ROM" && !isThere && areaAt(machine, 0xd000) !== "RAM") {
+    return ["The chips are in front of it, so the processor sees their registers here"];
+  }
+  // These are what a program can switch off.
+  if (area.endsWith("ROM")) return [isThere ? "The processor sees it here" : "The program has switched it off, so the processor sees memory here"];
+  return isThere || bits.length === 0 ? [] : [`The program has switched the chips off here, so ${hex4(places[0].first)} is something else`];
+}
+
+/** Which bank is where. */
+function bankNow({ nes }: Machine, subject: Extract<Subject, { kind: "bank" }> | null): string[] {
+  if (!nes) return [];
+  const chip = subject?.chip ?? "ProgramRom";
+  const sees = chip === "ProgramRom" || chip === "ProgramRam" ? "The processor" : "The video chip";
+  const windows = [...nes.programWindows(), ...nes.pictureWindows()].filter((it) => it.chip === chip);
+  // Another cartridge may have come since, without that chip.
+  if (windows.length === 0) return [];
+  const count = Math.ceil(nes.chipSizes[chip] / windows[0].size);
+  const about = windows.filter(({ start, offset, size }) =>
+    start === (subject?.start ?? start) && offset / size === (subject?.number ?? offset / size),
+  );
+  if (about.length === 0) return [`Bank ${subject!.number} of 0 to ${count - 1} isn't in view`];
+  return about.map(({ start, bank, fixed }) => `${sees} sees bank ${bank} of 0 to ${count - 1} at ${hex4(start)}${fixed && count > 1 ? ", which always stays" : ""}`);
+}

@@ -80,3 +80,50 @@ The latest writes, by clock cycle:
           60  400C = 07, by C02A
           66  400E = 03, by C02F
           72  400F = 08, by C034
+> explain 2002
+PPU: the NES's video chip
+
+Draws the picture, 60 times a second, from shapes of 8 by 8 dots. Its registers
+are at 2000.
+
+It has only eight registers, which come round again every 8 addresses, up to
+3FFF.
+
+Unlike in a C64, it has memory of its own, with addresses of its own. The
+processor can't see that. To store something there, a program stores the address
+in 2006, in two halves, and then the bytes in 2007, one after another. And it
+has to do so between two pictures, or the picture breaks up.
+
+The name is short for "picture processing unit".
+
+See also: nes/shapes, nes/screens, idea/chip-register, idea/mirror
+
+Right now: reading 2002 gives 00.
+> explain c000
+The cartridge's program
+
+The program, from 8000 to FFFF. It is in a ROM in the cartridge, and there is
+room for 32 KB of it.
+
+A larger program is cut into banks, and the cartridge shows some of them at a
+time. So what is here can change while a program runs.
+
+Storing something here can't change the ROM. But if there is a chip that
+switches banks, it listens, and takes the byte as an order.
+
+See also: nes/bank, nes/window, idea/rom, memory/vectors
+
+Right now: reading C000 gives A9, which is 169 in decimal.
+> explain board/nrom
+NROM
+
+Nothing to switch. All of the program and all of the shapes are in view, all the
+time.
+
+There is room for 32 KB of program and 8 KB of shapes, and that is what a game
+had to fit into. The first games for the console did, among them Super Mario
+Bros. and Donkey Kong.
+
+Storing something in the program's addresses does nothing, as nobody listens.
+
+See also: nes/board, nes/cartridge, board/uxrom

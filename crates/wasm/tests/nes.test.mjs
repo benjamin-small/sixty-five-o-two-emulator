@@ -530,3 +530,13 @@ test("says what the next instruction will do, waiting included", () => {
   }
   assert.equal(waited, 3);
 });
+
+test("says what a board's registers hold, which a program can't read", () => {
+  const nes = new Nes(cartridge(206));
+  assert.equal(nes.boardRegister(0x0200), undefined);
+  nes.busWrite(0x8000, 6);
+  nes.busWrite(0x8001, 3);
+  assert.equal(nes.boardRegister(0x9ffe), 6);
+  assert.equal(nes.boardRegister(0x9fff), 3);
+  assert.equal(nes.boardRegister(0xa000), undefined);
+});

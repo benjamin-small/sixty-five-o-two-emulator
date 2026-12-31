@@ -18,3 +18,10 @@ test("writes an address that reads back the same", () => {
   expect(readAddress(writeAddress(place))).toEqual(place);
   expect(writeAddress({ view: "inside", program: null })).toBe("#view=inside");
 });
+
+test("a link can ask for the usual panes, whatever someone has done with theirs", () => {
+  const place = { view: "inside", program: "pellet-eater", usualPanes: true } as const;
+  expect(writeAddress(place)).toBe("#view=inside&program=pellet-eater&panes=usual");
+  expect(readAddress(writeAddress(place))).toEqual(place);
+  expect(readAddress("#view=inside&panes=sideways")).toEqual({ view: "inside", program: null });
+});

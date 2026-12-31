@@ -37,7 +37,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo build -p emu6502-cpu -p emu6502-machine -p emu6502-c64 -p emu6502-nes -p emu6502-roms -p emu6502-x86 -p emu6502-pc --target wasm32-unknown-unknown
+      - run: cargo build -p emu6502-cpu -p emu6502-machine -p emu6502-c64 -p emu6502-nes -p emu6502-roms -p emu6502-facts -p emu6502-x86 -p emu6502-pc --target wasm32-unknown-unknown
       - name: Bundled games and BASIC match their source
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends cc65
@@ -75,7 +75,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/ui/pnpm-lock.yaml
       - run: wasm-pack build crates/wasm --target web
-      - run: node --test crates/wasm/tests/api.test.mjs crates/wasm/tests/nes.test.mjs
+      - run: node --test crates/wasm/tests/api.test.mjs crates/wasm/tests/nes.test.mjs crates/wasm/tests/facts.test.mjs
       - run: pnpm install --frozen-lockfile
         working-directory: web/ui
       - run: pnpm check
@@ -100,6 +100,7 @@ jobs:
           key: test-suites-${{ hashFiles('scripts/fetch-test-suites.sh', 'crates/x86/tests/suite.txt') }}
       - run: ./scripts/fetch-test-suites.sh
       - run: cargo test --release -p emu6502-cpu --test full_suites -- --ignored
+      - run: cargo test --release -p emu6502-facts --test measured -- --ignored
       - run: cargo test --release -p emu6502-c64 --test lorenz -- --ignored
       - run: cargo test --release -p emu6502-c64 --test vice -- --ignored
       - run: cargo test --release -p emu6502-c64 --test vice_sound -- --ignored

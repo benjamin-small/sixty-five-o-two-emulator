@@ -22,7 +22,7 @@ test("every view has the screen and the controls, and no panel twice", () => {
 });
 
 test("Inside shows everything there is to see", () => {
-  for (const panel of ["registers", "code", "source", "next", "calls", "ran", "here", "uses", "breakpoints", "variables", "routines", "map", "bytes", "bus", "stack", "chips", "sprites", "line", "strip", "status"]) {
+  for (const panel of ["registers", "code", "source", "next", "calls", "ran", "here", "uses", "breakpoints", "variables", "routines", "map", "bytes", "bus", "stack", "chips", "sprites", "line", "lookup", "strip", "status"]) {
     expect(panels("inside")).toContain(panel);
   }
 });
@@ -70,13 +70,13 @@ const tabs = (id: "split" | "inside", setting: Setting) =>
   cardsOf(viewOn(id, setting).body).find((card) => card.tabs && card.panels.includes("bytes"))!;
 
 test("only a C64 has the panels about its video chip, and Memory still opens first", () => {
-  expect(tabs("split", C64).panels).toEqual(["bytes", "map", "sprites", "sound"]);
-  expect(tabs("inside", C64).panels).toEqual(["bytes", "map", "sprites", "line", "sound", "bus", "chips"]);
+  expect(tabs("split", C64).panels).toEqual(["bytes", "map", "sprites", "sound", "lookup"]);
+  expect(tabs("inside", C64).panels).toEqual(["bytes", "map", "sprites", "line", "sound", "bus", "chips", "lookup"]);
 });
 
 test("an NES's own panels go first", () => {
-  expect(tabs("split", NES).panels).toEqual(["cartridge", "tiles", "sound", "bytes", "map"]);
-  expect(tabs("inside", NES).panels).toEqual(["cartridge", "tiles", "sound", "bytes", "map", "bus", "chips"]);
+  expect(tabs("split", NES).panels).toEqual(["cartridge", "tiles", "sound", "bytes", "map", "lookup"]);
+  expect(tabs("inside", NES).panels).toEqual(["cartridge", "tiles", "sound", "bytes", "map", "bus", "chips", "lookup"]);
 });
 
 /** The groups that some panel is in, from the outside in, and its card. */

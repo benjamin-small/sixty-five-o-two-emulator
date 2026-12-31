@@ -54,7 +54,7 @@
   /** The arrow keys go from one to the next, and Escape goes back to the code. */
   function keyDown(event: KeyboardEvent) {
     const steps: Record<string, number> = { ArrowUp: -1, ArrowDown: 1 };
-    if (event.key === "Escape") page.wantsFocus = "code";
+    if (event.key === "Escape") page.leaveUses();
     else if (event.key in steps) {
       const buttons = [...list.querySelectorAll("button")];
       buttons[buttons.indexOf(document.activeElement as HTMLButtonElement) + steps[event.key]]?.focus();
@@ -70,7 +70,8 @@
       {#if about === null}What uses something
       {:else}<span class="mono">{name}</span>: {rows.length === 1 ? "1 use" : `${rows.length} uses`}{/if}
     </p>
-    <GoTo bind:this={goTo} {machine} label="See what uses a name or address" onplace={(address, bank) => page.askUses(address, bank)} />
+    <GoTo bind:this={goTo} {machine} label="See what uses a name or address" onplace={(address, bank) => page.askUses(address, bank)}
+      onleave={() => page.leaveUses()} />
   </div>
   <ul class="scrolls" bind:this={list}>
     {#each rows as { by, does, isWrite, place, text }, index (index)}

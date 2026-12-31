@@ -7,9 +7,11 @@
     /** What the box is for, for a screen reader. */
     label: string;
     onplace: (address: number, bank: number | null) => void;
+    /** What Escape does in it, if anything. */
+    onleave?: () => void;
   }
 
-  let { machine, label, onplace }: Props = $props();
+  let { machine, label, onplace, onleave }: Props = $props();
 
   const id = $props.id();
   let wanted = $state("");
@@ -44,10 +46,11 @@
     bind:value={wanted}
     oninput={() => (lost = false)}
     onkeydown={(event) => {
+      if (event.key === "Escape" && onleave) onleave();
       // Safari would spend the first Enter on closing the suggestions.
-      if (event.key !== "Enter") return;
+      else if (event.key === "Enter") go();
+      else return;
       event.preventDefault();
-      go();
     }}
     aria-label={label}
     aria-invalid={lost}

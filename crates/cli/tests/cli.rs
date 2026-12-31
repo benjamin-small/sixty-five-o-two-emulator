@@ -69,6 +69,117 @@ fn run_says_why_it_stopped_and_shows_the_registers() {
 }
 
 #[test]
+fn explain_says_what_an_instruction_does_and_costs() {
+    let output = text(&["explain", "LDA"]);
+    assert!(
+        output.starts_with("LDA: load A\n\nCopies a byte into A"),
+        "{output}"
+    );
+    assert!(output.contains("\n LDA $1234,X  3 bytes. 4 cycles, or 5 into the next page.\n"));
+    assert!(output.contains("\nCan change N and Z.\n"), "{output}");
+    assert!(output.lines().all(|line| line.len() <= 80), "{output}");
+    // Names of two words need no quotes.
+    assert!(text(&["explain", "the", "stack"]).starts_with("The stack\n"));
+}
+
+#[test]
+fn explain_can_answer_in_json() {
+    let result: Value = serde_json::from_str(&text(&["explain", "beq", "--json"])).unwrap();
+    assert_eq!(result["name"], "BEQ");
+    assert_eq!(result["meaning"], "branch if equal");
+    assert_eq!(result["see"][0], "flag/z");
+    let form = &result["forms"][0];
+    assert_eq!(form["opcode"], 0xF0);
+    assert_eq!(form["measured"]["cycles"]["if_it_jumps"], 3);
+    let bits: Value = serde_json::from_str(&text(&["explain", "d011", "--json"])).unwrap();
+    assert_eq!(bits["bits"][0]["high"], 7);
+    assert_eq!(bits["forms"], serde_json::json!([]));
+}
+
+#[test]
+fn explain_says_what_is_at_an_address_on_each_computer() {
+    // On a C64, unless it says otherwise.
+    assert!(text(&["explain", "$0400"]).starts_with("Screen memory\n"));
+    assert!(text(&["explain", "d051"]).starts_with("Screen control\n"));
+    assert!(text(&["explain", "$a"]).starts_with("The zero page\n"));
+    let on = |machine, address| text(&["explain", address, "--machine", machine]);
+    assert!(on("nes", "2002").starts_with("PPU: the NES's video chip\n"));
+    assert!(on("nes", "8000").starts_with("The cartridge's program\n"));
+    assert!(on("flat", "fffc").starts_with("The last six bytes\n"));
+    let result: Value = serde_json::from_str(&text(&["explain", "d051", "--json"])).unwrap();
+    let place = &result["at"][0];
+    assert_eq!(place["computer"], "c64");
+    assert_eq!(place["area"], "Video chip");
+    assert_eq!(place["first"], 0xD011);
+    assert_eq!(place["by"], 0x40);
+    // Too large for an address, so it is a name.
+    assert!(failure(&["explain", "$10000"]).contains("Nothing is called"));
+}
+
+/// A cartridge with an MMC3 that asks for a bank of shapes.
+fn mmc3() -> String {
+    let mut file = b"NES\x1a\x02\x01\x40\x00\0\0\0\0\0\0\0\0".to_vec();
+    let mut rom = vec![0xEA; 32 * 1024];
+    let code = [0xA9, 0x82, 0x8D, 0x00, 0x80, 0xA9, 0x05, 0x8D, 0x01, 0x80];
+    rom[0x6000..0x600A].copy_from_slice(&code);
+    rom[0x7FFC..0x7FFE].copy_from_slice(&[0x00, 0xE0]);
+    file.extend(rom);
+    file.extend([0; 8 * 1024]);
+    program("mmc3.nes", &file)
+}
+
+#[test]
+fn debug_says_what_each_register_of_an_entry_holds() {
+    // An MMC2 with LDA #3, STA $B000, LDA #5 and STA $C000
+    let mut file = b"NES\x1a\x08\x10\x90\x00\0\0\0\0\0\0\0\0".to_vec();
+    let mut rom = vec![0xEA; 128 * 1024];
+    let code = [0xA9, 3, 0x8D, 0x00, 0xB0, 0xA9, 5, 0x8D, 0x00, 0xC0];
+    rom[0x1E000..0x1E00A].copy_from_slice(&code);
+    rom[0x1FFFC..0x1FFFE].copy_from_slice(&[0x00, 0xE0]);
+    file.extend(rom);
+    file.extend([0; 128 * 1024]);
+    let output = debug(&program("mmc2.nes", &file), "step 4\nexplain mmc2/shapes\n");
+    let holds = "\nRight now: B000 holds 03.\nC000 holds 05.\nD000 holds 00.\nE000 holds 00.\n";
+    assert!(output.contains(holds), "{output}");
+}
+
+#[test]
+fn debug_says_what_is_at_an_address_and_what_it_holds() {
+    let commands = "step 4\nexplain 9ffe\nexplain mmc3/select\nexplain mmc3/start-over\n";
+    let output = debug(&mmc3(), commands);
+    let answer = |name: &str| {
+        let mut answers = output.split("\n> ");
+        let found = answers.find(|it| it.starts_with(name));
+        found.unwrap_or_else(|| panic!("{output}"))
+    };
+    let address = answer("The cartridge's program");
+    let register = answer("MMC3: what comes next");
+    let order = answer("MMC3: start counting again");
+    // Reading gives the program, and a store goes elsewhere.
+    let words = address.split_whitespace().collect::<Vec<_>>().join(" ");
+    for expected in [
+        "Right now: reading 9FFE gives EA, which is 234 in decimal.",
+        "A store there is for the MMC3: explain mmc3/select.",
+    ] {
+        assert!(words.contains(expected), "{address}");
+    }
+    let holds = "\nRight now: it holds 82, which is 130 in decimal.\nBit 7, Shapes: 1\n";
+    assert!(register.contains(holds), "{register}");
+    assert!(register.contains("\nBits 0-2, Which: 2"), "{register}");
+    // What was stored there makes no difference, so nothing keeps it.
+    assert!(!order.contains("Right now"), "{order}");
+}
+
+#[test]
+fn explain_names_what_is_close() {
+    let problem = failure(&["explain", "carry"]);
+    assert!(
+        problem.starts_with("error: Nothing is called \"carry\". Try flag/c, "),
+        "{problem}"
+    );
+}
+
+#[test]
 fn run_can_answer_in_json() {
     let result: Value = serde_json::from_str(&text(&["run", &fibonacci(), "--json"])).unwrap();
     assert_eq!(result["stop"], "brk");

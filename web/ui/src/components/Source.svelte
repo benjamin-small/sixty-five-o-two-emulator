@@ -297,23 +297,25 @@
   }
 
   .heading {
-    flex-wrap: nowrap;
     align-items: center;
+    justify-content: start;
     gap: 0.375rem;
     padding: 0 0.75rem 0 1.125rem;
   }
 
   .heading > :global(form) {
-    flex: 1;
+    flex: 1 1 7.5rem;
     max-width: 14rem;
   }
 
   .heading :global(input) {
     flex-basis: 4rem;
+    width: 4rem;
   }
 
   select {
-    flex: 0 1 9rem;
+    flex: 1 1 6.5rem;
+    max-width: 9rem;
     font-family: var(--mono);
   }
 

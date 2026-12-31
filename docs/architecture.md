@@ -20,7 +20,8 @@ crates/wasm             |                      |
 ```
 
 Each layer depends only on the ones below it. The C64 and the NES know nothing of
-each other.
+each other. `crates/facts` stands beside them: it knows only the processor, and only
+`crates/cli` and `crates/wasm` use it.
 
 The PC shares nothing with the computers above but the apps:
 
@@ -169,6 +170,26 @@ moment. An app says when it has changed the machine, as that wouldn't happen
 again by itself. Copies leave out the activity counts, which are most of a
 machine's size, and collect no sound. The oldest go once there are 120, or however many an app allows.
 
+## The explanations
+
+`crates/facts` has what there is to say about each instruction, flag and register, each region of
+memory and each cartridge's board, in Markdown files with one entry for each thing. The page, its console and `emu6502 explain` all read the
+same entries. [Writing an explanation](explanations.md) shows what one looks like.
+
+Bytes, cycles and flags aren't in them. `measure` runs the instruction on a small machine of
+its own, with different values, and sees what it takes. So an explanation can't disagree with
+the emulator, and the emulator is tested against a real chip.
+
+The crate depends only on the processor and knows no computer. An entry says where it is by the name of a
+region, which every machine already has, and `Facts::at` finds it from such a name and an address. The app says
+which region answers now, so memory that a program has switched away is never explained by mistake.
+Tests in the crate go through both computers and every board, and fail if something in them has no entry.
+`Board::register_at` says what a cartridge's board was last told, for showing beside its entry.
+
+The command line carries the text with it. The WebAssembly doesn't: the page fetches it as files of
+their own once it has started, and hands it to `Facts`. An app can add entries of its own the
+same way.
+
 ## The web page
 
 `crates/wasm` turns the C64 and the NES into JavaScript classes. Most methods are the same in
@@ -193,7 +214,19 @@ nothing moves when the machine pauses. Where there isn't room, `stacked` puts th
 same panels in one column. `Page` in `src/lib/page.svelte.ts`
 holds what someone has chosen to look at, and keeps the address in step, so
 that `#view=inside&program=pellet-eater` opens there. Changing the view never
-touches the machine. Things that move, such as the memory map, redraw on every
+touches the machine.
+
+In Split and Inside, people can resize, fold and move the panes. What they make is a tree
+of the same kind as the view's own. `src/lib/arrange.ts` turns one tree into another, and knows nothing about
+the browser. A tree always holds every panel once, those of the other computer too, so nothing gets
+lost and `page.show` can bring any panel to the front, wherever it is. `src/lib/arrangements.ts` keeps
+the trees in the browser.
+
+Anything on the page that can be explained has a `data-explain` attribute that says what it is
+about, such as `flag/z`. One component, `Explain.svelte`, listens for the whole page and shows the
+card. So a pane can move, fold or build its lines anew, and nothing has to be set up again.
+
+Things that move, such as the memory map, redraw on every
 refresh. Panels meant for reading change at most four times a second at full
 speed, and at once when paused.
 

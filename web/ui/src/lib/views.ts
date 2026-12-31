@@ -7,7 +7,7 @@ export type PanelName =
   | "here" | "uses" | "breakpoints" | "variables" | "routines"
   | "map" | "bytes" | "bus" | "stack" | "chips"
   | "cartridge" | "tiles" | "sound"
-  | "sprites" | "line";
+  | "sprites" | "line" | "lookup";
 
 /** Panels about something that only one of the computers has. */
 const ONLY_ON: Partial<Record<PanelName, ComputerName>> = {
@@ -38,10 +38,16 @@ export const TABS: Partial<Record<PanelName, string>> = {
   sound: "Sound",
   sprites: "Sprites",
   line: "Line",
+  lookup: "Look up",
+  registers: "Registers",
+  next: "What happens next",
+  ran: "Just ran",
 };
 
 /** One box on the page, holding one or more panels. */
 export interface Card {
+  /** What the page knows it by, however it is moved. Each in a view's body has its own. */
+  id?: string;
   panels: PanelName[];
   /** Show one panel at a time, with a tab for each. The first is open. */
   tabs?: true;
@@ -52,14 +58,23 @@ export interface Card {
   beside?: number[];
   /** Its share of the spare room in its group. Without one, it fits its contents. */
   grow?: number;
+  /** Its height in rems, once someone has chosen one for a card that fits its contents. */
+  height?: number;
+  /** Whether someone has folded it, so that only its title shows. */
+  folded?: true;
+  /** The order of its panels on an NES, once someone has moved one there. */
+  onNes?: PanelName[];
 }
 
 /** Cards and other groups beside or under each other. */
 export interface Group {
+  id?: string;
   way: "across" | "down";
   parts: Part[];
   /** As for a card. */
   grow?: number;
+  /** Whether someone has chosen the sizes in it, which then stay the same on every computer. */
+  sized?: true;
 }
 
 export type Part = Card | Group;
@@ -96,10 +111,12 @@ export interface Setting {
   isWide: boolean;
 }
 
-/** A view with only the panels that mean something for what runs, laid out for the room there is. */
-export function viewOn(id: ViewId, setting: Setting): View {
-  const view = VIEWS[id];
-  return { ...view, body: fitted(view.body, setting) as Group };
+/**
+ * A view with only the panels that mean something for what runs, laid out for the room
+ * there is. `body` is how someone has arranged it, if they have.
+ */
+export function viewOn(id: ViewId, setting: Setting, body = VIEWS[id].body): View {
+  return { ...VIEWS[id], body: fitted(body, setting) as Group };
 }
 
 /** Part of a view as it should be, or null if nothing is left of it. */
@@ -110,12 +127,13 @@ function fitted(part: Part, setting: Setting): Part | null {
     const panels = part.panels.filter((panel) => (ONLY_ON[panel] ?? computer) === computer && (hasSource || panel !== "source"));
     if (panels.length === 0) return null;
     const { beside, tabs, ...card } = part;
-    if (beside && isWide && panels.length > 1) {
-      const parts = panels.map((panel) => ({ panels: [panel], grow: beside[part.panels.indexOf(panel)] }));
-      return { way: "across", parts, grow: part.grow };
+    if (beside && isWide && panels.length > 1 && !part.folded) {
+      const parts = panels.map((panel) => ({ id: `${part.id} ${panel}`, panels: [panel], grow: beside[part.panels.indexOf(panel)] }));
+      return { id: part.id, way: "across", parts, grow: part.grow };
     }
-    const first = LEADING.filter((panel) => leads(panel) && panels.includes(panel));
-    const ordered = [...first, ...panels.filter((panel) => !leads(panel))];
+    const own = computer === "nes" && part.onNes;
+    const first = (own || LEADING.filter(leads)).filter((panel) => panels.includes(panel));
+    const ordered = [...first, ...panels.filter((panel) => !first.includes(panel))];
     // One panel needs no tab.
     return { ...card, panels: ordered, ...(tabs && panels.length > 1 ? { tabs } : {}) };
   }
@@ -123,7 +141,7 @@ function fitted(part: Part, setting: Setting): Part | null {
     const fits = fitted(inner, setting);
     if (!fits) return [];
     // What makes this computer different gets more height.
-    const isTaller = part.way === "down" && cardsOf(fits).some(({ panels }) => panels.some(leads));
+    const isTaller = part.way === "down" && !part.sized && cardsOf(fits).some(({ panels }) => panels.some(leads));
     return isTaller ? { ...fits, grow: (fits.grow ?? 0) + MORE_ROOM } : fits;
   });
   return parts.length > 0 ? { ...part, parts } : null;
@@ -157,7 +175,7 @@ const WINDOW = { isWindow: true, bar: CONTROLS, top: [{ panels: ["strip"] }], fo
  * Each view is a list of what goes where. They all show the same machine, so
  * switching between them never disturbs it. To add a view, describe it here.
  */
-export const VIEWS: Record<ViewId, View> = {
+export const VIEWS: Record<ViewId, View> = numbered({
   play: {
     name: "Play",
     isWindow: false,
@@ -177,7 +195,7 @@ export const VIEWS: Record<ViewId, View> = {
           grow: 1,
           parts: [
             { panels: ["screen"], grow: 6 },
-            { panels: ["bytes", "map", "sprites", "cartridge", "tiles", "sound"], tabs: true, grow: 3 },
+            { panels: ["bytes", "map", "sprites", "cartridge", "tiles", "sound", "lookup"], tabs: true, grow: 3 },
           ],
         },
         {
@@ -210,7 +228,7 @@ export const VIEWS: Record<ViewId, View> = {
               way: "across",
               grow: 4,
               parts: [
-                { panels: ["bytes", "map", "sprites", "line", "sound", "bus", "chips", "cartridge", "tiles"], tabs: true, grow: 9 },
+                { panels: ["bytes", "map", "sprites", "line", "sound", "bus", "chips", "cartridge", "tiles", "lookup"], tabs: true, grow: 9 },
                 { panels: ["here", "uses", "breakpoints"], tabs: true, grow: 6 },
               ],
             },
@@ -229,4 +247,17 @@ export const VIEWS: Record<ViewId, View> = {
       ],
     },
   },
-};
+});
+
+/** Give every part of each view's body an id. */
+function numbered(views: Record<ViewId, View>): Record<ViewId, View> {
+  for (const [name, { body }] of Object.entries(views)) {
+    let count = 0;
+    const number = (part: Part) => {
+      part.id = `${name}-${++count}`;
+      if (isGroup(part)) part.parts.forEach(number);
+    };
+    number(body);
+  }
+  return views;
+}

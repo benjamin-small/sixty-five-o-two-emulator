@@ -97,7 +97,7 @@
 <section class="panel" aria-label="Bytes">
   <div class="heading">
     <h2>Bytes</h2>
-    <p class="about"><span class="mono">{hex4(page.selected)}</span> {about}</p>
+    <p class="about" data-explain="byte" data-at={page.selected}><span class="mono">{hex4(page.selected)}</span> {about}</p>
     <GoTo {machine} label="Go to a byte, by name or address" onplace={(address, bank) => page.goTo(address, bank)} />
   </div>
   <div
@@ -137,6 +137,9 @@
               aria-label="{hex4(address)} is {value}"
               aria-selected={address === page.selected}
               data-address={hex4(address)}
+              data-explain="byte"
+              data-at={address}
+              data-does="Click to change it"
               onclick={() => edit(address)}>{value}</button>
           {/if}
         {/each}

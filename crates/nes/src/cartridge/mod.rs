@@ -311,6 +311,58 @@ impl Board {
         }
     }
 
+    /// What the register holds that hears a store to an address: those bits of
+    /// what a program last told it that the board keeps. `None` if nothing there
+    /// keeps any, or if a program hasn't told it anything yet and that matters.
+    ///
+    /// The processor can't read these. Looking at one changes nothing.
+    pub fn register_at(&self, address: u16) -> Option<u8> {
+        let program = address >= 0x8000;
+        match self {
+            Board::Nrom => None,
+            Board::Mmc1(chip) if program => Some(chip.register_at(address)),
+            Board::Uxrom { bank } | Board::Cnrom { bank } | Board::Bnrom { bank } if program => {
+                Some(*bank)
+            }
+            Board::Mmc3(chip) | Board::Txsrom(chip) | Board::Tqrom(chip) if program => {
+                chip.register_at(address)
+            }
+            Board::Mmc2(chip) | Board::Mmc4(chip) if program => chip.register_at(address),
+            Board::Axrom {
+                bank,
+                second_screen,
+            } if program => Some(bank | u8::from(*second_screen) << 4),
+            Board::Gxrom {
+                program_bank,
+                picture_bank,
+            } if program => Some(program_bank << 4 | picture_bank),
+            Board::ColorDreams {
+                program_bank,
+                picture_bank,
+            } if program => Some(program_bank | picture_bank << 4),
+            Board::Nina001 {
+                program_bank,
+                picture_banks,
+            } => match address {
+                NINA_PROGRAM => Some(*program_bank),
+                _ => {
+                    let half = NINA_PICTURES.iter().position(|&at| at == address)?;
+                    Some(picture_banks[half])
+                }
+            },
+            Board::Camerica {
+                bank,
+                second_screen,
+            } => match address {
+                0x9000..=0x9FFF => second_screen.map(|it| u8::from(it) << 4),
+                0xC000.. => Some(*bank),
+                _ => None,
+            },
+            Board::Dxrom(chip) if program => chip.register_at(address),
+            _ => None,
+        }
+    }
+
     /// The size of its program banks, in bytes.
     pub fn program_bank_size(&self) -> usize {
         match self {
@@ -829,7 +881,7 @@ impl Cartridge {
     }
 
     /// Where on the extra memory an address is, if it shows there.
-    fn ram_offset(&self, address: u16) -> Option<usize> {
+    pub(crate) fn ram_offset(&self, address: u16) -> Option<usize> {
         if address < 0x6000 || self.prg_ram.is_empty() {
             return None;
         }

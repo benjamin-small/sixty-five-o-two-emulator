@@ -1,11 +1,13 @@
 import { type ChipName, programs, type Use } from "emu6502-wasm";
 import { readAddress, writeAddress } from "./address";
+import { cardAt, evened, folded, isPointless, moved, resized, titleOf, type Moved, type Place as PanePlace } from "./arrange";
+import { keyOf, type Arrangements } from "./arrangements";
 import type { Machine } from "./machine.svelte";
 import type { Names } from "./names";
 import { nameOf, type ComputerName } from "./computers";
 import { DATA, layOut, type Layout } from "./listing";
 import { loadSource, offsetOf, placeAt, type Source, type SourcePlace } from "./source";
-import { cardsOf, VIEWS, viewOn, type Card, type PanelName, type Setting, type View, type ViewId } from "./views";
+import { cardsOf, TABS, VIEWS, viewOn, type Card, type Group, type PanelName, type Setting, type View, type ViewId } from "./views";
 
 /** The byte panel starts at a multiple of this. */
 const LINE = 16;
@@ -49,7 +51,7 @@ const START: Place = { line: null, following: true, first: 0, above: 0 };
  * from the panels, so that it stays put when the view changes.
  */
 export class Page {
-  view: ViewId = $state("play");
+  #view: ViewId = $state("play");
   /** The chosen byte of memory. */
   selected = $state(0x0400);
   /** The first byte in the byte panel. */
@@ -64,14 +66,28 @@ export class Page {
   sprite: number | null = $state(null);
   /** Addresses people added to the variables. */
   watched: number[] = $state.raw([]);
-  /** The panel that is open in each card with tabs, by the first one there. */
-  #open: Partial<Record<PanelName, PanelName>> = $state({});
+  /** The panel that is open in each card with tabs, by the card and the computer. */
+  #open: Record<string, PanelName> = $state({});
   /** How many bytes the byte panel has room for. */
   showing = 0;
   /** Whether routines are listed by how busy they are, and not by the file they are in. */
   busiestFirst = $state(false);
   /** Whether there is room for the code and its source beside each other. */
   isWide = $state(false);
+  /** Whether there is room for panes side by side. In one column they are always where they usually are. */
+  hasRoom = $state(true);
+  /** How someone has arranged the panes of each view, if they have. */
+  #own: Partial<Record<ViewId, Group | null>> = $state.raw({});
+  /** The same while the address asks for the usual panes, which is only for now. */
+  #forNow: Partial<Record<ViewId, Group | null>> = $state.raw({});
+  /** Whether the address asked for that. */
+  usualPanes = $state(false);
+  /** What each view was before its panes were put back, until something else changes. */
+  #before: Partial<Record<ViewId, Group>> = $state.raw({});
+  /** The card that someone made as large as the window, if it is still there. */
+  #filling: string | null = $state(null);
+  /** What just happened to the panes, for those who can't see it. */
+  said = $state("");
 
   /** The source of what runs, once it has come. */
   source: Source | null = $state.raw(null);
@@ -92,6 +108,7 @@ export class Page {
   wantsFocus: "code" | "uses" | null = $state(null);
 
   #machine: Machine;
+  #arrangements: Arrangements | null;
   #lastListing: Layout | undefined;
   /** What is code, what is data, and where each row of the code begins. The same object until something moves. */
   listing: Layout = $derived.by(() => {
@@ -119,15 +136,30 @@ export class Page {
   /** When and where the processor last stopped. */
   #stopped = "";
 
-  constructor(machine: Machine) {
+  constructor(machine: Machine, arrangements: Arrangements | null = null) {
     this.#machine = machine;
+    this.#arrangements = arrangements;
+    this.takeKept(null);
     this.#names = machine.names;
     this.#computer = nameOf(machine.computer);
   }
 
-  /** The view, with the panels that what runs has. */
+  get view(): ViewId {
+    return this.#view;
+  }
+
+  set view(view: ViewId) {
+    if (view !== this.#view) this.#filling = null;
+    this.#view = view;
+  }
+
+  /** The view, with the panels that what runs has, as someone has arranged them. */
   get layout(): View {
-    return viewOn(this.view, this.#setting);
+    return this.#layoutOf(this.view);
+  }
+
+  #layoutOf(id: ViewId): View {
+    return viewOn(id, this.#setting, (this.hasRoom && this.#mine[id]) || undefined);
   }
 
   get #setting(): Setting {
@@ -181,6 +213,8 @@ export class Page {
     this.wanted = address;
     // The source can't show what it didn't make.
     if (this.source && !this.lineOf(address)) this.show("code");
+    // Neither might be in view, if someone has folded them.
+    else if (this.view !== "play" && !this.#isShowing("code") && !this.#isShowing("source")) this.show("code");
   }
 
   /**
@@ -292,6 +326,13 @@ export class Page {
     this.wantsFocus = "uses";
   }
 
+  /** Take the keyboard from the uses back to the code, also if that is under them. */
+  leaveUses(): void {
+    const isUnder = cardsOf(this.layout.body).some(({ panels }) => panels.includes("uses") && panels.includes("code"));
+    if (isUnder || (!this.#isShowing("code") && !this.#isShowing("source"))) this.show("code");
+    this.wantsFocus = "code";
+  }
+
   get canGoBack(): boolean {
     return this.#back.length > 0;
   }
@@ -350,22 +391,173 @@ export class Page {
   // Tabs
 
   /** Which of a card's tabs is open. */
-  tab({ panels }: Card): PanelName {
-    const open = this.#open[panels[0]];
-    return open && panels.includes(open) ? open : panels[0];
+  tab(card: Card): PanelName {
+    const open = this.#open[this.#keyOf(card)];
+    return open && card.panels.includes(open) ? open : card.panels[0];
   }
 
-  /** Bring a panel to the front, in every view that has it in a tab. */
+  /**
+   * Bring a panel to the front, in every view that has it in a tab. In this view that also
+   * opens its pane, and ends another one filling the window.
+   */
   show(panel: PanelName): void {
+    this.#openEverywhere(panel);
+    const card = cardsOf(this.layout.body).find(({ panels }) => panels.includes(panel));
+    if (!card) return;
+    if (card.folded) this.fold(card, false);
+    if (this.filling !== card.id) this.#filling = null;
+  }
+
+  /** Open a tab. It is open in the other views too, if they have it in one. */
+  openTab(card: Card, panel: PanelName): void {
+    this.#open[this.#keyOf(card)] = panel;
+    this.#openEverywhere(panel);
+  }
+
+  #openEverywhere(panel: PanelName): void {
     for (const id of Object.keys(VIEWS) as ViewId[]) {
-      for (const card of cardsOf(viewOn(id, this.#setting).body)) {
-        if (card.tabs && card.panels.includes(panel)) this.openTab(card, panel);
+      for (const card of cardsOf(this.#layoutOf(id).body)) {
+        if (card.tabs && card.panels.includes(panel)) this.#open[this.#keyOf(card)] = panel;
       }
     }
   }
 
-  openTab({ panels }: Card, panel: PanelName): void {
-    this.#open[panels[0]] = panel;
+  // The first tab differs from computer to computer, so what is open does too.
+  #keyOf(card: Card): string {
+    return `${card.id} ${this.#setting.computer}`;
+  }
+
+  /** Whether a panel can be seen now, as far as tabs, folding and filling the window go. */
+  #isShowing(panel: PanelName): boolean {
+    const card = cardsOf(this.layout.body).find(({ panels }) => panels.includes(panel));
+    return card !== undefined && !card.folded && this.tab(card) === panel && (this.filling ?? card.id) === card.id;
+  }
+
+  // Arranging the panes
+
+  get #mine(): Partial<Record<ViewId, Group | null>> {
+    return this.usualPanes ? this.#forNow : this.#own;
+  }
+
+  /** The whole arrangement of this view, with what doesn't show now. */
+  get #body(): Group {
+    return this.#mine[this.view] ?? VIEWS[this.view].body;
+  }
+
+  /** `keep` is false while a boundary is on its way somewhere. */
+  #arrange(body: Group | null, keep = true): void {
+    const { view } = this;
+    const next = { ...this.#mine, [view]: body };
+    if (this.usualPanes) this.#forNow = next;
+    else this.#own = next;
+    if (!keep) return;
+    if (!this.usualPanes) this.#arrangements?.keep(view, body);
+    this.#before = { ...this.#before, [view]: undefined };
+  }
+
+  /** Whether someone has changed this view's panes, so that they can be put back. */
+  get isArranged(): boolean {
+    return Boolean(this.#mine[this.view]);
+  }
+
+  /** Whether they were just put back, which can be undone. */
+  get canUndo(): boolean {
+    return Boolean(this.#before[this.view]);
+  }
+
+  /** Whether someone has their own panes in this view, and the address asked for the usual ones. */
+  get hasOwnPanes(): boolean {
+    return this.usualPanes && Boolean(this.#own[this.view]);
+  }
+
+  /** Put every pane of this view back where it usually is. */
+  putBack(): void {
+    const before = this.#mine[this.view];
+    this.#filling = null;
+    this.#arrange(null);
+    this.#before = { ...this.#before, [this.view]: before ?? undefined };
+    this.said = "Every pane is back where it usually is.";
+  }
+
+  undoPutBack(): void {
+    const before = this.#before[this.view];
+    if (before) this.#arrange(before);
+    this.said = "The panes are as you had them.";
+  }
+
+  /** Take what is kept under a key, as another of the browser's tabs may have changed it, or with null, all there is. */
+  takeKept(key: string | null): void {
+    for (const view of Object.keys(VIEWS) as ViewId[]) {
+      if (!this.#arrangements || !VIEWS[view].isWindow || (key !== null && key !== keyOf(view))) continue;
+      this.#own = { ...this.#own, [view]: this.#arrangements.load(view) };
+      if (!this.usualPanes) this.#before = { ...this.#before, [view]: undefined };
+    }
+  }
+
+  useOwnPanes(): void {
+    this.usualPanes = false;
+    this.#filling = null;
+    this.said = "The panes are as you had them.";
+  }
+
+  /** Take new sizes for a row or column. `keep` is false until someone lets go. */
+  resize(group: string, sizes: Parameters<typeof resized>[2], keep: boolean): void {
+    this.#arrange(resized(this.#body, group, sizes), keep);
+  }
+
+  /** Put one boundary back where it usually is. */
+  evenOut(group: string, boundary: number): void {
+    const usual = viewOn(this.view, this.#setting).body;
+    this.#arrange(evened(this.#body, this.layout.body, usual, group, boundary));
+  }
+
+  /** The state of this view's panes, to go back to with `restore`. */
+  get arrangement(): Group | null {
+    return this.#mine[this.view] ?? null;
+  }
+
+  restore(arrangement: Group | null): void {
+    // Nothing on the way there was kept, so what can be undone is still the same.
+    this.#arrange(arrangement, false);
+  }
+
+  fold(card: Card, fold: boolean): void {
+    if (fold && this.filling === card.id) this.#filling = null;
+    this.#arrange(folded(this.#body, card.id!, fold, this.#setting));
+    this.said = `${titleOf(card)}: ${fold ? "folded" : "open"}.`;
+  }
+
+  /** The id of the card that fills the window, or null. */
+  get filling(): string | null {
+    return this.#filling && this.hasRoom && cardAt(this.layout.body, this.#filling) ? this.#filling : null;
+  }
+
+  /** Have a card fill the window, or with null, have all of them again. */
+  fill(card: Card | null): void {
+    if (card?.folded) this.fold(card, false);
+    this.#filling = card?.id ?? null;
+    this.said = card ? `${titleOf(card)} fills the window.` : "All panes show again.";
+  }
+
+  canMove(what: Moved, place: PanePlace): boolean {
+    return !isPointless(this.layout.body, what, place);
+  }
+
+  /** Move a panel or a card. A panel that moves is open where it gets to. */
+  move(what: Moved, place: PanePlace): void {
+    if (!this.canMove(what, place)) return;
+    const { body } = this.layout;
+    const from = cardsOf(body).find((card) => ("panel" in what ? card.panels.includes(what.panel) : card.id === what.card))!;
+    const panel = "panel" in what ? what.panel : this.tab(from);
+    const target = "into" in place ? place.into : place.beside;
+    const to = target === null ? "everything" : titleOf(cardAt(body, target)!);
+    this.#filling = null;
+    this.#arrange(moved(this.#body, body, what, place, this.#setting));
+    const card = cardsOf(this.layout.body).find(({ panels }) => panels.includes(panel))!;
+    this.openTab(card, panel);
+    const name = "panel" in what ? (TABS[panel] ?? "Screen") : titleOf(from);
+    const where = "into" in place ? "is now in tabs with" : { left: "is now to the left of", right: "is now to the right of", above: "is now above", below: "is now below" }[place.side];
+    this.said = from.id === target && "into" in place ? `${name} is now tab ${card.panels.indexOf(panel) + 1} of ${card.panels.length}.` : `${name} ${where} ${to}.`;
   }
 
   /** Choose a byte, with its line at the top if it wasn't in view. */
@@ -386,12 +578,15 @@ export class Page {
   open(hash: string): void {
     const place = readAddress(hash);
     this.view = place.view;
+    this.usualPanes = place.usualPanes === true;
+    this.#forNow = {};
+    this.#filling = null;
     const program = programs().find(({ id }) => id === place.program);
     if (program && program.id !== this.#machine.program?.id) this.#machine.start(program);
   }
 
   /** The address that brings someone back here. */
   get address(): string {
-    return writeAddress({ view: this.view, program: this.#machine.program?.id ?? null });
+    return writeAddress({ view: this.view, program: this.#machine.program?.id ?? null, ...(this.usualPanes ? { usualPanes: true } : {}) });
   }
 }

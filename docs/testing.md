@@ -21,6 +21,10 @@ cargo llvm-cov --workspace --summary-only
   tests are written by hand from published descriptions of the chip.
 - **Open state.** Registers, flags, memory and the instruction in progress are
   changed between cycles, and the program carries on from the change.
+- **The explanations.** Every instruction, addressing mode, flag, register, region of memory and board
+  has one, each example in them is run, and each link leads somewhere. For each board, a store with each
+  bit the other way shows that the bits said to do something do, and that no others do. The bytes, cycles and flags they are shown with are
+  compared with the same sampled cases.
 - **The machine library.** Limits, activity counts, and replaying from a saved
   machine.
 - **The debugger.** Every reason to pause, conditions, and steps by routine, with
@@ -134,6 +138,9 @@ tools in [`web/ui`](../web/ui/README.md):
 - **The console's commands**, without a browser. Three sessions, `debug-session.txt`,
   `debug-session-nes.txt` and `debug-session-c64-sound.txt` in `crates/cli/tests`, are run through both `emu6502 debug` and
   the console, and both must give the answers in them.
+- **The explanations on the page**, in the browsers below: by mouse, keyboard and touch, with large
+  text and high contrast, after a pane has moved, and without the entries. The list of all of them is
+  searched and gone through by keyboard.
 - **The page itself**, in Chromium, Firefox and Safari's engine, WebKit, and on
   simulated Android and iPhone screens. It opens on a moving game, starts one
   with Space or a touch, steps, takes your own files, and asks no other site
@@ -193,6 +200,7 @@ These run in CI on every pull request. To run them yourself, download about
 ```sh
 ./scripts/fetch-test-suites.sh
 cargo test --release -p emu6502-cpu --test full_suites -- --ignored
+cargo test --release -p emu6502-facts --test measured -- --ignored
 cargo test --release -p emu6502-c64 --test lorenz -- --ignored
 cargo test --release -p emu6502-c64 --test vice -- --ignored
 cargo test --release -p emu6502-c64 --test vice_sound -- --ignored
@@ -205,6 +213,8 @@ cargo test --release -p emu6502-x86 --test suite every_case -- --ignored
   chips; we use the same constant the suite does.
   The NES's processor has a set of its own, as it can't add in decimal, and passes all
   2,560,000 of those too.
+- **The same cases, for the explanations:** what each instruction is said to take and to
+  change is exactly what happens in its 10,000 cases, no more and no less.
 - **[Klaus Dormann's functional test](https://github.com/Klaus2m5/6502_65C02_functional_tests):**
   passes. It is GPL licensed, so it is downloaded and never committed.
 - **Wolfgang Lorenz's C64 suite:** all 24 programs we use pass. They cover the
