@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { between, givesOf, leastOf, namesOf, pushed, type Span } from "../lib/arrange";
+  import { dragsNotFlicks } from "../lib/finger";
   import type { Page } from "../lib/page.svelte";
   import { cardsOf, type Card, type Group, type Part } from "../lib/views";
 
@@ -64,6 +65,7 @@
   function pointerDown(event: PointerEvent) {
     if (event.button !== 0 || !pair) return;
     event.preventDefault();
+    dragsNotFlicks(line!);
     line!.focus({ preventScroll: true });
     line!.setPointerCapture(event.pointerId);
     const before = page.arrangement;

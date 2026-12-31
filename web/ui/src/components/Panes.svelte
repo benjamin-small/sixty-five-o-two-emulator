@@ -5,6 +5,7 @@
 <script lang="ts">
   import { tick, type Snippet } from "svelte";
   import { canShare, FOLDED, givesOf, isFolded, leastOf, namesOf, zoneAt, type Moved, type Place } from "../lib/arrange";
+  import { dragsNotFlicks } from "../lib/finger";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
   import { cardsOf, isGroup, type Card, type Group, type PanelName, type Part } from "../lib/views";
@@ -111,6 +112,7 @@
     // On a title, but not on something in it that has a use of its own.
     const isTitle = at.closest("[data-grip]") || (at.closest(".heading, .tabs") && !at.closest("button, input, select, a"));
     if (!tab && !isTitle) return;
+    dragsNotFlicks(at);
     const what: Moved = tab && card.panels.length > 1 ? { panel: tab.dataset.tab as PanelName } : { card: card.id! };
     const name = "panel" in what ? what.panel : page.tab(card);
     const [x, y] = [event.clientX, event.clientY];
