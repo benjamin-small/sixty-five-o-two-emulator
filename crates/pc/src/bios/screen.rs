@@ -98,8 +98,13 @@ impl Pc {
         Mode::numbered(number).unwrap_or_else(|| Mode::numbered(3).expect("that is the text mode"))
     }
 
-    /// Switch to a mode. Returns whether there is one with this number.
-    pub(crate) fn set_mode(&mut self, number: u8, clears: bool) -> bool {
+    /// Switch the screen to one of the BIOS's modes and clear it, as `INT 10h` does for a program.
+    /// Returns whether there is one with this number.
+    pub fn show_mode(&mut self, number: u8) -> bool {
+        self.set_mode(number, true)
+    }
+
+    pub(super) fn set_mode(&mut self, number: u8, clears: bool) -> bool {
         let Some(mode) = Mode::numbered(number) else {
             return false;
         };

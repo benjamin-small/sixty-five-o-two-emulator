@@ -290,6 +290,21 @@ impl Debugger {
         result
     }
 
+    /// Run until the PC has done this many steps since it started, and only follow calls.
+    pub(crate) fn run_to_step(&mut self, pc: &mut Pc, step: u64) {
+        while pc.steps < step {
+            let stack = stack_of(pc);
+            self.at = pc.next_address();
+            let (event, flow) = pc.tick_by_kind(u64::MAX);
+            match event {
+                Event::Stopped(_) | Event::Waiting(_) => break,
+                Event::Repeats | Event::Idle => {}
+                _ => _ = self.note_calls(pc, event, flow, stack),
+            }
+        }
+        self.left_at = stack_of(pc);
+    }
+
     fn run_prepared(&mut self, pc: &mut Pc, max_ticks: u64, wanted: Wanted) -> (u64, Pause) {
         let start = pc.cpu.ticks;
         let end = start.saturating_add(max_ticks);

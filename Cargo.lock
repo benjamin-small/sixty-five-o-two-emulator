@@ -246,6 +246,7 @@ version = "0.3.0"
 dependencies = [
  "emu6502-machine",
  "emu6502-x86",
+ "png",
 ]
 
 [[package]]
