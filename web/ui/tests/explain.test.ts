@@ -115,7 +115,7 @@ describe("On a running machine", () => {
   test("an NES has no D011, and its banks say where they are", () => {
     start("deep-roots");
     machine.pause();
-    expect(explain(machine, { kind: "byte", at: 0x2011 })!.entry.id).toBe("nes/video-chip");
+    expect(explain(machine, { kind: "byte", at: 0x2011 })!.entry.id).toBe("nes/2001");
     expect(explain(machine, { kind: "byte", at: 0xd011 })!.entry.id).toBe("nes/cartridge-program");
     expect(says({ kind: "entry", id: "c64/d011" })).toBeNull();
     const chip = "ProgramRom" as const;
@@ -155,7 +155,7 @@ describe("Looking something up", () => {
     machine.setByte(0x01, 0x34);
     expect(ids("d011").slice(0, 2)).toEqual(["c64/ram", "c64/d011"]);
     machine.start(bundled("deep-roots"));
-    expect(ids("$2000")[0]).toBe("nes/video-chip");
+    expect(ids("$2000")[0]).toBe("nes/2000");
     expect(ids("$d011")[0]).toBe("nes/cartridge-program");
   });
 
@@ -287,6 +287,43 @@ describe("What an instruction works on", () => {
     machine.start(bundled("deep-roots"));
     machine.pause();
     expect(explain(machine, { kind: "sound", at: 0x4015 })!.entry.id).toBe(explain(machine, { kind: "byte", at: 0x4015 })!.entry.id);
+  });
+
+  test("an NES's registers say what they were told, as a program can't read them", () => {
+    machine.start(bundled("night-train"));
+    machine.pause();
+    const nes = machine.nes!;
+    const at = (address: number) => explain(machine, { kind: "byte", at: address })!;
+    nes.busWrite(0x2001, 0x1e);
+    expect([at(0x2001).entry.id, at(0x2001).value, at(0x2001).now!.says]).toEqual([
+      "nes/2001", 0x1e, ["2001 was set to 1E, which is 30 in decimal"],
+    ]);
+    // Any of its addresses is as good.
+    expect(at(0x3ff9).now!.says).toEqual(["3FF9 was set to 1E, which is 30 in decimal"]);
+    // A store there is explained in the code too.
+    expect(operand(0x8d, 0x01, 0x20).entry.id).toBe("nes/2001");
+    nes.busWrite(0x4000, 0xb9);
+    nes.busWrite(0x4004, 0x31);
+    expect(at(0x4004).value).toBe(0x31);
+    expect(explain(machine, { kind: "entry", id: "nes/4000" })!.now!.says).toEqual([
+      "4000 was set to B9, which is 185 in decimal", "4004 was set to 31, which is 49 in decimal",
+    ]);
+    // Reading this one says something else than it was told.
+    nes.busWrite(0x4015, 0x0f);
+    expect(at(0x4015).now!.says.at(-1)).toBe("It was set to 0F, which is 15 in decimal");
+  });
+
+  test("the registers that take a pair of bytes say where those lead", () => {
+    machine.start(bundled("night-train"));
+    machine.pause();
+    const nes = machine.nes!;
+    const leads = (address: number) => explain(machine, { kind: "byte", at: address })!.now!.says.at(-1);
+    nes.busRead(0x2002);
+    for (const [address, value] of [[0x2000, 0x03], [0x2005, 0x4d], [0x2005, 0x83]]) nes.busWrite(address, value);
+    expect(leads(0x2005)).toBe("The next picture starts 333 dots across and 371 down");
+    for (const value of [0x21, 0x0c]) nes.busWrite(0x2006, value);
+    expect(leads(0x2006)).toBe("The video chip's address is 210C");
+    expect(leads(0x2007)).toBe("The video chip's address is 210C");
   });
 
   test("a store in a cartridge is for its board, and a load is not", () => {

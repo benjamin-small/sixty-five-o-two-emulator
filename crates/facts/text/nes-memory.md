@@ -41,7 +41,7 @@ Programs just use the first ones.
 ```fact
 id: nes/video-chip
 at: nes Video chip
-see: nes/shapes, nes/screens, idea/chip-register, idea/mirror
+see: nes/2000, nes/pause, nes/shapes, nes/screens, idea/chip-register, idea/mirror
 ```
 
 Draws the picture, 60 times a second, from shapes of 8 by 8 dots. Its registers are at 2000.
@@ -59,7 +59,7 @@ The name is short for "picture processing unit".
 ```fact
 id: nes/sound-and-controllers
 at: nes Sound, sprites and controllers
-see: idea/chip-register, nes/video-chip
+see: nes/4015, nes/4014, nes/controller, idea/chip-register, nes/video-chip
 guide: sound.md#numbers-in-notes-out
 ```
 
@@ -251,7 +251,7 @@ switches.
 
 ```fact
 id: nes/shapes
-see: nes/picture-rom, nes/picture-ram, nes/video-chip, idea/bit
+see: nes/picture-rom, nes/picture-ram, nes/colors, nes/video-chip, idea/bit
 guide: cartridges.md#shapes-in-rom-or-in-memory
 ```
 
@@ -304,7 +304,7 @@ runs.
 
 ```fact
 id: nes/screens
-see: nes/video-chip, idea/mirror, nes/board
+see: nes/background, nes/2005, idea/mirror, nes/board
 ```
 
 The console has memory for two screens of background, but there is room for four. This says which

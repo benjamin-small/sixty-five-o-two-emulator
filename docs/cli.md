@@ -175,7 +175,7 @@ there is no going back.
 
 `explain` says what the next instruction does, and `explain z` what a flag or anything else is
 for, with what it is right now. It is the command below, inside a machine. So `explain d011` says what
-is there at this moment and what each of its bits says. A program can't read `d418` back, but this says what it was
+is there at this moment and what each of its bits says. A program can't read `d418` back, nor `2001` on an NES, but this says what it was
 set to. In a cartridge's ROM, it says which of the board's registers
 hears a store.
 

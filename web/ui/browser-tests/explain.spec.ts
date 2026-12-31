@@ -232,7 +232,7 @@ test("cards stay in the window with text twice as large, and in high contrast", 
 });
 
 test("if the entries can't be fetched, asking for one says so", async ({ page }) => {
-  await page.route(/\/(flags|registers|ideas|modes|instructions|undocumented|memory|c64-memory|c64-video|c64-sound|c64-timers|nes-memory|boards)-[^/]*\.js/, (route) => route.abort());
+  await page.route(/\/(flags|registers|ideas|modes|instructions|undocumented|memory|c64-memory|c64-video|c64-sound|c64-timers|nes-memory|nes-video|nes-sound|boards)-[^/]*\.js/, (route) => route.abort());
   await paused(page);
   await flag(page, "Zero").hover();
   await page.waitForTimeout(700);
@@ -419,6 +419,44 @@ test("the panels about a C64's chips explain what they show", async ({ page }) =
   await page.waitForTimeout(200);
   await across.hover();
   await expect(passing(page)).toContainText("D006 reads");
+});
+
+test("the panels about an NES's chips explain what they show, by keyboard too", async ({ page }) => {
+  await open(page, "inside", "night-train");
+  await press(page, "Pause");
+  const ask = async (tab: string, name: string | RegExp, says: string, within?: string) => {
+    await page.getByRole("tab", { name: tab, exact: true }).click();
+    const place = within ? pane(page, tab).getByRole("listitem", { name: within, exact: true }) : pane(page, tab);
+    const button = place.getByRole("button", { name, exact: true }).first();
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(kept(page).getByRole("heading").first()).toContainText(says);
+    await page.keyboard.press("Escape");
+    await expect(button).toBeFocused();
+  };
+  await ask("Chips", "Shows", "What to show");
+  await ask("Chips", "Triangle", "Triangle");
+  await ask("Chips", "Board", "MMC3");
+  await ask("Chips", "Held", "The controllers");
+  await ask("Sound", "Noise", "Noise");
+  await ask("Sound", "About its wave", "A pulse's shape and volume", "Pulse 2");
+  await ask("Sound", "About its wave", "The noise's speed", "Noise");
+  await ask("Tiles", "Background", "Background");
+  await ask("Tiles", "colors", "Colors");
+
+  // Where there is room, the bars for how loud a voice is too. It is still paused.
+  await open(page, "split", "night-train");
+  await ask("Sound", "About its volume", "The noise's volume", "Noise");
+  const bar = await pane(page, "Sound").locator(".volume i").first().boundingBox();
+  expect(bar!.height).toBeGreaterThan(8);
+
+  // Both pulses have such a register, and the card is about the one of this voice.
+  await page.getByRole("tab", { name: "Sound", exact: true }).click();
+  const wave = pane(page, "Sound").getByRole("listitem", { name: "Pulse 2", exact: true }).getByRole("button", { name: "About its wave" });
+  await wave.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(200);
+  await wave.hover();
+  await expect(passing(page)).toContainText("4004 was set to");
 });
 
 test("everything about a C64's sound can be reached and opened by keyboard", async ({ page }) => {
