@@ -496,7 +496,7 @@ fn name_of(file: &Path) -> Name {
 /// What someone types on a line, as a PC's letters, and the Enter key.
 fn typed(line: &str) -> Vec<u8> {
     let letters = line.chars().map(|it| text::byte(it).unwrap_or(b'?'));
-    letters.chain([b'\r']).collect()
+    letters.chain(std::iter::once(b'\r')).collect()
 }
 
 /// End lines as DOS does, wherever a file from another system doesn't.
