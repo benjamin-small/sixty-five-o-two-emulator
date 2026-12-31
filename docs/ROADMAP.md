@@ -17,6 +17,7 @@ approved before they are built.
 | 6 | Interactive play in a terminal; Mac and Windows window apps | Planned |
 | – | The Nintendo Entertainment System, with the hardware in its cartridges shown at work, and two games of our own | Built: [Deep Roots](../roms/deep-roots) and [Night Train](../roms/night-train) need people to play them, and a real NES. It plays sound, on the page and with `emu6502 sound`; our own games have tunes and effects, which a person has to listen to. A [Sound panel](sound.md) shows the chip at work |
 | – | A full debugger in Split and Inside | Built: breakpoints, steps by routine and backwards, all of memory as code, and variables by name |
+| – | A PC that runs and debugs DOS programs, up to large games from 1995 | The first of five parts is built, for the [command line](dos.md): programs that print text. Next are a screen and the web page, then 32-bit programs, then the sound and graphics of large games, then help with finding your way in one |
 
 Later: guided lessons, an assembler in the page, disk
 images, more kinds of NES cartridge, and other 6502 machines.
@@ -27,7 +28,7 @@ This repository is public, so everything in it must be legal to publish.
 
 - **Commodore's ROMs are still copyrighted** and never go in this repository.
   People can load their own copies, which stay on their computer. The same goes for
-  anyone else's NES games. The NES needs no ROM of its own.
+  anyone else's NES or DOS games. The NES needs no ROM of its own.
 - **System ROM and font:** the [MEGA65 Open ROMs](https://github.com/MEGA65/open-roms)
   (LGPL), unmodified, with their license and source commit, in
   [`crates/roms/open-roms`](../crates/roms/open-roms).
@@ -35,5 +36,8 @@ This repository is public, so everything in it must be legal to publish.
   (MIT), adapted to run here. The Open ROMs system ROM only works with its own
   BASIC ROM, so this one loads into memory as an ordinary program. Its source is
   in [`roms/basic`](../roms/basic).
+- **DOS programs:** five of Microsoft's own tools, from its [MS-DOS](https://github.com/microsoft/MS-DOS)
+  repository (MIT), unmodified, in [`crates/roms/ms-dos`](../crates/roms/ms-dos). DOS itself and the BIOS are
+  ours, so the PC needs no copy of either.
 - **Games:** our own code, mazes, characters and names. Games inspired by
   famous ones must not copy how they look.

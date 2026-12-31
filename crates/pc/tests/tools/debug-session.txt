@@ -1,0 +1,26 @@
+a 100
+mov cx,3
+mov al,[200]
+add [201],al
+loop 103
+int 20
+
+u 100 10d
+e 200 05 01
+d 200 20f
+t 4
+g 10c
+d 200 20f
+f 210 21f "ab"
+m 210 217 218
+c 210 217 219
+s 200 21f "ba"
+h 1234 0fff
+r cx
+0010
+n OUT.COM
+r bx
+0
+w
+g
+q

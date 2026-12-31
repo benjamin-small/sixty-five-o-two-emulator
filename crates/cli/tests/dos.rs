@@ -1,0 +1,375 @@
+//! Runs the real `emu6502` program with programs for DOS, as a person or script would.
+
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use serde_json::Value;
+
+fn emu6502(arguments: &[&str], input: &str) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_emu6502"))
+        .args(arguments)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // A command that never reads its input may already have exited.
+    let _ = child.stdin.take().unwrap().write_all(input.as_bytes());
+    child.wait_with_output().unwrap()
+}
+
+fn printed(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n")
+}
+
+fn errors(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).replace("\r\n", "\n")
+}
+
+/// Run something that should go well.
+#[track_caller]
+fn text(arguments: &[&str]) -> String {
+    let output = emu6502(arguments, "");
+    assert!(output.status.success(), "{}", errors(&output));
+    printed(&output)
+}
+
+/// Run something that shouldn't, for what it says about that.
+#[track_caller]
+fn failure(arguments: &[&str]) -> String {
+    let output = emu6502(arguments, "");
+    assert!(!output.status.success(), "{}", printed(&output));
+    errors(&output)
+}
+
+fn json(arguments: &[&str]) -> Value {
+    serde_json::from_str(&text(arguments)).unwrap()
+}
+
+fn in_project(path: &str) -> String {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    root.join(path).to_str().unwrap().into()
+}
+
+/// One of the programs that come with this project.
+fn tool(name: &str) -> String {
+    match name {
+        "COUNT.EXE" => in_project("crates/roms/dos/COUNT.EXE"),
+        _ => in_project(&format!("crates/roms/ms-dos/{name}")),
+    }
+}
+
+/// A new folder with these files.
+fn folder(files: &[(&str, &[u8])]) -> String {
+    static MADE: AtomicUsize = AtomicUsize::new(0);
+    let number = MADE.fetch_add(1, Ordering::Relaxed);
+    let name = format!("dos-{}-{number}", std::process::id());
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    fs::create_dir_all(&path).unwrap();
+    for (name, contents) in files {
+        fs::write(path.join(name), contents).unwrap();
+    }
+    path.to_str().unwrap().into()
+}
+
+const FRUIT: &[u8] = b"pear 3\nApple 12\nfig 7\n";
+
+const HELLO: &[u8] = b".MODEL SMALL\r
+.STACK 64\r
+.DATA\r
+text DB 'Hello', 13, 10, '$'\r
+.CODE\r
+start: mov ax, @DATA\r
+mov ds, ax\r
+mov dx, OFFSET text\r
+mov ah, 9\r
+int 21h\r
+mov ax, 4C03h\r
+int 21h\r
+END start\r
+";
+
+#[test]
+fn a_program_reads_a_file_as_if_it_was_typed() {
+    let names = folder(&[("names.txt", FRUIT)]) + "/names.txt";
+    let sorted = text(&["run", &tool("SORT.EXE"), "--input", &names]);
+    let lines: Vec<&str> = sorted.split_whitespace().collect();
+    assert_eq!(lines, ["Apple", "12", "fig", "7", "pear", "3"]);
+}
+
+#[test]
+fn a_program_reads_what_is_piped_to_it() {
+    let output = emu6502(&["run", &tool("SORT.EXE"), "--", "/R"], "a\nc\nb\n");
+    assert!(output.status.success());
+    let sorted = printed(&output);
+    assert_eq!(
+        sorted.split_whitespace().collect::<Vec<_>>(),
+        ["c", "b", "a"]
+    );
+}
+
+#[test]
+fn a_program_that_looks_before_it_reads_gets_what_is_piped() {
+    // Prints ? if DOS 0B says that nothing is typed. If not, whatever DOS 06 gives it.
+    let program = [
+        0xB4, 0x0B, 0xCD, 0x21, 0x08, 0xC0, 0x74, 0x10, 0xB4, 0x06, 0xB2, 0xFF, 0xCD, 0x21, 0x74,
+        0x0E, 0x88, 0xC2, 0xB4, 0x02, 0xCD, 0x21, 0xEB, 0xF0, 0xB2, 0x3F, 0xB4, 0x02, 0xCD, 0x21,
+        0xCD, 0x20,
+    ];
+    let folder = folder(&[("look.com", &program), ("typed.txt", b"hi\n")]);
+    let program = folder.clone() + "/look.com";
+    assert_eq!(printed(&emu6502(&["run", &program], "hi\n")), "hi\n");
+    assert_eq!(printed(&emu6502(&["run", &program], "")), "?");
+    let typed = folder + "/typed.txt";
+    assert_eq!(text(&["run", &program, "--input", &typed]), "hi\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_in_a_folder_is_left_out() {
+    let outside = folder(&[("secret.txt", FRUIT)]);
+    let files = folder(&[("fruit.txt", FRUIT)]);
+    let link = Path::new(&files).join("link.txt");
+    std::os::unix::fs::symlink(Path::new(&outside).join("secret.txt"), link).unwrap();
+    let count = tool("COUNT.EXE");
+    let output = emu6502(&["run", &count, "--folder", &files, "--", "link.txt"], "");
+    assert!(!printed(&output).contains("3 lines"));
+    assert!(errors(&output).contains("Left out, as they are links: link.txt\n"));
+    let answer = text(&["run", &count, "--folder", &files, "--", "fruit.txt"]);
+    assert_eq!(answer, "3 lines, 6 words, 22 bytes\n");
+}
+
+#[test]
+fn a_program_finds_the_files_of_a_folder() {
+    let files = folder(&[("fruit.txt", FRUIT)]);
+    let count = tool("COUNT.EXE");
+    let answer = text(&["run", &count, "--folder", &files, "--", "FRUIT.TXT"]);
+    assert_eq!(answer, "3 lines, 6 words, 22 bytes\n");
+}
+
+#[test]
+fn the_code_that_a_program_ends_with_is_not_a_failure_of_ours() {
+    let output = emu6502(&["run", &tool("COUNT.EXE")], "");
+    assert!(output.status.success());
+    assert!(printed(&output).starts_with("Which file?"));
+    assert_eq!(errors(&output), "The program ended with code 1.\n");
+}
+
+#[test]
+fn run_can_answer_in_json() {
+    let files = folder(&[("fruit.txt", FRUIT)]);
+    let count = tool("COUNT.EXE");
+    let result = json(&[
+        "run",
+        &count,
+        "--json",
+        "--folder",
+        &files,
+        "--",
+        "fruit.txt",
+    ]);
+    assert_eq!(result["stop"], "finished");
+    assert_eq!(result["exit_code"], 0);
+    assert_eq!(result["printed"], "3 lines, 6 words, 22 bytes\r\n");
+    assert_eq!(result["registers"]["eax"], 0x4C00);
+    assert!(result["instructions"].as_u64().unwrap() > 100);
+    assert_eq!(result["files"].as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn files_are_only_saved_where_you_say_and_never_replaced() {
+    let source = folder(&[("hello.asm", HELLO)]);
+    let masm = tool("MASM.EXE");
+    let output = emu6502(&["run", &masm, "--folder", &source, "--", "hello;"], "");
+    assert!(output.status.success(), "{}", errors(&output));
+    assert!(errors(&output).contains("HELLO.OBJ was made."));
+    assert_eq!(fs::read_dir(&source).unwrap().count(), 1);
+
+    let object = folder(&[]);
+    let save = [
+        "run",
+        &masm,
+        "--folder",
+        &source,
+        "--save-changes",
+        &object,
+        "--",
+        "hello;",
+    ];
+    text(&save);
+    assert!(Path::new(&object).join("HELLO.OBJ").exists());
+    fs::write(Path::new(&object).join("HELLO.OBJ"), "mine").unwrap();
+    assert!(failure(&save).contains("already has HELLO.OBJ"));
+    assert_eq!(
+        fs::read(Path::new(&object).join("HELLO.OBJ")).unwrap(),
+        b"mine"
+    );
+}
+
+/// Write a program, assemble and link it, and run it.
+#[test]
+fn a_program_can_be_built_here() {
+    let [source, object, program] = [folder(&[("hello.asm", HELLO)]), folder(&[]), folder(&[])];
+    let masm = tool("MASM.EXE");
+    text(&[
+        "run",
+        &masm,
+        "--folder",
+        &source,
+        "--save-changes",
+        &object,
+        "--",
+        "hello;",
+    ]);
+    let link = tool("LINK.EXE");
+    text(&[
+        "run",
+        &link,
+        "--folder",
+        &object,
+        "--save-changes",
+        &program,
+        "--",
+        "hello;",
+    ]);
+    let hello = Path::new(&program).join("HELLO.EXE");
+    let output = emu6502(&["run", hello.to_str().unwrap()], "");
+    assert_eq!(printed(&output), "Hello\n");
+    assert_eq!(errors(&output), "The program ended with code 3.\n");
+}
+
+#[test]
+fn trace_can_print_only_what_a_program_asks_for() {
+    let files = folder(&[("fruit.txt", FRUIT)]);
+    let count = tool("COUNT.EXE");
+    let listed = text(&[
+        "trace",
+        &count,
+        "--requests",
+        "--folder",
+        &files,
+        "--",
+        "fruit.txt",
+    ]);
+    let opened = listed.lines().find(|line| line.contains("open a file"));
+    assert!(
+        opened.is_some_and(|line| line.contains("fruit.txt")),
+        "{listed}"
+    );
+    let listed = text(&[
+        "trace",
+        &count,
+        "--requests",
+        "--folder",
+        &files,
+        "--",
+        "nope.txt",
+    ]);
+    assert!(listed.contains("there is no such file"), "{listed}");
+    let arguments = [
+        "trace",
+        &count,
+        "--requests",
+        "--json",
+        "--folder",
+        &files,
+        "--",
+        "nope.txt",
+    ];
+    let listed = text(&arguments);
+    let first: Value = serde_json::from_str(listed.lines().next().unwrap()).unwrap();
+    assert_eq!(first["interrupt"], 0x21);
+    assert_eq!(first["number"], 0x3D);
+    assert_eq!(first["worked"], false);
+    let last: Value = serde_json::from_str(listed.lines().last().unwrap()).unwrap();
+    assert_eq!(
+        (&last["number"], &last["worked"]),
+        (&0x4C.into(), &true.into())
+    );
+}
+
+#[test]
+fn trace_prints_each_instruction_with_the_registers_before_it() {
+    let output = emu6502(&["trace", &tool("COUNT.EXE"), "--max-cycles", "3"], "");
+    let listed = printed(&output);
+    let first = listed.lines().next().unwrap();
+    assert!(first.contains("0752:0000  B8 63 07"), "{listed}");
+    assert!(
+        first.contains("MOV AX,0763") && first.contains("AX=0000"),
+        "{listed}"
+    );
+}
+
+#[test]
+fn disasm_lists_a_program_without_running_it() {
+    let listed = text(&["disasm", &tool("COUNT.EXE")]);
+    assert!(listed.contains("MOV AX,0763"), "{listed}");
+    let listed = text(&["disasm", "--json", &tool("COUNT.EXE")]);
+    let first: Value = serde_json::from_str(listed.lines().next().unwrap()).unwrap();
+    assert_eq!(first["text"], "MOV AX,0763");
+}
+
+/// `MOV AX,4B00; INT 21`: run another program, which isn't there yet.
+#[test]
+fn a_request_that_is_not_there_stops_it_by_name() {
+    let path = folder(&[("other.com", &[0xB8, 0x00, 0x4B, 0xCD, 0x21])]) + "/other.com";
+    assert!(failure(&["run", &path]).contains("4B"));
+    let output = emu6502(&["run", "--json", &path], "");
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["stop"], "unknown_request");
+}
+
+/// `JMP $`.
+#[test]
+fn a_program_that_never_ends_is_stopped() {
+    let path = folder(&[("round.com", &[0xEB, 0xFE])]) + "/round.com";
+    let message = failure(&["run", &path, "--max-cycles", "1000"]);
+    assert!(
+        message.contains("still running after 1000 instructions"),
+        "{message}"
+    );
+}
+
+#[test]
+fn problems_are_explained() {
+    let broken = folder(&[("broken.exe", b"MZ")]) + "/broken.exe";
+    assert!(failure(&["run", &broken]).starts_with("error: "));
+    let count = tool("COUNT.EXE");
+    for arguments in [
+        &["run", &count, "--machine", "c64"][..],
+        &["run", &count, "--load", "0100"],
+        &["run", &count, "--date", "yesterday"],
+        &["run", &count, "--folder", "/no/such/folder"],
+        &["screen", &count],
+    ] {
+        let message = failure(arguments);
+        assert!(!message.contains("panicked"), "{arguments:?}: {message}");
+    }
+    // And what is only for DOS isn't quietly ignored elsewhere.
+    let fibonacci = in_project("examples/fibonacci.prg");
+    assert!(!failure(&["run", &fibonacci, "--folder", "."]).is_empty());
+}
+
+/// Type a session's commands, and compare every answer.
+#[test]
+fn debug_answers_as_in_the_recorded_session() {
+    let session = include_str!("debug-session-dos.txt").replace('\r', "");
+    let commands: Vec<&str> = session
+        .lines()
+        .filter_map(|line| line.strip_prefix("> "))
+        .collect();
+    let files = in_project("crates/pc/tests/tools/files");
+    let count = tool("COUNT.EXE");
+    let arguments = ["debug", &count, "--folder", &files, "--", "fruit.txt"];
+    let output = printed(&emu6502(&arguments, &(commands.join("\n") + "\n")));
+    let replies = output.split("\n> ").skip(1);
+    let answers: String = commands
+        .iter()
+        .zip(replies)
+        .map(|(command, reply)| format!("> {command}\n{reply}\n"))
+        .collect();
+    assert_eq!(answers, session);
+}

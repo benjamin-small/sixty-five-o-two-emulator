@@ -254,7 +254,7 @@ fn read_roms(args: &RomArgs) -> Result<Roms, Box<dyn Error>> {
     Ok(roms)
 }
 
-fn read(file: &Path) -> Result<Vec<u8>, String> {
+pub fn read(file: &Path) -> Result<Vec<u8>, String> {
     fs::read(file).map_err(|error| format!("cannot read {}: {error}", file.display()))
 }
 
@@ -267,7 +267,7 @@ pub fn is_nes(file: &Path) -> bool {
     has_extension(file, "nes")
 }
 
-fn has_extension(file: &Path, expected: &str) -> bool {
+pub fn has_extension(file: &Path, expected: &str) -> bool {
     file.extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case(expected))
 }

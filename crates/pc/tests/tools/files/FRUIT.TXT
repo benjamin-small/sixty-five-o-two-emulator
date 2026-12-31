@@ -1,0 +1,7 @@
+pear 3
+Apple 12
+fig 7
+banana 1
+
+cherry 25
+apple 4

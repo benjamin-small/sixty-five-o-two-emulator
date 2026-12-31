@@ -1,0 +1,15 @@
+Microsoft (R) Macro Assembler Version 5.10 
+Copyright (C) Microsoft Corp 1981, 1988.  All rights reserved.
+
+BAD.ASM(8): error A2004: Redefinition of symbol
+BAD.ASM(4): error A2005: Symbol is multidefined: START
+BAD.ASM(5): error A2105: Expected: instruction, directive, or label
+BAD.ASM(6): error A2050: Value out of range
+BAD.ASM(7): error A2026: Reference to multidefined symbol
+BAD.ASM(8): error A2005: Symbol is multidefined: START
+BAD.ASM(9): error A2026: Reference to multidefined symbol
+
+  50076 + 463313 Bytes symbol space free
+
+      0 Warning Errors
+      7 Severe  Errors

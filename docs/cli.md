@@ -68,6 +68,42 @@ emu6502 disasm game.nes --bank 3
 
 What a battery would keep isn't kept from one run to the next.
 
+## Programs for DOS
+
+A `.COM` or `.EXE` file runs on a PC, without being told. `run`, `trace`, `disasm` and `debug` take
+them. [Programs for DOS](dos.md) is the guide.
+
+```sh
+emu6502 run crates/roms/dos/COUNT.EXE --folder . -- README.md
+```
+
+| Option | Meaning |
+|---|---|
+| `-- <arguments>` | What the program gets, as if typed after its name. It has to come last |
+| `--folder <folder>` | Give the program a copy of the files there, up to 64 MB. Links are left out, as they can lead anywhere |
+| `--save-changes <folder>` | Write the files that it made or changed into this folder. Nothing there is ever replaced: if one is in the way, nothing is saved |
+| `--input <file>` | What the program reads in place of typing. You can also pipe it in |
+| `--date <date>` | The date when the PC starts, such as `1995-12-09` or `1995-12-09T18:30`. Default: noon on 1 January 1990 |
+| `--requests` | For `trace`: print only what the program asks of DOS and the BIOS, and how that went |
+
+`--max-cycles` counts instructions here, and is 1 billion unless you say. An address is `0752:001A`, `ds:0080`, an
+offset in the program's code such as `001A`, or `$` and one number.
+
+What the program prints goes to standard output. In a terminal, bytes that would command it, such as escape
+codes, are shown as a PC's screen shows them. Everything `emu6502` has to say about it goes to standard
+error. The code that a program ends with is printed there. It isn't a failure of `emu6502`, so that ends with 0.
+
+In `debug`, what the program prints has `| ` in front. The commands are those below, except that a PC has no
+`tick`, `uses`, `source`, `explain`, `banks`, `line`, `sprites` or `voices`. These are only for a PC:
+
+| Command | Meaning |
+|---|---|
+| `break dos 3d` | Stop before the program asks DOS for that. Without a number, for anything |
+| `break int 10` | The same for another interrupt |
+| `type [text]`, `key <text>` | Type for the program, with Enter or without |
+| `files` | The files that are open, and all that there are |
+| `areas` | What each part of memory is for |
+
 ## run
 
 Runs a program and says why it stopped.
@@ -288,6 +324,22 @@ on the cycle:
 | `purpose` | `nothing`, `refresh`, `character`, `bitmap_colors`, `dots`, `sprite_pointer` or `sprite_shape` |
 | `asked_to_wait` | Whether the chip asked the processor to wait |
 | `waited` | Whether it did. It may finish writing first |
+
+For a DOS program, `run --json` prints one object:
+
+| Field | Meaning |
+|---|---|
+| `stop` | `finished`, `unknown_request`, `fault`, `protected_mode`, `shutdown`, `halted`, `no_more_input`, `address` or `instruction_limit` |
+| `message` | The same in words |
+| `exit_code` | The code that the program ended with, or `null` |
+| `instructions` | How many it ran |
+| `registers` | `eax` to `esp`, `eip`, the segments `cs` to `gs`, and `flags`, each true or false |
+| `printed` | What it printed |
+| `files` | Files that it made, changed or deleted: `name`, `bytes` and `change` |
+
+An `address` is an object with `segment`, `offset` and `linear`, the two as one number. `disasm --json` and `trace
+--json` print one object per line, with `address`, `bytes` and `text`. `trace` adds `instruction`, how many ran
+before it, and `registers`. `trace --requests --json` has `address`, `request`, `interrupt`, `number`, `description`, `worked` and `result`.
 
 `cartridge --json` prints one object with the same facts as the text.
 
