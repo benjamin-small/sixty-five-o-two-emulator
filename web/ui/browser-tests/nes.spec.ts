@@ -93,6 +93,19 @@ test("shows both banks a picture can switch between, and which it picked", async
   await expect(page.getByRole("region", { name: "Tiles" })).toBeVisible();
 });
 
+test("lists the banks of a chip that isn't in view", async ({ page }) => {
+  await open(page, "inside", "deep-roots");
+  const odd = Buffer.from(cartridge("night-train"));
+  [odd[6], odd[7]] = [(odd[6] & 0x0f) | 0x70, 0x70]; // Mapper 119, TQROM
+  await page.getByRole("button", { name: /Choose what runs/ }).click();
+  await page.getByLabel(/Open a .prg file/).setInputFiles(file("ball.nes", odd));
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(panel(page)).toContainText("Picture RAM, 8 KB in 8 banks of 1 KB");
+  await expect(panel(page)).toContainText("Nothing from here");
+  await panel(page).getByRole("button", { name: "Bank 5", exact: true }).last().click();
+  await expect(page.getByRole("region", { name: "Tiles" })).toBeVisible();
+});
+
 test("the Cartridge panel shows a bank being switched, and by what", async ({ page }) => {
   await open(page, "split", "deep-roots");
   const before = await shown(page);

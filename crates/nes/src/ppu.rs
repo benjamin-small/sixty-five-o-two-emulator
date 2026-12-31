@@ -774,7 +774,7 @@ fn palette_index(address: u16) -> usize {
 /// Where a screen address leads: whether to the cartridge's extra memory, and
 /// how far into it or the console's own.
 fn screen_byte(cartridge: &Cartridge, address: u16) -> (bool, usize) {
-    let (screen, within) = (address >> 10 & 0b11, address as usize & 0x03FF);
-    let screen = cartridge.screens()[screen as usize] as usize;
+    let screen = cartridge.screen_at(address) as usize;
+    let within = address as usize & 0x03FF;
     (screen >= 2, (screen & 1) << 10 | within)
 }

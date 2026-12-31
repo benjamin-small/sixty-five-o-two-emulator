@@ -460,6 +460,12 @@ test("maps shapes in ROM and in memory apart", async () => {
     ["PictureRom", 64, [0, 1, 2, 3, 5, 6, 7]],
     ["PictureRam", 8, [1]],
   ]);
+  // Both are still in the cartridge when only one of them is in view.
+  const windowsOf = () => mapChips(nes, nes.pictureWindows(), nes.switches).map(({ chip, banks, windows }) => [chip, banks.length, windows.length]);
+  await openBoard(119, {});
+  expect(windowsOf()).toEqual([["PictureRom", 64, 8], ["PictureRam", 8, 0]]);
+  await openBoard(119, { banks: [0x40, 0x42, 0x44, 0x45, 0x46, 0x47, 0, 1] });
+  expect(windowsOf()).toEqual([["PictureRom", 64, 0], ["PictureRam", 8, 8]]);
 });
 
 test("names a board it doesn't have, and what was running goes on", async () => {

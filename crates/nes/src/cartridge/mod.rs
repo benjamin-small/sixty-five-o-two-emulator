@@ -584,13 +584,20 @@ impl Cartridge {
     /// two below them. The console has screens 0 and 1, and a cartridge can have
     /// memory for 2 and 3.
     pub fn screens(&self) -> [u8; 4] {
+        core::array::from_fn(|place| self.screen_at(0x2000 + place as u16 * 0x400))
+    }
+
+    /// Which screen an address shows, from `$2000` to `$3EFF`. The four places
+    /// repeat from `$3000`, and only on TxSROM can they differ there.
+    pub fn screen_at(&self, address: u16) -> u8 {
+        let place = address as usize >> 10;
         match &self.board {
             Board::Txsrom(chip) if self.wiring != Mirroring::FourScreens => {
                 // The video chip asks for screens as it does for shapes, so the
-                // MMC3 answers with the banks of the first four windows.
-                core::array::from_fn(|place| (chip.picture_bank(place) >> 7) as u8)
+                // MMC3 answers with the bank of one of its eight windows.
+                (chip.picture_bank(place & 7) >> 7) as u8
             }
-            _ => self.mirroring().screens(),
+            _ => self.mirroring().screens()[place & 3],
         }
     }
 

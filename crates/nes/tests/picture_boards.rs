@@ -215,6 +215,26 @@ fn txsrom_picks_a_screen_with_each_bank() {
 }
 
 #[test]
+fn txsrom_picks_other_screens_for_the_second_time_around() {
+    // The screens show again from $3000. The chip answers there with the banks
+    // of the other four windows.
+    let mut cartridge = numbered(TXSROM, 128, 128);
+    set_bank(&mut cartridge, 0, 0x00);
+    set_bank(&mut cartridge, 2, 0x80);
+    let mut nes = Nes::new(cartridge);
+    assert_eq!(nes.cartridge.screens(), [0; 4]);
+    nes.ppu.poke_memory(&mut nes.cartridge, 0x2000, 0xAA);
+    nes.ppu.poke_memory(&mut nes.cartridge, 0x3000, 0xBB);
+    assert_eq!((nes.ppu.screens[0], nes.ppu.screens[0x400]), (0xAA, 0xBB));
+    let seen = [0x2000, 0x3000].map(|address| nes.ppu.peek_memory(&nes.cartridge, address));
+    assert_eq!(seen, [0xAA, 0xBB]);
+    // On other boards the second time is the same as the first.
+    let mut nes = Nes::new(numbered(4, 128, 128));
+    nes.ppu.poke_memory(&mut nes.cartridge, 0x2400, 0xCC);
+    assert_eq!(nes.ppu.peek_memory(&nes.cartridge, 0x3400), 0xCC);
+}
+
+#[test]
 fn tqrom_shows_rom_and_memory_at_once() {
     let mut cartridge = numbered(TQROM, 128, 64);
     assert_eq!(cartridge.board.name(), "TQROM");

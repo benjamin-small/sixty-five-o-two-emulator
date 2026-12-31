@@ -105,16 +105,23 @@ export interface Window extends BankWindow {
 /** How long a switch counts as fresh, in seconds of the console's time. */
 const FRESH_SECONDS = 0.4;
 
-/** The chips the processor's or the video chip's windows look into. */
+/**
+ * The chips the processor's or the video chip's windows look into. A board can have shapes
+ * on two chips, and both are listed even if every window looks into one of them.
+ */
 export function mapChips(nes: Nes, windows: BankWindow[], switches: Switch[]): ChipMap[] {
   const sizes = nes.chipSizes;
   const now = nes.cpu.cycles;
   const lately = switches.filter(({ cycle }) => now - cycle <= COMPUTERS.nes.pictureCycles);
   const fresh = switches.filter(({ cycle }) => now - cycle <= FRESH_SECONDS * nes.cyclesPerSecond);
   const choices = findChoices(nes).flatMap(({ banks }) => banks);
-  return [...new Set(windows.map(({ chip }) => chip))].map((chip) => {
+  const isPicture = windows[0].chip.startsWith("Picture");
+  const chips = isPicture
+    ? (["PictureRom", "PictureRam"] as const).filter((chip) => sizes[chip] > 0)
+    : [...new Set(windows.map(({ chip }) => chip))];
+  return chips.map((chip) => {
     const here = windows.filter((window) => window.chip === chip);
-    const bankSize = here[0].size;
+    const bankSize = (here[0] ?? windows[0]).size;
     const showing = new Set(here.map(({ offset }) => offset));
     const showed = new Set(
       lately.flatMap(({ from, from_chip, window }) => [

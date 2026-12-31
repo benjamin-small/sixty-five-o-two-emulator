@@ -96,7 +96,9 @@
               </button>
             {/each}
           </div>
-          {#if oneRow}
+          {#if windows.length === 0}
+            <p class="about">Nothing from here</p>
+          {:else if oneRow}
             <svg class="beams" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
               {#each windows as window, index (window.start)}
                 <polygon class={{ fresh: window.isFresh }} points={beam(map, windows.length, index, window)} />
