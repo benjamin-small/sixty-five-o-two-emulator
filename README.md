@@ -31,7 +31,7 @@ a guide too, which you follow by typing in BASIC.
 **Status: public beta.** The processor works and matches the real chip on every
 clock cycle of 2.5 million public test cases. The Commodore 64 draws nearly everything a
 real one does: characters, bitmaps and sprites, and the tricks programs play with them. The
-NES draws everything, for six common kinds of cartridge. Both play sound: press **Sound off**
+NES draws everything, for seven common kinds of cartridge. Both play sound: press **Sound off**
 on the page, or save it as a file with `emu6502 sound`. You
 can use all of it on the web page, from the command line, or from Rust or JavaScript. See
 the [roadmap](docs/ROADMAP.md).

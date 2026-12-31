@@ -887,7 +887,8 @@ export type BoardState =
   | { kind: "Uxrom"; bank: number }
   | { kind: "Cnrom"; bank: number }
   | ({ kind: "Mmc3" } & Mmc3State)
-  | { kind: "Axrom"; bank: number; second_screen: boolean };
+  | { kind: "Axrom"; bank: number; second_screen: boolean }
+  | { kind: "Gxrom"; program_bank: number; picture_bank: number };
 
 export interface Mmc1State {
   received: number;

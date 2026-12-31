@@ -19,6 +19,7 @@ const BOARDS: Record<string, string> = {
   CNROM: "Switches all the shapes at once",
   MMC3: "Switches small pieces, and counts the picture's lines",
   AxROM: "Switches the whole program at once",
+  GxROM: "Switches the whole program and all the shapes, by one write",
 };
 
 /** `16 KB`, or bytes for less than one. */

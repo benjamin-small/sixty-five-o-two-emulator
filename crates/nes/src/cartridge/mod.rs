@@ -125,6 +125,14 @@ pub enum Board {
         /// Whether the second screen is the one showing.
         second_screen: bool,
     },
+    /// Switches the whole program and all of the shapes, with one write. (GxROM,
+    /// mapper 66)
+    Gxrom {
+        /// The bank at `$8000`.
+        program_bank: u8,
+        /// The bank of shapes.
+        picture_bank: u8,
+    },
 }
 
 impl Board {
@@ -140,6 +148,10 @@ impl Board {
                 bank: 0,
                 second_screen: false,
             },
+            66 => Board::Gxrom {
+                program_bank: 0,
+                picture_bank: 0,
+            },
             _ => return None,
         })
     }
@@ -153,6 +165,7 @@ impl Board {
             Board::Cnrom { .. } => 3,
             Board::Mmc3(_) => 4,
             Board::Axrom { .. } => 7,
+            Board::Gxrom { .. } => 66,
         }
     }
 
@@ -165,6 +178,7 @@ impl Board {
             Board::Cnrom { .. } => "CNROM",
             Board::Mmc3(_) => "MMC3",
             Board::Axrom { .. } => "AxROM",
+            Board::Gxrom { .. } => "GxROM",
         }
     }
 
@@ -172,7 +186,7 @@ impl Board {
     pub fn program_bank_size(&self) -> usize {
         match self {
             Board::Mmc3(_) => 8 * KB,
-            Board::Axrom { .. } => 32 * KB,
+            Board::Axrom { .. } | Board::Gxrom { .. } => 32 * KB,
             _ => 16 * KB,
         }
     }
@@ -198,6 +212,7 @@ impl Board {
             },
             Board::Mmc3(chip) => chip.program_bank(window, banks),
             Board::Axrom { bank, .. } => (*bank as usize, false),
+            Board::Gxrom { program_bank, .. } => (*program_bank as usize, false),
         }
     }
 
@@ -207,6 +222,7 @@ impl Board {
             Board::Mmc1(chip) => (chip.picture_bank(window), false),
             Board::Cnrom { bank } => (*bank as usize, false),
             Board::Mmc3(chip) => (chip.picture_bank(window), false),
+            Board::Gxrom { picture_bank, .. } => (*picture_bank as usize, false),
             _ => (window, true),
         }
     }
@@ -361,6 +377,7 @@ impl Cartridge {
                 *register = bank as u8;
             }
             Board::Mmc3(chip) => chip.banks[7] = bank as u8,
+            Board::Gxrom { program_bank, .. } => *program_bank = bank as u8,
         }
         showing(self)
     }
@@ -460,6 +477,13 @@ impl Cartridge {
             } => {
                 *bank = value & 0x07;
                 *second_screen = value & 0x10 != 0;
+            }
+            Board::Gxrom {
+                program_bank,
+                picture_bank,
+            } => {
+                *program_bank = value >> 4 & 0x03;
+                *picture_bank = value & 0x03;
             }
         }
         if self.board == before {
