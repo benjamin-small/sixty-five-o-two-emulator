@@ -498,7 +498,7 @@ fn a_breakpoint_can_be_for_one_bank() {
 #[test]
 fn a_small_program_can_still_move() {
     // All of it fits, but which part is where can change.
-    for mapper in [1, 2, 4, 71, 206] {
+    for mapper in [1, 2, 4, 9, 10, 71, 118, 119, 206] {
         let mut cartridge = numbered(mapper, 32, 8);
         for bank in 0..cartridge.program_banks() as u16 {
             let window = cartridge.show_bank(bank).unwrap();
