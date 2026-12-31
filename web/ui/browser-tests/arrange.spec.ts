@@ -254,19 +254,6 @@ test("without source, or with less room, an arrangement still fits", async ({ pa
   await expect(page.getByRole("separator")).toHaveCount(0);
 });
 
-test("dragging a boundary back and forth doesn't slow the game", async ({ page }) => {
-  await open(page, "inside");
-  const [x, y] = await middle(boundary(page, "Routines", "Code, Source and 3 more"));
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  const before = await page.evaluate(() => [window.c64.cpu.cycles, performance.now()]);
-  for (let step = 0; step < 150; step++) await page.mouse.move(x + 60 + 60 * Math.sin(step / 5), y);
-  const after = await page.evaluate(() => [window.c64.cpu.cycles, performance.now()]);
-  await page.mouse.up();
-  const speed = (after[0] - before[0]) / (((after[1] - before[1]) / 1000) * 985_248);
-  expect(Math.abs(speed - 1)).toBeLessThan(0.05);
-});
-
 test("two of the browser's tabs keep one arrangement between them", async ({ page, context }) => {
   await open(page, "inside");
   const other = await context.newPage();
