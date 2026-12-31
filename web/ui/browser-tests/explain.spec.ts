@@ -258,7 +258,7 @@ test("everything can be looked up, by word or by address, and a click opens it",
   await paused(page);
   await page.getByRole("tab", { name: "Look up" }).click();
   const list = lookUp(page);
-  await expect(list).toContainText(/2\d\d entries/);
+  await expect(list).toContainText(/3\d\d entries/);
   await expect(list.getByRole("heading", { name: "Instructions", exact: true })).toBeVisible();
   const box = list.getByRole("searchbox");
   await box.fill("carry");
