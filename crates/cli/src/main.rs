@@ -2,6 +2,7 @@
 
 mod cartridge;
 mod debug;
+mod explain;
 mod format;
 mod program;
 mod run;
@@ -71,6 +72,15 @@ enum Command {
     Cartridge {
         /// The .nes file
         file: PathBuf,
+        /// Print the same facts as one JSON object
+        #[arg(long)]
+        json: bool,
+    },
+    /// Explain an instruction, a flag, a register or a word about them
+    Explain {
+        /// What to explain, such as lda, z, "zero page" or interrupt
+        #[arg(required = true, value_name = "NAME")]
+        name: Vec<String>,
         /// Print the same facts as one JSON object
         #[arg(long)]
         json: bool,
@@ -243,6 +253,9 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
         }
         Command::Cartridge { file, json } => {
             cartridge::describe(&program::cartridge(&file)?, json, &mut out)?;
+        }
+        Command::Explain { name, json } => {
+            explain::explain(&name.join(" "), json, &mut out)?;
         }
         Command::Debug {
             program,

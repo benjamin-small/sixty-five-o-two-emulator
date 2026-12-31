@@ -26,10 +26,12 @@ extern crate alloc;
 mod entry;
 mod facts;
 mod measure;
+mod now;
 mod text;
 
 pub use emu6502_cpu as cpu;
 pub use entry::{Bits, Entry};
-pub use facts::{Facts, TEXTS};
-pub use measure::{letters, measure, Measured};
+pub use facts::{Facts, NotFound, TEXTS};
+pub use measure::{forms, letters, measure, Form, Measured};
+pub use now::now;
 pub use text::{plain, spans, Kind, Span, TextError};

@@ -69,6 +69,43 @@ fn run_says_why_it_stopped_and_shows_the_registers() {
 }
 
 #[test]
+fn explain_says_what_an_instruction_does_and_costs() {
+    let output = text(&["explain", "LDA"]);
+    assert!(
+        output.starts_with("LDA: load A\n\nCopies a byte into A"),
+        "{output}"
+    );
+    assert!(output.contains("\n LDA $1234,X  3 bytes. 4 cycles, or 5 into the next page.\n"));
+    assert!(output.contains("\nCan change N and Z.\n"), "{output}");
+    assert!(output.lines().all(|line| line.len() <= 80), "{output}");
+    // Names of two words need no quotes.
+    assert!(text(&["explain", "the", "stack"]).starts_with("The stack\n"));
+}
+
+#[test]
+fn explain_can_answer_in_json() {
+    let result: Value = serde_json::from_str(&text(&["explain", "beq", "--json"])).unwrap();
+    assert_eq!(result["name"], "BEQ");
+    assert_eq!(result["meaning"], "branch if equal");
+    assert_eq!(result["see"][0], "flag/z");
+    let form = &result["forms"][0];
+    assert_eq!(form["opcode"], 0xF0);
+    assert_eq!(form["measured"]["cycles"]["if_it_jumps"], 3);
+    let bits: Value = serde_json::from_str(&text(&["explain", "d011", "--json"])).unwrap();
+    assert_eq!(bits["bits"][0]["high"], 7);
+    assert_eq!(bits["forms"], serde_json::json!([]));
+}
+
+#[test]
+fn explain_names_what_is_close() {
+    let problem = failure(&["explain", "carry"]);
+    assert!(
+        problem.starts_with("error: Nothing is called \"carry\". Try flag/c, "),
+        "{problem}"
+    );
+}
+
+#[test]
 fn run_can_answer_in_json() {
     let result: Value = serde_json::from_str(&text(&["run", &fibonacci(), "--json"])).unwrap();
     assert_eq!(result["stop"], "brk");

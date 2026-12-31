@@ -1,12 +1,15 @@
 //! All the entries together, and finding the right one.
 
-use alloc::string::String;
+use alloc::borrow::ToOwned;
+use alloc::format;
+use alloc::string::{String, ToString};
 use alloc::vec::Vec;
+use core::fmt;
 
-use emu6502_cpu::{Mnemonic, Mode};
+use emu6502_cpu::{Mnemonic, Mode, Opcode};
 
 use crate::text::{self, plain};
-use crate::{Entry, TextError};
+use crate::{forms, Entry, Measured, TextError};
 
 /// Our own text: the name of each file in the `text` folder, and what is in it. The order is
 /// the one to show them in.
@@ -46,9 +49,9 @@ impl Facts {
     }
 
     /// The entry with this name: `lda`, `flag/z`, or just `z` or `zero page`. Capital letters
-    /// don't matter.
+    /// don't matter, and neither does a `$` in front.
     pub fn entry(&self, name: &str) -> Option<&Entry> {
-        let name = name.trim();
+        let name = name.trim().trim_start_matches('$');
         let is = |text: &str| text.eq_ignore_ascii_case(name);
         let last = |entry: &Entry| entry.id.rsplit('/').next().is_some_and(is);
         let mut all = self.entries.iter();
@@ -56,6 +59,21 @@ impl Facts {
         found
             .or_else(|| self.entries.iter().find(|entry| last(entry)))
             .or_else(|| self.entries.iter().find(|entry| is(&entry.name)))
+    }
+
+    /// The entry with this name, or else some that mention it.
+    ///
+    /// ```
+    /// use emu6502_facts::Facts;
+    ///
+    /// let error = Facts::ours().find("shift left").unwrap_err();
+    /// assert_eq!(error.others[0], "asl");
+    /// ```
+    pub fn find(&self, name: &str) -> Result<&Entry, NotFound> {
+        self.entry(name).ok_or_else(|| NotFound {
+            name: name.trim().to_owned(),
+            others: self.search(name).iter().map(|it| it.id.clone()).collect(),
+        })
     }
 
     /// Every entry with all of these words in it. Those with them in their name come first, and
@@ -105,6 +123,77 @@ impl Facts {
         self.entry(mode_id(mode))
     }
 }
+
+impl Facts {
+    /// Everything about an entry in plain lines, for a terminal: its name, its text, what an
+    /// instruction costs, and what to read next. An empty line is between the parts. The lines are
+    /// as long as they are, so wrap them to fit.
+    pub fn describe(&self, entry: &Entry) -> Vec<String> {
+        let mut lines = Vec::new();
+        let colon = if entry.meaning.is_empty() { "" } else { ": " };
+        lines.push(format!("{}{colon}{}", entry.name, entry.meaning));
+        for text in [&entry.short].into_iter().chain(&entry.more) {
+            lines.extend([String::new(), plain(text)]);
+        }
+        if !entry.bits.is_empty() {
+            lines.push(String::new());
+        }
+        for bits in &entry.bits {
+            let which = match (bits.high, bits.low) {
+                (high, low) if high == low => format!("Bit {high}"),
+                (high, low) => format!("Bits {low}-{high}"),
+            };
+            lines.push(format!("{which}: {}. {}.", bits.name, bits.does));
+        }
+
+        let is_it = |opcode: &Opcode| entry.id.eq_ignore_ascii_case(opcode.mnemonic.name());
+        if let Some(opcode) = (0..=255).map(Opcode::decode).find(is_it) {
+            lines.push(String::new());
+            let forms = forms(opcode.mnemonic);
+            let measured: Vec<Measured> = forms.iter().filter_map(|it| it.measured).collect();
+            match measured[..] {
+                [] => lines.push("It never ends.".into()),
+                [only] => lines.push(only.to_string()),
+                [first, ..] => {
+                    for form in &forms {
+                        let cost = form.measured.map_or(String::new(), |it| it.cost());
+                        let star = if form.undocumented { '*' } else { ' ' };
+                        lines.push(format!("{star}{:<12} {cost}", form.example));
+                    }
+                    lines.push(first.changes());
+                }
+            }
+        }
+        if !entry.see.is_empty() {
+            lines.extend([String::new(), format!("See also: {}", entry.see.join(", "))]);
+        }
+        lines
+    }
+}
+
+/// Nothing has the name that someone asked for. Its text is ready to show.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotFound {
+    /// What they asked for.
+    pub name: String,
+    /// The entries that have it in their text, by their [`id`](Entry::id), the best first.
+    pub others: Vec<String>,
+}
+
+impl fmt::Display for NotFound {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        /// More would be no help.
+        const SHOWN: usize = 6;
+        write!(f, "Nothing is called \"{}\"", self.name)?;
+        match &self.others[..self.others.len().min(SHOWN)] {
+            [] => write!(f, ", and nothing mentions it."),
+            [only] => write!(f, ". Try {only}."),
+            [rest @ .., last] => write!(f, ". Try {} or {last}.", rest.join(", ")),
+        }
+    }
+}
+
+impl core::error::Error for NotFound {}
 
 /// What the text calls each addressing mode.
 const fn mode_id(mode: Mode) -> &'static str {

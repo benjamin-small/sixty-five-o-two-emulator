@@ -5,7 +5,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use emu6502_cpu::{Cpu, Flags, Instruction, Mnemonic, Opcode};
-use emu6502_facts::{measure, plain, Entry, Facts, TEXTS};
+use emu6502_facts::{forms, measure, now, plain, Entry, Facts, TEXTS};
 
 /// Where a check puts its instruction.
 const HERE: u16 = 0x0300;
@@ -328,6 +328,82 @@ fn searching_puts_names_first() {
     assert_eq!(both[0].id, "register/sp");
     assert!(facts.search("  ").is_empty());
     assert!(facts.search("carry zebra").is_empty());
+}
+
+#[test]
+fn a_name_that_is_not_there_leads_to_others() {
+    let facts = Facts::ours();
+    let error = facts.find("carry").unwrap_err();
+    assert_eq!(error.others[0], "flag/c");
+    assert!(error
+        .to_string()
+        .starts_with("Nothing is called \"carry\". Try flag/c, "));
+    let nothing = facts.find("zebra").unwrap_err();
+    assert_eq!(
+        nothing.to_string(),
+        "Nothing is called \"zebra\", and nothing mentions it."
+    );
+    assert_eq!(facts.find("$D011").unwrap().id, "c64/d011");
+}
+
+#[test]
+fn an_entry_reads_well_in_plain_lines() {
+    let facts = Facts::ours();
+    let lines = |id: &str| facts.describe(facts.entry(id).unwrap());
+    let branch = lines("beq");
+    assert_eq!(branch[..2], ["BEQ: branch if equal", ""]);
+    assert_eq!(
+        branch[branch.len() - 3..],
+        [
+            "2 bytes. 2 cycles, 3 if it jumps, 4 if that is into another page. Changes no flags.",
+            "",
+            "See also: flag/z, lda"
+        ]
+    );
+    let load = lines("lda");
+    let from = load
+        .iter()
+        .position(|it| it == " LDA #$12     2 bytes. 2 cycles.")
+        .unwrap();
+    assert_eq!(load[from + 1], " LDA $12      2 bytes. 3 cycles.");
+    assert!(load.contains(&"Can change N and Z.".into()));
+    assert!(lines("jam").contains(&"It never ends.".into()));
+    assert!(lines("c64/d011").contains(&"Bit 4: Screen on. 0 leaves only the border.".into()));
+}
+
+/// `describe` says it once for all of them.
+#[test]
+fn all_forms_of_an_instruction_can_change_the_same_flags() {
+    for mnemonic in (0..=255).map(|it| Opcode::decode(it).mnemonic) {
+        let mut all = forms(mnemonic).into_iter().filter_map(|it| it.measured);
+        let Some(first) = all.next() else { continue };
+        assert!(all.all(|it| it.flags == first.flags), "{mnemonic}");
+    }
+}
+
+#[test]
+fn every_flag_and_register_says_what_it_is_now() {
+    let mut cpu = Cpu::new();
+    (cpu.a, cpu.x, cpu.sp) = (0x2C, 9, 0xFE);
+    let says = |id: &str| now(id, &cpu);
+    assert_eq!(
+        says("register/a").unwrap(),
+        "A holds 2C, which is 44 in decimal"
+    );
+    assert_eq!(says("register/x").unwrap(), "X holds 09");
+    assert_eq!(
+        says("memory/stack").unwrap(),
+        "1 byte is on the stack, and the next goes to 01FE"
+    );
+    assert_eq!(says("flag/c").unwrap(), "C is 0, so BCC would jump");
+    for entry in Facts::ours().entries {
+        let is_kept = entry.id.starts_with("flag/") || entry.id.starts_with("register/");
+        // Neither of these is anything in the processor.
+        let is_made_up = ["flag/b", "flag/1"].contains(&&*entry.id);
+        if is_kept {
+            assert_eq!(says(&entry.id).is_some(), !is_made_up, "{}", entry.id);
+        }
+    }
 }
 
 // What a line of code can't show.

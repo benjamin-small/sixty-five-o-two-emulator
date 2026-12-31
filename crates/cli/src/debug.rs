@@ -2,6 +2,7 @@
 
 use std::io::{self, BufRead, Write};
 
+use emu6502_facts::{now, Facts};
 use emu6502_machine::cpu::{disassemble, BusCycle, Instruction, Stage};
 use emu6502_machine::{
     Breakpoint, CallKind, Cause, Condition, Goal, History, Pause, Touch, UseKind, When,
@@ -9,6 +10,7 @@ use emu6502_machine::{
 };
 
 use crate::cartridge::Banks;
+use crate::explain;
 use crate::format;
 use crate::program::{parse_address, Target};
 use crate::run::is_endless_loop;
@@ -29,6 +31,8 @@ Moving:
 Looking:
   regs                  registers and flags               (r)
   next                  what the next instruction will do (n)
+  explain [name]        what an instruction, flag, register or word means, or
+                        the next instruction
   mem <address> [count] memory                            (m)
   dis [address] [count] assembly                          (d)
   source [address] [count]
@@ -196,6 +200,7 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
 
             ("regs" | "r", _) => Ok(self.position()),
             ("next" | "n", _) => Ok(self.next()),
+            ("explain", _) => self.what_is(&arguments.join(" ")),
             ("mem" | "m", [start, rest @ ..]) => {
                 Ok(self.memory(parse_address(start)?, count(rest.first(), 64)?))
             }
@@ -665,6 +670,20 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
             lines.push("Nothing changes.".into());
         }
         lines.join("\n")
+    }
+
+    /// What something means, and what is so about it now. Without a name, the next instruction.
+    fn what_is(&self, name: &str) -> Reply {
+        let facts = Facts::ours();
+        let machine = &self.target.machine;
+        if name.is_empty() {
+            let line = machine.disassemble(machine.current_instruction());
+            let entry = facts.instruction(line.opcode.mnemonic);
+            let entry = entry.ok_or("There is nothing about it.")?;
+            return Ok(explain::page(&facts, entry, None));
+        }
+        let entry = facts.find(name).map_err(|error| error.to_string())?;
+        Ok(explain::page(&facts, entry, now(&entry.id, machine.cpu())))
     }
 
     /// Rows of 16 bytes, with their characters.

@@ -1,10 +1,12 @@
 //! What an instruction costs and changes, found out by running it.
 
+use alloc::format;
+use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
 
-use emu6502_cpu::{Cpu, Flags, Mode, Opcode, Stage};
+use emu6502_cpu::{Cpu, Flags, Instruction, Mnemonic, Mode, Opcode, Stage};
 
 /// What [`measure`] found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,6 +99,45 @@ pub fn measure(opcode: u8) -> Option<Measured> {
     Some(measured)
 }
 
+/// One of the ways to write an instruction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Form {
+    /// The opcode.
+    pub opcode: u8,
+    /// How it looks, such as `LDA $1234,X`.
+    pub example: String,
+    /// Whether the chip's makers left this one out of the manual.
+    pub undocumented: bool,
+    /// What it costs and changes. `None` if it locks up the processor.
+    pub measured: Option<Measured>,
+}
+
+/// Every way to write an instruction. Of several that look the same, only the first is here, or the
+/// documented one.
+pub fn forms(mnemonic: Mnemonic) -> Vec<Form> {
+    let mut forms: Vec<Form> = Vec::new();
+    let all = (0..=255).map(Opcode::decode);
+    for opcode in all.filter(|it| it.mnemonic == mnemonic) {
+        // Its operand is 12, or 1234 if there is room.
+        let low = if opcode.len() == 3 { 0x34 } else { 0x12 };
+        let read = |at: u16| [opcode.byte, low, 0x12][at as usize & 3];
+        let form = Form {
+            opcode: opcode.byte,
+            example: Instruction::read(0, read).to_string(),
+            undocumented: opcode.undocumented,
+            measured: measure(opcode.byte),
+        };
+        match forms.iter_mut().find(|it| it.example == form.example) {
+            Some(known) if known.undocumented && !form.undocumented => *known = form,
+            Some(_) => {}
+            None => forms.push(form),
+        }
+    }
+    // The simplest ways first, in the order of `Mode`.
+    forms.sort_by_key(|it| (it.undocumented, Opcode::decode(it.opcode).mode as u8));
+    forms
+}
+
 fn every(set: bool) -> Flags {
     Flags::from_byte(if set { 0xFF } else { 0 })
 }
@@ -117,31 +158,35 @@ pub fn letters(flags: Flags) -> Vec<char> {
         .collect()
 }
 
+impl Measured {
+    /// Its size and time: `3 bytes. 4 cycles, or 5 into the next page.`
+    pub fn cost(&self) -> String {
+        let Self { fewest, most, .. } = self;
+        let plural = if self.bytes == 1 { "" } else { "s" };
+        let more = match self.jumps {
+            Some(jumps) => format!(", {jumps} if it jumps, {most} if that is into another page"),
+            None if most > fewest => format!(", or {most} into the next page"),
+            None => String::new(),
+        };
+        format!("{} byte{plural}. {fewest} cycles{more}.", self.bytes)
+    }
+
+    /// The flags it can change: `Can change N and Z.`
+    pub fn changes(&self) -> String {
+        let letters = letters(self.flags);
+        let names: Vec<String> = letters.iter().map(char::to_string).collect();
+        match &names[..] {
+            [] => "Changes no flags.".into(),
+            [only] => format!("Can change {only}."),
+            [rest @ .., last] => format!("Can change {} and {last}.", rest.join(", ")),
+        }
+    }
+}
+
 /// `3 bytes. 4 cycles, or 5 into the next page. Can change N and Z.`
 impl fmt::Display for Measured {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let plural = if self.bytes == 1 { "" } else { "s" };
-        write!(f, "{} byte{plural}. {} cycles", self.bytes, self.fewest)?;
-        if let Some(jumps) = self.jumps {
-            write!(
-                f,
-                ", {jumps} if it jumps, {} if that is into another page",
-                self.most
-            )?;
-        } else if self.most > self.fewest {
-            write!(f, ", or {} into the next page", self.most)?;
-        }
-        let letters = letters(self.flags);
-        let Some((last, rest)) = letters.split_last() else {
-            return write!(f, ". Changes no flags.");
-        };
-        write!(f, ". Can change ")?;
-        for (at, letter) in rest.iter().enumerate() {
-            let comma = if at == 0 { "" } else { ", " };
-            write!(f, "{comma}{letter}")?;
-        }
-        let and = if rest.is_empty() { "" } else { " and " };
-        write!(f, "{and}{last}.")
+        write!(f, "{} {}", self.cost(), self.changes())
     }
 }
 
@@ -167,6 +212,30 @@ mod tests {
         for (opcode, words) in cases {
             assert_eq!(measure(opcode).unwrap().to_string(), words, "{opcode:02X}");
         }
+    }
+
+    #[test]
+    fn an_instruction_can_be_written_in_so_many_ways() {
+        let examples = |mnemonic| -> Vec<String> {
+            forms(mnemonic).into_iter().map(|it| it.example).collect()
+        };
+        let load = examples(Mnemonic::LDX);
+        assert_eq!(
+            load,
+            [
+                "LDX #$12",
+                "LDX $12",
+                "LDX $12,Y",
+                "LDX $1234",
+                "LDX $1234,Y"
+            ]
+        );
+        assert_eq!(examples(Mnemonic::JAM), ["JAM"]);
+        // One of two that look the same isn't documented.
+        let subtract = forms(Mnemonic::SBC);
+        assert_eq!(subtract.len(), 8);
+        assert!(subtract.iter().all(|it| !it.undocumented));
+        assert_eq!(forms(Mnemonic::NOP)[0].opcode, 0xEA);
     }
 
     #[test]
