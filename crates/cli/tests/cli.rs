@@ -103,7 +103,7 @@ fn explain_says_what_is_at_an_address_on_each_computer() {
     assert!(text(&["explain", "d051"]).starts_with("Screen control\n"));
     assert!(text(&["explain", "$a"]).starts_with("The zero page\n"));
     let on = |machine, address| text(&["explain", address, "--machine", machine]);
-    assert!(on("nes", "2002").starts_with("PPU: the NES's video chip\n"));
+    assert!(on("nes", "2ff2").starts_with("What the video chip noticed\n"));
     assert!(on("nes", "8000").starts_with("The cartridge's program\n"));
     assert!(on("flat", "fffc").starts_with("The last six bytes\n"));
     let result: Value = serde_json::from_str(&text(&["explain", "d051", "--json"])).unwrap();

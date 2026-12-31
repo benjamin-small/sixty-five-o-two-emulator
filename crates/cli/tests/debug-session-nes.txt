@@ -288,8 +288,8 @@ None of that has anything to do with what the processor has at those addresses.
 
 A program that isn't sure which half is next reads 2002 first.
 
-Bits 0-7: Half an address. The first store is the upper half, from 0 to 3F.
-The second is the lower half.
+Bits 0-7: Half an address. The first store is the upper half, from 0 to 3F. The
+second is the lower half.
 
 See also: nes/2007, nes/2002, nes/pause, idea/low-byte-first
 
