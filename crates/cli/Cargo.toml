@@ -1,6 +1,6 @@
 [package]
 name = "emu6502-cli"
-description = "Run, trace, disassemble and debug 6502 programs from the command line"
+description = "Run, trace, disassemble and debug 6502 and DOS programs from the command line"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -19,6 +19,7 @@ emu6502-cpu = { path = "../cpu" }
 emu6502-c64 = { path = "../c64" }
 emu6502-machine = { path = "../machine" }
 emu6502-nes = { path = "../nes" }
+emu6502-pc = { path = "../pc" }
 emu6502-roms = { path = "../roms" }
 clap = { version = "4", features = ["derive"] }
 png = "0.18"

@@ -10,6 +10,9 @@ use crate::format;
 use crate::program::{Listed, Target};
 use crate::Limits;
 
+/// How long a program may run unless someone says otherwise.
+const MOST_CYCLES: u64 = 100_000_000;
+
 /// Why a program stopped.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Reason {
@@ -71,22 +74,25 @@ pub fn is_endless_loop<M: Machine + ?Sized>(target: &Target<M>, previous: Option
 /// Decides when a program is finished. Ask it before each instruction.
 struct Watcher<'a> {
     limits: &'a Limits,
+    until: Option<u16>,
     /// The cycle count to stop at.
     end: u64,
     previous: Option<u16>,
 }
 
 impl<'a> Watcher<'a> {
-    fn new(target: &Target, limits: &'a Limits) -> Self {
-        Self {
+    fn new(target: &Target, limits: &'a Limits) -> io::Result<Self> {
+        let until = limits.until().map_err(io::Error::other)?;
+        Ok(Self {
             limits,
+            until,
             end: target
                 .machine
                 .cpu()
                 .cycles
-                .saturating_add(limits.max_cycles),
+                .saturating_add(limits.max_cycles.unwrap_or(MOST_CYCLES)),
             previous: None,
-        }
+        })
     }
 
     fn check(&mut self, target: &Target) -> Option<Reason> {
@@ -96,7 +102,7 @@ impl<'a> Watcher<'a> {
         }
         if let Some(pc) = machine.cpu().next_instruction() {
             let is_brk = machine.disassemble(pc).opcode.mnemonic == Mnemonic::BRK;
-            if self.limits.until == Some(pc) {
+            if self.until == Some(pc) {
                 return Some(Reason::Address);
             } else if is_brk && !self.limits.run_brk {
                 return Some(Reason::Brk);
@@ -115,7 +121,7 @@ pub fn run(
     json: bool,
     out: &mut impl Write,
 ) -> io::Result<()> {
-    let mut watcher = Watcher::new(target, limits);
+    let mut watcher = Watcher::new(target, limits)?;
     let reason = loop {
         if let Some(reason) = watcher.check(target) {
             break reason;
@@ -150,7 +156,7 @@ pub fn trace(
     json: bool,
     out: &mut impl Write,
 ) -> io::Result<()> {
-    let mut watcher = Watcher::new(target, limits);
+    let mut watcher = Watcher::new(target, limits)?;
     while watcher.check(target).is_none() {
         let machine = target.machine.as_mut();
         if by_cycle {

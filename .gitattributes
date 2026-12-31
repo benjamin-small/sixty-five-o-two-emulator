@@ -3,3 +3,9 @@ crates/roms/open-roms/** -text
 *.rom binary
 *.prg binary
 *.png binary
+*.COM binary
+*.EXE binary
+*.gz binary
+# DOS ends lines its own way, and tests count the bytes.
+crates/pc/tests/tools/files/** -text
+crates/pc/tests/tools/expected/** -text

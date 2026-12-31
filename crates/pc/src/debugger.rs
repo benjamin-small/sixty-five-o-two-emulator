@@ -1,0 +1,608 @@
+//! Running a PC until something worth looking at happens.
+//!
+//! It works like the debugger of the 6502 machines, with the same words.
+
+use alloc::vec::Vec;
+
+use emu6502_x86::{Instruction, Mnemonic, Operand};
+
+use crate::pc::Flow;
+use crate::{Address, Condition, Event, Pc, Request, Stop};
+
+/// What has to happen for a breakpoint to pause the PC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum When {
+    /// An instruction there is about to run.
+    Run,
+    /// An instruction has read it, or DOS has for the program. Fetching the program itself
+    /// doesn't count.
+    Read,
+    /// Something has been written to it, even the value it already had.
+    Written,
+    /// What is there has changed.
+    Changed,
+    /// The program is about to ask DOS or the BIOS for something. The breakpoint's addresses don't
+    /// matter.
+    Asked {
+        /// The interrupt it asks with, or `None` for any.
+        interrupt: Option<u8>,
+        /// The number in AH, or `None` for any.
+        number: Option<u8>,
+    },
+}
+
+/// A reason to pause.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Breakpoint {
+    /// The first address it is about, as one number.
+    pub first: u32,
+    /// The last one. The same as `first` for a single address.
+    pub last: u32,
+    /// What has to happen there.
+    pub when: When,
+    /// What else has to be true at that moment, if anything.
+    pub condition: Option<Condition>,
+    /// While false, it does nothing.
+    pub enabled: bool,
+    /// How often it has paused the PC.
+    pub hits: u32,
+}
+
+impl Breakpoint {
+    /// A breakpoint for one address, without a condition.
+    pub fn new(address: u32, when: When) -> Self {
+        Self {
+            first: address,
+            last: address,
+            when,
+            condition: None,
+            enabled: true,
+            hits: 0,
+        }
+    }
+
+    /// A breakpoint for when the program asks DOS for something. With `None`, that is anything.
+    pub fn for_dos(number: Option<u8>) -> Self {
+        let interrupt = Some(0x21);
+        Self::new(0, When::Asked { interrupt, number })
+    }
+
+    /// Whether an address is one of its own.
+    pub fn contains(&self, address: u32) -> bool {
+        (self.first..=self.last).contains(&address)
+    }
+
+    fn is_same_place(&self, other: &Self) -> bool {
+        (self.first, self.last, self.when) == (other.first, other.last, other.when)
+    }
+
+    fn is_for(&self, request: Request) -> bool {
+        match self.when {
+            When::Asked { interrupt, number } => {
+                interrupt.is_none_or(|it| it == request.interrupt)
+                    && number.is_none_or(|it| it == request.number)
+            }
+            _ => false,
+        }
+    }
+}
+
+/// What put an entry in the record of calls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallKind {
+    /// A `CALL` within a segment.
+    Near,
+    /// A `CALL` to a segment and an offset.
+    Far,
+    /// An `INT` instruction, with this number.
+    Asked(u8),
+    /// The processor, because an instruction couldn't be done or the trap flag is set.
+    Interrupt(u8),
+}
+
+/// A call or an interrupt that hasn't returned yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Call {
+    /// The instruction that made it.
+    pub from: Address,
+    /// Where it went.
+    pub to: Address,
+    /// Where the program carries on once it is over.
+    pub back: Address,
+    /// SS and SP before it. The call is over once the stack is back there.
+    pub stack: Address,
+    /// What made it.
+    pub kind: CallKind,
+}
+
+/// Where a step ends. [`Debugger::run`] pauses there and forgets it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Goal {
+    /// The end of the current instruction, with all its rounds if it repeats.
+    Instruction,
+    /// The instruction at an address, whenever it is about to run.
+    Address(u32),
+    /// The next instruction of the same routine, or of its caller.
+    Over {
+        /// How many calls there were when it began.
+        depth: usize,
+        /// For a call, the address after it.
+        back: Option<u32>,
+        /// Whether that call is over.
+        returned: bool,
+    },
+    /// The instruction after the call that led here.
+    Out {
+        /// How many calls there were when it began.
+        depth: usize,
+        /// The address after the call.
+        back: u32,
+        /// Whether the call is over.
+        returned: bool,
+    },
+}
+
+/// What happened to a byte.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Touch {
+    /// Which byte.
+    pub address: u32,
+    /// Its value before.
+    pub from: u8,
+    /// Its value after. For a write, the value that was sent to it, which the BIOS doesn't keep.
+    pub to: u8,
+}
+
+/// Who did something to a byte.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cause {
+    /// The instruction at this address.
+    Instruction(Address),
+    /// The processor, calling the routine for an instruction that couldn't be done.
+    Interrupt,
+    /// DOS or the BIOS, doing what the program asked for.
+    Request(Request),
+}
+
+/// Why [`Debugger::run`] came back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pause {
+    /// It ran for as many ticks as you asked.
+    TickLimit,
+    /// The program ended, or can't go on.
+    Stopped(Stop),
+    /// The program waits for a key, with this request.
+    Waiting(Request),
+    /// It got to the debugger's goal.
+    Arrived,
+    /// An instruction with a breakpoint is about to run.
+    Reached {
+        /// Which of the debugger's breakpoints it was.
+        breakpoint: usize,
+        /// The instruction's address.
+        address: Address,
+    },
+    /// The last instruction did something that a breakpoint waits for.
+    Touched {
+        /// Which of the debugger's breakpoints it was.
+        breakpoint: usize,
+        /// What happened.
+        touch: Touch,
+        /// What did it.
+        by: Cause,
+    },
+    /// The program is about to ask for something that a breakpoint waits for.
+    Asked {
+        /// Which of the debugger's breakpoints it was.
+        breakpoint: usize,
+        /// What it asks for.
+        request: Request,
+    },
+}
+
+/// How many calls to remember. A program that never returns from some would add more and more.
+const MOST_CALLS: usize = 1000;
+
+/// Runs a PC, pausing for breakpoints and at the end of steps, and keeps a record of the calls
+/// that led to where it is.
+///
+/// Everything here can be changed whenever the PC isn't running. The record of calls only knows
+/// what ran through this debugger.
+#[derive(Debug, Clone, Default)]
+pub struct Debugger {
+    /// The reasons to pause.
+    pub breakpoints: Vec<Breakpoint>,
+    /// The calls and interrupts that haven't returned, latest last.
+    pub calls: Vec<Call>,
+    /// Where a step in progress ends. Set it to `None` to give up on one.
+    pub goal: Option<Goal>,
+
+    /// Where the instruction in progress is.
+    at: Address,
+    /// What it has done to bytes that some breakpoint is for.
+    touches: Vec<(When, Touch)>,
+    /// Whether the next instruction is an `INT` that asks for something. It says so then, and not
+    /// again on getting to the routine.
+    is_asking: bool,
+    /// Where the stack was when it last stopped running.
+    left_at: Address,
+}
+
+/// Which kinds of breakpoints there are, to skip what nobody waits for.
+#[derive(Clone, Copy)]
+struct Wanted {
+    /// The first and last address that some breakpoint waits to run.
+    runs: (u32, u32),
+    touches: bool,
+    requests: bool,
+}
+
+impl Debugger {
+    /// Add a breakpoint. It replaces one for the same thing at the same place.
+    pub fn add(&mut self, breakpoint: Breakpoint) {
+        let mut all = self.breakpoints.iter_mut();
+        match all.find(|other| other.is_same_place(&breakpoint)) {
+            Some(other) => *other = breakpoint,
+            None => self.breakpoints.push(breakpoint),
+        }
+    }
+
+    /// Run until a breakpoint, the [`goal`](Self::goal) if there is one, or for this many ticks.
+    /// Returns how many ticks it ran.
+    ///
+    /// At least one tick runs, so calling this again moves on from a breakpoint. After a
+    /// [`Pause::TickLimit`] or [`Pause::Waiting`] the goal is still there, and the next call goes
+    /// on towards it.
+    pub fn run(&mut self, pc: &mut Pc, max_ticks: u64) -> (u64, Pause) {
+        let has = |wanted: fn(When) -> bool| {
+            let mut enabled = self.breakpoints.iter().filter(|it| it.enabled);
+            enabled.any(|it| wanted(it.when))
+        };
+        let enabled = self.breakpoints.iter().filter(|it| it.enabled);
+        let runs = enabled.filter(|it| it.when == When::Run);
+        let wanted = Wanted {
+            runs: runs.fold((u32::MAX, 0), |(first, last), it| {
+                (first.min(it.first), last.max(it.last))
+            }),
+            touches: has(|when| matches!(when, When::Read | When::Written | When::Changed)),
+            requests: has(|when| matches!(when, When::Asked { .. })),
+        };
+        let stack = stack_of(pc);
+        if stack != self.left_at {
+            // Moved by hand, so all we can say is which calls it is now past.
+            self.drop_calls_past(stack);
+        }
+        if !pc.repeats {
+            self.touches.clear();
+        }
+        self.is_asking = pc.arrived().is_none() && pc.next_request().is_some();
+
+        // An app may keep notes of its own, so put back what was there.
+        let theirs = pc.memory.notes.take();
+        if wanted.touches {
+            pc.memory.notes = Some(Vec::new());
+        }
+        let result = self.run_prepared(pc, max_ticks, wanted);
+        pc.memory.notes = theirs;
+        self.left_at = stack_of(pc);
+        result
+    }
+
+    fn run_prepared(&mut self, pc: &mut Pc, max_ticks: u64, wanted: Wanted) -> (u64, Pause) {
+        for ran in 1..=max_ticks {
+            let stack = stack_of(pc);
+            self.at = pc.next_address();
+            let (event, flow) = pc.tick_by_kind();
+            match event {
+                Event::Stopped(stop) => {
+                    self.goal = None;
+                    return (ran - 1, Pause::Stopped(stop));
+                }
+                Event::Waiting(request) => return (ran - 1, Pause::Waiting(request)),
+                _ => {}
+            }
+            if wanted.touches {
+                self.note_touches(pc);
+            }
+            if event == Event::Repeats {
+                continue;
+            }
+
+            let returned = self.note_calls(pc, event, flow, stack);
+            let next = pc.cpu.next_address();
+            let arrived = self.has_arrived(next, returned);
+            let mut pause = arrived.then_some(Pause::Arrived);
+            let may_be_there = (wanted.runs.0..=wanted.runs.1).contains(&next);
+            if may_be_there || wanted.touches || wanted.requests {
+                // Being at a breakpoint says more than having finished a step.
+                pause = self.breakpoint_due(pc, event, wanted).or(pause);
+                self.touches.clear();
+            }
+            if let Some(pause) = pause {
+                self.goal = None;
+                return (ran, pause);
+            }
+        }
+        (max_ticks, Pause::TickLimit)
+    }
+
+    /// Run one instruction, or a whole routine if it is a call or an interrupt.
+    ///
+    /// If that takes more than `max_ticks`, call [`run`](Self::run) to go on.
+    pub fn step_over(&mut self, pc: &mut Pc, max_ticks: u64) -> (u64, Pause) {
+        self.goal = Some(self.over(pc));
+        self.run(pc, max_ticks)
+    }
+
+    /// Run to the end of the current routine, and pause after the call that led here. Returns
+    /// `None`, and runs nothing, if there was no call.
+    ///
+    /// If that takes more than `max_ticks`, call [`run`](Self::run) to go on.
+    pub fn step_out(&mut self, pc: &mut Pc, max_ticks: u64) -> Option<(u64, Pause)> {
+        self.goal = Some(self.out()?);
+        Some(self.run(pc, max_ticks))
+    }
+
+    /// Run until the instruction at an address is about to. If it already is, that is the next
+    /// time it is, such as once around a loop.
+    ///
+    /// If that takes more than `max_ticks`, call [`run`](Self::run) to go on.
+    pub fn run_to(&mut self, pc: &mut Pc, address: u32, max_ticks: u64) -> (u64, Pause) {
+        self.goal = Some(Goal::Address(address));
+        self.run(pc, max_ticks)
+    }
+
+    /// The goal for [`step_over`](Self::step_over), if it began now.
+    pub fn over(&self, pc: &Pc) -> Goal {
+        let line = pc.next_instruction();
+        let calls = matches!(
+            Flow::of(line.mnemonic),
+            Flow::NearCall | Flow::FarCall | Flow::Interrupt
+        );
+        let back = pc.next_address().plus(line.length as u16).linear();
+        Goal::Over {
+            depth: self.calls.len(),
+            back: calls.then_some(back),
+            returned: false,
+        }
+    }
+
+    /// The goal for [`step_out`](Self::step_out), if it began now.
+    pub fn out(&self) -> Option<Goal> {
+        self.calls.last().map(|call| Goal::Out {
+            depth: self.calls.len(),
+            back: call.back.linear(),
+            returned: false,
+        })
+    }
+
+    /// Carry on from another moment, giving up on any step.
+    pub(crate) fn follow(&mut self, calls: Vec<Call>, pc: &Pc) {
+        self.calls = calls;
+        self.left_at = stack_of(pc);
+        self.touches.clear();
+        self.goal = None;
+    }
+
+    /// Note what one tick did to the bytes that somebody is watching.
+    fn note_touches(&mut self, pc: &mut Pc) {
+        let Some(notes) = &mut pc.memory.notes else {
+            return;
+        };
+        for access in notes.drain(..) {
+            let address = access.address;
+            let mut enabled = self.breakpoints.iter().filter(|it| it.enabled);
+            if !enabled.any(|it| it.contains(address)) {
+                continue;
+            }
+            let kinds: &[When] = match access.is_write {
+                true => &[When::Written, When::Changed],
+                false => &[When::Read],
+            };
+            for &kind in kinds {
+                // An instruction can write to a byte more than once. What counts is what it was
+                // before all that.
+                let mut earlier = self.touches.iter_mut();
+                match earlier.find(|(when, touch)| *when == kind && touch.address == address) {
+                    Some((_, touch)) => touch.to = access.to,
+                    None => self.touches.push((
+                        kind,
+                        Touch {
+                            address,
+                            from: access.from,
+                            to: access.to,
+                        },
+                    )),
+                }
+            }
+        }
+    }
+
+    /// Bring the record of calls up to date with the instruction that just ended. Returns whether
+    /// it was one that ended a call.
+    #[inline(always)]
+    fn note_calls(&mut self, pc: &Pc, event: Event, flow: Flow, before: Address) -> bool {
+        let now = stack_of(pc);
+        let count = self.calls.len();
+        if now != before && count > 0 {
+            if now.segment != before.segment {
+                self.drop_calls_past(now);
+            } else {
+                // Which calls it went past, counting up from where it was, as the stack can wrap
+                // around. The upper half of what a distance can be means that it went down.
+                let up = now.offset.wrapping_sub(before.offset);
+                let is_past = |call: &Call| {
+                    let distance = call.stack.offset.wrapping_sub(before.offset);
+                    up < 0x8000 && call.stack.segment == now.segment && distance <= up
+                };
+                while self.calls.last().is_some_and(is_past) {
+                    self.calls.pop();
+                }
+            }
+        }
+        let kind = match (event, flow) {
+            (Event::Interrupted(interrupt), _) => CallKind::Interrupt(interrupt),
+            (_, Flow::NearCall) => CallKind::Near,
+            (_, Flow::FarCall) => CallKind::Far,
+            // One that depends on a flag may not have gone anywhere.
+            (_, Flow::Interrupt) if now == before => return false,
+            (_, Flow::Interrupt) => CallKind::Asked(called_by(&pc.instruction_at(self.at))),
+            (_, Flow::Return) => return self.calls.len() < count,
+            (_, Flow::Other) => return false,
+        };
+        self.add_call(pc, kind, before);
+        false
+    }
+
+    #[inline(never)]
+    fn add_call(&mut self, pc: &Pc, kind: CallKind, stack: Address) {
+        if self.calls.len() >= MOST_CALLS {
+            self.calls.remove(0);
+            if let Some(Goal::Over { depth, .. } | Goal::Out { depth, .. }) = &mut self.goal {
+                *depth = depth.saturating_sub(1);
+            }
+        }
+        let back = match kind {
+            // What it will return to is on the stack.
+            CallKind::Interrupt(_) => {
+                let word = |at| pc.memory.peek_word(stack_of(pc).plus(at).linear());
+                Address {
+                    offset: word(0),
+                    segment: word(2),
+                }
+            }
+            _ => {
+                let length = pc.instruction_at(self.at).length;
+                self.at.plus(length as u16)
+            }
+        };
+        self.calls.push(Call {
+            from: self.at,
+            to: pc.next_address(),
+            back,
+            stack,
+            kind,
+        });
+    }
+
+    /// Forget the calls whose return addresses the stack is past.
+    fn drop_calls_past(&mut self, stack: Address) {
+        let is_past =
+            |call: &Call| call.stack.segment == stack.segment && stack.offset >= call.stack.offset;
+        while self.calls.last().is_some_and(is_past) {
+            self.calls.pop();
+        }
+    }
+
+    /// Whether the goal has been reached, now that an instruction has ended.
+    #[inline(always)]
+    fn has_arrived(&mut self, next: u32, returned_now: bool) -> bool {
+        let now = self.calls.len();
+        match &mut self.goal {
+            None => false,
+            Some(Goal::Instruction) => true,
+            Some(Goal::Address(address)) => next == *address,
+            // Interrupts add a call of their own, so they don't end it early.
+            Some(Goal::Over {
+                depth, back: None, ..
+            }) => now <= *depth,
+            Some(Goal::Over {
+                depth,
+                back,
+                returned,
+            }) => {
+                *returned |= now <= *depth;
+                *returned && Some(next) == *back
+            }
+            Some(Goal::Out {
+                depth,
+                back,
+                returned,
+            }) => {
+                let ended = !*returned && now < *depth;
+                *returned |= ended;
+                // It may not come back to where it was called from, if it drops its return
+                // address. Then its caller's end will do.
+                (ended && returned_now) || (*returned && next == *back) || now + 1 < *depth
+            }
+        }
+    }
+
+    /// Which breakpoint to pause for, now that an instruction has ended.
+    fn breakpoint_due(&mut self, pc: &Pc, event: Event, wanted: Wanted) -> Option<Pause> {
+        let next = pc.cpu.next_address();
+        let mut request = None;
+        if wanted.requests {
+            let is_there = pc.arrived().is_some();
+            request = pc.next_request();
+            if is_there && self.is_asking {
+                request = None; // that was said at the `INT`
+            }
+            self.is_asking = !is_there && request.is_some();
+        }
+        let by = match event {
+            Event::Answered(request, _) => Cause::Request(request),
+            // With the trap flag, the instruction was done first.
+            Event::Interrupted(interrupt) if interrupt != 1 => Cause::Interrupt,
+            _ => Cause::Instruction(self.at),
+        };
+        for (breakpoint, it) in self.breakpoints.iter_mut().enumerate() {
+            let pause = match it.when {
+                When::Run if it.contains(next) => Pause::Reached {
+                    breakpoint,
+                    address: pc.next_address(),
+                },
+                When::Run => continue,
+                When::Asked { .. } => match request {
+                    Some(request) if it.is_for(request) => Pause::Asked {
+                        breakpoint,
+                        request,
+                    },
+                    _ => continue,
+                },
+                when => {
+                    let mut touches = self.touches.iter().filter(|(kind, touch)| {
+                        // Writing doesn't change what the BIOS has.
+                        let changed = pc.memory.peek(touch.address) != touch.from;
+                        *kind == when
+                            && it.contains(touch.address)
+                            && (when != When::Changed || changed)
+                    });
+                    match touches.next() {
+                        Some(&(_, touch)) => Pause::Touched {
+                            breakpoint,
+                            touch,
+                            by,
+                        },
+                        None => continue,
+                    }
+                }
+            };
+            if it.enabled && it.condition.is_none_or(|condition| condition.holds(pc)) {
+                it.hits = it.hits.saturating_add(1);
+                return Some(pause);
+            }
+        }
+        None
+    }
+}
+
+/// Where the last thing on the stack is.
+#[inline(always)]
+fn stack_of(pc: &Pc) -> Address {
+    Address {
+        segment: pc.cpu.ss(),
+        offset: pc.cpu.sp(),
+    }
+}
+
+/// Which interrupt an instruction calls.
+fn called_by(line: &Instruction) -> u8 {
+    match (line.mnemonic, line.operands[0]) {
+        (Mnemonic::InterruptOne, _) => 1,
+        (Mnemonic::InterruptThree, _) => 3,
+        (Mnemonic::InterruptOverflow, _) => 4,
+        (_, Operand::Number(interrupt, _)) => interrupt as u8,
+        _ => 0,
+    }
+}
