@@ -406,7 +406,7 @@ test("a finger can resize and move panes", async ({ browser, browserName, baseUR
   await page.getByRole("button", { name: "Arrange Memory", exact: true }).tap();
   await page.getByRole("dialog").getByRole("button", { name: "Fold" }).tap();
   await page.setViewportSize({ width: 1280, height: 660 });
-  const last = page.getByRole("button", { name: "Chips", exact: true });
+  const last = page.getByRole("button", { name: "Look up", exact: true });
   await expect(last).not.toBeInViewport({ ratio: 1 });
   const strip = last.locator("..");
   const [left, top] = await middle(strip);
@@ -418,6 +418,6 @@ test("a finger can resize and move panes", async ({ browser, browserName, baseUR
   await expect(page.getByRole("button", { name: "Map", exact: true })).toBeVisible();
   const { x: from, y: above, width: wide } = (await region(page, "Used here").boundingBox())!;
   await swipe(last, [from + wide / 2, above + 60]);
-  await expect(page.getByTestId("panes")).toHaveText(/^Chips is now /);
+  await expect(page.getByTestId("panes")).toHaveText(/^Look up is now /);
   await context.close();
 });
