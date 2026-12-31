@@ -3,8 +3,6 @@
 
 use alloc::vec::Vec;
 
-use emu6502_x86::Bus;
-
 use super::{Answer, Dos, DosError, Otherwise};
 use crate::{Address, DateTime, File, Name, Pages, Pc};
 
@@ -119,7 +117,7 @@ impl Pc {
     fn take_text(&mut self, from: Address) -> Vec<u8> {
         let mut text = Vec::new();
         while text.len() < 128 {
-            match self.memory.read(from.plus(text.len() as u16).linear()) {
+            match self.bus_read(from.plus(text.len() as u16).linear()) {
                 0 => break,
                 byte => text.push(byte),
             }
@@ -446,6 +444,7 @@ impl Pc {
             Kind::Console => {
                 let end = self.printed.len();
                 self.printed.write(end, bytes);
+                self.show_on_screen(bytes);
             }
             Kind::Nothing => {}
             Kind::Input(_) | Kind::Later => return Err(DosError::AccessDenied),
@@ -525,7 +524,7 @@ impl Pc {
             1..=5 => return Err(DosError::BadRequest.into()),
             6 => {
                 let ready = match &file.kind {
-                    Kind::Console => !self.keyboard.is_empty(),
+                    Kind::Console => self.has_typed(),
                     Kind::Later => return Err(Otherwise::Waits),
                     Kind::Nothing => false,
                     Kind::Input(contents) => file.position < contents.len(),

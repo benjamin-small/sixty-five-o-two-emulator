@@ -19,7 +19,10 @@ pub fn pc_with(program: &[u8], arguments: &str) -> Pc {
 /// A PC whose program asks DOS for something again and again. A test sets the registers.
 pub fn asking() -> Pc {
     // again: INT 21, JMP again
-    pc_with(&[0xCD, 0x21, 0xEB, 0xFC], "")
+    let mut pc = pc_with(&[0xCD, 0x21, 0xEB, 0xFC], "");
+    // So that the timer never comes in between.
+    pc.interrupts.masked = 1;
+    pc
 }
 
 /// A place in the program's segment.

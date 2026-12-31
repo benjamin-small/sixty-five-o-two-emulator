@@ -56,11 +56,15 @@ HOLY_URL=https://github.com/pinobatch/holy-mapperel/releases/download/v0.02/holy
 # instruction: https://github.com/SingleStepTests/80386
 X86_COMMIT=96d4dca7dca4111928391204e0bec7b15ebae757
 X86_TESTS=crates/x86/tests/suite.txt
+# MIT licensed, two small games for DOS: https://github.com/dalf/stetris and
+# https://github.com/Arkowski24/nasm-tetris
+STETRIS_COMMIT=5541dea110ea2f622f1fd4425bbb466947c69706
+NASM_TETRIS_COMMIT=3fc95987c68e71200538b2f52f1b032e9b15b85f
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 dir="${EMU6502_TEST_SUITES:-$root/.cache/test-suites}"
 mkdir -p "$dir/singlestep-6502" "$dir/singlestep-nes" "$dir/dormann" "$dir/lorenz" \
-  "$dir/holy-mapperel" "$dir/singlestep-386"
+  "$dir/holy-mapperel" "$dir/singlestep-386" "$dir/dos-games"
 
 config="$(mktemp)"
 trap 'rm -f "$config"' EXIT
@@ -106,6 +110,10 @@ while read -r name; do
 done < <(grep -v '^#' "$root/$X86_TESTS")
 want "https://raw.githubusercontent.com/SingleStepTests/80386/$X86_COMMIT/80386.csv" \
   "$dir/singlestep-386/80386.csv"
+want "https://raw.githubusercontent.com/dalf/stetris/$STETRIS_COMMIT/STETRIS.COM" \
+  "$dir/dos-games/STETRIS.COM"
+want "https://raw.githubusercontent.com/Arkowski24/nasm-tetris/$NASM_TETRIS_COMMIT/bin/TETRIS.EXE" \
+  "$dir/dos-games/TETRIS.EXE"
 want "$HOLY_URL" "$dir/holy-mapperel.7z"
 
 if [ -s "$config" ]; then

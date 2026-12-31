@@ -8,8 +8,9 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
 
-use emu6502_x86::{Bus, Tick};
+use emu6502_x86::Tick;
 
+use crate::board::board;
 use crate::{Address, DateTime, Drive, Pages, Pc, Request, Stop};
 
 mod files;
@@ -67,8 +68,14 @@ pub(crate) enum Otherwise {
     Failed(DosError),
     /// There is no such request here.
     Unknown,
-    /// It needs a key that nobody has pressed yet. It will be asked again.
+    /// It needs something that only the app can give. It will be asked again.
     Waits,
+    /// It needs a key that nobody has pressed yet. It will be asked again.
+    WaitsForKey,
+    /// It is done at this tick. It will be asked again.
+    WaitsUntil(u64),
+    /// The rest is a routine at this offset in the BIOS.
+    GoesOn(u16),
     /// The program can't go on.
     Stops(Stop),
 }
@@ -104,6 +111,12 @@ pub struct Dos {
     pub set: Option<(DateTime, u64)>,
     /// The rest of a line that was typed, for the next read.
     pub line: VecDeque<u8>,
+    /// What was typed of a line whose end hasn't come yet.
+    pub unfinished: Vec<u8>,
+    /// The number of a key such as an arrow, which a program reads after a 0.
+    pub rest_of_key: Option<u8>,
+    /// Whether it has dropped earlier keys for a request that still waits for a new one.
+    pub forgot_keys: bool,
     /// Whether keys are printed as programs read them. An app whose own window shows them
     /// already can turn it off.
     pub echoes: bool,
@@ -135,6 +148,9 @@ impl Default for Dos {
             started: DateTime::default(),
             set: None,
             line: VecDeque::new(),
+            unfinished: Vec::new(),
+            rest_of_key: None,
+            forgot_keys: false,
             echoes: true,
             option: b'/',
             checks_break: false,
@@ -171,11 +187,11 @@ impl Pc {
     }
 
     /// Set or clear a flag for when the program goes on.
-    fn return_flag(&mut self, bit: u16, on: bool) {
+    pub(crate) fn return_flag(&mut self, bit: u16, on: bool) {
         let at = self.returned_flags();
-        let flags = self.memory.peek_word(at);
+        let flags = self.peek_word(at);
         let flags = if on { flags | bit } else { flags & !bit };
-        self.memory.write_word(at, flags);
+        self.bus_write_word(at, flags);
     }
 
     /// Do what a program asks.
@@ -203,7 +219,7 @@ impl Pc {
                 self.print(b"\r\nDivide overflow\r\n");
                 self.finish(0)
             }
-            6 | 7 | 8 | 12 | 13 => {
+            6 | 7 | 12 | 13 => {
                 let interrupt = request.interrupt;
                 let at = self.asked_from();
                 Err(Otherwise::Stops(Stop::Fault { interrupt, at }))
@@ -223,7 +239,7 @@ impl Pc {
             // Nothing happens, as on a PC where no program has replaced them. With 2F a program
             // asks whether another one is there, and no answer means no.
             0x01 | 0x03 | 0x04 | 0x1B | 0x1C | 0x28 | 0x2F => Ok(()),
-            _ => Err(Otherwise::Unknown),
+            _ => self.answer_bios(request),
         }
     }
 
@@ -231,9 +247,11 @@ impl Pc {
     /// interrupt again. Then the processor asked about a mistake, and not the program.
     fn returns_to_fault(&self, interrupt: u8) -> Option<Address> {
         let mut later = self.clone();
-        later.cpu.tick(&mut later.memory); // the `IRET`
+        let mut board = board!(later);
+        later.cpu.tick(&mut board); // the `IRET`
         let at = later.next_address();
-        let next = later.cpu.tick(&mut later.memory);
+        let mut board = board!(later);
+        let next = later.cpu.tick(&mut board);
         (next == Tick::Interrupted(interrupt)).then_some(at)
     }
 
@@ -274,7 +292,7 @@ impl Pc {
             0x09 => {
                 let mut at = self.data();
                 loop {
-                    let letter = self.memory.read(at.linear());
+                    let letter = self.bus_read(at.linear());
                     if letter == b'$' {
                         break;
                     }
@@ -292,12 +310,19 @@ impl Pc {
                 self.cpu.set_al(if has_key { 0xFF } else { 0 });
             }
             0x0C => {
-                // DOS forgets the keys first. This doesn't: when nobody has pressed one yet, the
-                // PC asks again later, and by then they are what the program waits for.
-                if matches!(al, 1 | 6 | 7 | 8 | 0x0A) {
-                    return self.answer_dos(al);
+                // What an app typed as text stays: it can't know when the program is ready, so
+                // that is what the program waits for.
+                if !self.dos.forgot_keys {
+                    self.dos.rest_of_key = None;
+                    self.forget_keys();
                 }
-                self.keyboard.clear();
+                if matches!(al, 1 | 6 | 7 | 8 | 0x0A) {
+                    let done = self.answer_dos(al);
+                    let waits = matches!(done, Err(Otherwise::Waits | Otherwise::WaitsForKey));
+                    self.dos.forgot_keys = waits;
+                    return done;
+                }
+                self.typed.clear();
                 self.dos.line.clear();
                 self.cpu.set_al(0);
             }
@@ -314,26 +339,26 @@ impl Pc {
 
             0x25 => {
                 let entry = al as u32 * 4;
-                self.memory.write_word(entry, self.cpu.dx());
-                self.memory.write_word(entry + 2, self.cpu.ds());
+                self.bus_write_word(entry, self.cpu.dx());
+                self.bus_write_word(entry + 2, self.cpu.ds());
             }
             0x35 => {
                 let entry = al as u32 * 4;
-                let offset = self.memory.read_word(entry);
-                let segment = self.memory.read_word(entry + 2);
+                let offset = self.bus_read_word(entry);
+                let segment = self.bus_read_word(entry + 2);
                 self.cpu.set_bx(offset);
                 self.cpu.set_segment(0, segment);
             }
             0x26 => {
                 let [from, to] = [self.dos.program, self.cpu.dx()].map(|it| it as u32 * 16);
                 for offset in 0..0x100 {
-                    let byte = self.memory.read(from + offset);
-                    self.memory.write(to + offset, byte);
+                    let byte = self.bus_read(from + offset);
+                    self.bus_write(to + offset, byte);
                 }
                 // Where to go when that program ends is what interrupts 22 to 24 say now.
                 for offset in 0..12 {
-                    let byte = self.memory.read(0x22 * 4 + offset);
-                    self.memory.write(to + ON_END + offset, byte);
+                    let byte = self.bus_read(0x22 * 4 + offset);
+                    self.bus_write(to + ON_END + offset, byte);
                 }
             }
             0x52 => {
@@ -435,7 +460,7 @@ impl Pc {
     /// two ways to end count on that.
     fn finish_by_segment(&mut self) -> Answer {
         let segment = self.asked_from().segment;
-        if self.memory.peek_word(segment as u32 * 16) == 0x20CD {
+        if self.peek_word(segment as u32 * 16) == 0x20CD {
             self.dos.program = segment;
         }
         self.finish(0)
@@ -444,7 +469,7 @@ impl Pc {
     /// End the program. If another one started it, that goes on, where it said it wants to.
     fn finish(&mut self, code: u8) -> Answer {
         let notes = self.dos.program as u32 * 16;
-        let parent = self.memory.peek_word(notes + PARENT);
+        let parent = self.peek_word(notes + PARENT);
         if parent == self.dos.program {
             return Err(Otherwise::Stops(Stop::Finished { code }));
         }
@@ -454,12 +479,12 @@ impl Pc {
         };
         // The routine's own `IRET` leads there.
         for offset in 0..4 {
-            let byte = self.memory.read(notes + ON_END + offset);
-            self.memory.write(place.plus(offset as u16).linear(), byte);
+            let byte = self.bus_read(notes + ON_END + offset);
+            self.bus_write(place.plus(offset as u16).linear(), byte);
         }
         for offset in 0..12 {
-            let byte = self.memory.read(notes + ON_END + offset);
-            self.memory.write(0x22 * 4 + offset, byte);
+            let byte = self.bus_read(notes + ON_END + offset);
+            self.bus_write(0x22 * 4 + offset, byte);
         }
         for piece in self.pieces() {
             if piece.owner == self.dos.program {
@@ -510,14 +535,14 @@ impl Pc {
 
     /// Read bytes for a request.
     fn take(&mut self, from: Address, len: u16) -> Vec<u8> {
-        let bytes = (0..len).map(|offset| self.memory.read(from.plus(offset).linear()));
+        let bytes = (0..len).map(|offset| self.bus_read(from.plus(offset).linear()));
         bytes.collect()
     }
 
     /// Write what a request gives.
     fn put(&mut self, to: Address, bytes: &[u8]) {
         for (offset, &byte) in bytes.iter().enumerate() {
-            self.memory.write(to.plus(offset as u16).linear(), byte);
+            self.bus_write(to.plus(offset as u16).linear(), byte);
         }
     }
 
@@ -531,16 +556,35 @@ impl Pc {
     fn echo(&mut self, bytes: &[u8]) {
         if self.dos.echoes || !self.is_console(0) {
             self.print(bytes);
+        } else {
+            self.show_on_screen(bytes);
         }
     }
 
-    fn has_key(&self) -> Result<bool, Otherwise> {
+    fn has_key(&mut self) -> Result<bool, Otherwise> {
         Ok(match self.dos.at(0) {
-            Some(file) if file.kind == Kind::Console => !self.keyboard.is_empty(),
+            Some(file) if file.kind == Kind::Console => self.has_typed(),
             Some(file) if file.kind == Kind::Later => return Err(Otherwise::Waits),
             Some(file) => self.byte_at(&file.kind, file.position).is_some(),
             None => false,
         })
+    }
+
+    /// Whether something was typed that no program has read yet.
+    fn has_typed(&mut self) -> bool {
+        self.dos.rest_of_key.is_some() || self.first_old_key().is_some()
+    }
+
+    /// The next character that was typed. A key without one gives 0, and then its number.
+    fn take_typed(&mut self) -> Option<u8> {
+        if let Some(rest) = self.dos.rest_of_key.take() {
+            return Some(rest);
+        }
+        let (letter, code) = self.take_old_key()?;
+        if letter == 0 && code != 0 {
+            self.dos.rest_of_key = Some(code);
+        }
+        Some(letter)
     }
 
     fn byte_at(&self, kind: &Kind, position: usize) -> Option<u8> {
@@ -554,7 +598,7 @@ impl Pc {
     /// The next key, or the next byte of what the program reads in place of the keyboard.
     fn take_key(&mut self, is_typed: bool) -> Result<u8, Otherwise> {
         if is_typed {
-            return self.keyboard.pop_front().ok_or(Otherwise::Waits);
+            return self.take_typed().ok_or(Otherwise::WaitsForKey);
         }
         self.has_key()?;
         let byte = self
@@ -570,18 +614,26 @@ impl Pc {
     /// Take a line that was typed, without what ends it. Erases what was taken back.
     /// `most` letters fit.
     fn take_line(&mut self, is_typed: bool, most: usize) -> Result<Vec<u8>, Otherwise> {
-        if is_typed && !self.keyboard.contains(&b'\r') {
+        // An app that types text gives whole lines.
+        if is_typed && !self.keyboard.is_live && !self.typed.contains(&b'\r') {
             return Err(Otherwise::Waits);
         }
-        let mut line = Vec::new();
+        // Someone may still be at it.
+        let mut line = core::mem::take(&mut self.dos.unfinished);
         let mut is_first = true;
         loop {
             let key = match self.take_key(is_typed) {
+                Err(Otherwise::WaitsForKey) => {
+                    self.dos.unfinished = line;
+                    return Err(Otherwise::WaitsForKey);
+                }
                 // The last line of a file may not have an end.
                 Err(Otherwise::Stops(_)) if !line.is_empty() => return Ok(line),
                 key => key?,
             };
             match key {
+                // Arrows and their like do nothing here.
+                0 if is_typed && self.dos.rest_of_key.take().is_some() => {}
                 b'\r' => return Ok(line),
                 // From a file, where each line ends with two.
                 b'\n' if is_first => {}
@@ -605,7 +657,7 @@ impl Pc {
     /// Read a line into a block that starts with how much fits.
     fn read_line(&mut self) -> Answer {
         let block = self.data();
-        let room = self.memory.peek(block.linear()) as usize;
+        let room = self.peek(block.linear()) as usize;
         if room == 0 {
             return Ok(());
         }
@@ -642,10 +694,11 @@ impl Pc {
         self.dos.handles[0] = Some(index);
     }
 
-    /// Press keys. A program gets them when it asks. A line ends with `\r`, as the Enter key
-    /// gives.
-    pub fn press(&mut self, keys: &[u8]) {
-        self.keyboard.extend(keys);
+    /// Type text, for an app that has characters and not keys. A program gets them when it asks
+    /// DOS or the BIOS for some, and not from the keyboard's own port. A line ends with `\r`, as
+    /// the Enter key gives. There is no limit to how much.
+    pub fn type_text(&mut self, text: &[u8]) {
+        self.typed.extend(text);
     }
 
     /// Whether DOS requests may use what is pressed, or read a file instead.
@@ -662,11 +715,11 @@ impl Pc {
             segment: self.cpu.ss(),
             offset: self.cpu.sp(),
         };
-        let [offset, segment] = [0, 2].map(|at| self.memory.peek_word(stack.plus(at).linear()));
+        let [offset, segment] = [0, 2].map(|at| self.peek_word(stack.plus(at).linear()));
         let back = Address { segment, offset };
         // When the processor calls a routine itself, it returns to the instruction at fault.
         let before = back.plus(0xFFFE);
-        if self.memory.peek(before.linear()) == 0xCD {
+        if self.peek(before.linear()) == 0xCD {
             before
         } else {
             back

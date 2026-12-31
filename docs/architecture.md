@@ -74,8 +74,8 @@ and listings follow whichever is showing.
 
 ## Inside the PC
 
-A PC has a 386, 8 MB of memory and DOS. It runs programs that read and print text. It has no
-screen, sound or keyboard yet, and isn't on the page. [Programs for DOS](dos.md) says what works.
+A PC has a 386, 8 MB of memory, a VGA card, a keyboard, a timer and DOS. It has no sound yet, and isn't on
+the page. [Programs for DOS](dos.md) says what works.
 
 **One table** says what each opcode of the 386 is. Decoding makes an `Instruction`, which both the
 processor and the disassembler use. The PC remembers the instructions it has decoded, and checks each
@@ -87,6 +87,22 @@ an entry in memory gives. That leads to a small area where a BIOS would be. When
 was asked, and the program goes on. As it has an address, a program can put a routine of its
 own in front of it, and many do. A request that isn't there stops the program and is named, as a wrong
 answer would only show up much later. `Request` has the names, and how it went.
+
+**The BIOS is ours too**, and works the same way. It keeps its notes at segment 40h, where programs look for
+them. After a timer interrupt it calls `INT 1Ch`, where a program may have put a routine of its own.
+
+**The video card is its registers.** `pc.video` has four planes of 64 KB and the registers that a program can set. What the
+screen shows is worked out from those by `pc.picture()`, only when someone asks. So a program that sets up a mode of its own, for
+more pages or lines, needs nothing special.
+
+**Chips interrupt between instructions.** `pc.interrupts` decides which is heard first. Reads and writes go
+through a `Board`, which sends each to memory, the card or a port.
+
+**Waiting jumps ahead.** When the processor halts, or a program waits in the BIOS for a key, time goes to the next
+interrupt in one step: `Event::Idle`.
+
+**Keys come in two ways.** `press` and `release` are for real keys: the program is interrupted, and games read the
+numbers themselves. `type_text` is for an app that only has characters, such as a pipe.
 
 **Files are a copy.** `pc.drive` has the files that an app put there, and what the program did to them stays
 in it. The app decides what to do with those.

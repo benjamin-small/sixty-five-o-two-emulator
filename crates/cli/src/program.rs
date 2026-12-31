@@ -15,11 +15,12 @@ use crate::{MachineArgs, MachineKind, ProgramArgs, RomArgs};
 
 const DEFAULT_LOAD_ADDRESS: u16 = 0x0600;
 
-/// Refuse to save a picture or sound over the program it comes from, or a ROM that was
+/// Refuse to save a picture or sound over the program it comes from, or a ROM or input that was
 /// given with it, whatever name or path it goes by.
 pub fn check_not_replaced(
     program: &Path,
     roms: &RomArgs,
+    input: Option<&Path>,
     output: &Path,
 ) -> Result<(), Box<dyn Error>> {
     // If this fails, one of them isn't there yet, so nothing is replaced.
@@ -31,6 +32,8 @@ pub fn check_not_replaced(
         "the program itself"
     } else if roms.any(|rom| is_target(rom)) {
         "a ROM that it reads"
+    } else if input.is_some_and(is_target) {
+        "the program's input"
     } else {
         return Ok(());
     };

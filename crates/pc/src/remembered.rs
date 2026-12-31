@@ -6,7 +6,7 @@ use core::fmt;
 
 use emu6502_x86::{Cpu, Instruction};
 
-use crate::Memory;
+use crate::board::{is_video, Board};
 
 /// How many to remember. Two instructions that want the same row take turns.
 const ROWS: usize = 1024;
@@ -54,17 +54,22 @@ struct Row {
 impl Remembered {
     /// The instruction that the processor runs next.
     #[inline(always)]
-    pub(crate) fn next(&mut self, cpu: &Cpu, memory: &mut Memory) -> Option<&Instruction> {
+    pub(crate) fn next(&mut self, cpu: &Cpu, board: &mut Board) -> Option<&Instruction> {
         if self.rows.is_empty() {
             self.rows = vec![Row::default(); ROWS];
         }
-        let address = memory.resolve(cpu.next_address()) as usize;
+        let address = board.memory.resolve(cpu.next_address()) as usize;
         let row = &mut self.rows[address % ROWS];
         let is_inside = cpu.ip <= cpu.segments[1].limit.saturating_sub(LONGEST as u32);
-        let bytes = memory.bytes.row::<LONGEST>(address).filter(|_| is_inside);
+        let is_plain = is_inside && !is_video(address as u32);
+        let bytes = board
+            .memory
+            .bytes
+            .row::<LONGEST>(address)
+            .filter(|_| is_plain);
         let now = bytes.map(|bytes| (cpu.ip, u64::from_le_bytes(bytes)));
         if now.is_none() || row.made_from != now {
-            row.line = cpu.fetch_instruction(memory);
+            row.line = cpu.fetch_instruction(board);
             let is_short = |line: &Instruction| line.length as usize <= LONGEST;
             row.made_from = now.filter(|_| row.line.as_ref().is_some_and(is_short));
         }

@@ -32,7 +32,7 @@ before="$(ls "$work/c")"
   done
   printf 'exit\r\n'
 } >"$work/c/RUN.BAT"
-printf '[autoexec]\nmount c /work/c\nc:\nRUN.BAT\nexit\n' >"$work/dosbox.conf"
+printf '[dosbox]\nmachine=vgaonly\n[cpu]\ncycles=max\n[autoexec]\nmount c /work/c\nc:\nRUN.BAT\nexit\n' >"$work/dosbox.conf"
 
 docker build --quiet --tag emu6502-dosbox scripts/dosbox >/dev/null
 docker run --rm --volume "$work:/work" --user "$(id -u):$(id -g)" --env HOME=/tmp \

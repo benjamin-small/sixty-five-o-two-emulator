@@ -52,6 +52,26 @@
 //! # Ok::<(), emu6502_pc::LoadError>(())
 //! ```
 //!
+//! Press keys as a person would, and look at the screen:
+//!
+//! ```
+//! use emu6502_pc::{Key, Name, Pc};
+//!
+//! // Wait for a key, and draw a dot in its color: MOV AX,13; INT 10; XOR AX,AX; INT 16;
+//! // MOV AH,0C; XOR CX,CX; XOR DX,DX; INT 10; JMP to itself
+//! let program = b"\xB8\x13\0\xCD\x10\x31\xC0\xCD\x16\xB4\x0C\x31\xC9\x31\xD2\xCD\x10\xEB\xFE";
+//! let mut pc = Pc::default();
+//! pc.keyboard.is_live = true;
+//! pc.load(Name::parse("dot.com").unwrap(), program, "")?;
+//! pc.run(pc.ticks_per_second);
+//! pc.press(Key::A);
+//! pc.run(pc.ticks_per_second / 10);
+//! let picture = pc.picture();
+//! assert_eq!((picture.width, picture.height), (320, 200));
+//! assert_eq!(picture.dots[0], b'a');
+//! # Ok::<(), emu6502_pc::LoadError>(())
+//! ```
+//!
 //! This crate is `no_std` on purpose: it cannot open files, read a clock, or start threads. Apps
 //! do those things and hand the data in. So the same start always gives the same result.
 #![no_std]
@@ -60,12 +80,16 @@ extern crate alloc;
 
 mod address;
 mod ahead;
+mod bios;
+mod board;
 mod clock;
 mod condition;
 mod debugger;
 mod dos;
 mod drive;
 mod history;
+mod interrupts;
+mod keyboard;
 mod load;
 mod memory;
 mod pages;
@@ -73,9 +97,12 @@ mod pc;
 mod remembered;
 mod request;
 pub mod text;
+mod timer;
+pub mod video;
 
 pub use address::Address;
 pub use ahead::Ahead;
+pub use bios::Bios;
 pub use clock::DateTime;
 pub use condition::{Comparison, Condition, ConditionError, Subject};
 pub use debugger::{Breakpoint, Call, CallKind, Cause, Debugger, Goal, Pause, Touch, When};
@@ -83,8 +110,12 @@ pub use dos::{Dos, DosError, Kind, OpenFile, Piece};
 pub use drive::{Drive, File, Name};
 pub use emu6502_x86 as x86;
 pub use history::{History, Moment};
+pub use interrupts::{Interrupts, Setup};
+pub use keyboard::{Key, Keyboard};
 pub use load::{LoadError, Loaded};
 pub use memory::{Access, Memory, MEMORY};
 pub use pages::Pages;
 pub use pc::{Event, Pc, Region, Stop, BIOS_SEGMENT};
 pub use request::Request;
+pub use timer::{Channel, Timer, COUNTS_PER_SECOND};
+pub use video::{Picture, Video};

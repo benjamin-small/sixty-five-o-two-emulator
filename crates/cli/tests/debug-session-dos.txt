@@ -66,7 +66,10 @@ handle 3  nothing
 handle 4  nothing
 handle 5  FRUIT.TXT, at 0
 BAD.ASM       218 bytes
+BIOS.ASM      12416 bytes
+CARD.ASM      8356 bytes
 FRUIT.TXT     57 bytes
+REPORT.INC    2131 bytes
 COUNT.EXE     1539 bytes
 > delete dos 3d
 Will no longer stop for DOS 3D (open a file).

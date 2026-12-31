@@ -116,14 +116,7 @@ impl History {
         let mut there = self.copies[index].clone();
         let mut runner = Debugger::default();
         runner.follow(there.calls, &there.pc);
-        while there.pc.steps < target {
-            // A tick is at most one step, so this can't go too far.
-            let left = target - there.pc.steps;
-            let (ran, _) = runner.run(&mut there.pc, left);
-            if ran == 0 {
-                break;
-            }
-        }
+        runner.run_to_step(&mut there.pc, target);
         debugger.follow(runner.calls, &there.pc);
         *pc = there.pc;
         count

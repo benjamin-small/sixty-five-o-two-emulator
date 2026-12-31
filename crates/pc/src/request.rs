@@ -50,6 +50,10 @@ enum About {
     PieceAndAmount,
     /// The code in AL.
     Code,
+    /// The mode in AL.
+    Mode,
+    /// The character in AL.
+    Shown,
 }
 
 /// What a request gives back when it works, to say how it went.
@@ -389,8 +393,166 @@ const DOS: &[Row] = &[
     (0x68, "finish writing a file", About::Handle, Gives::Nothing),
 ];
 
-/// Other interrupts that ask for something.
+/// The requests of `INT 10h`.
+const SCREEN: &[Row] = &[
+    (0x00, "choose a mode", About::Mode, Gives::Nothing),
+    (0x01, "shape the cursor", About::Nothing, Gives::Nothing),
+    (0x02, "move the cursor", About::Nothing, Gives::Nothing),
+    (0x03, "where is the cursor?", About::Nothing, Gives::Nothing),
+    (
+        0x04,
+        "where is the light pen?",
+        About::Nothing,
+        Gives::Nothing,
+    ),
+    (0x05, "show another page", About::Nothing, Gives::Nothing),
+    (0x06, "move text up", About::Nothing, Gives::Nothing),
+    (0x07, "move text down", About::Nothing, Gives::Nothing),
+    (
+        0x08,
+        "which character is at the cursor?",
+        About::Nothing,
+        Gives::Nothing,
+    ),
+    (
+        0x09,
+        "put characters and their color at the cursor",
+        About::Shown,
+        Gives::Nothing,
+    ),
+    (
+        0x0A,
+        "put characters at the cursor",
+        About::Shown,
+        Gives::Nothing,
+    ),
+    (
+        0x0B,
+        "choose a color for the oldest graphics",
+        About::Nothing,
+        Gives::Nothing,
+    ),
+    (0x0C, "draw a dot", About::Nothing, Gives::Nothing),
+    (0x0D, "what color is a dot?", About::Nothing, Gives::Nothing),
+    (0x0E, "print a character", About::Shown, Gives::Nothing),
+    (0x0F, "which mode is it?", About::Nothing, Gives::Nothing),
+    (
+        0x10,
+        "look at or change colors",
+        About::Nothing,
+        Gives::Nothing,
+    ),
+    (
+        0x11,
+        "look at or change the shapes of letters",
+        About::Nothing,
+        Gives::Nothing,
+    ),
+    (
+        0x12,
+        "ask about the card, or change its settings",
+        About::Nothing,
+        Gives::Nothing,
+    ),
+    (
+        0x13,
+        "put text on the screen",
+        About::Nothing,
+        Gives::Nothing,
+    ),
+    (0x1A, "which card is it?", About::Nothing, Gives::Nothing),
+    (0x4F, "larger pictures", About::Nothing, Gives::Nothing),
+    (
+        0xFE,
+        "is the screen copied to a window?",
+        About::Nothing,
+        Gives::Nothing,
+    ),
+    (
+        0xFF,
+        "copy the screen to its window",
+        About::Nothing,
+        Gives::Nothing,
+    ),
+];
+
+/// Those of `INT 15h` that aren't answered with no.
+const SYSTEM: &[Row] = &[
+    (0x86, "wait for a while", About::Nothing, Gives::Nothing),
+    (
+        0x88,
+        "how much memory is above 1 MB?",
+        About::Nothing,
+        Gives::Nothing,
+    ),
+];
+
+/// The requests of `INT 16h`.
+const KEYS: &[Row] = &[
+    (0x00, "wait for a key", About::Nothing, Gives::Nothing),
+    (0x01, "is there a key?", About::Nothing, Gives::Nothing),
+    (
+        0x02,
+        "are Shift, Ctrl or Alt down?",
+        About::Nothing,
+        Gives::Nothing,
+    ),
+    (
+        0x03,
+        "how fast does a key repeat?",
+        About::Nothing,
+        Gives::Nothing,
+    ),
+    (
+        0x05,
+        "add a key, as if someone pressed it",
+        About::Nothing,
+        Gives::Nothing,
+    ),
+    (
+        0x10,
+        "wait for a key, of 101",
+        About::Nothing,
+        Gives::Nothing,
+    ),
+    (
+        0x11,
+        "is there a key, of 101?",
+        About::Nothing,
+        Gives::Nothing,
+    ),
+    (
+        0x12,
+        "which Shift, Ctrl or Alt is down?",
+        About::Nothing,
+        Gives::Nothing,
+    ),
+];
+
+/// The requests of `INT 1Ah`.
+const CLOCK: &[Row] = &[
+    (
+        0x00,
+        "how long is it since midnight?",
+        About::Nothing,
+        Gives::Nothing,
+    ),
+    (
+        0x01,
+        "set how long it is since midnight",
+        About::Nothing,
+        Gives::Nothing,
+    ),
+    (0x02, "what time is it?", About::Nothing, Gives::Nothing),
+    (0x03, "set the time", About::Nothing, Gives::Nothing),
+    (0x04, "what day is it?", About::Nothing, Gives::Nothing),
+    (0x05, "set the date", About::Nothing, Gives::Nothing),
+];
+
+/// Other interrupts that ask for something, and those of the BIOS by themselves.
 const OTHERS: &[Row] = &[
+    (0x08, "the timer", About::Nothing, Gives::Nothing),
+    (0x09, "a key", About::Nothing, Gives::Nothing),
     (0x10, "the screen", About::Nothing, Gives::Nothing),
     (0x11, "what is connected?", About::Nothing, Gives::Nothing),
     (
@@ -405,6 +567,12 @@ const OTHERS: &[Row] = &[
     (0x16, "the keyboard", About::Nothing, Gives::Nothing),
     (0x17, "the printer", About::Nothing, Gives::Nothing),
     (0x1A, "the clock", About::Nothing, Gives::Nothing),
+    (
+        0x1C,
+        "the timer, for programs",
+        About::Nothing,
+        Gives::Nothing,
+    ),
     (0x20, "end the program", About::Nothing, Gives::Nothing),
     (0x25, "read a disk directly", About::Nothing, Gives::Nothing),
     (
@@ -443,11 +611,23 @@ const OTHERS: &[Row] = &[
 
 impl Request {
     fn row(self) -> Option<&'static Row> {
-        let (rows, key) = match self.interrupt {
-            0x21 => (DOS, self.number),
-            _ => (OTHERS, self.interrupt),
+        let rows = match self.interrupt {
+            0x10 => SCREEN,
+            0x15 => SYSTEM,
+            0x16 => KEYS,
+            0x1A => CLOCK,
+            0x21 => DOS,
+            _ => &[],
         };
-        rows.iter().find(|row| row.0 == key)
+        let named = rows.iter().find(|row| row.0 == self.number);
+        let others = OTHERS.iter().filter(|_| self.interrupt != 0x21);
+        named.or_else(|| others.into_iter().find(|row| row.0 == self.interrupt))
+    }
+
+    /// What an interrupt is for, whatever AH says: `the screen` for 10h.
+    pub fn name_of_all(interrupt: u8) -> Option<&'static str> {
+        let mut others = OTHERS.iter();
+        others.find(|row| row.0 == interrupt).map(|row| row.1)
     }
 
     /// Whether AH says which request it is, as for `INT 21h`.
@@ -456,6 +636,11 @@ impl Request {
             self.interrupt,
             0x10 | 0x13..=0x17 | 0x1A | 0x21 | 0x2F | 0x67
         )
+    }
+
+    /// Whether a chip leads to this, and not the program: the timer or the keyboard.
+    pub fn is_from_chip(self) -> bool {
+        matches!(self.interrupt, 0x08 | 0x09 | 0x1C)
     }
 
     /// What it does, in a few words. `None` if it isn't one that we have a name for.
@@ -523,6 +708,8 @@ impl Request {
                 format!("at {:04X}, {} bytes", cpu.es(), cpu.bx() as u32 * 16)
             }
             About::Code => format!("code {}", cpu.al()),
+            About::Mode => format!("{:02X}", cpu.al() & 0x7F),
+            About::Shown => quote(&[cpu.al()]),
         }
     }
 
@@ -563,7 +750,7 @@ impl fmt::Display for Request {
 
 /// The bytes from an address up to one that ends them. At most 256.
 fn until(pc: &Pc, place: Address, end: u8) -> Vec<u8> {
-    let bytes = (0..256).map(|offset| pc.memory.peek(place.plus(offset).linear()));
+    let bytes = (0..256).map(|offset| pc.peek(place.plus(offset).linear()));
     bytes.take_while(|&byte| byte != end).collect()
 }
 

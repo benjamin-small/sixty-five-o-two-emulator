@@ -15,3 +15,4 @@ emu6502-x86 = { path = "../x86" }
 
 [dev-dependencies]
 emu6502-machine = { path = "../machine" }
+png = "0.18"

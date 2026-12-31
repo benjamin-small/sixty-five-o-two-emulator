@@ -343,7 +343,11 @@ fn problems_are_explained() {
         &["run", &count, "--load", "0100"],
         &["run", &count, "--date", "yesterday"],
         &["run", &count, "--folder", "/no/such/folder"],
-        &["screen", &count],
+        &["sound", &count, "--wav", "sound.wav"],
+        &["screen", &count, "--frames", "5"],
+        &["screen", &count, "--seconds", "-1"],
+        &["screen", &count, "--keys", "1:any"],
+        &["screen", &count, "--keys", "enter"],
     ] {
         let message = failure(arguments);
         assert!(!message.contains("panicked"), "{arguments:?}: {message}");
@@ -351,6 +355,86 @@ fn problems_are_explained() {
     // And what is only for DOS isn't quietly ignored elsewhere.
     let fibonacci = in_project("examples/fibonacci.prg");
     assert!(!failure(&["run", &fibonacci, "--folder", "."]).is_empty());
+    assert!(!failure(&["screen", &fibonacci, "--seconds", "1"]).is_empty());
+    assert!(!failure(&["screen", &fibonacci, "--keys", "1:a"]).is_empty());
+}
+
+/// Draws the characters of keys as they come, in graphics unless it is told not to.
+const DRAWS: &[u8] = &[
+    0x80, 0x3E, 0x80, 0x00, 0x00, // CMP BYTE [0080],0: were there arguments?
+    0x75, 0x05, // JNZ to wait
+    0xB8, 0x13, 0x00, 0xCD, 0x10, // MOV AX,0013; INT 10
+    0xB4, 0x00, 0xCD, 0x16, // wait: MOV AH,0; INT 16
+    0xB4, 0x0E, 0xB3, 0x04, 0xCD, 0x10, // MOV AH,0E; MOV BL,4; INT 10
+    0xEB, 0xF4, // JMP to wait
+];
+
+fn picture(file: &str) -> (u32, u32, Vec<u8>) {
+    let decoder = png::Decoder::new(std::io::BufReader::new(fs::File::open(file).unwrap()));
+    let mut reader = decoder.read_info().unwrap();
+    let mut dots = vec![0; reader.output_buffer_size().unwrap()];
+    reader.next_frame(&mut dots).unwrap();
+    (reader.info().width, reader.info().height, dots)
+}
+
+#[test]
+fn screen_presses_keys_and_saves_a_picture() {
+    let folder = folder(&[("draws.com", DRAWS)]);
+    let (file, png) = (folder.clone() + "/draws.com", folder + "/title.png");
+    let keys = [
+        "--seconds",
+        "0.5",
+        "--keys",
+        "0.1:shift+a,0.3:b",
+        "--png",
+        &png,
+    ];
+    text(&[&["screen", &file][..], &keys].concat());
+    let (width, height, dots) = picture(&png);
+    assert_eq!((width, height), (320, 200));
+    // Two red letters, and nothing after them.
+    let is_red = |from: usize| (0..8).any(|y| dots[y * 320 + from..][..8].contains(&4));
+    assert_eq!([0, 8, 16].map(is_red), [true, true, false]);
+    assert!(dots.iter().all(|&dot| dot == 0 || dot == 4));
+
+    // As text it can be printed.
+    let output = text(&["screen", &file, "--keys", "0.1:shift+a,0.3:b", "--", "text"]);
+    assert_eq!(output.lines().next(), Some("Ab"));
+    assert_eq!(output.lines().count(), 25);
+}
+
+#[test]
+fn a_picture_does_not_replace_the_input() {
+    let folder = folder(&[("draws.com", DRAWS), ("keys.txt", b"ab")]);
+    let (file, input) = (folder.clone() + "/draws.com", folder.clone() + "/keys.txt");
+    let png = folder.clone() + "/./keys.txt"; // the same file by another name
+    let message = failure(&["screen", &file, "--input", &input, "--png", &png]);
+    assert!(message.contains("input"), "{message}");
+    assert_eq!(fs::read(&input).unwrap(), b"ab");
+}
+
+#[test]
+fn a_picture_without_png_is_only_mentioned() {
+    let file = folder(&[("draws.com", DRAWS)]) + "/draws.com";
+    let output = emu6502(&["screen", &file], "");
+    assert!(output.status.success());
+    assert_eq!(printed(&output), "");
+    assert!(errors(&output).contains("--png"));
+    // And run says where to see it.
+    let output = emu6502(&["run", &file], "");
+    assert!(
+        errors(&output).contains("emu6502 screen"),
+        "{}",
+        errors(&output)
+    );
+}
+
+#[test]
+fn screen_shows_what_was_printed() {
+    let files = in_project("crates/pc/tests/tools/files");
+    let count = tool("COUNT.EXE");
+    let output = text(&["screen", &count, "--folder", &files, "--", "fruit.txt"]);
+    assert!(output.lines().next().unwrap().contains("lines"), "{output}");
 }
 
 /// Type a session's commands, and compare every answer.

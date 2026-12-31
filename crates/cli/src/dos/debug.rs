@@ -172,7 +172,7 @@ impl Debugger {
         if keys.is_empty() {
             return "Which key? For Enter alone, use type.".into();
         }
-        self.session.pc.press(&keys);
+        self.session.pc.type_text(&keys);
         self.history.changed();
         "The program gets that when it reads.".into()
     }
@@ -260,7 +260,7 @@ impl Debugger {
                     offset: self.pc().cpu.sp(),
                 };
                 let words = (0..8).map(|index| top.plus(index * 2)).map(|at| {
-                    let value = self.pc().memory.peek_word(at.linear());
+                    let value = self.pc().peek_word(at.linear());
                     format!("{at}  {value:04X}")
                 });
                 Ok(words.collect::<Vec<_>>().join("\n"))
@@ -285,7 +285,7 @@ impl Debugger {
                     .iter()
                     .map(|text| byte(text))
                     .collect::<Result<_, _>>()?;
-                self.session.pc.memory.poke_all(start.linear(), &bytes);
+                self.session.pc.poke_all(start.linear(), &bytes);
                 self.changed();
                 Ok(self.memory(start, bytes.len()))
             }
@@ -445,6 +445,9 @@ impl Debugger {
                 return format!("{request} waits for typing. Use type or key.")
             }
             Event::Stopped(stop) => return format!("It stops here: {stop}."),
+            Event::Idle => "Nothing runs until the next interrupt.".into(),
+            Event::Interrupted(8) => "The timer interrupts.".into(),
+            Event::Interrupted(9) => "The keyboard interrupts.".into(),
             Event::Interrupted(interrupt) => {
                 format!("{} calls interrupt {interrupt:02X}.", ahead.instruction)
             }
@@ -631,11 +634,15 @@ impl Debugger {
                 number: None,
             } => "anything it asks of DOS".into(),
             What::Asked { interrupt, number } => {
-                let number = number.unwrap_or(0);
-                let request = emu6502_pc::Request { interrupt, number };
-                let name = request
-                    .name()
-                    .map_or(String::new(), |it| format!(" ({it})"));
+                let name = match number {
+                    Some(number) => emu6502_pc::Request { interrupt, number }.name(),
+                    None => emu6502_pc::Request::name_of_all(interrupt),
+                };
+                let name = name.map_or(String::new(), |it| format!(" ({it})"));
+                let request = emu6502_pc::Request {
+                    interrupt,
+                    number: number.unwrap_or(0),
+                };
                 match interrupt {
                     0x21 => format!("{request}{name}"),
                     _ => format!("INT {interrupt:02X}{name}"),
@@ -731,7 +738,7 @@ impl Debugger {
     fn memory(&self, start: Address, count: usize) -> String {
         let bytes: Vec<u8> = (0..count.min(0x1_0000))
             .map(|offset| start.plus(offset as u16).linear())
-            .map(|address| self.pc().memory.peek(address))
+            .map(|address| self.pc().peek(address))
             .collect();
         let rows = bytes.chunks(16).enumerate().map(|(row, bytes)| {
             let at = start.plus(row as u16 * 16);

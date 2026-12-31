@@ -112,6 +112,15 @@ cargo llvm-cov --workspace --summary-only
 - **The PC and its DOS**, with small programs: loading, typing, files, memory, the date, and stopping for
   what isn't there. Its debugger must pause for the same reasons as the 6502's, on ten pairs of
   matching programs.
+- **The PC's hardware.** Programs count timer interrupts at 18.2 and 100 a second, hold two keys at once, halt, and switch
+  interrupts off. The same keys at the same ticks must give the same memory and picture.
+- **The PC's video card and BIOS, against DOSBox.** [`CARD`](../crates/pc/tests/tools/files/CARD.ASM) prints the registers and colors
+  of 13 modes, then writes and reads the card's memory with settings that look random. [`BIOS`](../crates/pc/tests/tools/files/BIOS.ASM)
+  asks about 180 things, and after each about the screen adds up the whole picture. Twelve kinds of line may differ, as
+  DOSBox doesn't have there what IBM's card does. They are [listed in the test](../crates/pc/tests/tools.rs).
+- **What a PC's screen shows**, in ten modes, compared with [pictures](../crates/pc/tests/pictures) that this emulator made itself. So they show
+  when something changes, not that it was right to begin with. Claude checked them by eye, and nothing has compared them with a real
+  PC or with DOSBox, which only confirms the card's memory, registers and colors.
 - **Microsoft's DOS tools, against DOSBox.** 18 runs of `SORT`, `FIND`, `MASM`, `LINK` and our own `COUNT` must
   print the same, end with the same code and make the same files. See [DOS programs in DOSBox](#dos-programs-in-dosbox).
 - **The command line tool**, by running the real program. That includes writing, assembling, linking and
@@ -283,6 +292,8 @@ cargo test --release -p emu6502-x86 --test suite every_case -- --ignored
   - 10 divide by zero with `AAM`, which leaves flags in memory that Intel doesn't define.
 
   The suite has nothing about protected mode, which we don't have either.
+- **Two free games for DOS**, [stetris](https://github.com/dalf/stetris) and [nasm-tetris](https://github.com/Arkowski24/nasm-tetris) (both
+  MIT). One is in text and one in graphics. Each runs for ten seconds of its own time with keys pressed, and must keep moving.
 
 On Windows, run the script from Git Bash.
 
@@ -330,6 +341,9 @@ instructions a second. The program draws a map and moves units, as a game would:
 | Firefox | 37 to 43 | 54 to 60 |
 
 The goal was 60 in every browser, and Firefox falls short of it. The largest DOS games seem to need about 20.
+
+With the video card, the timer and the keyboard, the first column was 76 to 81 natively, 60 in Chromium, 45 in Firefox and 36 in
+WebKit, measured later on 2026-12-31 on the same busy Mac. So WebKit now falls short of 60 as well.
 
 The WebAssembly figures come from a throwaway harness. For the native ones:
 
