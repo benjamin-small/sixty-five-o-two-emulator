@@ -10,7 +10,7 @@ Bauer's article on the video chip. Everything is in our own words.
 ```fact
 id: c64/processor-port
 at: c64 Processor port
-see: c64/behind-rom, c64/kernal-rom, c64/character-rom
+see: c64/0001, c64/0000, c64/behind-rom, c64/kernal-rom
 ```
 
 Two bytes that are inside the processor itself. They say what is at A000, D000 and E000.
@@ -23,6 +23,49 @@ some addresses are shared, and address 0001 says who gets them. `37` shows both 
 
 Some of the other wires go to the tape recorder. The C64's processor is a 6510, which is a 6502 with
 these wires added.
+
+## Port: which wires the program sets
+
+```fact
+id: c64/0000
+at: c64 Processor port, 0000
+see: c64/0001, c64/processor-port
+```
+
+Says for each wire of the port at 0001 whether the program sets it or reads it.
+
+| Bits | Name | What it does |
+|---|---|---|
+| 0-5 | Direction | 1 for a wire that the program sets, 0 for one that it reads |
+
+`2F` is what the KERNAL stores here, and hardly any program changes it. That sets every wire but the one
+for the tape recorder's buttons.
+
+Until something is stored, all are 0. The wires that pick the ROMs are then pulled to 1, so a C64 always
+starts with its ROMs in view.
+
+## Port: what is in view
+
+```fact
+id: c64/0001
+at: c64 Processor port, 0001
+see: c64/processor-port, c64/behind-rom, c64/character-rom, c64/0000
+```
+
+Switches the ROMs and the chips in and out of the processor's view, and runs the tape recorder.
+
+| Bits | Name | What it does |
+|---|---|---|
+| 5 | Tape motor | 0 runs it |
+| 4 | Tape button | Reads 0 while one is held down |
+| 3 | Tape data | What to write on the tape |
+| 2 | Chips | 1 has the chips at D000, and 0 the character ROM |
+| 1 | KERNAL | 1 has its ROM at E000, and 0 memory |
+| 0 | BASIC | 1 has its ROM at A000, if bit 1 is 1 too, and 0 memory |
+
+`37` is what a C64 starts with. `36` takes only BASIC away, `35` both ROMs, and `34` the chips as well.
+
+With 0 in both of the lowest bits, everything is memory, whatever bit 2 says.
 
 ## System variables
 
@@ -136,7 +179,7 @@ memory, and has the video chip use the copy.
 ```fact
 id: c64/video-chip
 at: c64 Video chip
-see: c64/d011, idea/chip-register, idea/mirror, c64/screen-memory
+see: c64/line, c64/sprite, c64/bitmap, c64/d011, idea/mirror
 guide: sprites.md#go-through-one-line
 ```
 
@@ -157,7 +200,7 @@ that changes a register at the right moment can have another color, or more spri
 ```fact
 id: c64/sound-chip
 at: c64 Sound chip
-see: idea/chip-register, idea/mirror, c64/timer-1
+see: c64/voice, c64/filter, c64/d418, idea/mirror
 guide: sound-c64.md#play-a-note-yourself
 ```
 
@@ -192,7 +235,7 @@ has moved the screen.
 ```fact
 id: c64/timer-1
 at: c64 Timer chip 1
-see: idea/irq, c64/timer-2, c64/kernal-rom
+see: c64/timer, c64/keyboard, c64/joystick, c64/clock, c64/timer-2
 ```
 
 Counts time, and tells which keys and joysticks are held. Its registers are at DC00.
@@ -211,7 +254,7 @@ every 16 addresses.
 ```fact
 id: c64/timer-2
 at: c64 Timer chip 2
-see: idea/nmi, c64/timer-1, c64/video-chip
+see: c64/dd00, c64/dd01, idea/nmi, c64/timer-1
 ```
 
 The same chip again, wired to other things. Its registers are at DD00.

@@ -215,8 +215,11 @@ fn an_address_leads_to_whatever_is_there_now() {
     for address in [0xD011, 0xD051, 0xD3D1] {
         assert_eq!(id(&c64, address), "c64/d011");
     }
-    assert_eq!(id(&c64, 0xD012), "c64/video-chip");
-    assert_eq!(id(&c64, 0xD411), "c64/sound-chip");
+    // One entry is about the same register of all three voices, and of both timer chips.
+    assert_eq!(id(&c64, 0xD411), "c64/d403");
+    assert_eq!(id(&c64, 0xDD1D), "c64/dc0d");
+    assert_eq!(id(&c64, 0xDD10), "c64/dd00");
+    assert_eq!(id(&c64, 0xD03F), "c64/d02f");
     c64.bus_write(1, 0x33);
     assert_eq!(id(&c64, 0xD011), "c64/character-rom");
     c64.bus_write(1, 0x34);

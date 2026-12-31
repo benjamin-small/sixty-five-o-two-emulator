@@ -528,3 +528,79 @@ fn text_is_only_what_the_screen_shows() {
     frames(&mut c64, 2);
     assert!(ready(&c64));
 }
+
+/// What reading a register gives, and what the chip was last told there.
+fn register(c64: &C64, address: u16) -> (Option<u8>, Option<u8>) {
+    let it = c64.register_at(address).unwrap();
+    (it.reads, it.stored)
+}
+
+#[test]
+fn a_register_can_read_something_else_than_was_stored() {
+    let mut c64 = with_banking();
+    // Reading gives the line being drawn, and storing sets the one to interrupt at.
+    c64.bus_write(0xD011, 0x1B);
+    c64.bus_write(0xD012, 0xFA);
+    c64.vic.line = 0x123;
+    assert_eq!(register(&c64, 0xD012), (Some(0x23), Some(0xFA)));
+    assert_eq!(register(&c64, 0xD011), (Some(0x9B), Some(0x1B)));
+    // Again every 64 addresses.
+    assert_eq!(register(&c64, 0xD3D2), (Some(0x23), Some(0xFA)));
+    // Reading a color gives four more bits that aren't connected.
+    c64.bus_write(0xD020, 0x06);
+    assert_eq!(register(&c64, 0xD020), (Some(0xF6), Some(0x06)));
+
+    // A timer reads its count, and was told where to start from.
+    c64.bus_write(0xDC04, 0x25);
+    c64.bus_write(0xDC05, 0x40);
+    c64.cia1.timer_a.counter = 0x1234;
+    assert_eq!(register(&c64, 0xDC04), (Some(0x34), Some(0x25)));
+    assert_eq!(register(&c64, 0xDC15), (Some(0x12), Some(0x40)));
+    // Reading says what has happened, and storing says what may interrupt.
+    c64.bus_write(0xDD0D, 0x82);
+    c64.cia2.events = 0x01;
+    assert_eq!(register(&c64, 0xDD0D), (Some(0x01), Some(0x02)));
+
+    assert_eq!(register(&c64, 0x0001), (Some(0x37), Some(0x37)));
+    assert_eq!(register(&c64, 0x0000), (Some(0x2F), Some(0x2F)));
+}
+
+#[test]
+fn most_of_the_sound_chip_can_only_be_told() {
+    let mut c64 = with_banking();
+    c64.bus_write(0xD418, 0x1F);
+    c64.bus_write(0xD404, 0x21);
+    assert_eq!(register(&c64, 0xD418), (None, Some(0x1F)));
+    assert_eq!(register(&c64, 0xD438), (None, Some(0x1F)));
+    // Two that can only be read.
+    c64.sid.voices[2].wave = 0xAB0;
+    assert_eq!(register(&c64, 0xD41B), (Some(0xAB), None));
+    assert_eq!(register(&c64, 0xD41C), (Some(0), None));
+}
+
+#[test]
+fn what_is_stored_in_some_registers_is_not_kept() {
+    let mut c64 = with_banking();
+    // Clearing what has happened, writing over what sprites touched, and setting a clock that then runs.
+    for address in [0xD013, 0xD019, 0xD01E, 0xD01F, 0xDC08, 0xDD0B] {
+        c64.bus_write(address, 0x01);
+        let it = c64.register_at(address).unwrap();
+        assert_eq!((it.reads, it.stored), (Some(c64.peek(address)), None));
+    }
+}
+
+#[test]
+fn only_a_chip_that_is_in_view_has_registers() {
+    let mut c64 = with_banking();
+    for address in [0x0002, 0x0400, 0xA000, 0xD800, 0xDE00, 0xE000] {
+        assert_eq!(c64.register_at(address), None, "{address:04X}");
+    }
+    // Nor do the addresses after the last one.
+    assert_eq!(c64.register_at(0xD02F), None);
+    assert_eq!(c64.register_at(0xD41D), None);
+    for port in [0x33, 0x34] {
+        c64.bus_write(1, port);
+        assert_eq!(c64.register_at(0xD020), None);
+        assert!(c64.register_at(0x0001).is_some());
+    }
+}
