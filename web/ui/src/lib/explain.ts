@@ -1,11 +1,10 @@
-import type { BankWindow } from "emu6502-wasm";
-import { describeIfNext, describeNext, FLAG_LETTERS, onCopyAt, plural } from "./ahead";
+import { type BankWindow, describeNow, type Entry, type Line } from "emu6502-wasm";
+import { describeIfNext, describeNext, onCopyAt, plural } from "./ahead";
 import { describeBoard } from "./cartridge";
-import { type Entry, entryOf } from "./facts";
 import { hex2, hex4 } from "./hex";
-import { BRANCHES, named } from "./listing";
+import { measure, theLibrary } from "./library.svelte";
+import { named } from "./listing";
 import type { Machine } from "./machine.svelte";
-import { describeMeasured, measure } from "./measure";
 
 /** Something on the page that can be explained. */
 export type Subject =
@@ -20,7 +19,7 @@ export type Subject =
 export interface Explanation {
   name: string;
   meaning: string;
-  entry: Entry | null;
+  entry: Entry;
   /** What an instruction costs and changes. */
   measured: string;
   /** How things are at this moment. */
@@ -31,22 +30,9 @@ export interface Explanation {
   links: { subject: Subject; name: string }[];
 }
 
-/** The way an instruction names what it works on, by the entry about it. */
-const MODES: [RegExp, id: string, name: string][] = [
-  [/^\*?\w{3} \$\w\w$/, "mode/zero-page", "Zero page"],
-  [/^\*?\w{3} \$\w{4},X$/, "mode/absolute-x", "Address plus X"],
-  [/^\*?\w{3} #/, "mode/immediate", "A byte in the program"],
-  [/^\*?\w{3} \$\w\w,X$/, "mode/zero-page-x", "Zero page plus X"],
-  [/^\*?\w{3} \$\w\w,Y$/, "mode/zero-page-y", "Zero page plus Y"],
-  [/^\*?\w{3} \$\w{4},Y$/, "mode/absolute-y", "Address plus Y"],
-  [/^\*?\w{3} \(\$\w\w\),Y$/, "mode/indirect-y", "Through a pointer, plus Y"],
-  [/^\*?\w{3} \(\$\w\w,X\)$/, "mode/indirect-x", "Through a pointer in a list"],
-  [/^\*?\w{3} \(/, "mode/indirect", "Through a pointer"],
-  [/^B(?!IT)\w\w /, "mode/relative", "A nearby address"],
-  [/^\*?\w{3} \$\w{4}$/, "mode/absolute", "An address"],
-];
+const entryOf = (id: string) => theLibrary()?.entry(id) ?? null;
 
-/** Explain something. Null if there is nothing to say, as this is a sample. */
+/** Explain something. Null if there is nothing to say, or the entries haven't arrived. */
 export function explain(machine: Machine, subject: Subject): Explanation | null {
   switch (subject.kind) {
     case "instruction":
@@ -68,8 +54,8 @@ function from(id: string, now: Explanation["now"] = null, value: number | null =
   return { name: entry.name, meaning: entry.meaning, entry, measured: "", now, value: now ? value : null, links: linksOf(entry) };
 }
 
-const linksOf = (entry: Entry | null) =>
-  (entry?.see ?? []).flatMap((id) => {
+const linksOf = (entry: Entry) =>
+  entry.see.flatMap((id) => {
     const other = entryOf(id);
     return other ? [{ subject: { kind: "entry", id } as Subject, name: other.name }] : [];
   });
@@ -80,11 +66,12 @@ const nowOf = (machine: Machine, says: string[], title = "Right now") =>
 
 const capital = (words: string) => words[0].toUpperCase() + words.slice(1);
 
-function explainInstruction(machine: Machine, at: number): Explanation {
+function explainInstruction(machine: Machine, at: number): Explanation | null {
   const { computer, names, look } = machine;
   const line = computer.disassemble(at, 1)[0];
   const mnemonic = line.text.replace("*", "").slice(0, 3);
   const entry = entryOf(mnemonic.toLowerCase());
+  if (!entry) return null;
   const measured = measure(line.bytes[0]);
   let now: Explanation["now"] = null;
   if (machine.readable && machine.lookingAt === null) {
@@ -92,27 +79,25 @@ function explainInstruction(machine: Machine, at: number): Explanation {
     const { begun, says } = isNext ? describeNext(machine) : describeIfNext(machine, at);
     const code = named(line, names).text;
     // It always takes as long, and that is said below.
-    const isUsual = (it: string) => !begun && measured?.cycles.every((count) => it === plural(count, "cycle"));
+    const isUsual = (it: string) => !begun && measured !== null && measured.fewest === measured.most && it === plural(measured.most, "cycle");
     // Whether the video chip would be in the way depends on when, and that isn't now.
     const isTimely = (it: string) => isNext || !it.startsWith("waits ");
     now = { title: isNext ? `${code}, ${begun ? "running now" : "next"}` : `${code}, if it ran now`, says: says.filter((it) => isTimely(it) && !isUsual(it)).map(capital) };
   }
-  const operand = operandId(machine, line.text);
-  const nearest = operand && entryOf(operand.id) ? [{ subject: { kind: "operand", at } as Subject, name: operand.name }] : [];
+  const operand = operandEntry(machine, line);
+  const nearest = operand ? [{ subject: { kind: "operand", at } as Subject, name: operand.name }] : [];
   const links = [...nearest, ...linksOf(entry).filter(({ name }) => name !== operand?.name)];
   return {
-    name: mnemonic, meaning: entry?.meaning ?? "", entry, value: null, now, links,
-    measured: describeMeasured(measured),
+    name: entry.name, meaning: entry.meaning, entry, value: null, now, links,
+    measured: measured ? `${measured.cost} ${measured.changes}` : "It never ends.",
   };
 }
 
 /** The entry about what an instruction works on: a chip's register, or else the way it names it. */
-function operandId(machine: Machine, text: string): { id: string; name: string } | null {
+function operandEntry(machine: Machine, { text, bytes }: Line): Entry | null {
   const address = addressIn(text);
   const register = address !== null && !/[,(]/.test(text) ? registerAt(machine, address) : null;
-  if (register) return { id: register, name: entryOf(register)!.name };
-  const mode = MODES.find(([pattern]) => pattern.test(text));
-  return mode ? { id: mode[1], name: entryOf(mode[1])?.name ?? mode[2] } : null;
+  return register ? entryOf(register) : (theLibrary()?.facts.forOpcode(bytes[0]).mode ?? null);
 }
 
 function addressIn(text: string): number | null {
@@ -120,7 +105,7 @@ function addressIn(text: string): number | null {
   return digits === undefined ? null : parseInt(digits, 16);
 }
 
-/** The entry for the chip register that the processor sees at an address. This sample has one, on the C64. */
+/** The entry for the chip register that the processor sees at an address. So far there is one, on the C64. */
 function registerAt({ nes, computer }: Machine, address: number): string | null {
   const isVideoChip = !nes && computer.regions().some(({ name, start, end }) => name === "Video chip" && start <= address && address <= end);
   // Its registers come round again every 64 addresses.
@@ -128,14 +113,11 @@ function registerAt({ nes, computer }: Machine, address: number): string | null 
 }
 
 function explainOperand(machine: Machine, at: number): Explanation | null {
-  const { text } = machine.computer.disassemble(at, 1)[0];
-  const operand = operandId(machine, text);
+  const [line] = machine.computer.disassemble(at, 1);
+  const operand = operandEntry(machine, line);
   if (!operand) return null;
   if (operand.id === "c64/d011") return explain(machine, { kind: "entry", id: operand.id });
-  const now = nowOf(machine, machine.lookingAt === null ? operandNow(machine, at, text) : []);
-  const known = from(operand.id, now);
-  if (known || !now) return known;
-  return { name: operand.name, meaning: "", entry: null, measured: "", now, value: null, links: [] };
+  return from(operand.id, nowOf(machine, machine.lookingAt === null ? operandNow(machine, at, line.text) : []));
 }
 
 /** Which byte an instruction would use, if it ran now. */
@@ -186,18 +168,9 @@ function registerNow(machine: Machine, address: number): Explanation["now"] {
 /** What an entry's subject is up to. */
 function entryNow(machine: Machine, id: string): string[] {
   const { computer } = machine;
-  const { cpu } = computer;
-  const [, letter] = /^flag\/(\w)$/.exec(id) ?? [];
-  if (letter) {
-    const [name, flag] = FLAG_LETTERS.find(([it]) => it === letter.toUpperCase())!;
-    const is = Number(cpu.flags[flag]);
-    const jumps = Object.entries(BRANCHES).find(([, [of, value]]) => of === name && value === is);
-    return [`${name} is ${is}${jumps ? `, so ${jumps[0]} would jump` : ""}`];
-  }
-  if (id === "register/sp" || id === "memory/stack") {
-    const count = 0xff - cpu.sp;
-    return [`${count === 0 ? "Nothing is" : `${plural(count, "byte")} ${count === 1 ? "is" : "are"}`} on the stack, and the next goes to 01${hex2(cpu.sp)}`];
-  }
+  // As the registers and the flags on the page are.
+  const says = describeNow(id, machine.look.cpu);
+  if (says !== null) return [says];
   if (id === "c64/kernal-rom" && machine.is("c64")) {
     const shows = computer.regions().some(({ name }) => name === "KERNAL ROM");
     return [shows ? "The processor sees the ROM here" : "The ROM is switched off, so the processor sees memory here"];

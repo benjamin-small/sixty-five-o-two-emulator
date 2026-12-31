@@ -31,6 +31,8 @@ const HIGH: u8 = 0x40;
 const FAR: u8 = 0x20;
 /// Values that tell the flags apart: zero, small, largest positive, most negative, and -1.
 const VALUES: [u8; 5] = [0x00, 0x01, 0x7F, 0x80, 0xFF];
+/// The flags beforehand: none, all, and the same with C the other way, as rotating moves C into N.
+const FLAGS: [u8; 4] = [0x00, 0xFF, 0x01, 0xFE];
 
 /// Run an instruction with many different values, on a processor of its own, and say what it
 /// took. `None` for the opcodes that lock up the processor.
@@ -44,7 +46,7 @@ pub fn measure(opcode: u8) -> Option<Measured> {
         jumps: None,
         flags: Flags::default(),
     };
-    let mut attempt = |operand: u8, index: u8, a: u8, value: u8, set: bool| {
+    let mut attempt = |operand: u8, index: u8, a: u8, value: u8, flags: u8| {
         memory[HERE as usize..][..3].copy_from_slice(&[opcode.byte, operand, HIGH]);
         // A pointer, wherever X says to look for it, and the value wherever that leads.
         for at in [LOW, LOW.wrapping_add(index)] {
@@ -59,7 +61,7 @@ pub fn measure(opcode: u8) -> Option<Measured> {
         let mut cpu = Cpu::new();
         cpu.jump_to(HERE);
         (cpu.a, cpu.x, cpu.y, cpu.sp) = (a, index, index, 0x80);
-        cpu.flags = every(set);
+        cpu.flags = Flags::from_byte(flags);
         let mut cycles = 0;
         let mut has_jumped = false;
         loop {
@@ -75,7 +77,7 @@ pub fn measure(opcode: u8) -> Option<Measured> {
         }
         measured.fewest = measured.fewest.min(cycles);
         measured.most = measured.most.max(cycles);
-        let changed = Flags::from_byte(cpu.flags.to_byte() ^ every(set).to_byte());
+        let changed = Flags::from_byte(cpu.flags.to_byte() ^ Flags::from_byte(flags).to_byte());
         let so_far = measured.flags.to_byte();
         measured.flags = Flags::from_byte(so_far | changed.to_byte());
         Some(has_jumped.then_some(cycles))
@@ -87,13 +89,14 @@ pub fn measure(opcode: u8) -> Option<Measured> {
     for index in [0, FAR] {
         for a in VALUES {
             for value in VALUES {
-                attempt(operand, index, a, value, false)?;
-                attempt(operand, index, a, value, true)?;
+                for flags in FLAGS {
+                    attempt(operand, index, a, value, flags)?;
+                }
             }
         }
     }
     if is_branch {
-        let near = [false, true].map(|set| attempt(2, 0, 0, 0, set));
+        let near = FLAGS.map(|flags| attempt(2, 0, 0, 0, flags));
         measured.jumps = near.into_iter().flatten().flatten().next();
     }
     Some(measured)
@@ -136,10 +139,6 @@ pub fn forms(mnemonic: Mnemonic) -> Vec<Form> {
     // The simplest ways first, in the order of `Mode`.
     forms.sort_by_key(|it| (it.undocumented, Opcode::decode(it.opcode).mode as u8));
     forms
-}
-
-fn every(set: bool) -> Flags {
-    Flags::from_byte(if set { 0xFF } else { 0 })
 }
 
 /// The letters of the flags that are `true`, in the order that the processor keeps them.

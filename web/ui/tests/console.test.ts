@@ -41,7 +41,7 @@ const address = (name: string) => machine.names.find(name)!;
 test("has the commands agreed on", () => {
   expect(commands(machine).map(({ name }) => name)).toEqual([
     "step", "tick", "over", "out", "until", "back", "continue", "pause", "jump", "reset",
-    "regs", "next", "mem", "dis", "source", "uses", "stack", "calls", "hot", "names",
+    "regs", "next", "explain", "mem", "dis", "source", "uses", "stack", "calls", "hot", "names",
     "banks", "switches", "voices", "writes", "line", "sprites",
     "set", "poke", "break", "watch", "off", "on", "delete",
   ]);
@@ -68,6 +68,12 @@ test("answers as `emu6502 debug` does", async () => {
       reply.shift(); // "Breakpoint."
     }
     if (reply[0].startsWith("Went back")) expect(said.at(-1), command).toBe(reply.shift());
+    if (command.startsWith("explain")) {
+      // There it is cut into lines.
+      const words = (lines: string[]) => lines.join(" ").split(/\s+/);
+      expect(words(said.splice(0)), command).toEqual(words(reply));
+      continue;
+    }
     if (command === "next") {
       const words = (result as Row[]).map(({ what, does }) => `${String(what).padEnd(4)}  ${does}`);
       expect([...said.splice(0), ...words], command).toEqual(reply);
@@ -406,7 +412,7 @@ test("short names do the same", () => {
   const names: string[] = [];
   register({ registerCommand: ({ name }) => names.push(name) }, machine);
   expect(names.filter((name) => name.length === 1).sort()).toEqual(["b", "c", "d", "j", "m", "n", "o", "r", "s", "t", "u"]);
-  expect(names).toHaveLength(33 + 11);
+  expect(names).toHaveLength(34 + 11);
 });
 
 test("Tab offers what fits", () => {

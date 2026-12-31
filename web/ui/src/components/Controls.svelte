@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { setting } from "../lib/explaining.svelte";
   import type { Machine } from "../lib/machine.svelte";
   import { act, ariaKey, keyFor, NOTHING_BACK, type Command } from "../lib/shortcuts";
   import { describeSpeed, positionOf, SLIDER_MAX, speedAt } from "../lib/speed";
@@ -79,6 +80,13 @@
     />
   </div>
 
+  <!-- For fingers, which can't point without pressing. -->
+  <button
+    class="explain"
+    aria-pressed={setting.onTapping}
+    aria-describedby="explain-how"
+    onclick={() => (setting.onTapping = !setting.onTapping)}>Explain</button>
+  <span class="unseen" id="explain-how">Then tap what you want explained</span>
   <button class="keys" onclick={onkeys} aria-haspopup="dialog">Keys</button>
 </section>
 
@@ -187,6 +195,29 @@
 
   .inBar .keys {
     margin-left: auto;
+  }
+
+  .explain {
+    display: none;
+  }
+
+  .explain[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+  }
+
+  @media (any-pointer: coarse) {
+    .explain {
+      display: inline-flex;
+    }
+
+    .inBar .explain {
+      margin-left: auto;
+    }
+
+    .inBar .explain ~ .keys {
+      margin-left: 0;
+    }
   }
 
   .inBar input {

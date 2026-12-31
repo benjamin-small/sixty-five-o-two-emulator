@@ -335,3 +335,39 @@ test("a variable can be changed by touch, and a jump followed", async ({ page })
   await expect(chosen).toContainText(`JSR ${name}`);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });
+
+test("the Explain button lets a tap explain, and holding a finger does too", async ({ page }) => {
+  await open(page, "inside");
+  await page.getByRole("button", { name: "Pause", exact: true }).tap();
+  const flag = page.getByRole("list", { name: "Flags" }).getByRole("button", { name: "Zero" });
+  const card = page.locator("[data-explanation]");
+  const was = await flag.getAttribute("aria-pressed");
+  const explain = page.getByRole("button", { name: "Explain", exact: true });
+  await explain.tap();
+  await flag.tap();
+  await expect(card).toContainText("Answers one question");
+  // It leaves what it is about in view, and the flag as it was.
+  const [box, about] = [(await card.boundingBox())!, (await flag.boundingBox())!];
+  expect(box.x >= 0 && box.x + box.width <= 376).toBe(true);
+  expect(box.y >= about.y + about.height || box.y + box.height <= about.y).toBe(true);
+  expect(await flag.getAttribute("aria-pressed")).toBe(was);
+  await card.getByRole("button", { name: "Close" }).tap();
+
+  // After that, a tap does what it did.
+  await explain.scrollIntoViewIfNeeded();
+  await explain.tap();
+  await flag.tap();
+  await expect(flag).not.toHaveAttribute("aria-pressed", was!);
+  await expect(card).toHaveCount(0);
+
+  // Holding a finger there.
+  const now = await flag.getAttribute("aria-pressed");
+  const place = (await flag.boundingBox())!;
+  const at = { clientX: place.x + place.width / 2, clientY: place.y + place.height / 2, pointerType: "touch", isPrimary: true, bubbles: true };
+  await flag.dispatchEvent("pointerdown", at);
+  await expect(card).toBeVisible();
+  await flag.dispatchEvent("pointerup", at);
+  await flag.dispatchEvent("click", { bubbles: true, cancelable: true });
+  expect(await flag.getAttribute("aria-pressed")).toBe(now);
+  await expect(card).toBeVisible();
+});

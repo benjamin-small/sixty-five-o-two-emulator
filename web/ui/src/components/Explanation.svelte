@@ -1,7 +1,7 @@
 <script lang="ts">
+  import { spans } from "emu6502-wasm";
   import { explain, type Subject } from "../lib/explain";
   import type { Asked } from "../lib/explaining.svelte";
-  import { spans } from "../lib/facts";
   import { hex2 } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
   import { placeBy } from "../lib/place";
@@ -15,9 +15,11 @@
     open?: boolean;
     onopen?: (subject: Subject) => void;
     onclose?: () => void;
+    /** Whether to get out of the way for now. */
+    away?: boolean;
   }
 
-  let { machine, asked, id, open = false, onopen, onclose }: Props = $props();
+  let { machine, asked, id, open = false, onopen, onclose, away = false }: Props = $props();
 
   const GUIDES = "https://github.com/benjamin-small/sixty-five-o-two-emulator/blob/main/docs/";
   /** Narrower than this, in rem, it goes across the bottom of the window, or the top. */
@@ -73,9 +75,9 @@
 
 {#if about}
   <div
-    class={["card", { narrow, open }]}
+    class={["card", { narrow, open, away }]}
     popover="manual"
-    data-card
+    data-explanation
     role={open ? "dialog" : "group"}
     aria-labelledby="{id}-name"
     tabindex="-1"
@@ -95,7 +97,7 @@
       {/if}
     </div>
     <p id="{id}-short">
-      {#if about.entry}{@render words(about.entry.short)}{:else}<span class="muted">This sample has no text about it yet.</span>{/if}
+      {@render words(about.entry.short)}
     </p>
 
     {#if about.now}
@@ -107,7 +109,7 @@
       </div>
     {/if}
 
-    {#if about.entry && about.entry.bits.length > 0}
+    {#if about.entry.bits.length > 0}
       <table>
         <thead>
           <tr><th scope="col">Bits</th>{#if about.value !== null}<th scope="col">Now</th>{/if}<th scope="col">What they do</th></tr>
@@ -124,17 +126,17 @@
       </table>
     {/if}
 
-    {#if open && about.entry}
+    {#if open}
       {#each about.entry.more as paragraph, index (index)}<p>{@render words(paragraph)}</p>{/each}
     {/if}
     {#if about.measured}<p class="muted">{about.measured}</p>{/if}
 
     {#if open}
-      {#if about.links.length > 0 || about.entry?.guide}
+      {#if about.links.length > 0 || about.entry.guide}
         <p class="links">
           <span class="muted">See also</span>
           {#each about.links as { subject, name } (name)}<button class="link" onclick={() => follow(subject)}>{name}</button>{/each}
-          {#if about.entry?.guide}<a href="{GUIDES}{about.entry.guide}" target="_blank" rel="noreferrer">A guide to this</a>{/if}
+          {#if about.entry.guide}<a href="{GUIDES}{about.entry.guide}" target="_blank" rel="noreferrer">A guide to this</a>{/if}
         </p>
       {/if}
     {:else}
@@ -168,6 +170,10 @@
   .card:popover-open {
     display: grid;
     gap: 0.5rem;
+  }
+
+  .away {
+    visibility: hidden;
   }
 
   .card:focus-visible {

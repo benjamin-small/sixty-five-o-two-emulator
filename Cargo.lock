@@ -255,6 +255,7 @@ version = "0.3.0"
 dependencies = [
  "console_error_panic_hook",
  "emu6502-c64",
+ "emu6502-facts",
  "emu6502-nes",
  "emu6502-roms",
  "js-sys",

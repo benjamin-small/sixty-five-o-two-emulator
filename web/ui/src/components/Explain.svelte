@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { explain } from "../lib/explain";
   import { type Asked, askAbout, setting } from "../lib/explaining.svelte";
+  import { loadLibrary } from "../lib/library.svelte";
   import type { Machine } from "../lib/machine.svelte";
-  import Card from "./Card.svelte";
+  import Explanation from "./Explanation.svelte";
 
   let { machine }: { machine: Machine } = $props();
 
@@ -28,10 +29,16 @@
   let at: HTMLElement | null = null;
   let done: HTMLElement | null = null;
   let timer = 0;
+  /** Where a button went down away from the cards, and whether something is being dragged from there. */
+  let held: { x: number; y: number } | null = null;
+  let dragging = $state(false);
   let press: { timer: number; x: number; y: number } | null = null;
   let pressed = false;
 
-  const cardAt = (target: EventTarget | null) => (target instanceof Element ? target.closest("[data-card]") : null);
+  // Not needed for the first picture. If they don't come, asking for one says so.
+  onMount(() => void loadLibrary().catch(() => {}));
+
+  const cardAt = (target: EventTarget | null) => (target instanceof Element ? target.closest("[data-explanation]") : null);
   const thingAt = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLElement>("[data-explain]") : null);
 
   function later(wait: number, then: () => void) {
@@ -51,7 +58,13 @@
     passing = null;
   }
 
-  function keep(asked: Asked | null, from: HTMLElement | null) {
+  async function keep(asked: Asked | null, from: HTMLElement | null) {
+    try {
+      await loadLibrary();
+    } catch {
+      machine.problem = "The explanations didn't arrive. Reload the page to try again.";
+      return;
+    }
     if (!asked || !explain(machine, asked.subject)) return;
     leave();
     if (!kept) origin = from;
@@ -79,7 +92,7 @@
   $effect(() => {
     machine.look;
     untrack(() => {
-      if (passing && !passing.element.isConnected && !document.querySelector("[data-card]:hover")) leave();
+      if (passing && !passing.element.isConnected && !document.querySelector("[data-explanation]:hover")) leave();
     });
   });
 
@@ -100,6 +113,7 @@
     if (cardAt(event.target)) return;
     done = at = thingAt(event.target);
     leave();
+    held = { x: event.clientX, y: event.clientY };
     if (event.pointerType !== "touch") return;
     // A finger that taps elsewhere has read enough.
     if (kept) kept = null;
@@ -120,18 +134,35 @@
     press = null;
   }
 
-  function move(event: PointerEvent) {
-    if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > SLIP) letGo();
+  function up() {
+    letGo();
+    held = null;
+    dragging = false;
   }
 
-  /** Lifting the finger after a long press isn't a tap. */
+  function move(event: PointerEvent) {
+    const isFar = (from: { x: number; y: number }) => Math.hypot(event.clientX - from.x, event.clientY - from.y) > SLIP;
+    if (press && isFar(press)) letGo();
+    // A card would be in the way of where it is going.
+    if (held && isFar(held)) dragging = true;
+  }
+
   function click(event: MouseEvent) {
-    if (!pressed) return;
+    // Lifting the finger after a long press isn't a tap.
+    const isOver = pressed;
     pressed = false;
     if (cardAt(event.target)) return;
+    const thing = setting.onTapping ? thingAt(event.target) : null;
+    if (!isOver && !thing) return;
     event.preventDefault();
     event.stopPropagation();
+    if (!isOver && thing) keep(askAbout(thing), null);
   }
+
+  // What can be explained shows itself.
+  $effect(() => {
+    document.documentElement.classList.toggle("explaining", setting.onTapping);
+  });
 
   function focus(event: FocusEvent) {
     const thing = thingAt(event.target);
@@ -156,14 +187,21 @@
   /** What it is about has moved, unless some other list did, as the code does while a program runs. */
   function scrolled({ target }: Event) {
     const element = passing?.element ?? at;
-    if (element && target instanceof Node && target.contains(element)) leave();
+    if (!element || !(target instanceof Node) || !target.contains(element)) return;
+    leave();
+    // Once it stands still, the mouse may be resting on it again.
+    const thing = at;
+    if (thing && !done && setting.onPointing) later(REST, () => thing.matches(":hover") && pass(thing));
   }
 
   function keyDown(event: KeyboardEvent) {
-    if (document.querySelector("dialog[open]")) return;
+    // While something is dragged, Escape is for that.
+    if (dragging || document.querySelector("dialog[open]")) return;
     if (event.key === "Escape" && (passing || kept)) {
       if (passing) leave();
       else close();
+    } else if (event.key === "Escape" && setting.onTapping) {
+      setting.onTapping = false;
     } else if (event.key === "?" && !event.ctrlKey && !event.metaKey && !event.altKey) {
       const { activeElement } = document;
       // A game or a box gets what someone types there.
@@ -181,8 +219,8 @@
   onpointerovercapture={over}
   onpointerdowncapture={down}
   onpointermovecapture={move}
-  onpointerupcapture={letGo}
-  onpointercancelcapture={letGo}
+  onpointerupcapture={up}
+  onpointercancelcapture={up}
   onclickcapture={click}
   oncontextmenucapture={(event) => pressed && event.preventDefault()}
   onfocusincapture={focus}
@@ -194,11 +232,11 @@
 <svelte:document onpointerleave={() => passing && !passing.byKey && later(LEAVE, leave)} />
 
 {#if kept}
-  {#key kept}<Card {machine} asked={kept} id="{id}-kept" open onclose={close} />{/key}
+  {#key kept}<Explanation {machine} asked={kept} id="{id}-kept" open away={dragging} onclose={close} />{/key}
 {/if}
 {#if passing}
   {#key passing}
-    <Card {machine} asked={passing} {id}
+    <Explanation {machine} asked={passing} {id}
       onopen={() => passing && keep(passing, document.activeElement instanceof HTMLElement ? document.activeElement : null)} />
   {/key}
 {/if}

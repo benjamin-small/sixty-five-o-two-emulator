@@ -946,3 +946,70 @@ export interface Switch {
   /** The window as it is now. */
   window: BankWindow;
 }
+
+/** What there is to say about one thing. Its text can have `code` and *titles* in it: see `spans`. */
+export interface Entry {
+  /** What links and lookups call it, such as `flag/z`. */
+  id: string;
+  /** The part of the text it is in, such as `Flags`. */
+  subject: string;
+  /** `LDA`, or `The stack`. */
+  name: string;
+  /** What the name is short for, or empty. */
+  meaning: string;
+  /** What it is, in a sentence or two. */
+  short: string;
+  /** The rest, a paragraph each. */
+  more: string[];
+  /** What the bits of a register do, the highest first. Empty if it isn't one. */
+  bits: Bits[];
+  /** The ids of other entries to read next. */
+  see: string[];
+  /** Part of a guide in `docs`, such as `debugging.md#breakpoints`, or empty. */
+  guide: string;
+  /** Things to run, and what has to come of them. */
+  checks: string[];
+  /** Pairs of instructions, the first of which takes a cycle less. */
+  quicker: [string, string][];
+}
+
+/** One or several of a register's bits. */
+export interface Bits {
+  high: number;
+  low: number;
+  name: string;
+  does: string;
+}
+
+/** What an instruction costs and changes. */
+export interface Measured {
+  bytes: number;
+  /** Its cycles, at least. */
+  fewest: number;
+  /** Its cycles, at most. */
+  most: number;
+  /** Its cycles if it is a branch that jumps within its page. */
+  jumps: number | null;
+  /** The letters of the flags that it can change. */
+  flags: string[];
+  /** Its size and time in words. */
+  cost: string;
+  /** Its flags in words. */
+  changes: string;
+}
+
+/** One of the ways to write an instruction. */
+export interface Form {
+  opcode: number;
+  /** How it looks, such as `LDA $1234,X`. */
+  example: string;
+  undocumented: boolean;
+  /** Null if it locks up the processor. */
+  measured: Measured | null;
+}
+
+/** A piece of an entry's text that looks the same all through. */
+export interface TextSpan {
+  kind: "words" | "code" | "title";
+  text: string;
+}

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { FLAG_LETTERS } from "../lib/ahead";
-  import { entryOf } from "../lib/facts";
   import type { Machine } from "../lib/machine.svelte";
 
   interface Props {
@@ -11,17 +10,10 @@
 
   let { machine, numbered = false }: Props = $props();
 
-  const MEANINGS: Record<string, string> = {
-    N: "Negative: the last result had its top bit set",
-    V: "Overflow: the last sum didn't fit as a signed number",
-    D: "Decimal: sums work in decimal digits",
-    I: "Interrupts off: requests to interrupt are ignored",
-    Z: "Zero: the last result was zero",
-    C: "Carry: the last sum carried over, or a shift pushed out a 1",
+  /** What a screen reader calls them. */
+  const NAMES: Record<string, string> = {
+    N: "Negative", V: "Overflow", D: "Decimal", I: "Interrupts off", Z: "Zero", C: "Carry",
   };
-
-  /** This sample explains only two of them. The others keep what they had. */
-  const isExplained = (letter: string) => entryOf(`flag/${letter.toLowerCase()}`) !== null;
 
   const { flags } = $derived(machine.look.cpu);
   const before = $derived(machine.look.before);
@@ -32,10 +24,9 @@
     <li>
       <button
         class={{ on: flags[flag], changed: before !== null && before.flags[flag] !== flags[flag] }}
-        title={isExplained(letter) ? undefined : MEANINGS[letter]}
-        data-explain={isExplained(letter) ? `flag/${letter.toLowerCase()}` : undefined}
+        data-explain="flag/{letter.toLowerCase()}"
         data-does="Click to switch it"
-        aria-label={MEANINGS[letter].split(":")[0]}
+        aria-label={NAMES[letter]}
         aria-pressed={flags[flag]}
         onclick={() => machine.flipFlag(flag)}
       >{letter}{#if numbered}<span>{Number(flags[flag])}</span>{/if}</button>

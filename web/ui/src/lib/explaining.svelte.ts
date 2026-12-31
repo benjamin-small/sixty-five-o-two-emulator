@@ -12,7 +12,11 @@ function read(): boolean {
   }
 }
 
-export const setting = $state({ onPointing: read() });
+export const setting = $state({
+  onPointing: read(),
+  /** Whether a tap or a click explains things, in place of what it does otherwise. */
+  onTapping: false,
+});
 
 export function explainOnPointing(wanted: boolean): void {
   setting.onPointing = wanted;

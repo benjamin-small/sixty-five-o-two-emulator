@@ -28,19 +28,19 @@
 
   const cpu = $derived(machine.look.cpu);
   const before = $derived(machine.look.before);
-  const registers: { id: RegisterName; name: string; value: string; meaning: string; note: string }[] = $derived([
-    { id: "a", name: "A", value: hex2(cpu.a), meaning: "Accumulator: where arithmetic happens", note: `${cpu.a}` },
-    { id: "x", name: "X", value: hex2(cpu.x), meaning: "X: counts, and picks items from lists", note: `${cpu.x}` },
-    { id: "y", name: "Y", value: hex2(cpu.y), meaning: "Y: counts, and picks items from lists", note: `${cpu.y}` },
-    { id: "sp", name: "SP", value: hex2(cpu.sp), meaning: "Stack pointer: the next free place on the stack", note: `next free at 01${hex2(cpu.sp)}` },
-    { id: "pc", name: "PC", value: hex4(cpu.pc), meaning: "Program counter: the address of the next program byte", note: noted ? machine.names.offset(cpu.pc) : "" },
+  const registers: { id: RegisterName; name: string; value: string; note: string }[] = $derived([
+    { id: "a", name: "A", value: hex2(cpu.a), note: `${cpu.a}` },
+    { id: "x", name: "X", value: hex2(cpu.x), note: `${cpu.x}` },
+    { id: "y", name: "Y", value: hex2(cpu.y), note: `${cpu.y}` },
+    { id: "sp", name: "SP", value: hex2(cpu.sp), note: `next free at 01${hex2(cpu.sp)}` },
+    { id: "pc", name: "PC", value: hex4(cpu.pc), note: noted ? machine.names.offset(cpu.pc) : "" },
   ]);
   const changed = (id: RegisterName) => before !== null && before[id] !== cpu[id];
 </script>
 
 <dl class={{ noted }}>
-  {#each registers as { id, name, value, meaning, note } (id)}
-    <div title={id === "sp" ? undefined : meaning} data-explain={id === "sp" ? "register/sp" : undefined} data-explain-row={noted || undefined} data-does="Click to change it">
+  {#each registers as { id, name, value, note } (id)}
+    <div data-explain="register/{id}" data-explain-row={noted || undefined} data-does="Click to change it">
       <dt>{name}</dt>
       <dd data-register={name}>
         {#if editing === id}

@@ -368,3 +368,10 @@ button.marked:focus-visible {
     transition: none !important;
   }
 }
+
+/* While a tap explains things, these are what it can explain. */
+.explaining [data-explain] {
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+  cursor: help;
+}
