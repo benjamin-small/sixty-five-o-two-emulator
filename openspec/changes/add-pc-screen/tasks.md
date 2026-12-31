@@ -24,8 +24,7 @@ Each step starts with a failing test, and brings its own docs. Each group from 1
 - [x] 1.10 Going back over a change of mode, a key and a timer interrupt. Matching tests as in part 1
 - [x] 1.11 `emu6502 screen` with `--seconds`, `--keys`, `--png` and `--folder`, and the note from `run`. Tests on
   a program for each, and `docs/cli.md`
-- [ ] 1.12 The two free games start and play for ten seconds with keys pressed, in the full suites that CI downloads.
-  Written and passing on a Mac, and to be ticked once it has passed on GitHub
+- [x] 1.12 The two free games start and play for ten seconds with keys pressed, in the full suites that CI downloads
 - [x] 1.13 Measure the speed again in three browsers, and record it here. In millions of instructions a second, with a
   breakpoint and going back, on a busy Mac on 2026-12-31: Chromium 60, Firefox 45, WebKit 36, native 76 to 81
 

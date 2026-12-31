@@ -404,6 +404,16 @@ fn screen_presses_keys_and_saves_a_picture() {
 }
 
 #[test]
+fn a_picture_does_not_replace_the_input() {
+    let folder = folder(&[("draws.com", DRAWS), ("keys.txt", b"ab")]);
+    let (file, input) = (folder.clone() + "/draws.com", folder.clone() + "/keys.txt");
+    let png = folder.clone() + "/./keys.txt"; // the same file by another name
+    let message = failure(&["screen", &file, "--input", &input, "--png", &png]);
+    assert!(message.contains("input"), "{message}");
+    assert_eq!(fs::read(&input).unwrap(), b"ab");
+}
+
+#[test]
 fn a_picture_without_png_is_only_mentioned() {
     let file = folder(&[("draws.com", DRAWS)]) + "/draws.com";
     let output = emu6502(&["screen", &file], "");

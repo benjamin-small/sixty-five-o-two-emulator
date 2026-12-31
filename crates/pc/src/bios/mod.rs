@@ -7,14 +7,17 @@ mod keys;
 mod modes;
 mod screen;
 
+use alloc::collections::BTreeMap;
+
 use crate::dos::{Answer, Otherwise};
 use crate::{Pc, Request, COUNTS_PER_SECOND};
 
 /// What the BIOS keeps track of beside its notes in memory.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Bios {
-    /// The tick until which the program asked to wait.
-    pub waits_until: Option<u64>,
+    /// The ticks until which routines asked to wait, by where their stacks are. An interrupt's
+    /// routine can ask while the program that it interrupted waits.
+    pub waits_until: BTreeMap<u32, u64>,
 }
 
 /// Places in the notes, as addresses.
@@ -140,14 +143,23 @@ impl Pc {
     fn use_system(&mut self, number: u8) -> Answer {
         match number {
             0x86 => {
+                let now = self.cpu.ticks;
+                let stack = self.cpu.ss() as u32 * 16 + self.cpu.sp() as u32;
+                let waits = &self.bios.waits_until;
+                if !waits.contains_key(&stack) && waits.values().any(|&until| until > now) {
+                    // Only one can wait at a time.
+                    self.cpu.set_ah(0x83);
+                    self.return_flag(CARRY, true);
+                    return Ok(());
+                }
                 let micros = (self.cpu.cx() as u64) << 16 | self.cpu.dx() as u64;
                 let ticks = micros as u128 * self.ticks_per_second as u128 / 1_000_000;
-                let until = self.cpu.ticks.saturating_add(ticks as u64);
-                let until = *self.bios.waits_until.get_or_insert(until);
-                if self.cpu.ticks < until {
+                let until = now.saturating_add(ticks as u64);
+                let until = *self.bios.waits_until.entry(stack).or_insert(until);
+                if now < until {
                     return Err(Otherwise::WaitsUntil(until));
                 }
-                self.bios.waits_until = None;
+                self.bios.waits_until.remove(&stack);
                 self.return_flag(CARRY, false);
             }
             // How much memory is above 1 MB. A program can't use it yet, so there is none.

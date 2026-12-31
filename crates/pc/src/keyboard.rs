@@ -142,9 +142,9 @@ impl Keyboard {
     }
 
     /// Put the next number at port 60h, if it is time. Returns whether there is a new one.
-    /// `is_heard` says that the program has finished with the interrupt for the last one.
-    pub fn take(&mut self, now: u64, ticks_per_second: u64, is_heard: bool) -> bool {
-        if now < self.next || self.is_full || !is_heard {
+    /// It waits until the program has read the last one, whether or not that was interrupted.
+    pub fn take(&mut self, now: u64, ticks_per_second: u64) -> bool {
+        if now < self.next || self.is_full {
             return false;
         }
         let Some(code) = self.sending.pop_front() else {

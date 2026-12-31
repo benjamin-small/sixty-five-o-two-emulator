@@ -316,9 +316,7 @@ impl Pc {
         if self.timer.take(now, rate) {
             self.interrupts.ask(0);
         }
-        let is_heard = (self.interrupts.asked | self.interrupts.busy) & 2 == 0
-            || self.interrupts.masked & 2 != 0;
-        if self.keyboard.take(now, rate, is_heard) {
+        if self.keyboard.take(now, rate) {
             self.interrupts.ask(1);
         }
         if !self.cpu.accepts_interrupts() {

@@ -373,7 +373,7 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
             dos,
         } => {
             if let Some(file) = &png {
-                program::check_not_replaced(&program.file, &roms, file)?;
+                program::check_not_replaced(&program.file, &roms, dos.input.as_deref(), file)?;
             }
             if dos::is_dos(&program.file) {
                 dos::check_places(&program)?;
@@ -423,7 +423,7 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
             mute,
         } => {
             dos::check_no_pc(&program.file, "sound")?;
-            program::check_not_replaced(&program.file, &roms, &wav)?;
+            program::check_not_replaced(&program.file, &roms, None, &wav)?;
             if program::is_nes(&program.file) {
                 let mut nes = program::load_nes(&program)?;
                 sound::save(&mut nes, &wav, seconds, rate, &mute)?;

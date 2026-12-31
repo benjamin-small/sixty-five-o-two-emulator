@@ -28,7 +28,7 @@ pub struct DosArgs {
     folder: Option<PathBuf>,
     /// Give a DOS program this file to read, in place of what is typed
     #[arg(long, value_name = "FILE")]
-    input: Option<PathBuf>,
+    pub input: Option<PathBuf>,
     /// The date when the PC starts, and the time if you like: 1995-12-09T18:30
     /// [default: 1990-01-01T12:00]
     #[arg(long, value_name = "DATE", value_parser = parse_date)]

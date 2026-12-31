@@ -395,6 +395,45 @@ fn waiting_for_a_while() {
 }
 
 #[test]
+fn a_timer_routine_does_not_disturb_a_delay() {
+    // Its own delay of 1,000 millionths of a second is refused, as one is going on:
+    // PUSHA; MOV AX,8600; XOR CX,CX; MOV DX,03E8; INT 15; MOV CS:[0302],AX; POPA; IRET
+    let routine = [
+        0x60, 0xB8, 0x00, 0x86, 0x31, 0xC9, 0xBA, 0xE8, 0x03, 0xCD, 0x15, 0x2E, 0xA3, 0x02, 0x03,
+        0x61, 0xCF,
+    ];
+    // MOV AX,8600; MOV CX,3; MOV DX,0D40 (200,000); INT 15; INC word CS:[0304]
+    let setup = [
+        0xB8, 0x00, 0x86, 0xB9, 0x03, 0x00, 0xBA, 0x40, 0x0D, 0xCD, 0x15, 0x2E, 0xFF, 0x06, 0x04,
+        0x03,
+    ];
+    let mut pc = with_routine(0x1C, &setup, &routine);
+    pc.run(190_000);
+    assert_eq!(pc.peek_word(at(0x304).linear()), 0);
+    assert_eq!((count(&pc), pc.peek_word(at(0x302).linear())), (3, 0x8300));
+    pc.run(12_000);
+    assert_eq!(pc.peek_word(at(0x304).linear()), 1);
+    // By itself, the routine's delay is fine.
+    pc.run(RATE / 10);
+    assert_eq!(pc.peek_word(at(0x302).linear()), 0x8600);
+}
+
+#[test]
+fn keys_can_be_read_without_interrupts() {
+    // CLI; again: IN AL,64; TEST AL,1; JZ again; IN AL,60; MOV [BX+0300],AL; INC BX; JMP again
+    let mut pc = slow_pc(&[
+        0xFA, 0xE4, 0x64, 0xA8, 0x01, 0x74, 0xFA, 0xE4, 0x60, 0x88, 0x87, 0x00, 0x03, 0x43, 0xEB,
+        0xF1,
+    ]);
+    pc.cpu.set_bx(0);
+    pc.run(20);
+    pc.press(Key::Left);
+    pc.release(Key::Left);
+    pc.run(RATE / 10);
+    assert_eq!(get(&pc, 0x300, 5), [0xE0, 0x4B, 0xE0, 0xCB, 0]);
+}
+
+#[test]
 fn a_program_asks_for_the_time() {
     // INT 1A; JMP to itself
     let mut pc = slow_pc(&[0xCD, 0x1A, 0xEB, 0xFE]);
