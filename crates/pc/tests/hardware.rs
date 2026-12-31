@@ -114,6 +114,7 @@ fn a_masked_interrupt_waits() {
 fn an_unfinished_routine_holds_off_the_next() {
     // STI; and never say that it has finished: JMP to itself
     let mut pc = with_routine(8, &[], &[0xFB, 0xEB, 0xFE]);
+    pc.run(RATE / 10);
     pc.press(Key::A);
     pc.run(RATE);
     assert_eq!(count(&pc), 1);
