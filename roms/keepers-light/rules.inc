@@ -190,7 +190,9 @@ morning_goes_on:
         ret
 
 is_over:
-        call    move_boats      ; for the last wreck
+        push    ax              ; AL is still the key
+        call    move_boats      ; the last wreck, and whoever is still out there
+        pop     ax
         cmp     scene_turns, 50
         jb      over_goes_on    ; whoever held a key didn't mean this
         cmp     is_demo, 0

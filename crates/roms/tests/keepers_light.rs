@@ -457,6 +457,28 @@ fn three_lost_boats_end_the_game() {
 }
 
 #[test]
+fn boats_that_are_left_dont_start_the_next_game() {
+    let mut game = Game::started();
+    game.point_at(0, 141);
+    let rocks = game.rocks();
+    // Two are still out there when the third is lost.
+    game.put_boat(3, 160, 20);
+    game.put_boat(4, HARBOR.0 - 40, HARBOR.1 - 30);
+    for (place, rock) in rocks[..3].iter().enumerate() {
+        game.put_boat(place, rock.0 + 4, rock.1);
+    }
+    game.until("it is over", |game| game.get("scene") == OVER);
+    assert!((3..5).all(|place| game.boat(place).kind == AFLOAT));
+    for turn in 0..900 {
+        game.turns(1);
+        let now = (game.get("scene"), game.get("lost_count"));
+        assert_eq!(now, (OVER, 3), "{turn} turns later");
+    }
+    game.tap(Key::Space);
+    assert_eq!((game.get("scene"), game.get("lost_count")), (NIGHT, 0));
+}
+
+#[test]
 fn after_a_while_the_demo_comes_back() {
     let mut game = Game::started();
     game.set("scene", OVER);

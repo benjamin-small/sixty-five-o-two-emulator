@@ -78,10 +78,10 @@ $ emu6502 trace crates/roms/keepers-light/KEEPER.EXE --requests --max-cycles 300
 0752:0166  DOS 4A      change how much memory it has: at 0742, 10144 bytes  ->  done
 0752:016D  DOS 48      ask for memory: 64000 bytes  ->  at 09BD
 0752:0176  DOS 48      ask for memory: 64000 bytes  ->  at 195E
-0752:0DDE  INT 10, 1A  which card is it?  ->  done
+0752:0DE0  INT 10, 1A  which card is it?  ->  done
 0752:0279  INT 10, 11  look at or change the shapes of letters  ->  done
-0752:0DF1  INT 10, 0F  which mode is it?  ->  done
-0752:0DF9  INT 10, 00  choose a mode: 13  ->  done
+0752:0DF3  INT 10, 0F  which mode is it?  ->  done
+0752:0DFB  INT 10, 00  choose a mode: 13  ->  done
 0752:001B  DOS 35      where is an interrupt's routine?: 08  ->  at F000:0008
 0752:002A  DOS 35      where is an interrupt's routine?: 09  ->  at F000:0009
 0752:003F  DOS 25      replace an interrupt's routine: 08  ->  done
