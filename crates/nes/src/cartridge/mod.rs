@@ -434,7 +434,7 @@ impl Cartridge {
     pub fn bank_at(&self, address: u16) -> Option<u16> {
         let (window, _) = self.program_window(address)?;
         let banks = self.program_banks();
-        if banks * self.board.program_bank_size() <= 32 * KB {
+        if banks == 1 || matches!(&self.board, Board::Nrom | Board::Cnrom { .. }) {
             return None;
         }
         Some((self.board.program_bank(window, banks).0 % banks) as u16)

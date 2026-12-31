@@ -405,7 +405,7 @@ test("runs someone's own cartridge", async () => {
   expect([machine.title, machine.program, machine.mode]).toEqual(["Mine.NES", null, "controller"]);
   expect(machine.is("nes")).toBe(true);
   pass(1);
-  expect(machine.names.whereIs(0x9000, machine.computer.regions())).toBe("Cartridge program");
+  expect(machine.names.whereIs(0x9000, machine.computer.regions())).toBe("Cartridge program, bank 0");
   await machine.openFile(file("other.nes", bundled("deep-roots").file));
   expect(machine.names.whereIs(0xc000, machine.computer.regions())).toBe("Cartridge program, bank 7");
 });

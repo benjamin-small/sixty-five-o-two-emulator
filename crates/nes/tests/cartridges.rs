@@ -489,6 +489,57 @@ fn a_breakpoint_can_be_for_one_bank() {
 }
 
 #[test]
+fn a_small_program_can_still_move() {
+    // All of it fits, but which part is where can change.
+    for mapper in [1, 2, 4, 71, 206] {
+        let mut cartridge = numbered(mapper, 32, 8);
+        for bank in 0..cartridge.program_banks() as u16 {
+            let window = cartridge.show_bank(bank).unwrap();
+            assert_eq!(
+                cartridge.bank_at(window.start),
+                Some(bank),
+                "mapper {mapper}"
+            );
+        }
+    }
+    // Here there is only ever one thing at each address.
+    for (mapper, program_kb) in [(0, 16), (0, 32), (3, 32), (7, 32), (66, 32), (2, 16)] {
+        let cartridge = numbered(mapper, program_kb, 8);
+        for address in [0x8000, 0xC000] {
+            assert_eq!(cartridge.bank_at(address), None, "mapper {mapper}");
+        }
+    }
+
+    // So a breakpoint can wait for one bank of a small one too.
+    let mut rom = vec![0xEA; 0x8000];
+    for bank in 0..4 {
+        rom[bank * 0x2000 + 0x1000] = 0x60; // RTS
+    }
+    let program = [
+        0xA9, 0x07, 0x8D, 0x00, 0x80, // LDA #7, STA $8000: the window at $A000
+        0xA9, 0x01, 0x8D, 0x01, 0x80, 0x20, 0x00, 0xB0, // LDA #1, STA $8001, JSR $B000
+        0xA9, 0x00, 0x8D, 0x01, 0x80, 0x20, 0x00, 0xB0, // the same with bank 0
+        0x4C, 0x05, 0xE0, // JMP $E005
+    ];
+    rom[0x6000..][..program.len()].copy_from_slice(&program);
+    rom[0x7FFC..0x7FFE].copy_from_slice(&[0x00, 0xE0]);
+    let board = Board::new(206).unwrap();
+    let mut nes = Nes::new(Cartridge::new(
+        board,
+        rom,
+        vec![0; 0x2000],
+        Mirroring::Vertical,
+    ));
+    let mut debugger = Debugger::default();
+    debugger.add(Breakpoint {
+        bank: Some(0),
+        ..Breakpoint::new(0xB000, When::Run)
+    });
+    debugger.run(&mut nes, 10_000);
+    assert_eq!((nes.cpu.pc, nes.bank_at(nes.cpu.pc)), (0xB000, Some(0)));
+}
+
+#[test]
 fn switches_say_who_did_it() {
     let mut nes = two_routines();
     nes.run_cycles(60);
