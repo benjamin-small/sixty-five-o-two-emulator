@@ -17,7 +17,7 @@
   });
 </script>
 
-<svg viewBox="{-EDGE} {-EDGE} {WIDTH + 2 * EDGE} {HEIGHT + 2 * EDGE}" preserveAspectRatio="none" role="img" aria-label="How its note rises and fades">
+<svg viewBox="{-EDGE} {-EDGE} {WIDTH + 2 * EDGE} {HEIGHT + 2 * EDGE}" preserveAspectRatio="none" role="img" aria-label="How its note rises and fades" data-explain="c64/envelope">
   <path d={curve.path} />
   <!-- A line of no length has round ends, which stay round however the picture is stretched. -->
   <path class="now" d="M{curve.x.toFixed(1)} {curve.y.toFixed(1)}h0" />

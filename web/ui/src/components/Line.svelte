@@ -1,6 +1,8 @@
 <script lang="ts">
+  import type { About } from "../lib/chips";
   import type { Machine } from "../lib/machine.svelte";
   import { blocksOf, CYCLES, describeCycle, lineOf, type Block } from "../lib/video";
+  import Named from "./Named.svelte";
 
   let { machine }: { machine: Machine } = $props();
 
@@ -29,8 +31,8 @@
   ] as const;
 
   /** What the blocks mean, for those whose label is short. */
-  const KEY: { kind: Block["kind"]; label: string; text: string }[] = [
-    { kind: "sprite", label: "0", text: "sprite, by number" },
+  const KEY: { kind: Block["kind"]; label: string; text: string; about?: About }[] = [
+    { kind: "sprite", label: "0", text: "sprite, by number", about: { id: "c64/sprite" } },
     { kind: "refresh", label: "r", text: "keeps memory fresh" },
     { kind: "nothing", label: "", text: "nothing" },
   ];
@@ -59,7 +61,7 @@
 <section class="panel" aria-label="Line">
   <div class="heading">
     <h2>Line</h2>
-    <p class="where">Line {now.line}, cycle {now.cycle} of {CYCLES}</p>
+    <p class="where"><Named name="Line {now.line}, cycle {now.cycle} of {CYCLES}" about={{ id: "c64/line" }} /></p>
     <div class="steps">
       <button class="small" aria-label="The cycle before" disabled={now.cycle === 1} onclick={() => (chosen = now.cycle - 1)}>‹</button>
       <button class="small" aria-label="The cycle after" disabled={now.cycle === CYCLES} onclick={() => (chosen = now.cycle + 1)}>›</button>
@@ -101,11 +103,11 @@
     <dl>
       <div><dt>First half</dt> <dd>{now.words.first}</dd></div>
       <div><dt>Second half</dt> <dd>{now.words.second}</dd></div>
-      <div><dt>Processor</dt> <dd>{now.words.processor}</dd></div>
+      <div><dt><Named name="Processor" about={{ id: "c64/bad-line" }} /></dt> <dd>{now.words.processor}</dd></div>
     </dl>
     <p class="key">
-      {#each KEY as { kind, label, text } (kind)}
-        <span><i class={["block", kind]} aria-hidden="true">{label}</i> {text}</span>
+      {#each KEY as { kind, label, text, about } (kind)}
+        <span><i class={["block", kind]} aria-hidden="true">{label}</i> <Named name={text} {about} /></span>
       {/each}
       <span><i class="block dots old" aria-hidden="true"></i> pale: not reached yet, so from the line before</span>
     </p>

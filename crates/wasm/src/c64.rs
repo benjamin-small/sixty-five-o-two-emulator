@@ -15,6 +15,12 @@ use crate::shared::shared_methods;
 use crate::state::{self, to_js, AheadState, CycleState};
 use crate::{error, Line};
 
+#[derive(Serialize)]
+struct RegisterState {
+    reads: Option<u8>,
+    stored: Option<u8>,
+}
+
 /// An emulated Commodore 64.
 #[wasm_bindgen(js_name = C64)]
 pub struct JsC64 {
@@ -98,6 +104,19 @@ impl JsC64 {
     #[wasm_bindgen(getter, unchecked_return_type = "VicState")]
     pub fn vic(&self) -> JsValue {
         self.part("vic")
+    }
+
+    /// The register of a chip or of the processor's port at an address: what reading it gives, and what
+    /// it was last told. `undefined` if the processor sees none there now.
+    #[wasm_bindgen(js_name = registerAt, unchecked_return_type = "RegisterState | undefined")]
+    pub fn register_at(&self, address: u16) -> JsValue {
+        let register = self.it.machine.register_at(address);
+        register.map_or(JsValue::UNDEFINED, |it| {
+            to_js(&RegisterState {
+                reads: it.reads,
+                stored: it.stored,
+            })
+        })
     }
 
     /// Each time a sprite was shown in the picture as it is now, from top to bottom

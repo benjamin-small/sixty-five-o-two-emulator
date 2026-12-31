@@ -694,9 +694,15 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
             let region = machine.region_at(address).ok_or("Nothing is there.")?;
             let entry = facts.at(M::COMPUTER, region.name, address);
             let entry = entry.ok_or("There is nothing about it.")?;
-            let value = machine.peek(address);
-            let mut now = vec![format!("reading {address:04X} gives {}.", decimal(value))];
+            let (value, stored) = self.held_at(address);
+            let can_read = !matches!(machine.register_at(address), Some(it) if it.reads.is_none());
+            let mut now = vec![if can_read {
+                format!("reading {address:04X} gives {}.", decimal(value))
+            } else {
+                format!("{address:04X} was set to {}.", decimal(value))
+            }];
             now.extend(entry.describe_value(value));
+            now.extend(set_to(entry, value, stored));
             let board = machine.board().map(|it| it.name());
             if let Some(register) = board.and_then(|it| facts.part(M::COMPUTER, it, address)) {
                 let board = board.unwrap_or_default();
@@ -713,9 +719,10 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
             .into_iter()
             .collect();
         match self.held_by(entry)[..] {
-            [(_, value)] => {
+            [(address, value)] => {
                 now.push(format!("it holds {}.", decimal(value)));
                 now.extend(entry.describe_value(value));
+                now.extend(set_to(entry, value, self.held_at(address).1));
             }
             ref several => now.extend(
                 several
@@ -724,6 +731,19 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
             ),
         }
         Ok(explain::page(&facts, entry, &now))
+    }
+
+    /// What is at an address, and what was last stored in it if it is a register that keeps that.
+    /// For one that can't be read, the first is what was stored too.
+    fn held_at(&self, address: u16) -> (u8, Option<u8>) {
+        let machine = &self.target.machine;
+        let register = machine.register_at(address);
+        let stored = register.and_then(|it| it.stored);
+        let reads = match register {
+            Some(it) if it.reads.is_none() => it.stored,
+            _ => None,
+        };
+        (reads.unwrap_or_else(|| machine.peek(address)), stored)
     }
 
     /// Where the registers are that an entry is about, and what each holds. Only those that this
@@ -738,7 +758,7 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
                 Some(board) if board.name() == it.area => board.register_at(it.first)?,
                 _ => {
                     let region = machine.region_at(it.first)?;
-                    (region.name == it.area).then(|| machine.peek(it.first))?
+                    (region.name == it.area).then(|| self.held_at(it.first).0)?
                 }
             };
             Some((it.first, value))
@@ -769,6 +789,12 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
             .collect();
         rows.join("\n")
     }
+}
+
+/// What a register was last told, if that isn't what it says.
+fn set_to(entry: &Entry, value: u8, stored: Option<u8>) -> Option<String> {
+    let stored = stored.filter(|&it| !entry.is_same(it, value))?;
+    Some(format!("It was set to {}.", decimal(stored)))
 }
 
 /// Whether a cycle does what its instruction is for, and not something on the way

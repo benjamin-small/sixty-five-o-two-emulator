@@ -24,7 +24,7 @@ some addresses are shared, and address 0001 says who gets them. `37` shows both 
 Some of the other wires go to the tape recorder. The C64's processor is a 6510, which is a 6502 with
 these wires added.
 
-## Port: which wires the program sets
+## The port's directions
 
 ```fact
 id: c64/0000
@@ -44,7 +44,7 @@ for the tape recorder's buttons.
 Until something is stored, all are 0. The wires that pick the ROMs are then pulled to 1, so a C64 always
 starts with its ROMs in view.
 
-## Port: what is in view
+## What the processor sees
 
 ```fact
 id: c64/0001

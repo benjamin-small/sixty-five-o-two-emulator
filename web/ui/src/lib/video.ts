@@ -244,8 +244,8 @@ export function describeShowing(shown: Showing): Fact[] {
     { name: "Place", text: `x ${x}, y ${line & 0xff}${isInSight(shown) ? "" : ", out of sight"}` },
     { name: "Colors", text: names[0] + names.slice(1).toLowerCase(), color: colors[0] },
     { name: "Size", text: `${SPRITE.width * (wide ? 2 : 1)} by ${SPRITE.height * (tall ? 2 : 1)} dots` },
-    { name: "Order", text: behind ? "Behind the picture" : "In front of the picture" },
-    { name: "Touched", text: touched.length > 0 ? list.format(touched).replace(/^./, (first) => first.toUpperCase()) : underWay ? "Nothing yet" : "Nothing" },
+    { name: "Order", about: { id: "c64/d01b" }, text: behind ? "Behind the picture" : "In front of the picture" },
+    { name: "Touched", about: { id: "c64/d01e" }, text: touched.length > 0 ? list.format(touched).replace(/^./, (first) => first.toUpperCase()) : underWay ? "Nothing yet" : "Nothing" },
   ];
   if (changed) facts.push({ name: "Changed", text: "Partway down. This is how it began" });
   return facts;

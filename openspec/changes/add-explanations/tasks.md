@@ -36,8 +36,8 @@ sample what held up.
 
 ## 3. The C64's chips
 
-- [ ] 3.1 The 61 entries, with bits, and what each holds now. An address of a chip without one fails
-- [ ] 3.2 Chips, Sound, Sprites and Line explain what they show. The words in `chips.ts` and `sid.ts` go
+- [x] 3.1 The 68 entries, with bits, and what each holds now. An address of a chip without one fails
+- [x] 3.2 Chips, Sound, Sprites and Line explain what they show. `chips.ts` and `sid.ts` only say how things are now
 - [ ] 3.3 The validation commands in `AGENTS.md`
 
 **Try it:** find a line that stores in D418, and point at the address.

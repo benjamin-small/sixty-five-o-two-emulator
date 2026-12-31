@@ -50,7 +50,7 @@ test("has every method the C64 has, but for what only a C64 can do", () => {
   const missing = own(C64).filter((name) => !own(Nes).includes(name));
   assert.deepEqual(missing.sort(), [
     "cia1", "cia2", "color_memory", "filterEdge", "filterPasses", "joystick1", "joystick2", "keyboard", "loadProgram", "port",
-    "press", "release", "releaseAllKeys", "roms", "sid", "spritesInPicture", "text", "vic", "waitForPrompt", "writeRam",
+    "press", "registerAt", "release", "releaseAllKeys", "roms", "sid", "spritesInPicture", "text", "vic", "waitForPrompt", "writeRam",
   ]);
 });
 

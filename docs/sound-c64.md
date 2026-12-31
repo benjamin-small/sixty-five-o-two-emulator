@@ -7,6 +7,9 @@ People who write about the chip call it the **SID**.
 If you haven't read [How the NES makes sound](sound.md), start there: it explains what a wave, a
 voice and a note are. This guide is about what is different here.
 
+In **Sound**, click **Voice 1** or **Filter** to read what each is for. Rest the pointer on one of the latest
+writes, and a card explains the register it went to, bit by bit.
+
 ## Play a note yourself
 
 You don't need a game for this. BASIC can store a number anywhere, with `POKE`, and the chip

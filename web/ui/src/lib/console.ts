@@ -7,7 +7,7 @@ import {
 } from "./breakpoints";
 import { describeScreens, sizeInWords } from "./cartridge";
 import { describe } from "./computers";
-import { entryAt, heardAt, heldBy, parseAddress } from "./explain";
+import { entryAt, heardAt, heldBy, parseAddress, registerAt } from "./explain";
 import { decimal, hex2, hex4, parseHex } from "./hex";
 import { loadLibrary, theLibrary } from "./library.svelte";
 import { named } from "./listing";
@@ -658,16 +658,17 @@ async function explain(machine: Machine, name: string | undefined, say: Context[
   const at = name === undefined ? null : addressOf(machine, name, entry !== null);
   machine.asItRuns(() => {
     if (at !== null) {
-      const value = computer.peek(at);
-      entry = entryAt(machine, at);
-      now.push(`reading ${hex4(at)} gives ${decimal(value)}.`, ...facts.describeValue(entry!.id, value));
+      entry = entryAt(machine, at)!;
+      const { value, told, canRead } = registerAt(machine, at, entry.bits);
+      now.push(canRead ? `reading ${hex4(at)} gives ${decimal(value)}.` : `${hex4(at)} was set to ${decimal(value)}.`);
+      now.push(...facts.describeValue(entry.id, value), ...setTo(told));
       const heard = heardAt(machine, at);
       if (heard) now.push(`A store there is for the ${machine.nes!.boardName}: explain ${heard.id}.`);
     } else if (name !== undefined && entry) {
       const says = describeNow(entry.id, computer.cpu);
       if (says !== null) now.push(`${says}.`);
       const held = heldBy(machine, entry);
-      if (held.length === 1) now.push(`it holds ${decimal(held[0].value)}.`, ...facts.describeValue(entry.id, held[0].value));
+      if (held.length === 1) now.push(`it holds ${decimal(held[0].value)}.`, ...facts.describeValue(entry.id, held[0].value), ...setTo(held[0].told));
       else now.push(...held.map(({ address, value }) => `${hex4(address)} holds ${decimal(value)}.`));
     }
   });
@@ -677,6 +678,9 @@ async function explain(machine: Machine, name: string | undefined, say: Context[
   lines.forEach(say);
   return [];
 }
+
+/** What a register was last told, if that isn't what it says. */
+const setTo = (told: number | null) => (told === null ? [] : [`It was set to ${decimal(told)}.`]);
 
 /**
  * The address that someone means, if they do: `$D011`, or four digits. A name in the program counts too, unless it

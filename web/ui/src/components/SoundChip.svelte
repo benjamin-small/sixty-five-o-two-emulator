@@ -6,6 +6,7 @@
   import { LOWEST_HEARD, type Order } from "../lib/notes";
   import { describeVoices, describeWrites, writesOf } from "../lib/sound-chip";
   import { lineUp, outline } from "../lib/waves";
+  import Named from "./Named.svelte";
   import NoteCurve from "./NoteCurve.svelte";
   import SoundFilter from "./SoundFilter.svelte";
 
@@ -70,13 +71,13 @@
     <ul>
       {#each voices as { name, note, pitch, volume, level, words, highest, path, now, isMuted, isAlone, isSilent }, index (name)}
         <li class={["voice", { muted: isMuted, silent: isSilent, curved: isC64 }]} aria-label={name}>
-          <h3>{name}</h3>
+          <h3><Named {name} about={isC64 ? { id: "c64/voice" } : undefined} /></h3>
           <p class="note">
             <b>{note}</b> <span class={{ pitch: note }}>{pitch}</span>
             {#if volume}<span class="volume-text">volume {volume}</span>{/if}
             {#if level}<span class="volume-text">level {level}</span>{/if}
           </p>
-          <svg viewBox="0 {-highest * 0.08} {length} {highest * 1.16}" preserveAspectRatio="none" role="img" aria-label="Its wave">
+          <svg viewBox="0 {-highest * 0.08} {length} {highest * 1.16}" preserveAspectRatio="none" role="img" aria-label="Its wave" data-explain={isC64 ? "c64/wave" : undefined}>
             <path d={path} />
             {#if showsNow && now !== null}<line x1={now} x2={now} y1={-highest * 0.08} y2={highest * 1.08} />{/if}
           </svg>
@@ -114,9 +115,9 @@
       {#each orders as it, index (index)}
         <li>
           {#if it.write.instruction === null}
-            <div class="order">{@render order(it)}</div>
+            <div class="order" data-explain="byte" data-at={it.write.address} data-explain-row>{@render order(it)}</div>
           {:else}
-            <button class="order" title="Show the instruction that did it" onclick={() => goTo(it)}>
+            <button class="order" data-explain="byte" data-at={it.write.address} data-explain-row data-does="Click to show the instruction that did it" onclick={() => goTo(it)}>
               {@render order(it)}
             </button>
           {/if}

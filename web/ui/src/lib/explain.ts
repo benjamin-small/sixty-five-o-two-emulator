@@ -1,6 +1,7 @@
 import { type BankWindow, describeNow, type Entry, type Line } from "emu6502-wasm";
 import { describeIfNext, describeNext, onCopyAt, plural } from "./ahead";
 import { describeBoard, describeScreens } from "./cartridge";
+import { COLORS } from "./chips";
 import { nameOf } from "./computers";
 import { decimal, hex2, hex4 } from "./hex";
 import { measure, theLibrary, waysToWrite } from "./library.svelte";
@@ -86,11 +87,38 @@ export function heardAt({ nes }: Machine, address: number): Entry | null {
 }
 
 /** A register on this computer. */
-interface Held {
+interface Held extends Register {
   address: number;
-  value: number;
   isBoard: boolean;
 }
+
+interface Register {
+  /** What reading it gives, or what it was last told if a program can't read it. */
+  value: number;
+  /** What it was last told, if it is known and isn't what reading gives. */
+  told: number | null;
+  canRead: boolean;
+}
+
+/** The register at an address, or any other byte. The bits that do nothing don't matter. */
+export function registerAt(machine: Machine, address: number, bits: Entry["bits"]): Register {
+  const register = machine.is("c64") ? machine.c64.registerAt(address) : undefined;
+  if (register && register.reads === null) return { value: register.stored!, told: null, canRead: false };
+  const value = machine.computer.peek(address);
+  const stored = register?.stored ?? value;
+  const counts = bits.reduce((all, { high, low }) => all | ((2 << high) - (1 << low)), 0);
+  return { value, told: ((stored ^ value) & counts) === 0 ? null : stored, canRead: true };
+}
+
+/** What a register says, for the card. */
+const saysOf = (address: number, { value, told, canRead }: Register): string[] => [
+  `${hex4(address)} ${canRead ? "reads" : "was set to"} ${decimal(value)}`,
+  ...(told === null ? [] : [`It was set to ${decimal(told)}`]),
+];
+
+/** The name of a color, for a register that holds one. */
+const colorOf = ({ bits, id }: Entry, value: number): string[] =>
+  id.startsWith("c64/") && bits.length === 1 && bits[0].name === "Color" ? [`Color ${value & 15} is ${COLORS[value & 15].toLowerCase()}`] : [];
 
 /**
  * The registers that an entry is about, and what each holds: those that are on this computer at the moment.
@@ -104,9 +132,9 @@ export function heldBy(machine: Machine, { bits, places }: Entry, at?: number): 
     if (at !== undefined && (at < first || at > last || (at - first) % by !== 0)) return [];
     if (nes?.boardName === area) {
       const value = nes.boardRegister(first);
-      return value === undefined ? [] : [{ address: first, value, isBoard: true }];
+      return value === undefined ? [] : [{ address: first, value, told: null, canRead: false, isBoard: true }];
     }
-    return areaAt(machine, first) === area ? [{ address: first, value: computer.peek(first), isBoard: false }] : [];
+    return areaAt(machine, first) === area ? [{ address: first, ...registerAt(machine, first, bits), isBoard: false }] : [];
   });
 }
 
@@ -131,10 +159,12 @@ export function explain(machine: Machine, subject: Subject): Explanation | null 
   const says = entryNow(machine, entry);
   const isOneOfSeveral = heldBy(machine, entry).length > 1;
   const held = heldBy(machine, entry, subject.at);
-  says.unshift(...held.map(({ address, value, isBoard }) =>
-    `${isBoard && !isOneOfSeveral ? "It" : hex4(address)} ${isBoard ? "holds" : "reads"} ${decimal(value)}`));
+  const [only] = held.length === 1 ? held : [];
+  says.unshift(...held.flatMap((it) =>
+    it.isBoard ? `${isOneOfSeveral ? hex4(it.address) : "It"} holds ${decimal(it.value)}` : saysOf(it.address, only ? it : { ...it, told: null })));
+  if (only) says.push(...colorOf(entry, only.value));
   // The table of bits has room for one.
-  return from(subject.id, nowOf(machine, says), held.length === 1 ? held[0].value : null);
+  return from(subject.id, nowOf(machine, says), only?.value ?? null);
 }
 
 function from(id: string, now: Explanation["now"] = null, value: number | null = null): Explanation | null {
@@ -205,12 +235,13 @@ function operandOf(machine: Machine, { text, bytes }: Line) {
   const mode = theLibrary()?.facts.forOpcode(bytes[0]).mode;
   // A jump goes there, and an index could lead anywhere.
   const address = /[,(]/.test(text) || JUMPS.test(text) ? null : addressIn(text);
+  const there = address === null ? null : entryAt(machine, address);
   return {
     address,
     mode: mode ? entryOf(mode.id) : null,
-    there: address === null ? null : entryAt(machine, address),
+    there,
     heard: address !== null && STORES.test(text) ? heardAt(machine, address) : null,
-    isChip: address !== null && usuallyHolds(areaAt(machine, address)) === "chips",
+    isChip: address !== null && (usuallyHolds(areaAt(machine, address)) === "chips" || (there?.bits.length ?? 0) > 0),
   };
 }
 
@@ -276,13 +307,13 @@ function explainByte(machine: Machine, address: number): Explanation | null {
   const entry = entryAt(machine, address);
   if (!entry) return null;
   const heard = heardAt(machine, address);
-  const isRegister = entry.bits.length > 0;
+  const register = entry.bits.length > 0 ? registerAt(machine, address, entry.bits) : null;
   const says = [
-    isRegister ? `${hex4(address)} reads ${decimal(machine.computer.peek(address))}` : holds(machine, address),
+    ...(register ? [...saysOf(address, register), ...colorOf(entry, register.value)] : [holds(machine, address)]),
     ...bankOf(machine, address),
-    ...(entry.id === "memory/stack" ? entryNow(machine, entry) : []),
+    ...(entry.id === "memory/stack" || entry.id === "c64/0001" ? entryNow(machine, entry) : []),
   ];
-  const about = from(entry.id, nowOf(machine, says), isRegister ? machine.computer.peek(address) : null);
+  const about = from(entry.id, nowOf(machine, says), register?.value ?? null);
   return about && { ...about, links: nearer([heard], about.links, address) };
 }
 
@@ -307,7 +338,7 @@ function entryNow(machine: Machine, { id, places, bits }: Entry): string[] {
     return [`An NMI goes to ${nmi}, a reset to ${reset}, and an IRQ to ${irq}`];
   }
   if (nes) return places.some(({ area }) => area === nes.boardName) && id.startsWith("board/") ? describeBoard(nes).slice(1).map(({ name, text }) => `${name} ${text}`) : [];
-  if (id === "c64/processor-port") {
+  if (id === "c64/processor-port" || id === "c64/0001") {
     const [first, second, third] = [0xa000, 0xd000, 0xe000].map((at) => {
       const area = areaAt(machine, at);
       return area === "RAM" ? area : `the ${area.replace(/^[VCST](?=[a-z])/, (letter) => letter.toLowerCase())}`;

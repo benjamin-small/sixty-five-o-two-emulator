@@ -44,6 +44,12 @@ impl Entry {
         let describe = |it: &Bits| format!("{}, {}: {}", it.which(), it.name, it.of(value));
         self.bits.iter().map(describe).collect()
     }
+
+    /// Whether two values say the same, going by the bits that do something. The others often read as
+    /// 1, whatever was stored in them.
+    pub fn is_same(&self, one: u8, other: u8) -> bool {
+        self.bits.iter().all(|it| it.of(one) == it.of(other))
+    }
 }
 
 /// Some neighboring bits of a register.
