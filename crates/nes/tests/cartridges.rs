@@ -678,3 +678,32 @@ fn an_mmc1_says_what_it_holds_once_it_has_heard_five_bits() {
         assert_eq!(cartridge.board.register_at(address), Some(value));
     }
 }
+
+#[test]
+fn memory_that_a_program_switched_off_is_not_there_to_read() {
+    let area = |nes: &Nes| nes.region_at(0x6000).unwrap().name;
+    let with_memory = |mapper, battery| {
+        let board = Board::new(mapper).unwrap();
+        let program = vec![0; 32 * KB];
+        let mut cartridge = Cartridge::new(board, program, vec![0; 8 * KB], Mirroring::Vertical);
+        cartridge.prg_ram = vec![0x42; 8 * KB];
+        cartridge.battery = battery;
+        Nes::new(cartridge)
+    };
+    let mut nes = with_memory(4, true);
+    assert_eq!((area(&nes), nes.peek(0x6000)), ("Saved memory", 0x42));
+    nes.bus_write(0xA001, 0x00);
+    assert_eq!(area(&nes), "Cartridge memory switched off");
+    nes.bus_write(0xA001, 0x80);
+    assert_eq!((area(&nes), nes.peek(0x6000)), ("Saved memory", 0x42));
+
+    // An MMC1 takes one bit at a time, and the fifth of them switches it off.
+    let mut nes = with_memory(1, false);
+    assert_eq!(area(&nes), "Cartridge memory");
+    for bit in [0, 0, 0, 0, 1] {
+        nes.tick();
+        nes.tick();
+        nes.bus_write(0xE000, bit);
+    }
+    assert_eq!(area(&nes), "Cartridge memory switched off");
+}

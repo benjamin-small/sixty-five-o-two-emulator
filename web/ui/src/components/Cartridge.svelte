@@ -83,7 +83,7 @@
       {#each chips as { map, oneRow, chip, bankSize, banks, windows } (chip)}
         <div class="top">
           <h3>{who} sees</h3>
-          {#if side === 0}<span class="address" data-explain="board">{nes.boardName} board</span>{/if}
+          {#if side === 0}<button class="explains address" data-explain="board" data-opens>{nes.boardName} board</button>{/if}
         </div>
         <div class="map" bind:clientWidth={width}>
           <div class="windows">
@@ -122,12 +122,12 @@
                 onclick={() => goToBank(map, number)}>{width / (oneRow ? banks.length : ONE_ROW) >= ROOM ? number : ""}</button>
             {/each}
           </div>
-          <p class="about" data-explain={EXPLAINED[chip]}>
-            {NAMES[chip]}, {sizeInWords(banks.length * bankSize)}{banks.length > 1 ? ` in ${banks.length} banks of ${sizeInWords(bankSize)}` : ""}
+          <p class="about">
+            <button class="explains" data-explain={EXPLAINED[chip]} data-opens>{NAMES[chip]}, {sizeInWords(banks.length * bankSize)}{banks.length > 1 ? ` in ${banks.length} banks of ${sizeInWords(bankSize)}` : ""}</button>
           </p>
         </div>
         {#if side === 1 && choices.length > 0}
-          <h3 id="choices" data-explain="mmc2/shapes">The picture picks</h3>
+          <h3 id="choices"><button class="explains" data-explain="mmc2/shapes" data-opens>The picture picks</button></h3>
           <ul class="choices" aria-labelledby="choices">
             {#each choices as { start, banks, picked } (start)}
               <li>
@@ -187,7 +187,7 @@
     gap: 2px;
   }
 
-  .map button {
+  .map button:not(.explains) {
     min-width: 0;
     min-height: 0;
     overflow: hidden;

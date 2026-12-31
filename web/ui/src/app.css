@@ -181,6 +181,24 @@ button[aria-disabled="true"] {
   cursor: default;
 }
 
+/* Words that a click explains. They look like the words around them. */
+.explains,
+.explains:hover {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  text-align: inherit;
+}
+
+.explains:hover {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}
+
 /* Buttons and boxes that fit on that line. */
 .small {
   min-height: 1.875rem;

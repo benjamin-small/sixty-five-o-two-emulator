@@ -27,11 +27,17 @@ const fn regions_with(memory: &'static str) -> [Region; 9] {
 static PLAIN: [Region; 9] = regions_with(NOTHING);
 static WITH_MEMORY: [Region; 9] = regions_with("Cartridge memory");
 static WITH_BATTERY: [Region; 9] = regions_with("Saved memory");
+/// The cartridge has memory, but it doesn't answer now.
+static MEMORY_OFF: [Region; 9] = regions_with("Cartridge memory switched off");
 
 pub(crate) fn regions(cartridge: &Cartridge) -> &'static [Region] {
-    match (cartridge.prg_ram.is_empty(), cartridge.battery) {
-        (true, _) => &PLAIN,
-        (_, true) => &WITH_BATTERY,
-        _ => &WITH_MEMORY,
+    if cartridge.prg_ram.is_empty() {
+        &PLAIN
+    } else if cartridge.ram_offset(0x6000).is_none() {
+        &MEMORY_OFF
+    } else if cartridge.battery {
+        &WITH_BATTERY
+    } else {
+        &WITH_MEMORY
     }
 }

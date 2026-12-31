@@ -52,3 +52,7 @@ The page SHALL have a list of all entries that can be searched.
 #### Scenario: Half a memory
 - **WHEN** someone searches for "carry"
 - **THEN** the C flag comes first, and `ADC` is among the others
+
+#### Scenario: An address
+- **WHEN** a C64 is paused and someone searches for `$0400` and opens the first entry
+- **THEN** it is about screen memory, and says what the byte at 0400 holds

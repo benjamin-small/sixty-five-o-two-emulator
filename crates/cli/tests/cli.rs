@@ -129,6 +129,21 @@ fn mmc3() -> String {
 }
 
 #[test]
+fn debug_says_what_each_register_of_an_entry_holds() {
+    // An MMC2 with LDA #3, STA $B000, LDA #5 and STA $C000
+    let mut file = b"NES\x1a\x08\x10\x90\x00\0\0\0\0\0\0\0\0".to_vec();
+    let mut rom = vec![0xEA; 128 * 1024];
+    let code = [0xA9, 3, 0x8D, 0x00, 0xB0, 0xA9, 5, 0x8D, 0x00, 0xC0];
+    rom[0x1E000..0x1E00A].copy_from_slice(&code);
+    rom[0x1FFFC..0x1FFFE].copy_from_slice(&[0x00, 0xE0]);
+    file.extend(rom);
+    file.extend([0; 128 * 1024]);
+    let output = debug(&program("mmc2.nes", &file), "step 4\nexplain mmc2/shapes\n");
+    let holds = "\nRight now: B000 holds 03.\nC000 holds 05.\nD000 holds 00.\nE000 holds 00.\n";
+    assert!(output.contains(holds), "{output}");
+}
+
+#[test]
 fn debug_says_what_is_at_an_address_and_what_it_holds() {
     let commands = "step 4\nexplain 9ffe\nexplain mmc3/select\nexplain mmc3/start-over\n";
     let output = debug(&mmc3(), commands);

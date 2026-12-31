@@ -29,7 +29,7 @@ const AREAS: [RegExp, Holds][] = [
   [/ROM$/, "rom"],
   [/^Stack$/, "stack"],
   [/chip|^Color memory$|^Sound, sprites and controllers$|^Processor port$|^Expansion$/, "chips"],
-  [/^(Nothing in this cartridge|The same memory again)$/, "nothing"],
+  [/^(Nothing in this cartridge|Cartridge memory switched off|The same memory again)$/, "nothing"],
 ];
 
 /** What an area is for, going by its name alone. Undefined for memory that a program can use as it likes. */

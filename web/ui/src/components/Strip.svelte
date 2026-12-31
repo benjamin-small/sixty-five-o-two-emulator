@@ -13,6 +13,20 @@
   /** Where the arrow keys have got to. */
   let chosen = $state(0);
 
+  /** What the colors can stand for. */
+  const KEY = HOLDS.filter((holds) => holds !== "nothing");
+  let key: HTMLDivElement;
+  /** Which of them the Tab key goes to. */
+  let keyAt = $state(0);
+
+  function alongKey(event: KeyboardEvent) {
+    const last = KEY.length - 1;
+    const to: Record<string, number> = { ArrowLeft: Math.max(keyAt - 1, 0), ArrowRight: Math.min(keyAt + 1, last), Home: 0, End: last };
+    if (event.ctrlKey || event.metaKey || event.altKey || !(event.key in to)) return;
+    event.preventDefault();
+    key.querySelectorAll("button")[to[event.key]].focus();
+  }
+
   // New ones for each program.
   const screens = $derived.by(() => {
     machine.names;
@@ -100,9 +114,17 @@
     {#each breakpoints as { first }, index (index)}<span class="stop" style:left={percent(first)}></span>{/each}
     <span class="now" style:left={percent(at)}></span>
   </div>
-  <div class="key">
-    {#each HOLDS as holds (holds)}
-      {#if holds !== "nothing"}<span data-explain={EXPLAINED[holds]}><i style:background="var(--holds-{holds})"></i>{TITLES[holds]}</span>{/if}
+  <div class="key" bind:this={key} role="toolbar" tabindex="-1" aria-label="What the colors mean" onkeydown={alongKey}>
+    {#each KEY as holds, index (holds)}
+      <!-- Panes have some of the same names. -->
+      <button
+        class="explains"
+        aria-label="About {TITLES[holds]}"
+        data-explain={EXPLAINED[holds]}
+        data-opens
+        tabindex={index === keyAt ? 0 : -1}
+        onfocus={() => (keyAt = index)}
+      ><i style:background="var(--holds-{holds})"></i>{TITLES[holds]}</button>
     {/each}
     <span class="pointed">{pointed === null ? "" : describe(pointed)}</span>
   </div>

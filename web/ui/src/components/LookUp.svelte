@@ -1,6 +1,5 @@
 <script lang="ts">
-  import type { Entry } from "emu6502-wasm";
-  import { lookUp } from "../lib/explain";
+  import { type Found, lookUp } from "../lib/explain";
   import { loadLibrary, theLibrary } from "../lib/library.svelte";
   import type { Machine } from "../lib/machine.svelte";
 
@@ -16,7 +15,8 @@
   const library = $derived(theLibrary());
   const isSearch = $derived(wanted.trim() !== "");
   const found = $derived(lookUp(machine, wanted));
-  const groups = $derived(isSearch ? [{ title: "", entries: found }] : (library?.subjects ?? []));
+  const all = $derived((library?.subjects ?? []).map(({ title, entries }) => ({ title, rows: entries.map((entry): Found => ({ entry, at: null })) })));
+  const groups = $derived(isSearch ? [{ title: "", rows: found }] : all);
   const count = $derived(isSearch ? found.length : (library?.entries.length ?? 0));
 
   /** Down goes from the box into the list, and the arrow keys go along it. */
@@ -31,9 +31,9 @@
   }
 </script>
 
-{#snippet row({ id, name, meaning, short }: Entry)}
+{#snippet row({ entry: { id, name, meaning, short }, at }: Found)}
   <li>
-    <button data-explain={id} data-explain-row data-opens>
+    <button data-explain={at === null ? id : "byte"} data-at={at} data-explain-row data-opens>
       <span class="name">{name}</span>
       <span class="meaning">{meaning || short.replaceAll(/[`*]/g, "")}</span>
     </button>
@@ -65,10 +65,10 @@
   </form>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="scrolls" bind:this={list} onkeydown={keyDown}>
-    {#each groups as { title, entries }, index (title)}
+    {#each groups as { title, rows }, index (title)}
       {#if title}<h3 id="{id}-{index}">{title}</h3>{/if}
       <ul aria-labelledby={title ? `${id}-${index}` : undefined} aria-label={title ? undefined : "What was found"}>
-        {#each entries as entry (entry.id)}{@render row(entry)}{/each}
+        {#each rows as found (found.entry.id)}{@render row(found)}{/each}
       </ul>
     {/each}
     {#if failed}<p class="none">The explanations didn't arrive. Reload the page to try again.</p>

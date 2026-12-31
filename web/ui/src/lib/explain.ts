@@ -10,7 +10,8 @@ import { usuallyHolds } from "./strip";
 
 /** Something on the page that can be explained. */
 export type Subject =
-  | { kind: "entry"; id: string }
+  /** An entry, and for one about several registers, the address of the one that is meant. */
+  | { kind: "entry"; id: string; at?: number }
   /** The instruction at an address, or what it works on. */
   | { kind: "instruction" | "operand"; at: number }
   /** A byte of memory. */
@@ -54,15 +55,22 @@ export function entryAt(machine: Machine, address: number): Entry | null {
   return id ? entryOf(id) : null;
 }
 
-/** The entries for what someone typed, the best first: a name, an address on this computer, or words in them. */
-export function lookUp(machine: Machine, text: string): Entry[] {
+/** Something that was looked up, and which byte it is if someone gave an address. */
+export interface Found {
+  entry: Entry;
+  at: number | null;
+}
+
+/** The entries for what someone typed, the best first: an address on this computer, a name, or words in them. */
+export function lookUp(machine: Machine, text: string): Found[] {
   const library = theLibrary();
   if (!library || text.trim() === "") return [];
   const address = parseAddress(text);
   const named = library.facts.entry(text);
-  const first = [named && library.entry(named.id), address === null ? null : entryAt(machine, address)];
+  const there = address === null ? null : entryAt(machine, address);
   const rest = library.facts.search(text).map(({ id }) => library.entry(id));
-  return [...new Set([...first, ...rest])].filter((entry) => entry !== null);
+  const all = new Set([there, named && library.entry(named.id), ...rest].filter((entry) => entry !== null));
+  return [...all].map((entry) => ({ entry, at: entry === there ? address : null }));
 }
 
 /** An address as people write one: `$D011`, or four digits. Fewer without the sign could be a name. */
@@ -77,18 +85,29 @@ export function heardAt({ nes }: Machine, address: number): Entry | null {
   return id ? entryOf(id) : null;
 }
 
-/** Where a register is on this computer, and what it holds. Null if there is none, or not at the moment. */
-export function heldBy(machine: Machine, { bits, places }: Entry): { address: number; value: number; isBoard: boolean } | null {
-  if (bits.length === 0) return null;
+/** A register on this computer. */
+interface Held {
+  address: number;
+  value: number;
+  isBoard: boolean;
+}
+
+/**
+ * The registers that an entry is about, and what each holds: those that are on this computer at the moment.
+ * With an address, only the one that is there.
+ */
+export function heldBy(machine: Machine, { bits, places }: Entry, at?: number): Held[] {
+  if (bits.length === 0) return [];
   const { nes, computer } = machine;
-  for (const { computer: on, area, first, last } of places) {
-    if (on !== nameOf(computer) || last - first === 0xffff) continue;
+  return places.flatMap(({ computer: on, area, first, last, by }): Held[] => {
+    if (on !== nameOf(computer) || last - first === 0xffff) return [];
+    if (at !== undefined && (at < first || at > last || (at - first) % by !== 0)) return [];
     if (nes?.boardName === area) {
       const value = nes.boardRegister(first);
-      if (value !== undefined) return { address: first, value, isBoard: true };
-    } else if (areaAt(machine, first) === area) return { address: first, value: computer.peek(first), isBoard: false };
-  }
-  return null;
+      return value === undefined ? [] : [{ address: first, value, isBoard: true }];
+    }
+    return areaAt(machine, first) === area ? [{ address: first, value: computer.peek(first), isBoard: false }] : [];
+  });
 }
 
 /** Explain something. Null if there is nothing to say, or the entries haven't arrived. */
@@ -110,9 +129,12 @@ export function explain(machine: Machine, subject: Subject): Explanation | null 
   const entry = entryOf(subject.id);
   if (!entry) return null;
   const says = entryNow(machine, entry);
-  const held = heldBy(machine, entry);
-  if (held) says.unshift(held.isBoard ? `It holds ${decimal(held.value)}` : `${hex4(held.address)} reads ${decimal(held.value)}`);
-  return from(subject.id, nowOf(machine, says), held?.value);
+  const isOneOfSeveral = heldBy(machine, entry).length > 1;
+  const held = heldBy(machine, entry, subject.at);
+  says.unshift(...held.map(({ address, value, isBoard }) =>
+    `${isBoard && !isOneOfSeveral ? "It" : hex4(address)} ${isBoard ? "holds" : "reads"} ${decimal(value)}`));
+  // The table of bits has room for one.
+  return from(subject.id, nowOf(machine, says), held.length === 1 ? held[0].value : null);
 }
 
 function from(id: string, now: Explanation["now"] = null, value: number | null = null): Explanation | null {
@@ -137,11 +159,11 @@ const linksOf = (entry: Entry) =>
     return other ? [linkTo(other)] : [];
   });
 
-const linkTo = (entry: Entry) => ({ subject: { kind: "entry", id: entry.id } as Subject, name: titleOf(entry) });
+const linkTo = (entry: Entry, at?: number) => ({ subject: { kind: "entry", id: entry.id, at } as Subject, name: titleOf(entry) });
 
 /** Links with some more before them, each only once. */
-const nearer = (more: (Entry | null)[], links: Explanation["links"]) => {
-  const first = more.flatMap((entry) => (entry ? [linkTo(entry)] : []));
+const nearer = (more: (Entry | null)[], links: Explanation["links"], at?: number) => {
+  const first = more.flatMap((entry) => (entry ? [linkTo(entry, at)] : []));
   return [...first, ...links.filter(({ name }) => !first.some((it) => it.name === name))];
 };
 
@@ -184,6 +206,7 @@ function operandOf(machine: Machine, { text, bytes }: Line) {
   // A jump goes there, and an index could lead anywhere.
   const address = /[,(]/.test(text) || JUMPS.test(text) ? null : addressIn(text);
   return {
+    address,
     mode: mode ? entryOf(mode.id) : null,
     there: address === null ? null : entryAt(machine, address),
     heard: address !== null && STORES.test(text) ? heardAt(machine, address) : null,
@@ -208,11 +231,11 @@ function addressIn(text: string): number | null {
 
 function explainOperand(machine: Machine, at: number): Explanation | null {
   const [line] = machine.computer.disassemble(at, 1);
-  const { mode, there } = operandOf(machine, line);
+  const { address, mode, there } = operandOf(machine, line);
   const entry = operandEntry(machine, line);
   if (!entry) return null;
   if (entry !== mode) {
-    const about = explain(machine, { kind: "entry", id: entry.id });
+    const about = explain(machine, { kind: "entry", id: entry.id, at: address ?? undefined });
     if (!about) return null;
     const now = about.value === null ? nowOf(machine, machine.lookingAt === null && entry === there ? operandNow(machine, at, line.text) : []) : about.now;
     return { ...about, now, links: nearer([mode, there === entry ? null : there], about.links) };
@@ -260,7 +283,7 @@ function explainByte(machine: Machine, address: number): Explanation | null {
     ...(entry.id === "memory/stack" ? entryNow(machine, entry) : []),
   ];
   const about = from(entry.id, nowOf(machine, says), isRegister ? machine.computer.peek(address) : null);
-  return about && { ...about, links: nearer([heard], about.links) };
+  return about && { ...about, links: nearer([heard], about.links, address) };
 }
 
 /** Which bank an address is in, if there are several. */
@@ -294,6 +317,9 @@ function entryNow(machine: Machine, { id, places, bits }: Entry): string[] {
   const [area] = places.filter((it) => it.computer === "c64").map(({ area }) => area);
   if (!area) return [];
   const isThere = computer.regions().some(({ name }) => name === area);
+  if (area === "Character ROM" && !isThere && areaAt(machine, 0xd000) !== "RAM") {
+    return ["The chips are in front of it, so the processor sees their registers here"];
+  }
   // These are what a program can switch off.
   if (area.endsWith("ROM")) return [isThere ? "The processor sees it here" : "The program has switched it off, so the processor sees memory here"];
   return isThere || bits.length === 0 ? [] : [`The program has switched the chips off here, so ${hex4(places[0].first)} is something else`];

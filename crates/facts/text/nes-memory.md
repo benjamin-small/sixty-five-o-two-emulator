@@ -123,6 +123,23 @@ bytes. If it doesn't fit later, they know that something went wrong.
 
 On this page, your browser stands in for the battery.
 
+## Cartridge memory that is off
+
+```fact
+id: nes/memory-off
+at: nes Cartridge memory switched off
+see: nes/saved-memory, nes/cartridge-memory, mmc3/memory, idea/nothing
+```
+
+The cartridge has memory here, but the program has switched it off.
+
+Reading gives whatever was on the wires before, and a store is lost. What is in the memory stays as
+it was.
+
+Games do this to protect what they saved. As power goes off, the processor can store nonsense
+anywhere, and memory that is off doesn't hear it. Only some boards can switch it, such as the MMC1
+and the MMC3.
+
 ## The cartridge's program
 
 ```fact

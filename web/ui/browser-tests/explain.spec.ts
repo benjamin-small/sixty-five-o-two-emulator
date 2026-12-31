@@ -275,6 +275,15 @@ test("everything can be looked up, by word or by address, and a click opens it",
   await page.keyboard.press("Escape");
   await expect(kept(page)).toHaveCount(0);
 
+  // An address is about that very byte.
+  await box.fill("$0400");
+  await box.press("Enter");
+  await expect(kept(page).getByRole("heading").first()).toContainText("Screen memory");
+  await expect(kept(page)).toContainText("0400 holds");
+  // And the box is ready for the next.
+  await page.keyboard.press("Escape");
+  await expect(box).toBeFocused();
+
   await box.fill("zebra");
   await expect(list).toContainText('Nothing says "zebra"');
 });
@@ -319,6 +328,33 @@ test("a cartridge explains its board, its banks and what a store tells it", asyn
   await code(page).locator("[aria-current] [data-explain=operand]").first().hover();
   await expect(passing(page).getByRole("heading").first()).toContainText("which program");
   await expect(passing(page).getByRole("table")).toContainText("Now");
+});
+
+test("words that only explain can be reached and opened by keyboard", async ({ page }) => {
+  await open(page, "inside", "deep-roots");
+  await press(page, "Pause");
+  /** Open it, and come back to it. */
+  const ask = async (name: string | RegExp, within: string, says: string, key: string) => {
+    const button = pane(page, within).getByRole("button", { name });
+    await button.focus();
+    await page.keyboard.press(key);
+    await expect(kept(page).getByRole("heading").first()).toContainText(says);
+    await page.keyboard.press("Escape");
+    await expect(button).toBeFocused();
+  };
+  await ask("MMC1 board", "Cartridge", "MMC1", "?");
+  await ask("MMC1 board", "Cartridge", "MMC1", "Enter");
+  await ask(/^Program ROM, /, "Cartridge", "The cartridge's program", "Enter");
+  await page.getByRole("tab", { name: "Tiles" }).click();
+  await ask(/Faint ones/, "Tiles", "Shapes", "Enter");
+
+  // The key to the strip is one stop, and the arrow keys go along it.
+  const all = pane(page, "All of memory");
+  await all.getByRole("button", { name: "About Code", exact: true }).focus();
+  for (const _ of [1, 2, 3]) await page.keyboard.press("ArrowRight");
+  await expect(all.getByRole("button", { name: "About Stack", exact: true })).toBeFocused();
+  await expect(all.locator("button[tabindex='0']")).toHaveCount(1);
+  await ask("About Stack", "All of memory", "The stack", "?");
 });
 
 test("every byte and the key to all of memory explain themselves", async ({ page }) => {

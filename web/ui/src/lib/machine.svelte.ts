@@ -733,6 +733,7 @@ export class Machine {
     if (this.computer.peek(address) === value) return "";
     const area = this.#areaOf(address);
     if (!area || area.startsWith("Nothing")) return `Nothing answers at ${hex4(address)}, so there is nothing to change.`;
+    if (area.endsWith("switched off")) return `The program has switched the memory at ${hex4(address)} off, so there is nothing to change.`;
     return area.endsWith("ROM")
       ? `${hex4(address)} shows the ${area}, which can't change. The RAM underneath now has your value.`
       : `${hex4(address)} belongs to the ${area.toLowerCase()}, which doesn't read back what is put there.`;

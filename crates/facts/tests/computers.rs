@@ -192,6 +192,14 @@ fn every_area_of_every_computer_has_an_entry() {
             about(&facts, "nes", &nes, address);
         });
     }
+    // What a program switched off isn't there to read, battery or not.
+    for battery in [false, true] {
+        let mut chip = cartridge(Board::new(4).unwrap());
+        chip.battery = battery;
+        let mut nes = Nes::new(chip);
+        nes.bus_write(0xA001, 0);
+        assert_eq!(about(&facts, "nes", &nes, 0x6000).id, "nes/memory-off");
+    }
     let flat = FlatMachine::new();
     for address in everywhere().chain([0xFFFA]) {
         about(&facts, "flat", &flat, address);
@@ -223,6 +231,28 @@ fn every_board_has_an_entry_that_is_named_after_it() {
         let entry = facts.at("nes", board.name(), 0);
         let entry = entry.unwrap_or_else(|| panic!("nothing about {}", board.name()));
         assert_eq!(entry.name, board.name());
+    }
+}
+
+/// An entry can be about several registers that do the same, and has a place for each.
+#[test]
+fn each_place_of_a_board_is_one_register() {
+    let facts = Facts::ours();
+    for board in all_boards() {
+        let name = board.name();
+        let places = facts.entries.iter().filter(|it| !it.bits.is_empty());
+        let places = places.flat_map(|it| &it.places);
+        for place in places.filter(|it| it.area == name && !it.is_whole()) {
+            let mut cartridge = cartridge(board.clone());
+            for value in [0x00, 0xFF] {
+                tell(&mut cartridge, place.first, value);
+                let held = cartridge.board.register_at(place.first);
+                for address in (place.first..=place.last).filter(|&it| place.contains(it)) {
+                    let here = cartridge.board.register_at(address);
+                    assert_eq!(here, held, "{name}: {address:04X} and {:04X}", place.first);
+                }
+            }
+        }
     }
 }
 
@@ -281,60 +311,58 @@ fn the_bits_of_every_board_do_something_and_no_other_does() {
             places.any(|it| it.computer == "nes" && it.area == name)
         };
         for entry in entries.filter(on_this) {
-            checked += 1;
-            let place = entry
-                .places
-                .iter()
-                .find(|it| it.area == name && !it.is_whole())
-                .unwrap();
-            let address = place.first;
-            assert_eq!(facts.at("nes", name, address).unwrap().id, entry.id);
-            let mut listed = [false; 8];
-            for bits in &entry.bits {
-                (bits.low..=bits.high).for_each(|bit| listed[usize::from(bit)] = true);
-            }
-            // Some bits only matter while others are set, so try it from several places.
-            let mut does = [false; 8];
-            for (first, value) in [
-                (0x00, 0x00),
-                (0x1F, 0x00),
-                (0x03, 0x1C),
-                (0x06, 0x80),
-                (0x40, 0x46),
-            ] {
-                let mut before = cartridge(board.clone());
-                let has_first = matches!(board, Board::Mmc1(_) | Board::Dxrom(_));
-                if has_first || board.mmc3().is_some() {
-                    tell(&mut before, 0x8000, first);
+            let places = entry.places.iter();
+            for place in places.filter(|it| it.area == name && !it.is_whole()) {
+                checked += 1;
+                let address = place.first;
+                assert_eq!(facts.at("nes", name, address).unwrap().id, entry.id);
+                let mut listed = [false; 8];
+                for bits in &entry.bits {
+                    (bits.low..=bits.high).for_each(|bit| listed[usize::from(bit)] = true);
                 }
-                let after = |value| {
-                    let mut it = before.clone();
-                    tell(&mut it, address, value);
-                    behavior(&it)
-                };
-                let plain = after(value);
-                for (bit, does) in does.iter_mut().enumerate() {
-                    *does |= after(value ^ 1 << bit) != plain;
+                // Some bits only matter while others are set, so try it from several places.
+                let mut does = [false; 8];
+                for (first, value) in [
+                    (0x00, 0x00),
+                    (0x1F, 0x00),
+                    (0x03, 0x1C),
+                    (0x06, 0x80),
+                    (0x40, 0x46),
+                ] {
+                    let mut before = cartridge(board.clone());
+                    let has_first = matches!(board, Board::Mmc1(_) | Board::Dxrom(_));
+                    if has_first || board.mmc3().is_some() {
+                        tell(&mut before, 0x8000, first);
+                    }
+                    let after = |value| {
+                        let mut it = before.clone();
+                        tell(&mut it, address, value);
+                        behavior(&it)
+                    };
+                    let plain = after(value);
+                    for (bit, does) in does.iter_mut().enumerate() {
+                        *does |= after(value ^ 1 << bit) != plain;
+                    }
                 }
-            }
-            for bit in 0..8 {
-                // Ours has only as many banks as fit in fewer bits.
-                let row = entry
-                    .bits
-                    .iter()
-                    .find(|it| (it.low..=it.high).contains(&(bit as u8)));
-                let is_spare = row.is_some_and(|it| matches!(&*it.name, "Bank" | "Shapes"));
-                assert!(
-                    does[bit] == listed[bit] || is_spare,
-                    "{} on {name}: bit {bit} does {}, and the table says {}",
-                    entry.id,
-                    does[bit],
-                    listed[bit],
-                );
+                for bit in 0..8 {
+                    // Ours has only as many banks as fit in fewer bits.
+                    let row = entry
+                        .bits
+                        .iter()
+                        .find(|it| (it.low..=it.high).contains(&(bit as u8)));
+                    let is_spare = row.is_some_and(|it| matches!(&*it.name, "Bank" | "Shapes"));
+                    assert!(
+                        does[bit] == listed[bit] || is_spare,
+                        "{} on {name}: bit {bit} does {}, and the table says {}",
+                        entry.id,
+                        does[bit],
+                        listed[bit],
+                    );
+                }
             }
         }
     }
-    assert!(checked > 25, "only {checked}");
+    assert!(checked > 33, "only {checked}");
 }
 
 #[test]

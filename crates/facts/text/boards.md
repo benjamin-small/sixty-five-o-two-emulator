@@ -191,7 +191,8 @@ It is a byte of memory too, so reading it gives back what was stored.
 
 ```fact
 id: nina-001/shapes
-at: nes NINA-001, 7FFE-7FFF
+at: nes NINA-001, 7FFE
+at: nes NINA-001, 7FFF
 see: board/nina-001, nes/shapes
 ```
 
@@ -419,8 +420,14 @@ C000 to FFFF always shows the last bank.
 
 ```fact
 id: mmc2/shapes
-at: nes MMC2, B000-EFFF
-at: nes MMC4, B000-EFFF
+at: nes MMC2, B000-BFFF
+at: nes MMC2, C000-CFFF
+at: nes MMC2, D000-DFFF
+at: nes MMC2, E000-EFFF
+at: nes MMC4, B000-BFFF
+at: nes MMC4, C000-CFFF
+at: nes MMC4, D000-DFFF
+at: nes MMC4, E000-EFFF
 see: board/mmc2, board/mmc4, nes/shapes
 guide: cartridges.md#a-picture-that-switches-its-own-shapes
 ```

@@ -881,7 +881,7 @@ impl Cartridge {
     }
 
     /// Where on the extra memory an address is, if it shows there.
-    fn ram_offset(&self, address: u16) -> Option<usize> {
+    pub(crate) fn ram_offset(&self, address: u16) -> Option<usize> {
         if address < 0x6000 || self.prg_ram.is_empty() {
             return None;
         }

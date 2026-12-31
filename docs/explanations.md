@@ -53,6 +53,9 @@ The second is one register that shows up again every 40 bytes, in hexadecimal. I
 the name of a board stands for what a program tells it, by storing there. Where several
 entries fit an address, the one about the fewest addresses is shown.
 
+If an entry is about several registers that do the same, give each a line of its own, as `mmc2/shapes` does. Then
+each says what it holds.
+
 A register of a chip can also have a table of what its bits do, after the first paragraph, with the highest
 bits first:
 

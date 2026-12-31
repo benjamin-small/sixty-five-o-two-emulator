@@ -130,7 +130,7 @@ describe("On a running machine", () => {
 
 describe("Looking something up", () => {
   let machine: Machine;
-  const ids = (text: string) => lookUp(machine, text).map(({ id }) => id);
+  const ids = (text: string) => lookUp(machine, text).map(({ entry }) => entry.id);
   beforeEach(async () => {
     library = await loadLibrary();
     machine = new Machine(() => 0);
@@ -151,8 +151,18 @@ describe("Looking something up", () => {
     expect([ids("$0400")[0], ids("0400")[0], ids("d011")[0], ids("$d020")[0]]).toEqual(["c64/screen-memory", "c64/screen-memory", "c64/d011", "c64/video-chip"]);
     // Without the sign, this could be the start of a name.
     expect(ids("40")).not.toContain("memory/zero-page");
+    // What is there now comes before the register that has that name.
+    machine.setByte(0x01, 0x34);
+    expect(ids("d011").slice(0, 2)).toEqual(["c64/ram", "c64/d011"]);
     machine.start(bundled("deep-roots"));
     expect(ids("$2000")[0]).toBe("nes/video-chip");
+    expect(ids("$d011")[0]).toBe("nes/cartridge-program");
+  });
+
+  test("only what was found by its address is about that byte", () => {
+    const found = lookUp(machine, "$0400");
+    expect(found.map(({ at }) => at)).toEqual([0x0400, ...found.slice(1).map(() => null)]);
+    expect(lookUp(machine, "carry").every(({ at }) => at === null)).toBe(true);
   });
 
   test("the list has everything once, under what it is about", () => {
@@ -236,6 +246,51 @@ describe("What an instruction works on", () => {
     machine.pause();
     expect(explain(machine, { kind: "board" })).toBeNull();
     expect(explain(machine, { kind: "entry", id: "mmc1/control" })!.now).toBeNull();
+  });
+
+  test("registers that share an entry each say what they hold", async () => {
+    const bytes = new Uint8Array(16 + 0x20000 + 0x20000);
+    bytes.set([0x4e, 0x45, 0x53, 0x1a, 8, 16, 0x90, 0]);
+    await machine.openFile(new File([bytes], "mine.nes"));
+    machine.pause();
+    machine.nes!.busWrite(0xb000, 3);
+    machine.nes!.busWrite(0xc000, 5);
+    const first = operand(0x8d, 0x00, 0xb0);
+    const second = operand(0x8d, 0x23, 0xc1);
+    expect([first.entry.id, second.entry.id]).toEqual(["mmc2/shapes", "mmc2/shapes"]);
+    expect([first.value, second.value]).toEqual([3, 5]);
+    expect([first.now!.says[0], second.now!.says[0]]).toEqual(["B000 holds 03", "C000 holds 05"]);
+    // The entry by itself is about all four.
+    const all = explain(machine, { kind: "entry", id: "mmc2/shapes" })!;
+    expect([all.value, all.now!.says]).toEqual([null, ["B000 holds 03", "C000 holds 05", "D000 holds 00", "E000 holds 00"]]);
+    // From a byte, the way leads to the one that is there.
+    const { links } = explain(machine, { kind: "byte", at: 0xc000 })!;
+    expect(explain(machine, links[0].subject)!.value).toBe(5);
+  });
+
+  test("memory that a cartridge switched off says so, and has nothing to change", async () => {
+    const bytes = new Uint8Array(16 + 0x8000 + 0x2000);
+    bytes.set([0x4e, 0x45, 0x53, 0x1a, 2, 1, 0x42, 0]);
+    await machine.openFile(new File([bytes], "mine.nes"));
+    machine.pause();
+    const id = () => explain(machine, { kind: "byte", at: 0x6000 })!.entry.id;
+    expect(id()).toBe("nes/saved-memory");
+    machine.nes!.busWrite(0xa001, 0);
+    expect(id()).toBe("nes/memory-off");
+    machine.setByte(0x6000, machine.computer.peek(0x6000) ^ 0xff);
+    expect(machine.problem).toBe("The program has switched the memory at 6000 off, so there is nothing to change.");
+  });
+
+  test("the character ROM says what is there in its place", () => {
+    machine.start(bundled("turnip-patrol"));
+    machine.pause();
+    const says = () => explain(machine, { kind: "entry", id: "c64/character-rom" })!.now!.says;
+    machine.setByte(0x01, 0x37);
+    expect(says()).toEqual(["The chips are in front of it, so the processor sees their registers here"]);
+    machine.setByte(0x01, 0x33);
+    expect(says()).toEqual(["The processor sees it here"]);
+    machine.setByte(0x01, 0x34);
+    expect(says()).toEqual(["The program has switched it off, so the processor sees memory here"]);
   });
 
   test("every byte that either computer has is explained", () => {

@@ -712,29 +712,38 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
             .map(|it| format!("{it}."))
             .into_iter()
             .collect();
-        if let Some(value) = self.held_by(entry) {
-            now.push(format!("it holds {}.", decimal(value)));
-            now.extend(entry.describe_value(value));
+        match self.held_by(entry)[..] {
+            [(_, value)] => {
+                now.push(format!("it holds {}.", decimal(value)));
+                now.extend(entry.describe_value(value));
+            }
+            ref several => now.extend(
+                several
+                    .iter()
+                    .map(|&(address, value)| format!("{address:04X} holds {}.", decimal(value))),
+            ),
         }
         Ok(explain::page(&facts, entry, &now))
     }
 
-    /// What a chip's register holds, if the machine has it and it is there now.
-    fn held_by(&self, entry: &Entry) -> Option<u8> {
+    /// Where the registers are that an entry is about, and what each holds. Only those that this
+    /// machine has, and that are there now.
+    fn held_by(&self, entry: &Entry) -> Vec<(u16, u8)> {
         let machine = &self.target.machine;
-        let mut places = entry.places.iter();
-        places.find_map(|it| {
+        let holds = |it: &emu6502_facts::Place| {
             if entry.bits.is_empty() || it.computer != M::COMPUTER || it.is_whole() {
                 return None;
             }
-            match machine.board() {
-                Some(board) if board.name() == it.area => board.register_at(it.first),
+            let value = match machine.board() {
+                Some(board) if board.name() == it.area => board.register_at(it.first)?,
                 _ => {
                     let region = machine.region_at(it.first)?;
-                    (region.name == it.area).then(|| machine.peek(it.first))
+                    (region.name == it.area).then(|| machine.peek(it.first))?
                 }
-            }
-        })
+            };
+            Some((it.first, value))
+        };
+        entry.places.iter().filter_map(holds).collect()
     }
 
     /// Rows of 16 bytes, with their characters.
