@@ -350,8 +350,6 @@ test("a right click on a tab opens its pane's menu, and letting go leaves it ope
 
 test("a finger can resize and move panes", async ({ browser, browserName, baseURL }) => {
   test.skip(browserName !== "chromium", "Only here can a test drag a finger");
-  // It does a lot, and each move of a finger waits for the page.
-  test.slow();
   const context = await browser.newContext({ hasTouch: true, viewport: { width: 1280, height: 800 }, baseURL });
   const page = await context.newPage();
   await open(page, "inside");
@@ -381,6 +379,7 @@ test("a finger can resize and move panes", async ({ browser, browserName, baseUR
   await expect.poll(() => width(page, "Routines")).toBeGreaterThan(before + 50);
   await swipe(tab(page, "Map"), await middle(tab(page, "Calls")));
   await expect.poll(() => tabsBeside(page, "Calls")).toContain("Map");
+  // At once, though the finger still moved as it lifted. On Linux the browser would take that for a flick.
   await page.getByRole("button", { name: "Arrange Routines" }).tap();
   await page.getByRole("dialog").getByRole("button", { name: "Fold" }).tap();
   await expect(region(page, "Routines")).toBeHidden();
