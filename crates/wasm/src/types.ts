@@ -888,7 +888,17 @@ export type BoardState =
   | { kind: "Cnrom"; bank: number }
   | ({ kind: "Mmc3" } & Mmc3State)
   | { kind: "Axrom"; bank: number; second_screen: boolean }
-  | { kind: "Gxrom"; program_bank: number; picture_bank: number };
+  | { kind: "Gxrom"; program_bank: number; picture_bank: number }
+  | { kind: "ColorDreams"; program_bank: number; picture_bank: number }
+  | { kind: "Bnrom"; bank: number }
+  | { kind: "Nina001"; program_bank: number; picture_banks: number[] }
+  | { kind: "Camerica"; bank: number; second_screen: boolean | null }
+  | ({ kind: "Dxrom" } & Namco108State);
+
+export interface Namco108State {
+  select: number;
+  banks: number[];
+}
 
 export interface Mmc1State {
   received: number;

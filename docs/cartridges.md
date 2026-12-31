@@ -110,7 +110,7 @@ did. Under **Chips**, the cartridge's counter says how many lines are left.
 ## The boards
 
 The chips sat on a small circuit board, and games are grouped by which one they
-used. These seven are emulated:
+used. These are emulated:
 
 | Board | What it can do | Games that used it |
 |---|---|---|
@@ -119,8 +119,24 @@ used. These seven are emulated:
 | CNROM | Switches all of the shapes | Arkanoid, Gradius |
 | AxROM | Switches the whole program, and which screen shows | Battletoads, Marble Madness |
 | GxROM | Switches the whole program and all of the shapes, by one write | Super Mario Bros. + Duck Hunt, Dragon Power |
+| Color Dreams | The same, with more shapes | Bible Adventures, Crystal Mines |
+| BNROM | Switches the whole program | Deadly Towers |
+| NINA-001 | Switches the whole program, and each half of the shapes | Impossible Mission II |
+| Camerica | Switches half of the program. In one game, also which screen shows | Fire Hawk, Bee 52 |
 | MMC1 | Switches program and shapes, and how the screens are arranged | The Legend of Zelda, Metroid |
+| DxROM | Switches both in smaller pieces | Gauntlet, Karnov |
 | MMC3 | Switches both in smaller pieces, and counts lines | Super Mario Bros. 3, Kirby's Adventure |
+
+Not all of these are Nintendo's. Color Dreams, American Video Entertainment (who made NINA-001)
+and Camerica sold games without its permission, and each found its own way to wire a cartridge.
+
+A `.nes` file names its board by number, and two boards share the number 34. If the file
+doesn't say which, we go by the shapes: BNROM can't switch any, so a file with more than it could
+show must be for the other.
+
+Camerica and DxROM have no public test that we know of, and neither does NINA-001. Ours follow published
+descriptions. If a game for one of them goes wrong, please
+[tell us](https://github.com/benjamin-small/sixty-five-o-two-emulator/issues).
 
 Cartridges went further than that. Some multiplied numbers, or had more memory for
 the screens, or even added sound to the console's own. If you open a game that needs a

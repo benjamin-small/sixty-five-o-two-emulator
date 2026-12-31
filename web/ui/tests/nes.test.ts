@@ -405,19 +405,23 @@ test("runs someone's own cartridge", async () => {
   expect([machine.title, machine.program, machine.mode]).toEqual(["Mine.NES", null, "controller"]);
   expect(machine.is("nes")).toBe(true);
   pass(1);
-  expect(machine.names.whereIs(0x9000, machine.computer.regions())).toBe("Cartridge program");
+  expect(machine.names.whereIs(0x9000, machine.computer.regions())).toBe("Cartridge program, bank 0");
   await machine.openFile(file("other.nes", bundled("deep-roots").file));
   expect(machine.names.whereIs(0xc000, machine.computer.regions())).toBe("Cartridge program, bank 7");
 });
 
 test("says what every kind of cartridge does", async () => {
-  for (const mapper of [0, 1, 2, 3, 4, 7, 66]) {
+  for (const mapper of [0, 1, 2, 3, 4, 7, 11, 34, 66, 71, 206]) {
     const bytes = new Uint8Array(16 + 0x8000 + 0x2000);
     bytes.set([0x4e, 0x45, 0x53, 0x1a, 2, 1, (mapper & 15) << 4, mapper & 0xf0]);
     expect(await machine.openFile(file("mine.nes", bytes)), `mapper ${mapper}`).toBe(true);
     // Its name, and a few words after it.
-    expect(describeBoard(machine.nes!)[0].text, `mapper ${mapper}`).toMatch(/^\w+\. \w.+ .+/);
+    expect(describeBoard(machine.nes!)[0].text, `mapper ${mapper}`).toMatch(/^[\w ]+\. \w.+ .+/);
   }
+  const nina = new Uint8Array(16 + 0x8000 + 0x4000);
+  nina.set([0x4e, 0x45, 0x53, 0x1a, 2, 2, 0x20, 0x20]);
+  await machine.openFile(file("mine.nes", nina));
+  expect(describeBoard(machine.nes!)[0].text).toMatch(/^NINA-001\. \w.+ .+/);
 });
 
 test("names a board it doesn't have, and what was running goes on", async () => {

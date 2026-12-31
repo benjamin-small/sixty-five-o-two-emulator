@@ -106,7 +106,7 @@ fn run(path: &str) -> Result<(), String> {
 }
 
 /// How many boards Holy Mapperel is tried on.
-const BOARDS_TRIED: usize = 25;
+const BOARDS_TRIED: usize = 29;
 
 /// Programs that test something this console doesn't do, and why.
 const NOT_OURS: [&str; 3] = [

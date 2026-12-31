@@ -78,7 +78,9 @@ impl Cartridge {
         let (mut prg_len, mut chr_len) =
             (header[4] as usize * 16 * KB, header[5] as usize * 8 * KB);
         let (prg_ram, chr_ram);
+        let mut submapper = 0;
         if is_2_0 {
+            submapper = header[8] >> 4;
             mapper |= (header[8] as u16 & 0x0F) << 8;
             prg_len = rom_size(header[4], header[9] & 0x0F, 16 * KB).ok_or(TOO_BIG)?;
             chr_len = rom_size(header[5], header[9] >> 4, 8 * KB).ok_or(TOO_BIG)?;
@@ -95,7 +97,12 @@ impl Cartridge {
         if prg_len == 0 {
             return Err(FileError::NoProgram);
         }
-        let board = Board::new(mapper).ok_or(FileError::UnknownBoard { mapper })?;
+        let mut board = Board::new(mapper).ok_or(FileError::UnknownBoard { mapper })?;
+        // Two boards share a number. If the file doesn't say which, one of them
+        // has no way to switch shapes.
+        if mapper == 34 && (submapper == 1 || submapper != 2 && chr_len > 8 * KB) {
+            board = Board::nina_001();
+        }
 
         // A few files have a patch for old copying machines first.
         let trainer = if header[6] & 0x04 != 0 { TRAINER } else { 0 };
