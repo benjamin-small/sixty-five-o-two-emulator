@@ -1,6 +1,6 @@
 <script lang="ts">
   import { describeMaker } from "../lib/breakpoints";
-  import { mapChips, sizeInWords, type ChipMap, type Window } from "../lib/cartridge";
+  import { findChoices, mapChips, sizeInWords, type ChipMap, type Window } from "../lib/cartridge";
   import { hex4 } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
@@ -28,6 +28,12 @@
         .filter(({ chip }) => chip !== "ProgramRam")
         .map((map) => ({ ...map, map, oneRow: map.banks.length <= ONE_ROW })),
     }));
+  });
+
+  const choices = $derived.by(() => {
+    machine.look;
+    machine.steady;
+    return findChoices(nes);
   });
 
   const switches = $derived.by(() => {
@@ -93,7 +99,9 @@
               </button>
             {/each}
           </div>
-          {#if oneRow}
+          {#if windows.length === 0}
+            <p class="about">Nothing from here</p>
+          {:else if oneRow}
             <svg class="beams" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
               {#each windows as window, index (window.start)}
                 <polygon class={{ fresh: window.isFresh }} points={beam(map, windows.length, index, window)} />
@@ -116,6 +124,24 @@
             {NAMES[chip]}, {sizeInWords(banks.length * bankSize)}{banks.length > 1 ? ` in ${banks.length} banks of ${sizeInWords(bankSize)}` : ""}
           </p>
         </div>
+        {#if side === 1 && choices.length > 0}
+          <h3 id="choices">The picture picks</h3>
+          <ul class="choices" aria-labelledby="choices">
+            {#each choices as { start, banks, picked } (start)}
+              <li>
+                <span class="address">{hex4(start)}</span>
+                {#each banks as bank, which (which)}
+                  <button
+                    class={{ now: which === picked }}
+                    aria-label="Bank {bank}{which === picked ? ', showing' : ''}"
+                    title="Show it"
+                    onclick={() => goToBank(map, bank)}>bank {bank}</button>
+                  <span class="address">after shape {["FD", "FE"][which]}</span>
+                {/each}
+              </li>
+            {/each}
+          </ul>
+        {/if}
       {/each}
     {/each}
     {#if extra > 0}
@@ -129,7 +155,7 @@
         <li>
           <button title="Show the instruction that did it" onclick={() => page.goToCode(it.instruction, it.instruction_bank)}>
             <span class="address">{hex4(it.window.start)}</span>
-            <span>{it.from} to {it.window.bank}</span>
+            <span>{it.from_chip === it.window.chip ? "" : `${NAMES[it.from_chip]} `}{it.from} to {it.from_chip === it.window.chip ? "" : `${NAMES[it.window.chip]} `}{it.window.bank}</span>
             <span class="address">by {describeMaker(machine, it)}</span>
           </button>
         </li>
@@ -268,13 +294,39 @@
     min-height: 1.5rem;
   }
 
-  ol {
+  ol,
+  ul {
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  li button {
+  .choices {
+    margin-bottom: 0.75rem;
+    font-family: var(--mono);
+    font-size: var(--small);
+  }
+
+  .choices li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.125rem 0.5rem;
+  }
+
+  .choices button {
+    min-height: 1.5rem;
+    padding: 0 0.375rem;
+    border-radius: 4px;
+    font: inherit;
+  }
+
+  .choices .now {
+    background: color-mix(in srgb, var(--read) 38%, var(--surface));
+    font-weight: 600;
+  }
+
+  ol button {
     justify-content: start;
     gap: 0.75rem;
     width: 100%;
@@ -294,7 +346,8 @@
   }
 
   @media (any-pointer: coarse) {
-    li button,
+    ol button,
+    .choices button,
     .map .bank {
       height: 2rem;
     }

@@ -1,7 +1,7 @@
-import { type ButtonsState, C64, Nes, programs } from "emu6502-wasm";
+import { type BoardState, type ButtonsState, C64, Nes, programs } from "emu6502-wasm";
 import { beforeEach, expect, test } from "vitest";
 import { describeRange, describeStop, readRange } from "../src/lib/breakpoints";
-import { dotsOf, findUses, mapChips, UNUSED } from "../src/lib/cartridge";
+import { describeBoard, describeScreens, dotsOf, findChoices, findUses, mapChips, UNUSED } from "../src/lib/cartridge";
 import { describeChips } from "../src/lib/chips";
 import { COMPUTERS, cyclesLeft } from "../src/lib/computers";
 import { commands, greeting } from "../src/lib/console";
@@ -405,9 +405,67 @@ test("runs someone's own cartridge", async () => {
   expect([machine.title, machine.program, machine.mode]).toEqual(["Mine.NES", null, "controller"]);
   expect(machine.is("nes")).toBe(true);
   pass(1);
-  expect(machine.names.whereIs(0x9000, machine.computer.regions())).toBe("Cartridge program");
+  expect(machine.names.whereIs(0x9000, machine.computer.regions())).toBe("Cartridge program, bank 0");
   await machine.openFile(file("other.nes", bundled("deep-roots").file));
   expect(machine.names.whereIs(0xc000, machine.computer.regions())).toBe("Cartridge program, bank 7");
+});
+
+test("says what every kind of cartridge does", async () => {
+  for (const mapper of [0, 1, 2, 3, 4, 7, 9, 10, 11, 34, 66, 71, 118, 119, 206]) {
+    const bytes = new Uint8Array(16 + 0x8000 + 0x2000);
+    bytes.set([0x4e, 0x45, 0x53, 0x1a, 2, 1, (mapper & 15) << 4, mapper & 0xf0]);
+    expect(await machine.openFile(file("mine.nes", bytes)), `mapper ${mapper}`).toBe(true);
+    // Its name, and a few words after it.
+    expect(describeBoard(machine.nes!)[0].text, `mapper ${mapper}`).toMatch(/^[\w ]+\. \w.+ .+/);
+  }
+  const nina = new Uint8Array(16 + 0x8000 + 0x4000);
+  nina.set([0x4e, 0x45, 0x53, 0x1a, 2, 2, 0x20, 0x20]);
+  await machine.openFile(file("mine.nes", nina));
+  expect(describeBoard(machine.nes!)[0].text).toMatch(/^NINA-001\. \w.+ .+/);
+});
+
+/** Open a cartridge with nothing on its chips, and set its board up. */
+async function openBoard(mapper: number, change: object) {
+  const bytes = new Uint8Array(16 + 0x8000 + 0x10000);
+  bytes.set([0x4e, 0x45, 0x53, 0x1a, 2, 8, (mapper & 15) << 4, mapper & 0xf0]);
+  await machine.openFile(file("mine.nes", bytes));
+  nes = machine.nes!;
+  nes.change({ cartridge: { ...nes.cartridge, board: { ...nes.board, ...change } as BoardState } });
+}
+
+test("shows both banks that a picture can switch between", async () => {
+  await openBoard(9, { picture_banks: [[3, 5], [18, 7]], second: [true, false] });
+  expect(findChoices(nes)).toEqual([
+    { start: 0, banks: [3, 5], picked: 1 },
+    { start: 0x1000, banks: [2, 7], picked: 0 },
+  ]);
+  const [map] = mapChips(nes, nes.pictureWindows(), nes.switches);
+  const uses = (use: string) => map.banks.filter((bank) => bank.use === use).map(({ number }) => number);
+  expect([uses("now"), uses("lately")]).toEqual([[2, 5], [3, 7]]);
+  await openBoard(4, {});
+  expect(findChoices(nes)).toEqual([]);
+});
+
+test("says which screens a game chose, one by one", async () => {
+  await openBoard(118, { select: 0x80, banks: [0, 0, 0, 0x80, 0x80, 0, 0, 1] });
+  expect(describeScreens(nes)).toBe("Chosen one by one: first, second, second, first");
+  await openBoard(118, {});
+  expect(describeScreens(nes)).toBe("Only the first");
+});
+
+test("maps shapes in ROM and in memory apart", async () => {
+  await openBoard(119, { banks: [0, 2, 0x41, 5, 6, 7, 0, 1] });
+  const maps = mapChips(nes, nes.pictureWindows(), nes.switches);
+  expect(maps.map(({ chip, banks, windows }) => [chip, banks.length, windows.map(({ bank }) => bank)])).toEqual([
+    ["PictureRom", 64, [0, 1, 2, 3, 5, 6, 7]],
+    ["PictureRam", 8, [1]],
+  ]);
+  // Both are still in the cartridge when only one of them is in view.
+  const windowsOf = () => mapChips(nes, nes.pictureWindows(), nes.switches).map(({ chip, banks, windows }) => [chip, banks.length, windows.length]);
+  await openBoard(119, {});
+  expect(windowsOf()).toEqual([["PictureRom", 64, 8], ["PictureRam", 8, 0]]);
+  await openBoard(119, { banks: [0x40, 0x42, 0x44, 0x45, 0x46, 0x47, 0, 1] });
+  expect(windowsOf()).toEqual([["PictureRom", 64, 0], ["PictureRam", 8, 8]]);
 });
 
 test("names a board it doesn't have, and what was running goes on", async () => {

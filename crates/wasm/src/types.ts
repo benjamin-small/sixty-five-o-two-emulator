@@ -878,7 +878,7 @@ export type ChipName = "ProgramRom" | "ProgramRam" | "PictureRom" | "PictureRam"
 
 /** How the video chip's screens are arranged. */
 export type MirroringName =
-  | "Horizontal" | "Vertical" | "FirstOnly" | "SecondOnly" | "FourScreens";
+  | "Horizontal" | "Vertical" | "FirstOnly" | "SecondOnly" | "FourScreens" | "Chosen";
 
 /** The switching chip on a cartridge's board, and its registers. */
 export type BoardState =
@@ -887,7 +887,32 @@ export type BoardState =
   | { kind: "Uxrom"; bank: number }
   | { kind: "Cnrom"; bank: number }
   | ({ kind: "Mmc3" } & Mmc3State)
-  | { kind: "Axrom"; bank: number; second_screen: boolean };
+  | { kind: "Axrom"; bank: number; second_screen: boolean }
+  | { kind: "Gxrom"; program_bank: number; picture_bank: number }
+  | { kind: "ColorDreams"; program_bank: number; picture_bank: number }
+  | { kind: "Bnrom"; bank: number }
+  | { kind: "Nina001"; program_bank: number; picture_banks: number[] }
+  | { kind: "Camerica"; bank: number; second_screen: boolean | null }
+  | ({ kind: "Dxrom" } & Namco108State)
+  | ({ kind: "Mmc2" } & Mmc2State)
+  | ({ kind: "Mmc4" } & Mmc2State)
+  | ({ kind: "Txsrom" } & Mmc3State)
+  | ({ kind: "Tqrom" } & Mmc3State);
+
+/** The MMC2, or the MMC4, which has the same registers. */
+export interface Mmc2State {
+  program_bank: number;
+  /** The two banks of shapes for the left half, then the two for the right. */
+  picture_banks: number[][];
+  /** Whether the second of those two was picked last, for each half. */
+  second: boolean[];
+  mirroring: MirroringName | null;
+}
+
+export interface Namco108State {
+  select: number;
+  banks: number[];
+}
 
 export interface Mmc1State {
   received: number;
@@ -943,6 +968,8 @@ export interface Switch {
   value: number;
   /** The bank that was showing before. */
   from: number;
+  /** The chip that bank is on. Only on TQROM can it differ from the window's. */
+  from_chip: ChipName;
   /** The window as it is now. */
   window: BankWindow;
 }

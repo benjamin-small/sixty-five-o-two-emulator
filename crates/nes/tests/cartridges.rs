@@ -147,7 +147,10 @@ fn mmc1_switches_on_the_fifth_write() {
     }
     let changed = cartridge.write(0xE000, 0, 40);
     assert_eq!(program_banks(&cartridge), [3, 7]);
-    assert_eq!((changed.len(), changed[0].0, changed[0].1.bank), (1, 0, 3));
+    assert_eq!(
+        (changed.len(), changed[0].0.bank, changed[0].1.bank),
+        (1, 0, 3)
+    );
     assert_eq!(
         (cartridge.peek(0x8000), cartridge.peek(0xC000)),
         (Some(3), Some(7))
@@ -204,6 +207,153 @@ fn the_simple_boards_switch_at_once() {
     axrom.write(0x8000, 0x12, 0);
     assert_eq!(program_banks(&axrom), [2]);
     assert_eq!(axrom.mirroring(), Mirroring::SecondOnly);
+
+    let mut gxrom = numbered(66, 128, 32);
+    assert_eq!(gxrom.board.name(), "GxROM");
+    let changed = gxrom.write(0xFFFF, 0x12, 0);
+    assert_eq!(
+        (program_banks(&gxrom), picture_banks(&gxrom)),
+        (vec![1], vec![2])
+    );
+    assert_eq!(changed.len(), 2, "both, at once");
+    gxrom.write(0x8000, 0xFF, 0);
+    assert_eq!(
+        (gxrom.peek(0x8000), gxrom.picture_byte(0)),
+        (Some(3), 3),
+        "four bits aren't connected"
+    );
+    assert_eq!(gxrom.mirroring(), Mirroring::Vertical, "as wired");
+}
+
+#[test]
+fn color_dreams_is_gxrom_with_its_bits_the_other_way_around() {
+    let mut cartridge = numbered(11, 64, 128);
+    assert_eq!(cartridge.board.name(), "Color Dreams");
+    let changed = cartridge.write(0x8000, 0xD1, 0);
+    assert_eq!(
+        (program_banks(&cartridge), picture_banks(&cartridge)),
+        (vec![1], vec![13])
+    );
+    assert_eq!(changed.len(), 2);
+    let was = cartridge.board.clone();
+    cartridge.write(0xFFFF, 0xDD, 0);
+    assert_eq!(cartridge.board, was, "two bits are for something else");
+}
+
+#[test]
+fn dxrom_is_a_smaller_mmc3() {
+    let mut cartridge = numbered(206, 128, 64);
+    for (register, bank) in [10, 20, 30, 31, 32, 33, 4, 5].into_iter().enumerate() {
+        // Only the last three bits say which, so there are no other layouts.
+        cartridge.write(0x9FFE, 0xF8 | register as u8, 0);
+        cartridge.write(0x8001, 0xC0 | bank, 0);
+    }
+    assert_eq!(program_banks(&cartridge), [4, 5, 14, 15]);
+    assert_eq!(picture_banks(&cartridge), [10, 11, 20, 21, 30, 31, 32, 33]);
+    // It has nothing at the MMC3's other addresses.
+    let was = cartridge.board.clone();
+    for address in 0xA000..=0xFFFF {
+        cartridge.write(address, 1, 0);
+    }
+    assert_eq!(cartridge.board, was);
+    assert_eq!(cartridge.mirroring(), Mirroring::Vertical, "as wired");
+    assert!(!cartridge.interrupting());
+}
+
+#[test]
+fn camerica_is_uxrom_at_other_addresses() {
+    let mut cartridge = numbered(71, 256, 0);
+    cartridge.write(0xC000, 0xF9, 0);
+    assert_eq!(program_banks(&cartridge), [9, 15]);
+    for address in [0x8000, 0x8FFF, 0xA000, 0xBFFF] {
+        cartridge.write(address, 0x13, 0);
+        assert_eq!(program_banks(&cartridge), [9, 15], "{address:04X}");
+        assert_eq!(cartridge.mirroring(), Mirroring::Vertical, "{address:04X}");
+    }
+    // Only Fire Hawk does this, and only here.
+    cartridge.write(0x9000, 0x10, 0);
+    assert_eq!(cartridge.mirroring(), Mirroring::SecondOnly);
+    cartridge.write(0x9FFF, 0xEF, 0);
+    assert_eq!(cartridge.mirroring(), Mirroring::FirstOnly);
+    assert_eq!(program_banks(&cartridge), [9, 15]);
+    cartridge.switch_off();
+    assert_eq!(
+        cartridge.mirroring(),
+        Mirroring::Vertical,
+        "as wired, again"
+    );
+}
+
+/// A file for mapper 34, with 64 KB of program.
+fn file_34(submapper: Option<u8>, picture_kb: u8) -> Cartridge {
+    let mut header = [4, picture_kb / 8, 0x21, 0x20, 0, 0, 0, 0, 0, 0, 0, 0];
+    if let Some(submapper) = submapper {
+        header[3] |= 0x08;
+        header[4] = submapper << 4;
+        header[6] = 0x07; // 8 KB of memory
+        header[7] = 0x07;
+    }
+    let size = 0x10000 + picture_kb as usize * 1024;
+    Cartridge::from_file(&file(header, size)).unwrap()
+}
+
+#[test]
+fn mapper_34_is_two_boards() {
+    for (submapper, picture_kb, name) in [
+        (None, 0, "BNROM"),
+        (None, 8, "BNROM"),
+        (None, 16, "NINA-001"),
+        (None, 64, "NINA-001"),
+        (Some(0), 0, "BNROM"),
+        (Some(0), 64, "NINA-001"),
+        (Some(1), 8, "NINA-001"),
+        (Some(2), 16, "BNROM"),
+    ] {
+        let mut cartridge = file_34(submapper, picture_kb);
+        let about = format!("{submapper:?}, {picture_kb} KB");
+        assert_eq!(cartridge.board.name(), name, "{about}");
+        assert_eq!(cartridge.board.mapper(), 34);
+        cartridge.write(0x8000, 1, 0);
+        cartridge.write(0x7FFD, 1, 0);
+        cartridge.switch_off();
+        assert_eq!(cartridge.board.name(), name, "{about}, off and on");
+        assert_eq!(program_banks(&cartridge), [0], "{about}, off and on");
+    }
+}
+
+#[test]
+fn bnrom_switches_the_whole_program() {
+    let mut cartridge = numbered(34, 128, 0);
+    cartridge.write(0x7FFD, 1, 0);
+    assert_eq!(program_banks(&cartridge), [0]);
+    cartridge.write(0xFFFF, 2, 0);
+    assert_eq!(program_banks(&cartridge), [2]);
+    cartridge.write_picture(0x0123, 0x42);
+    assert_eq!(cartridge.picture_byte(0x0123), 0x42);
+}
+
+#[test]
+fn nina_001_listens_on_top_of_its_memory() {
+    let mut cartridge = file_34(None, 64);
+    cartridge.write(0x8000, 1, 0);
+    assert_eq!(program_banks(&cartridge), [0], "nothing listens up here");
+    let changed = cartridge.write(0x7FFD, 0xFF, 0);
+    assert_eq!(program_banks(&cartridge), [1]);
+    assert_eq!((changed[0].0.bank, changed[0].1.bank), (0, 1));
+    cartridge.write(0x7FFE, 0xF3, 0);
+    cartridge.write(0x7FFF, 0x0A, 0);
+    assert_eq!(picture_banks(&cartridge), [3, 10]);
+    // The memory under them heard it too, and all of it.
+    let memory: Vec<_> = (0x7FFC..=0x7FFF).map(|at| cartridge.peek(at)).collect();
+    assert_eq!(memory, [Some(0), Some(0xFF), Some(0xF3), Some(0x0A)]);
+    // An app changing the memory doesn't tell the board anything.
+    cartridge.poke(0x7FFE, 7);
+    assert_eq!(picture_banks(&cartridge), [3, 10]);
+    assert_eq!(cartridge.show_bank(0).unwrap().bank, 0);
+    // They still work with no memory there.
+    cartridge.prg_ram.clear();
+    cartridge.write(0x7FFE, 4, 0);
+    assert_eq!(picture_banks(&cartridge), [4, 10]);
 }
 
 #[test]
@@ -260,6 +410,16 @@ fn windows_say_what_reads_give() {
         (3, 32, 32),
         (4, 256, 256),
         (7, 128, 0),
+        (66, 64, 16),
+        (66, 128, 32),
+        (11, 64, 128),
+        (34, 128, 0),
+        (71, 256, 0),
+        (206, 128, 64),
+        (9, 128, 128),
+        (10, 256, 128),
+        (118, 128, 128),
+        (119, 128, 64),
     ] {
         let mut cartridge = numbered(mapper, program, picture);
         cartridge.prg_ram = (0..0x2000).map(|at| at as u8).collect();
@@ -336,6 +496,57 @@ fn a_breakpoint_can_be_for_one_bank() {
 }
 
 #[test]
+fn a_small_program_can_still_move() {
+    // All of it fits, but which part is where can change.
+    for mapper in [1, 2, 4, 9, 10, 71, 118, 119, 206] {
+        let mut cartridge = numbered(mapper, 32, 8);
+        for bank in 0..cartridge.program_banks() as u16 {
+            let window = cartridge.show_bank(bank).unwrap();
+            assert_eq!(
+                cartridge.bank_at(window.start),
+                Some(bank),
+                "mapper {mapper}"
+            );
+        }
+    }
+    // Here there is only ever one thing at each address.
+    for (mapper, program_kb) in [(0, 16), (0, 32), (3, 32), (7, 32), (66, 32), (2, 16)] {
+        let cartridge = numbered(mapper, program_kb, 8);
+        for address in [0x8000, 0xC000] {
+            assert_eq!(cartridge.bank_at(address), None, "mapper {mapper}");
+        }
+    }
+
+    // So a breakpoint can wait for one bank of a small one too.
+    let mut rom = vec![0xEA; 0x8000];
+    for bank in 0..4 {
+        rom[bank * 0x2000 + 0x1000] = 0x60; // RTS
+    }
+    let program = [
+        0xA9, 0x07, 0x8D, 0x00, 0x80, // LDA #7, STA $8000: the window at $A000
+        0xA9, 0x01, 0x8D, 0x01, 0x80, 0x20, 0x00, 0xB0, // LDA #1, STA $8001, JSR $B000
+        0xA9, 0x00, 0x8D, 0x01, 0x80, 0x20, 0x00, 0xB0, // the same with bank 0
+        0x4C, 0x05, 0xE0, // JMP $E005
+    ];
+    rom[0x6000..][..program.len()].copy_from_slice(&program);
+    rom[0x7FFC..0x7FFE].copy_from_slice(&[0x00, 0xE0]);
+    let board = Board::new(206).unwrap();
+    let mut nes = Nes::new(Cartridge::new(
+        board,
+        rom,
+        vec![0; 0x2000],
+        Mirroring::Vertical,
+    ));
+    let mut debugger = Debugger::default();
+    debugger.add(Breakpoint {
+        bank: Some(0),
+        ..Breakpoint::new(0xB000, When::Run)
+    });
+    debugger.run(&mut nes, 10_000);
+    assert_eq!((nes.cpu.pc, nes.bank_at(nes.cpu.pc)), (0xB000, Some(0)));
+}
+
+#[test]
 fn switches_say_who_did_it() {
     let mut nes = two_routines();
     nes.run_cycles(60);
@@ -357,6 +568,15 @@ fn any_bank_can_be_put_in_view() {
         (2, 128),
         (4, 256),
         (7, 128),
+        (66, 64),
+        (11, 128),
+        (34, 128),
+        (71, 256),
+        (206, 128),
+        (9, 128),
+        (10, 256),
+        (118, 256),
+        (119, 128),
     ] {
         let mut cartridge = numbered(mapper, program_kb, 8);
         for bank in 0..cartridge.program_banks() as u16 {

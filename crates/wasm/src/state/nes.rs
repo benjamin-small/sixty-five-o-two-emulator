@@ -4,7 +4,9 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use emu6502_nes::apu::{Apu, Fade, Recording, Slide, Voice};
-use emu6502_nes::cartridge::{Board, Cartridge, Chip, Mirroring, Mmc1, Mmc3, Switch, Window};
+use emu6502_nes::cartridge::{
+    Board, Cartridge, Chip, Mirroring, Mmc1, Mmc2, Mmc3, Namco108, Switch, Window,
+};
 use emu6502_nes::ppu::{Background, LineSprite, Ppu, SpriteSearch, HEIGHT, WIDTH};
 use emu6502_nes::{Buttons, Controller, Copier, Nes};
 
@@ -303,10 +305,58 @@ struct CartridgeState {
 enum BoardState {
     Nrom,
     Mmc1(#[serde(with = "Mmc1State")] Mmc1),
-    Uxrom { bank: u8 },
-    Cnrom { bank: u8 },
+    Uxrom {
+        bank: u8,
+    },
+    Cnrom {
+        bank: u8,
+    },
     Mmc3(#[serde(with = "Mmc3State")] Mmc3),
-    Axrom { bank: u8, second_screen: bool },
+    Axrom {
+        bank: u8,
+        second_screen: bool,
+    },
+    Gxrom {
+        program_bank: u8,
+        picture_bank: u8,
+    },
+    ColorDreams {
+        program_bank: u8,
+        picture_bank: u8,
+    },
+    Bnrom {
+        bank: u8,
+    },
+    Nina001 {
+        program_bank: u8,
+        picture_banks: [u8; 2],
+    },
+    Camerica {
+        bank: u8,
+        second_screen: Option<bool>,
+    },
+    Dxrom(#[serde(with = "Namco108State")] Namco108),
+    Mmc2(#[serde(with = "Mmc2State")] Mmc2),
+    Mmc4(#[serde(with = "Mmc2State")] Mmc2),
+    Txsrom(#[serde(with = "Mmc3State")] Mmc3),
+    Tqrom(#[serde(with = "Mmc3State")] Mmc3),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Mmc2")]
+struct Mmc2State {
+    program_bank: u8,
+    picture_banks: [[u8; 2]; 2],
+    second: [bool; 2],
+    #[serde(with = "chosen_mirroring")]
+    mirroring: Option<Mirroring>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Namco108")]
+struct Namco108State {
+    select: u8,
+    banks: [u8; 8],
 }
 
 #[derive(Serialize, Deserialize)]
@@ -347,6 +397,7 @@ enum MirroringName {
     FirstOnly,
     SecondOnly,
     FourScreens,
+    Chosen,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -382,6 +433,8 @@ struct SwitchState {
     address: u16,
     value: u8,
     from: usize,
+    #[serde(with = "ChipName")]
+    from_chip: Chip,
     #[serde(with = "WindowState")]
     window: Window,
 }
