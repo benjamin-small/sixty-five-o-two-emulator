@@ -36,6 +36,7 @@ export const SHORTCUTS: Shortcut[] = [
   { does: "Go where the chosen line points", inCode: "Enter" },
   { does: "See what uses what the chosen line names", inCode: "X" },
   { does: "See what uses the chosen line, or its routine", inCode: "Shift+X" },
+  { does: "Explain the chosen line, or whatever has focus", inCode: "?" },
   { does: "Go back to where you were, then to the processor", inCode: "Escape" },
 ];
 

@@ -139,6 +139,12 @@ pub fn to_js(value: &impl Serialize) -> JsValue {
     value.serialize(&serializer()).expect("plain data converts")
 }
 
+/// A processor from an object with all of its fields.
+pub fn read_cpu(value: JsValue) -> Result<Cpu, String> {
+    let value = serde_wasm_bindgen::Deserializer::from(value);
+    CpuState::deserialize(value).map_err(|error| explain("cpu", error))
+}
+
 fn serializer() -> serde_wasm_bindgen::Serializer {
     serde_wasm_bindgen::Serializer::new().serialize_missing_as_null(true)
 }

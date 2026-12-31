@@ -24,6 +24,7 @@
 mod c64;
 mod console;
 mod debug;
+mod facts;
 mod nes;
 mod shared;
 mod state;

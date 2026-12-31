@@ -173,6 +173,9 @@ one for each second of a C64's time and one after each change you make. `--copie
 says how many to keep, 120 unless you say, at up to 0.2 MB each. With `--copies 0`
 there is no going back.
 
+`explain` says what the next instruction does, and `explain z` what a flag or anything else is
+for, with what it is right now. It is the command below, inside a machine.
+
 It also reads commands from a pipe. The web page has the same commands and a few
 more in its [console](console.md).
 
@@ -190,6 +193,21 @@ its time](sprites.md) explains what they show.
 the chip. On a C64 it shows the filter and the volume too. Try it on `examples/note.nes` and
 `examples/note-c64.prg`. [How the NES makes sound](sound.md) and [how the C64
 does](sound-c64.md) explain what it says.
+
+## explain
+
+Says what an instruction, a flag, a register or a word about them means. It needs no program.
+
+```
+$ emu6502 explain beq
+$ emu6502 explain the stack
+$ emu6502 explain carry
+error: Nothing is called "carry". Try flag/c, adc, sbc, bcs, bcc or clc.
+```
+
+For an instruction it lists the ways to write it, with the bytes and cycles that each takes.
+Those come from running it. With `--json`, you get one object with the same facts.
+The words are [in Markdown](explanations.md), if you would like to change them.
 
 ## screen
 

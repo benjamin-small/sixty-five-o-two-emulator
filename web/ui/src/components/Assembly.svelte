@@ -8,14 +8,16 @@
     target?: number | null;
     /** Whether that is marked wherever it shows. */
     marked?: boolean;
+    /** What a click on that does. */
+    does?: string;
   }
 
-  let { text, target = null, marked = false }: Props = $props();
+  let { text, target = null, marked = false, does }: Props = $props();
   const NAMES = ["routine", "variable", "place"];
 </script>
 
 <!-- On one line, as spaces show. -->
-<span class="assembly">{#each colored(text) as part, index (index)}{#if target !== null && NAMES.includes(part.kind)}<span class={[part.kind, { marked }]} data-name={target}>{part.text}</span>{:else}<span class={part.kind}>{part.text}</span>{/if}{/each}</span>
+<span class="assembly">{#each colored(text) as part, index (index)}{#if target !== null && NAMES.includes(part.kind)}<span class={[part.kind, { marked }]} data-name={target} data-explain="operand" data-does={does}>{part.text}</span>{:else}<span class={part.kind} data-explain={index === 0 ? "instruction" : part.kind ? "operand" : undefined}>{part.text}</span>{/if}{/each}</span>
 
 <style>
   .assembly {

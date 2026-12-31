@@ -339,6 +339,15 @@ button.marked:focus-visible {
   }
 }
 
+/* So that holding a finger on something explains it, and selects nothing. */
+@media (any-pointer: coarse) {
+  [data-explain] {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
 .starting {
   padding: 30vh 1rem;
   color: var(--muted);
@@ -358,4 +367,11 @@ button.marked:focus-visible {
   * {
     transition: none !important;
   }
+}
+
+/* While a tap explains things, these are what it can explain. */
+.explaining [data-explain] {
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+  cursor: help;
 }

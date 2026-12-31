@@ -81,14 +81,17 @@
       {#each chips as { map, oneRow, chip, bankSize, banks, windows } (chip)}
         <div class="top">
           <h3>{who} sees</h3>
-          {#if side === 0}<span class="address">{nes.boardName} board</span>{/if}
+          {#if side === 0}<span class="address" data-explain={nes.boardName === "MMC1" ? "board/mmc1" : undefined}>{nes.boardName} board</span>{/if}
         </div>
         <div class="map" bind:clientWidth={width}>
           <div class="windows">
             {#each windows as window (window.start)}
               <button
                 class={["window", { fresh: window.isFresh }]}
-                title={window.fixed && banks.length > 1 ? "This never switches. Show it" : "Show what is there"}
+                data-explain="bank"
+                data-chip={chip}
+                data-start={window.start}
+                data-does="Click to show it"
                 onclick={() => goToWindow(map, window)}
               >
                 <span class="address">{hex4(window.start)}</span>
@@ -110,7 +113,10 @@
               <button
                 class={["bank", use]}
                 aria-label="Bank {number}{use === 'now' ? ', showing' : ''}"
-                title="Bank {number}{use === 'now' ? ', showing now' : use === 'lately' ? ', showing at times' : ''}"
+                data-explain="bank"
+                data-chip={chip}
+                data-number={number}
+                data-does="Click to show it"
                 onclick={() => goToBank(map, number)}>{width / (oneRow ? banks.length : ONE_ROW) >= ROOM ? number : ""}</button>
             {/each}
           </div>

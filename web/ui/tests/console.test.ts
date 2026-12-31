@@ -41,7 +41,7 @@ const address = (name: string) => machine.names.find(name)!;
 test("has the commands agreed on", () => {
   expect(commands(machine).map(({ name }) => name)).toEqual([
     "step", "tick", "over", "out", "until", "back", "continue", "pause", "jump", "reset",
-    "regs", "next", "mem", "dis", "source", "uses", "stack", "calls", "hot", "names",
+    "regs", "next", "explain", "mem", "dis", "source", "uses", "stack", "calls", "hot", "names",
     "banks", "switches", "voices", "writes", "line", "sprites",
     "set", "poke", "break", "watch", "off", "on", "delete",
   ]);
@@ -68,6 +68,12 @@ test("answers as `emu6502 debug` does", async () => {
       reply.shift(); // "Breakpoint."
     }
     if (reply[0].startsWith("Went back")) expect(said.at(-1), command).toBe(reply.shift());
+    if (command.startsWith("explain")) {
+      // There it is cut into lines.
+      const words = (lines: string[]) => lines.join(" ").split(/\s+/);
+      expect(words(said.splice(0)), command).toEqual(words(reply));
+      continue;
+    }
     if (command === "next") {
       const words = (result as Row[]).map(({ what, does }) => `${String(what).padEnd(4)}  ${does}`);
       expect([...said.splice(0), ...words], command).toEqual(reply);
@@ -406,7 +412,7 @@ test("short names do the same", () => {
   const names: string[] = [];
   register({ registerCommand: ({ name }) => names.push(name) }, machine);
   expect(names.filter((name) => name.length === 1).sort()).toEqual(["b", "c", "d", "j", "m", "n", "o", "r", "s", "t", "u"]);
-  expect(names).toHaveLength(33 + 11);
+  expect(names).toHaveLength(34 + 11);
 });
 
 test("Tab offers what fits", () => {
@@ -474,4 +480,24 @@ test("lists the sprites in the C64's picture", async () => {
 test("the video chip's commands are for a C64", async () => {
   machine.start(bundled("night-train"));
   for (const command of ["line", "sprites"]) await expect(type(command)).rejects.toThrow("An NES is running. This is about the C64's video chip.");
+});
+
+test("explain by itself is about the instruction that runs next, whichever bank someone looks at", async () => {
+  machine.start(bundled("deep-roots"));
+  machine.refresh(now);
+  for (let i = 0; i < 120; i++) machine.refresh((now += 1000 / 60));
+  machine.pause();
+  const nes = machine.nes!;
+  nes.jumpTo(0x8000);
+  const own = nes.peek(0x8000);
+  await type("explain");
+  const before = said;
+  const differs = (bank: number) => {
+    machine.lookAtBank(bank);
+    return nes.peek(0x8000) !== own;
+  };
+  expect([0, 1, 2, 3, 4, 5, 6].some(differs)).toBe(true);
+  said = [];
+  await type("explain");
+  expect(said).toEqual(before);
 });

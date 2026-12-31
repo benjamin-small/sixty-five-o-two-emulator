@@ -137,6 +137,9 @@
               aria-label="{hex4(address)} is {value}"
               aria-selected={address === page.selected}
               data-address={hex4(address)}
+              data-explain="byte"
+              data-at={address}
+              data-does="Click to change it"
               onclick={() => edit(address)}>{value}</button>
           {/if}
         {/each}

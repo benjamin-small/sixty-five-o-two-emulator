@@ -1,3 +1,4 @@
+import { describeNow } from "emu6502-wasm";
 import type { CommandCtx, CommandSpec, PosArg, Value } from "@benjamin-small/browser-terminal";
 import type { BankWindow, Breakpoint, BusCycle, C64, ChipName, FlagsState, Line, Nes } from "emu6502-wasm";
 import { effects, plural, summarize } from "./ahead";
@@ -7,6 +8,7 @@ import {
 import { describeScreens, sizeInWords } from "./cartridge";
 import { describe } from "./computers";
 import { hex2, hex4, parseHex } from "./hex";
+import { loadLibrary, theLibrary } from "./library.svelte";
 import { named } from "./listing";
 import type { Machine, RegisterName } from "./machine.svelte";
 import { describeFilter } from "./sid";
@@ -22,7 +24,7 @@ export interface Command extends CommandSpec {
   /** A quicker way to type it. */
   short?: string;
   /** What the first word is, so that Tab can finish it. */
-  completes?: "address" | "register" | "name";
+  completes?: "address" | "register" | "name" | "entry";
   /**
    * What it does with the words after it. Returns rows for a table, so that
    * the console's own filters work on them. Talk to people through `say`.
@@ -189,6 +191,11 @@ export function commands(machine: Machine): Command[] {
         if (rows.length === 0 && ahead.takes_branch === null && !machine.lockedUp) say("Nothing changes.");
         return rows;
       }),
+    },
+    {
+      name: "explain", summary: "What an instruction, flag, register or word means, or the next instruction",
+      rest: { name: "name", shape: "str", desc: "Such as lda, z, d011 or the stack. Tab finishes it" }, completes: "entry",
+      run: (words, { say }) => explain(machine, words.join(" ") || undefined, say),
     },
     {
       name: "mem", short: "m", summary: "Memory",
@@ -512,6 +519,7 @@ export function complete(machine: Machine, command: string, wordsBefore: number)
   if (wordsBefore > 0) return [];
   const found = commands(machine).find(({ name, short }) => name === command || short === command);
   if (found?.completes === "register") return [...REGISTERS, ...Object.keys(FLAGS), ...LINES];
+  if (found?.completes === "entry") return (theLibrary()?.entries ?? []).map(({ id }) => id);
   return found?.completes ? machine.names.all() : [];
 }
 
@@ -636,6 +644,20 @@ function usesOf({ computer, names }: Machine, text: string, say: Context["say"])
     const line = computer.disassemble(by, 1)[0];
     return { does: DOES[kind], ...instructionRow(names, line), label: names.offset(by) };
   });
+}
+
+/** Say all there is to say about something, as `emu6502 explain` does, and how it is now. */
+async function explain(machine: Machine, name: string | undefined, say: Context["say"]): Promise<Value> {
+  const { facts } = await loadLibrary();
+  const { computer } = machine;
+  // Even while someone looks at another bank.
+  const opcode = machine.asItRuns(() => computer.peek(computer.currentInstruction()));
+  const id = name ?? facts.forOpcode(opcode).instruction!.id;
+  const lines = facts.describe(id);
+  const now = describeNow(facts.entry(id)!.id, computer.cpu);
+  if (now !== null) lines.push("", `Right now: ${now}.`);
+  lines.forEach(say);
+  return [];
 }
 
 /** Lines of source around the one that made what is at an address, with a mark at that one. */

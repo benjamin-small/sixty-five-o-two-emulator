@@ -18,6 +18,53 @@ reads     0610  7D 01 02  ADC $0201,X
 > next
 LDA #$00 takes 2 cycles.
 Nothing changes.
+> explain sp
+SP: the stack pointer
+
+Says where on the stack the next byte will go.
+
+It holds only the second half of the address, as the stack is always between
+0100 and 01FF. When it says F6, the next byte goes to 01F6.
+
+It counts down as things are put on the stack, and up as they come off. So the
+lower it is, the fuller the stack.
+
+Nothing stops it at the bottom. After 00 it goes around to FF, and new bytes
+land on top of the oldest ones. A program that calls without ever returning ends
+that way.
+
+See also: memory/stack, jsr
+
+Right now: SP is F9, so the next push goes to 01F9.
+> explain
+LDA: load A
+
+Copies a byte into A, the register where most of the work is done.
+
+A register is a place for one byte inside the processor. There are only three
+for everyday use: A, X and Y. Whatever a program wants to add, compare or move
+has to go through one of them.
+
+With a #, the byte is in the program itself: LDA #$05 puts 5 in A. Without one,
+the number is an address, and the byte is whatever is there. It stays there too,
+as loading only copies.
+
+Loading also sets Z if the byte is 0. So a program can load the number of lives
+and ask at once whether there are any left.
+
+ LDA #$12     2 bytes. 2 cycles.
+ LDA $12      2 bytes. 3 cycles.
+ LDA $12,X    2 bytes. 4 cycles.
+ LDA $1234    3 bytes. 4 cycles.
+ LDA $1234,X  3 bytes. 4 cycles, or 5 into the next page.
+ LDA $1234,Y  3 bytes. 4 cycles, or 5 into the next page.
+ LDA ($12,X)  2 bytes. 6 cycles.
+ LDA ($12),Y  2 bytes. 5 cycles, or 6 into the next page.
+Can change N and Z.
+
+See also: sta, flag/z, beq
+> explain carry
+Nothing is called "carry". Try flag/c, adc, sbc, bcs, bcc or clc.
 > step 3
 A=01 X=00 Y=08 SP=F9 ------
 0607  8D 01 02  STA $0201

@@ -10,13 +10,9 @@
 
   let { machine, numbered = false }: Props = $props();
 
-  const MEANINGS: Record<string, string> = {
-    N: "Negative: the last result had its top bit set",
-    V: "Overflow: the last sum didn't fit as a signed number",
-    D: "Decimal: sums work in decimal digits",
-    I: "Interrupts off: requests to interrupt are ignored",
-    Z: "Zero: the last result was zero",
-    C: "Carry: the last sum carried over, or a shift pushed out a 1",
+  /** What a screen reader calls them. */
+  const NAMES: Record<string, string> = {
+    N: "Negative", V: "Overflow", D: "Decimal", I: "Interrupts off", Z: "Zero", C: "Carry",
   };
 
   const { flags } = $derived(machine.look.cpu);
@@ -28,8 +24,9 @@
     <li>
       <button
         class={{ on: flags[flag], changed: before !== null && before.flags[flag] !== flags[flag] }}
-        title={MEANINGS[letter]}
-        aria-label={MEANINGS[letter].split(":")[0]}
+        data-explain="flag/{letter.toLowerCase()}"
+        data-does="Click to switch it"
+        aria-label={NAMES[letter]}
         aria-pressed={flags[flag]}
         onclick={() => machine.flipFlag(flag)}
       >{letter}{#if numbered}<span>{Number(flags[flag])}</span>{/if}</button>
