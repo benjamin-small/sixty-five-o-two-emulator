@@ -3,6 +3,7 @@
   import { describeChips } from "../lib/chips";
   import { nameOf } from "../lib/computers";
   import type { Machine } from "../lib/machine.svelte";
+  import Named from "./Named.svelte";
 
   let { machine }: { machine: Machine } = $props();
 
@@ -17,11 +18,11 @@
 <section class="panel" aria-label="Chips">
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="scrolls" role="group" aria-label="What each chip is doing" tabindex="0">
-    {#each chips as { name, facts } (name)}
-      <h3>{name}</h3>
+    {#each chips as { name, about, facts } (name)}
+      <h3><Named {name} {about} /></h3>
       <dl>
-        {#each facts as { name, text, color } (name)}
-          <dt>{name}</dt>
+        {#each facts as { name, about, text, color } (name)}
+          <dt><Named {name} {about} /></dt>
           <dd>
             {#if color !== undefined}
               <span class="swatch" style:background={colors[color]}></span>

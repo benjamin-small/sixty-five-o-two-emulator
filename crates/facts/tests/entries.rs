@@ -108,6 +108,14 @@ fn anchor(heading: &str) -> String {
 }
 
 #[test]
+fn only_bits_that_do_something_make_values_differ() {
+    let facts = Facts::ours();
+    let border = facts.entry("c64/d020").unwrap();
+    assert!(border.is_same(0xF6, 0x06));
+    assert!(!border.is_same(0xF6, 0xF7));
+}
+
+#[test]
 fn what_shows_first_is_short_and_no_mark_is_left_over() {
     for entry in Facts::ours().entries {
         let length = plain(&entry.short).chars().count();

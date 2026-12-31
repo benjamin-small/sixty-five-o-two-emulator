@@ -2,7 +2,7 @@
 
 use std::io::{self, Write};
 
-use emu6502_c64::C64;
+use emu6502_c64::{Register, C64};
 use emu6502_machine::FlatMachine;
 use emu6502_nes::cartridge::{Board, Cartridge, Chip, Mirroring, Window};
 use emu6502_nes::Nes;
@@ -17,6 +17,11 @@ pub trait Banks {
 
     /// The cartridge's board, which hears what a program stores in the cartridge.
     fn board(&self) -> Option<&Board> {
+        None
+    }
+
+    /// The register of one of the computer's chips, if this knows more about it than a read says.
+    fn register_at(&self, _address: u16) -> Option<Register> {
         None
     }
 
@@ -39,6 +44,10 @@ impl Banks for FlatMachine {
 }
 impl Banks for C64 {
     const COMPUTER: &'static str = "c64";
+
+    fn register_at(&self, address: u16) -> Option<Register> {
+        C64::register_at(self, address)
+    }
 }
 impl Banks for Nes {
     const COMPUTER: &'static str = "nes";

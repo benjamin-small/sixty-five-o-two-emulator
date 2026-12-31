@@ -365,6 +365,36 @@ impl Cia {
         }
     }
 
+    /// What a register was last told, as far as the chip keeps that. A timer keeps what it
+    /// starts again from, and the interrupt register which events may interrupt. The clock runs on
+    /// from what it is told, so it keeps only the alarm, while timer B's control register says that
+    /// storing there sets that.
+    pub fn stored(&self, register: u8) -> Option<u8> {
+        let [a_low, a_high] = self.timer_a.latch.to_le_bytes();
+        let [b_low, b_high] = self.timer_b.latch.to_le_bytes();
+        let sets_alarm = self.timer_b.control & 0x80 != 0;
+        let alarm = &self.clock.alarm;
+        Some(match register & 0x0F {
+            0x0 => self.port_a,
+            0x1 => self.port_b,
+            0x2 => self.direction_a,
+            0x3 => self.direction_b,
+            0x4 => a_low,
+            0x5 => a_high,
+            0x6 => b_low,
+            0x7 => b_high,
+            0x8..=0xB if !sets_alarm => return None,
+            0x8 => alarm.tenths,
+            0x9 => alarm.seconds,
+            0xA => alarm.minutes,
+            0xB => alarm.hours,
+            0xC => self.serial,
+            0xD => self.enabled,
+            0xE => self.timer_a.control,
+            _ => self.timer_b.control,
+        })
+    }
+
     /// Read a register as a program does. Reading the interrupt register
     /// clears it.
     pub fn read(&mut self, register: u8, pins_a: u8, pins_b: u8) -> u8 {

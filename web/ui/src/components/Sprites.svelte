@@ -6,6 +6,7 @@
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
   import { bestOf, describeShowing, hiddenBy, isInCharacterRom, isInSight, paintSprite, SPRITE, spritesOnScreen, summarize } from "../lib/video";
+  import Named from "./Named.svelte";
 
   let { machine, page }: { machine: Machine; page: Page } = $props();
 
@@ -15,11 +16,11 @@
 
   /** Registers with a bit for each sprite, and what a 1 means. */
   const SWITCHES = [
-    { register: 0x15, name: "On" },
-    { register: 0x1d, name: "Twice as wide" },
-    { register: 0x17, name: "Twice as tall" },
-    { register: 0x1c, name: "Three colors" },
-    { register: 0x1b, name: "Behind the picture" },
+    { register: 0x15, name: "On", about: "c64/d015" },
+    { register: 0x1d, name: "Twice as wide", about: "c64/d01d" },
+    { register: 0x17, name: "Twice as tall", about: "c64/d017" },
+    { register: 0x1c, name: "Three colors", about: "c64/d01c" },
+    { register: 0x1b, name: "Behind the picture", about: "c64/d01b" },
   ];
   const HIGH_PLACES = 0x10;
   const BACKGROUND = 0x21;
@@ -113,7 +114,7 @@
     <div class="scrolls" role="group" aria-label="The chosen sprite" tabindex="0">
       {#if chosen === null}
         <p class="hint">
-          A sprite is a small picture that the video chip moves over the screen by itself. It has eight.
+          A <Named name="sprite" about={{ id: "c64/sprite" }} /> is a small picture that the video chip moves over the screen by itself. It has eight.
           Choose one to outline it on the screen.
         </p>
       {:else}
@@ -122,8 +123,8 @@
             {showings(chosen).length > 1 ? `Sprite ${chosen}, time ${time + 1} of ${showings(chosen).length}` : `Sprite ${chosen}`}
           </h3>
           <dl>
-            {#each describeShowing(shown) as { name, text, color } (name)}
-              <dt>{name}</dt>
+            {#each describeShowing(shown) as { name, about, text, color } (name)}
+              <dt><Named {name} {about} /></dt>
               <dd>
                 {#if color !== undefined}<span class="swatch" style:background={colors[color]}></span>{/if}
                 {text}
@@ -143,26 +144,26 @@
         {/each}
         <h3>What the program has set now</h3>
         <div class="settings">
-          <label>x <input class="small" type="number" min="0" max="511" value={place}
+          <label data-explain="c64/d000" data-at={0xd000 + chosen * 2}>x <input class="small" type="number" min="0" max="511" value={place}
             oninput={(event) => move(event, 511, (x) => moveAcross(chosen, x))} onblur={restore(place)} /></label>
-          <label>y <input class="small" type="number" min="0" max="255" value={now.registers[chosen * 2 + 1]}
+          <label data-explain="c64/d001" data-at={0xd001 + chosen * 2}>y <input class="small" type="number" min="0" max="255" value={now.registers[chosen * 2 + 1]}
             oninput={(event) => move(event, 255, (y) => machine.setVideoRegister(chosen * 2 + 1, y))}
             onblur={restore(now.registers[chosen * 2 + 1])} /></label>
-          <label>Color
+          <label data-explain="c64/d027" data-at={0xd000 + OWN_COLORS + chosen}>Color
             <select class="small" aria-label="Color" value={now.registers[OWN_COLORS + chosen] & 0x0f}
               onchange={(event) => machine.setVideoRegister(OWN_COLORS + chosen, Number(event.currentTarget.value))}>
               {#each COLORS as name, color (color)}<option value={color}>{name}</option>{/each}
             </select>
           </label>
-          {#each SWITCHES as { register, name } (register)}
-            <label><input type="checkbox" checked={isOn(register, chosen)} onchange={(event) => turn(register, chosen, event.currentTarget.checked)} /> {name}</label>
+          {#each SWITCHES as { register, name, about } (register)}
+            <label data-explain={about}><input type="checkbox" checked={isOn(register, chosen)} onchange={(event) => turn(register, chosen, event.currentTarget.checked)} /> {name}</label>
           {/each}
         </div>
         <p class="hint">
           Where its shape is comes from the byte at
           {#if hiddenBy(machine.c64, now.pointers + chosen)}{hex4(now.pointers + chosen)}, in {hidden(now.pointers + chosen)}{:else}<button
             class="link" onclick={() => page.showByte(now.pointers + chosen)}>{hex4(now.pointers + chosen)}</button>{/if},
-          its “pointer”. A change here pauses, and shows once the picture is drawn again: press Frame.
+          its “<Named name="pointer" about={{ id: "c64/sprite-pointer" }} />”. A change here pauses, and shows once the picture is drawn again: press Frame.
           The program may then set its own again.
         </p>
       {/if}

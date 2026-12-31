@@ -17,17 +17,34 @@
   });
 </script>
 
-<svg viewBox="{-EDGE} {-EDGE} {WIDTH + 2 * EDGE} {HEIGHT + 2 * EDGE}" preserveAspectRatio="none" role="img" aria-label="How its note rises and fades">
-  <path d={curve.path} />
-  <!-- A line of no length has round ends, which stay round however the picture is stretched. -->
-  <path class="now" d="M{curve.x.toFixed(1)} {curve.y.toFixed(1)}h0" />
-</svg>
+<button aria-label="About how its note rises and fades" data-explain="c64/envelope" data-opens>
+  <svg viewBox="{-EDGE} {-EDGE} {WIDTH + 2 * EDGE} {HEIGHT + 2 * EDGE}" preserveAspectRatio="none" role="img" aria-label="How its note rises and fades">
+    <path d={curve.path} />
+    <!-- A line of no length has round ends, which stay round however the picture is stretched. -->
+    <path class="now" d="M{curve.x.toFixed(1)} {curve.y.toFixed(1)}h0" />
+  </svg>
+</button>
 
 <style>
-  svg {
+  button {
+    display: block;
     grid-area: curve;
     width: 100%;
     height: 1.75rem;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+  }
+
+  button:focus-visible {
+    outline-offset: -2px;
+  }
+
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
     border-radius: 4px;
     background: var(--sunken);
   }
@@ -47,7 +64,7 @@
   }
 
   @container (min-width: 33rem) {
-    svg {
+    button {
       height: 1.5rem;
     }
   }

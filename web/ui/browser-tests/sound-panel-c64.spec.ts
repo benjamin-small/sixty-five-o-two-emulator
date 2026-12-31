@@ -9,7 +9,7 @@ const filter = (page: Page) => panel(page).getByRole("group", { name: "Filter" }
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 /** Where the dot on a voice's curve is, across and down. */
 const dot = async (page: Page, name: string) => {
-  const place = await voice(page, name).getByRole("img", { name: "How its note rises and fades" }).locator(".now").getAttribute("d");
+  const place = await voice(page, name).getByRole("button", { name: "About how its note rises and fades" }).locator(".now").getAttribute("d");
   return place!.match(/[\d.]+/g)!.slice(0, 2).map(Number);
 };
 const [HEIGHT, WIDTH] = [28, 100];
@@ -29,7 +29,7 @@ test("shows each voice's wave, note and curve, and what the filter lets through"
   await expect(voice(page, "Voice 1")).toContainText("Sawtooth. Held (sustain). Filtered.");
   await expect(voice(page, "Voice 2")).toContainText("Triangle. Held (sustain).");
   await expect(voice(page, "Voice 3")).toContainText("Silent. Its note is still held, but has faded away.");
-  await expect(voice(page, "Voice 1").getByRole("img", { name: "Its wave" })).toBeVisible();
+  await expect(voice(page, "Voice 1").getByRole("button", { name: "About its wave" })).toBeVisible();
   await expect(filter(page)).toContainText("Voice 1 goes through it. Lets through what is below 6,012 Hz");
   await expect(filter(page).getByRole("img", { name: "How much of each pitch gets through, from 40 Hz to 16,000 Hz" })).toBeVisible();
 

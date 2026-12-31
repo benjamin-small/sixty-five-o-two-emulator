@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Machine } from "../lib/machine.svelte";
   import { describeFilter, outlineFilter, PITCHES } from "../lib/sid";
+  import Named from "./Named.svelte";
 
   let { machine }: { machine: Machine } = $props();
 
@@ -16,7 +17,7 @@
 </script>
 
 <div class={["filter", { unused: !now.isUsed }]} role="group" aria-label="Filter">
-  <h3>Filter</h3>
+  <h3><Named name="Filter" about={{ id: "c64/filter" }} /></h3>
   <svg viewBox="0 0 {WIDTH} {HEIGHT}" preserveAspectRatio="none" role="img" aria-label="How much of each pitch gets through, from {pitch(PITCHES[0])} to {pitch(PITCHES[1])}">
     <path class="under" d="{now.path}V{HEIGHT}H0Z" />
     <path d={now.path} />

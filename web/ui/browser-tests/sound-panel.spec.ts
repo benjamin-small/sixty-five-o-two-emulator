@@ -48,7 +48,7 @@ test("the write that began a sound leads to its code", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Code" }).locator('[aria-selected="true"]')).toContainText(/ST[AXY] VOICE|ST[AXY] \$400[37B]/);
 });
 
-test("a write made by hand is listed as that, and leads nowhere", async ({ page }) => {
+test("a write made by hand is listed as that, and leads to no code", async ({ page }) => {
   await open(page, "split", "deep-roots");
   await openPanel(page);
   await page.getByRole("button", { name: "Pause", exact: true }).click();
@@ -56,7 +56,12 @@ test("a write made by hand is listed as that, and leads nowhere", async ({ page 
   const latest = panel(page).getByRole("list", { name: "Latest writes" }).getByRole("listitem").first();
   await expect(latest).toContainText("Switch on Pulse 1, and the rest off");
   await expect(latest).toContainText("by hand");
-  await expect(latest.getByRole("button")).toHaveCount(0);
+  // A click has only the address to explain.
+  const chosen = page.getByRole("region", { name: "Code" }).locator('[aria-selected="true"]');
+  const before = await chosen.allTextContents();
+  await latest.getByRole("button").click();
+  await expect(page.locator("[data-explanation]").getByRole("heading").first()).toContainText("Sound, sprites and controllers");
+  expect(await chosen.allTextContents()).toEqual(before);
 });
 
 test("one voice can be muted or heard alone by keyboard, and every wave is still drawn", async ({ page }) => {
