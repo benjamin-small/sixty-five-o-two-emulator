@@ -127,7 +127,7 @@
           </p>
         </div>
         {#if side === 1 && choices.length > 0}
-          <h3 id="choices" data-explain="{nes.board.kind.toLowerCase()}/shapes">The picture picks</h3>
+          <h3 id="choices" data-explain="mmc2/shapes">The picture picks</h3>
           <ul class="choices" aria-labelledby="choices">
             {#each choices as { start, banks, picked } (start)}
               <li>

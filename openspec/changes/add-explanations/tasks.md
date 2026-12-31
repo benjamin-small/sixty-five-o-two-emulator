@@ -30,7 +30,7 @@ sample what held up.
   `docs/cartridges.md` goes
 - [x] 2.4 The names of regions that say too little: 4020 to 5FFF, and 4000 to 401F
 - [x] 2.5 The searchable list, as a tab
-- [ ] 2.6 The validation commands in `AGENTS.md`
+- [x] 2.6 The validation commands in `AGENTS.md`
 
 **Try it:** open Deep Roots, and point at the banks. Then search for "pointer".
 

@@ -162,6 +162,17 @@ describe("Looking something up", () => {
     expect(library.subjects.map(({ title }) => title)).toEqual([...new Set(library.subjects.map(({ title }) => title))]);
   });
 
+  test("every entry that the page asks for by its id is there", () => {
+    const sources = Object.values(import.meta.glob<string>("../src/components/*.svelte", { query: "?raw", import: "default", eager: true })).join("\n");
+    const kinds = new Set(library.entries.map(({ id }) => id.split("/")[0]));
+    const ids = [...sources.matchAll(/"([a-z0-9]+\/[a-z0-9-]+)"/g)].map(([, id]) => id).filter((id) => kinds.has(id.split("/")[0]));
+    expect(ids.length).toBeGreaterThan(4);
+    for (const id of ids) expect(library.entry(id), id).not.toBeNull();
+    // Any other has to be put together from names that are tested elsewhere.
+    const made = [...sources.matchAll(/data-explain="([^"]*\{[^"]*)"/g)].map(([, id]) => id);
+    expect(made).toEqual(["flag/{letter.toLowerCase()}", "register/{id}"]);
+  });
+
   test("the key to the strip of memory leads to entries", () => {
     for (const id of Object.values(EXPLAINED)) expect(library.entry(id), id).not.toBeNull();
   });
