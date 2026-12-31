@@ -3,13 +3,22 @@ import type { Fact } from "./chips";
 import { COMPUTERS } from "./computers";
 
 /** How the video chip's screens are arranged, in words. */
-export const SCREENS: Record<MirroringName, string> = {
+const SCREENS: Record<MirroringName, string> = {
   Horizontal: "Two, one above the other",
   Vertical: "Two, side by side",
   FirstOnly: "Only the first",
   SecondOnly: "Only the second",
   FourScreens: "Four, two by two",
+  Chosen: "Chosen one by one",
 };
+
+const ORDER = ["first", "second", "third", "fourth"];
+
+/** The same for a console, with which is where if the game chose each. */
+export function describeScreens({ mirroring, screens }: Nes): string {
+  const chosen = mirroring === "Chosen" ? `: ${screens.map((screen) => ORDER[screen]).join(", ")}` : "";
+  return SCREENS[mirroring] + chosen;
+}
 
 /** What each board is for, for people who have never seen one. */
 const BOARDS: Record<string, string> = {
@@ -25,6 +34,10 @@ const BOARDS: Record<string, string> = {
   "NINA-001": "Switches the whole program and each half of the shapes, by writes to its memory",
   Camerica: "Switches the first half of the program, by one write",
   DxROM: "Switches small pieces. It came before the MMC3",
+  MMC2: "The picture switches its own shapes, as it is drawn",
+  MMC4: "The picture switches its own shapes, as it is drawn",
+  TxSROM: "An MMC3 that also picks which screen shows in each place",
+  TQROM: "An MMC3 with shapes in ROM and in memory",
 };
 
 /** `16 KB`, or bytes for less than one. */
@@ -37,12 +50,34 @@ export function describeBoard(nes: Nes): Fact[] {
   if (board.kind === "Mmc1") {
     facts.push({ name: "Has heard", text: `${board.count} of the 5 bits it needs` });
   }
-  if (board.kind === "Mmc3") {
+  if (board.kind === "Mmc3" || board.kind === "Txsrom" || board.kind === "Tqrom") {
     const lines = `${board.counter} ${board.counter === 1 ? "line" : "lines"} left`;
     facts.push({ name: "Counter", text: board.enabled ? `${lines}, then it interrupts` : `${lines}, but it won't interrupt` });
     if (board.interrupting) facts.push({ name: "Waiting", text: "The interrupt for having counted its lines" });
   }
   return facts;
+}
+
+/** A half of the shapes that the picture itself can switch between two banks. */
+export interface Choice {
+  /** Where that half starts, as the video chip sees it. */
+  start: number;
+  banks: number[];
+  /** Which of the two is showing: 0 after shape FD was drawn, 1 after FE. */
+  picked: number;
+}
+
+/** Both halves' choices, on the boards that have them. */
+export function findChoices(nes: Nes): Choice[] {
+  const { board, chipSizes } = nes;
+  if (board.kind !== "Mmc2" && board.kind !== "Mmc4") return [];
+  const HALF = 0x1000;
+  const count = Math.max(1, Math.floor((chipSizes.PictureRom || chipSizes.PictureRam) / HALF));
+  return board.picture_banks.map((banks, half) => ({
+    start: half * HALF,
+    banks: banks.map((bank) => bank % count),
+    picked: Number(board.second[half]),
+  }));
 }
 
 /** One chip's banks, and which of them are where. */
@@ -70,21 +105,32 @@ export interface Window extends BankWindow {
 /** How long a switch counts as fresh, in seconds of the console's time. */
 const FRESH_SECONDS = 0.4;
 
-/** The chips the processor's or the video chip's windows look into. */
+/**
+ * The chips the processor's or the video chip's windows look into. A board can have shapes
+ * on two chips, and both are listed even if every window looks into one of them.
+ */
 export function mapChips(nes: Nes, windows: BankWindow[], switches: Switch[]): ChipMap[] {
   const sizes = nes.chipSizes;
   const now = nes.cpu.cycles;
   const lately = switches.filter(({ cycle }) => now - cycle <= COMPUTERS.nes.pictureCycles);
   const fresh = switches.filter(({ cycle }) => now - cycle <= FRESH_SECONDS * nes.cyclesPerSecond);
-  return [...new Set(windows.map(({ chip }) => chip))].map((chip) => {
+  const choices = findChoices(nes).flatMap(({ banks }) => banks);
+  const isPicture = windows[0].chip.startsWith("Picture");
+  const chips = isPicture
+    ? (["PictureRom", "PictureRam"] as const).filter((chip) => sizes[chip] > 0)
+    : [...new Set(windows.map(({ chip }) => chip))];
+  return chips.map((chip) => {
     const here = windows.filter((window) => window.chip === chip);
-    const bankSize = here[0].size;
+    const bankSize = (here[0] ?? windows[0]).size;
     const showing = new Set(here.map(({ offset }) => offset));
     const showed = new Set(
-      lately
-        .filter(({ window }) => window.chip === chip)
-        .flatMap(({ from, window }) => [from * window.size, window.offset]),
+      lately.flatMap(({ from, from_chip, window }) => [
+        ...(from_chip === chip ? [from * window.size] : []),
+        ...(window.chip === chip ? [window.offset] : []),
+      ]),
     );
+    // The picture goes between these as it is drawn, and nothing lists when.
+    if (chip.startsWith("Picture")) for (const bank of choices) showed.add(bank * bankSize);
     return {
       chip,
       bankSize,

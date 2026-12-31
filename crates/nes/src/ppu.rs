@@ -9,7 +9,7 @@
 use alloc::boxed::Box;
 use alloc::vec;
 
-use crate::cartridge::{Cartridge, Mirroring};
+use crate::cartridge::Cartridge;
 
 /// The width of the picture in pixels.
 pub const WIDTH: usize = 256;
@@ -411,20 +411,19 @@ impl Ppu {
         let shape_address = table | (self.background.tile as u16) << 4 | self.address >> 12;
         match self.dot % 8 {
             1 => self.send(cartridge, tile_address),
-            2 => self.background.tile = self.read_memory(cartridge, tile_address),
+            2 => self.background.tile = self.receive(cartridge, tile_address),
             3 => self.send(cartridge, colors_address),
             4 => {
                 // One byte has the colors for a square of four by four shapes,
                 // two bits for each quarter.
                 let quarter = self.address >> 4 & 0x04 | self.address & 0x02;
-                self.background.colors =
-                    self.read_memory(cartridge, colors_address) >> quarter & 0b11;
+                self.background.colors = self.receive(cartridge, colors_address) >> quarter & 0b11;
             }
             5 => self.send(cartridge, shape_address),
-            6 => self.background.low = self.read_memory(cartridge, shape_address),
+            6 => self.background.low = self.receive(cartridge, shape_address),
             7 => self.send(cartridge, shape_address | 8),
             _ => {
-                self.background.high = self.read_memory(cartridge, shape_address | 8);
+                self.background.high = self.receive(cartridge, shape_address | 8);
                 let it = &mut self.background;
                 it.low_pixels |= it.low as u16;
                 it.high_pixels |= it.high as u16;
@@ -468,10 +467,10 @@ impl Ppu {
         match step {
             0 | 2 => self.send(cartridge, 0x2000 | self.address & 0x0FFF),
             4 => self.send(cartridge, shape_address),
-            5 => self.loaded[number].low = facing(self.read_memory(cartridge, shape_address)),
+            5 => self.loaded[number].low = facing(self.receive(cartridge, shape_address)),
             6 => self.send(cartridge, shape_address | 8),
             7 => {
-                let high = facing(self.read_memory(cartridge, shape_address | 8));
+                let high = facing(self.receive(cartridge, shape_address | 8));
                 let sprite = &mut self.loaded[number];
                 (sprite.high, sprite.x, sprite.attributes) = (high, x, attributes);
             }
@@ -580,6 +579,13 @@ impl Ppu {
         cartridge.hear_picture_address(address & 0x3FFF, self.dots);
     }
 
+    /// Read a byte, which some boards take notice of.
+    fn receive(&mut self, cartridge: &mut Cartridge, address: u16) -> u8 {
+        let byte = self.read_memory(cartridge, address);
+        cartridge.picture_was_read(address & 0x3FFF);
+        byte
+    }
+
     /// What is in its view of memory, below the palette.
     fn read_memory(&self, cartridge: &Cartridge, address: u16) -> u8 {
         let address = address & 0x3FFF;
@@ -666,7 +672,7 @@ impl Ppu {
                 let is_palette = self.address & 0x3F00 == 0x3F00;
                 self.charge_bus(value, if is_palette { 0x3F } else { 0xFF });
                 // Beneath the palette is more of the screens.
-                self.read_buffer = self.read_memory(cartridge, self.address);
+                self.read_buffer = self.receive(cartridge, self.address);
                 self.move_address(cartridge);
             }
             _ => {}
@@ -768,13 +774,7 @@ fn palette_index(address: u16) -> usize {
 /// Where a screen address leads: whether to the cartridge's extra memory, and
 /// how far into it or the console's own.
 fn screen_byte(cartridge: &Cartridge, address: u16) -> (bool, usize) {
-    let (screen, within) = (address >> 10 & 0b11, address as usize & 0x03FF);
-    let screen = match cartridge.mirroring() {
-        Mirroring::Horizontal => screen >> 1,
-        Mirroring::Vertical => screen & 1,
-        Mirroring::FirstOnly => 0,
-        Mirroring::SecondOnly => 1,
-        Mirroring::FourScreens => screen,
-    } as usize;
+    let screen = cartridge.screen_at(address) as usize;
+    let within = address as usize & 0x03FF;
     (screen >= 2, (screen & 1) << 10 | within)
 }

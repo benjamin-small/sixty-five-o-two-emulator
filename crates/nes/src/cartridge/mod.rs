@@ -12,6 +12,7 @@
 
 mod file;
 mod mmc1;
+mod mmc2;
 mod mmc3;
 mod namco108;
 
@@ -21,6 +22,7 @@ use alloc::vec::Vec;
 
 pub use file::FileError;
 pub use mmc1::Mmc1;
+pub use mmc2::Mmc2;
 pub use mmc3::Mmc3;
 pub use namco108::Namco108;
 
@@ -78,6 +80,8 @@ pub struct Switch {
     pub value: u8,
     /// The bank that was showing before.
     pub from: usize,
+    /// The chip that bank is on. Only on TQROM can it differ from the window's.
+    pub from_chip: Chip,
     /// The window as it is now.
     pub window: Window,
 }
@@ -96,6 +100,25 @@ pub enum Mirroring {
     SecondOnly,
     /// Four different screens. The cartridge has memory for the other two.
     FourScreens,
+    /// The program chooses one of the two screens for each of the four places.
+    /// See [`Cartridge::screens`].
+    Chosen,
+}
+
+impl Mirroring {
+    /// Which screen shows in each of the four places: the two on top, then the
+    /// two below them.
+    fn screens(self) -> [u8; 4] {
+        match self {
+            Mirroring::Horizontal => [0, 0, 1, 1],
+            // A board has to say what was chosen. If none does, it is as if
+            // nothing had been.
+            Mirroring::Vertical | Mirroring::Chosen => [0, 1, 0, 1],
+            Mirroring::FirstOnly => [0; 4],
+            Mirroring::SecondOnly => [1; 4],
+            Mirroring::FourScreens => [0, 1, 2, 3],
+        }
+    }
 }
 
 /// The circuit board: which chips are on it, and how they are set up now.
@@ -169,6 +192,16 @@ pub enum Board {
     /// A smaller chip that came before the MMC3, with the same banks. (DxROM,
     /// mapper 206)
     Dxrom(Namco108),
+    /// Lets the picture switch its own shapes. (PxROM, mapper 9)
+    Mmc2(Mmc2),
+    /// The same, with larger program banks. (FxROM, mapper 10)
+    Mmc4(Mmc2),
+    /// An MMC3 with one wire moved. The highest bit of each bank of shapes picks
+    /// a screen instead. (Mapper 118)
+    Txsrom(Mmc3),
+    /// An MMC3 with shapes in ROM and in memory. The second highest bit of each
+    /// bank number picks which. (Mapper 119)
+    Tqrom(Mmc3),
 }
 
 /// The addresses that NINA-001 listens to.
@@ -203,6 +236,10 @@ impl Board {
                 second_screen: None,
             },
             206 => Board::Dxrom(Namco108::default()),
+            9 => Board::Mmc2(Mmc2::default()),
+            10 => Board::Mmc4(Mmc2::default()),
+            118 => Board::Txsrom(Mmc3::default()),
+            119 => Board::Tqrom(Mmc3::default()),
             _ => return None,
         })
     }
@@ -237,6 +274,10 @@ impl Board {
             Board::Bnrom { .. } | Board::Nina001 { .. } => 34,
             Board::Camerica { .. } => 71,
             Board::Dxrom(_) => 206,
+            Board::Mmc2(_) => 9,
+            Board::Mmc4(_) => 10,
+            Board::Txsrom(_) => 118,
+            Board::Tqrom(_) => 119,
         }
     }
 
@@ -255,13 +296,29 @@ impl Board {
             Board::Nina001 { .. } => "NINA-001",
             Board::Camerica { .. } => "Camerica",
             Board::Dxrom(_) => "DxROM",
+            Board::Mmc2(_) => "MMC2",
+            Board::Mmc4(_) => "MMC4",
+            Board::Txsrom(_) => "TxSROM",
+            Board::Tqrom(_) => "TQROM",
+        }
+    }
+
+    /// The MMC3 on it, if it has one. Three boards do.
+    pub fn mmc3(&self) -> Option<&Mmc3> {
+        match self {
+            Board::Mmc3(chip) | Board::Txsrom(chip) | Board::Tqrom(chip) => Some(chip),
+            _ => None,
         }
     }
 
     /// The size of its program banks, in bytes.
     pub fn program_bank_size(&self) -> usize {
         match self {
-            Board::Mmc3(_) | Board::Dxrom(_) => 8 * KB,
+            Board::Mmc3(_)
+            | Board::Txsrom(_)
+            | Board::Tqrom(_)
+            | Board::Dxrom(_)
+            | Board::Mmc2(_) => 8 * KB,
             Board::Axrom { .. }
             | Board::Gxrom { .. }
             | Board::ColorDreams { .. }
@@ -274,8 +331,8 @@ impl Board {
     /// The size of its picture banks, in bytes.
     pub fn picture_bank_size(&self) -> usize {
         match self {
-            Board::Mmc1(_) | Board::Nina001 { .. } => 4 * KB,
-            Board::Mmc3(_) | Board::Dxrom(_) => KB,
+            Board::Mmc1(_) | Board::Nina001 { .. } | Board::Mmc2(_) | Board::Mmc4(_) => 4 * KB,
+            Board::Mmc3(_) | Board::Txsrom(_) | Board::Tqrom(_) | Board::Dxrom(_) => KB,
             _ => 8 * KB,
         }
     }
@@ -290,7 +347,17 @@ impl Board {
                 0 => (*bank as usize, false),
                 _ => (banks - 1, true),
             },
-            Board::Mmc3(chip) => chip.program_bank(window, banks),
+            Board::Mmc3(chip) | Board::Txsrom(chip) | Board::Tqrom(chip) => {
+                chip.program_bank(window, banks)
+            }
+            Board::Mmc2(chip) => match window {
+                0 => (chip.program_bank as usize, false),
+                _ => ((banks + window).saturating_sub(4), true),
+            },
+            Board::Mmc4(chip) => match window {
+                0 => (chip.program_bank as usize, false),
+                _ => (banks - 1, true),
+            },
             Board::Axrom { bank, .. } | Board::Bnrom { bank } => (*bank as usize, false),
             Board::Gxrom { program_bank, .. }
             | Board::ColorDreams { program_bank, .. }
@@ -305,6 +372,9 @@ impl Board {
             Board::Mmc1(chip) => (chip.picture_bank(window), false),
             Board::Cnrom { bank } => (*bank as usize, false),
             Board::Mmc3(chip) => (chip.picture_bank(window), false),
+            Board::Txsrom(chip) => (chip.picture_bank(window) & 0x7F, false),
+            Board::Tqrom(chip) => (chip.picture_bank(window) & 0x3F, false),
+            Board::Mmc2(chip) | Board::Mmc4(chip) => (chip.picture_bank(window), false),
             Board::Gxrom { picture_bank, .. } | Board::ColorDreams { picture_bank, .. } => {
                 (*picture_bank as usize, false)
             }
@@ -325,7 +395,8 @@ pub struct Cartridge {
     pub prg_rom: Arc<Vec<u8>>,
     /// Extra memory for the program, or empty.
     pub prg_ram: Vec<u8>,
-    /// The shapes, or empty if the cartridge has memory for them instead.
+    /// The shapes, or empty if the cartridge has memory for them instead. One
+    /// board, TQROM, has both.
     pub chr_rom: Arc<Vec<u8>>,
     /// Memory for shapes, or empty.
     pub chr_ram: Vec<u8>,
@@ -345,13 +416,13 @@ pub struct Cartridge {
 }
 
 impl Cartridge {
-    /// A cartridge with no extra memory. If there are no shapes, it gets 8 KB of
-    /// memory for them.
+    /// A cartridge with no extra memory. If there are no shapes, or the board
+    /// has both kinds, it gets 8 KB of memory for them.
     pub fn new(board: Board, prg_rom: Vec<u8>, chr_rom: Vec<u8>, wiring: Mirroring) -> Self {
         Self {
             prg_rom: Arc::new(prg_rom),
             prg_ram: Vec::new(),
-            chr_ram: if chr_rom.is_empty() {
+            chr_ram: if chr_rom.is_empty() || matches!(board, Board::Tqrom(_)) {
                 alloc::vec![0; 8 * KB]
             } else {
                 Vec::new()
@@ -403,10 +474,10 @@ impl Cartridge {
     /// What the video chip can see of the cartridge, in address order.
     pub fn picture_windows(&self) -> Vec<Window> {
         let size = self.board.picture_bank_size();
-        let (chip, bytes) = self.shapes();
-        let banks = (bytes.len() / size).max(1);
         (0..8 * KB / size)
             .map(|window| {
+                let (chip, bytes) = self.shapes(window);
+                let banks = (bytes.len() / size).max(1);
                 let (bank, fixed) = self.board.picture_bank(window);
                 let bank = bank % banks;
                 Window {
@@ -464,7 +535,10 @@ impl Cartridge {
             | Board::Axrom { bank: register, .. }
             | Board::Bnrom { bank: register }
             | Board::Camerica { bank: register, .. } => *register = bank as u8,
-            Board::Mmc3(chip) => chip.banks[7] = bank as u8,
+            Board::Mmc3(chip) | Board::Txsrom(chip) | Board::Tqrom(chip) => {
+                chip.banks[7] = bank as u8;
+            }
+            Board::Mmc2(chip) | Board::Mmc4(chip) => chip.program_bank = bank as u8,
             Board::Gxrom { program_bank, .. }
             | Board::ColorDreams { program_bank, .. }
             | Board::Nina001 { program_bank, .. } => *program_bank = bank as u8,
@@ -480,7 +554,20 @@ impl Cartridge {
         }
         match &self.board {
             Board::Mmc1(chip) => chip.mirroring(),
-            Board::Mmc3(chip) => chip.mirroring.unwrap_or(self.wiring),
+            Board::Mmc3(chip) | Board::Tqrom(chip) => chip.mirroring.unwrap_or(self.wiring),
+            Board::Mmc2(chip) | Board::Mmc4(chip) => chip.mirroring.unwrap_or(self.wiring),
+            Board::Txsrom(_) => {
+                let screens = self.screens();
+                [
+                    Mirroring::Horizontal,
+                    Mirroring::Vertical,
+                    Mirroring::FirstOnly,
+                    Mirroring::SecondOnly,
+                ]
+                .into_iter()
+                .find(|it| it.screens() == screens)
+                .unwrap_or(Mirroring::Chosen)
+            }
             Board::Axrom { second_screen, .. }
             | Board::Camerica {
                 second_screen: Some(second_screen),
@@ -490,6 +577,27 @@ impl Cartridge {
                 false => Mirroring::FirstOnly,
             },
             _ => self.wiring,
+        }
+    }
+
+    /// Which screen shows in each of the four places: the two on top, then the
+    /// two below them. The console has screens 0 and 1, and a cartridge can have
+    /// memory for 2 and 3.
+    pub fn screens(&self) -> [u8; 4] {
+        core::array::from_fn(|place| self.screen_at(0x2000 + place as u16 * 0x400))
+    }
+
+    /// Which screen an address shows, from `$2000` to `$3EFF`. The four places
+    /// repeat from `$3000`, and only on TxSROM can they differ there.
+    pub fn screen_at(&self, address: u16) -> u8 {
+        let place = address as usize >> 10;
+        match &self.board {
+            Board::Txsrom(chip) if self.wiring != Mirroring::FourScreens => {
+                // The video chip asks for screens as it does for shapes, so the
+                // MMC3 answers with the bank of one of its eight windows.
+                (chip.picture_bank(place & 7) >> 7) as u8
+            }
+            _ => self.mirroring().screens()[place & 3],
         }
     }
 
@@ -529,7 +637,7 @@ impl Cartridge {
 
     /// Whether the board is asking to interrupt the processor.
     pub fn interrupting(&self) -> bool {
-        matches!(&self.board, Board::Mmc3(chip) if chip.interrupting)
+        self.board.mmc3().is_some_and(|chip| chip.interrupting)
     }
 
     /// What the processor sees at an address, or `None` if nothing answers.
@@ -545,11 +653,11 @@ impl Cartridge {
     /// program, so it is how most boards are told what to do. `cycle` is the
     /// current clock cycle.
     ///
-    /// Returns the windows that changed, each with the bank it showed before.
-    pub fn write(&mut self, address: u16, value: u8, cycle: u64) -> Vec<(usize, Window)> {
+    /// Returns the windows that changed, each as it was before and as it is now.
+    pub fn write(&mut self, address: u16, value: u8, cycle: u64) -> Vec<(Window, Window)> {
         if address < 0x8000 {
             let offset = self.ram_offset(address);
-            let writable = !matches!(&self.board, Board::Mmc3(chip) if chip.ram_protected);
+            let writable = !self.board.mmc3().is_some_and(|chip| chip.ram_protected);
             if let Some(byte) = offset.and_then(|offset| self.prg_ram.get_mut(offset)) {
                 if writable {
                     *byte = value;
@@ -564,7 +672,10 @@ impl Cartridge {
             Board::Nrom => {}
             Board::Mmc1(chip) => chip.write(address, value, cycle),
             Board::Uxrom { bank } | Board::Cnrom { bank } => *bank = value,
-            Board::Mmc3(chip) => chip.write(address, value),
+            Board::Mmc3(chip) | Board::Txsrom(chip) | Board::Tqrom(chip) => {
+                chip.write(address, value);
+            }
+            Board::Mmc2(chip) | Board::Mmc4(chip) => chip.write(address, value),
             Board::Axrom {
                 bank,
                 second_screen,
@@ -622,8 +733,8 @@ impl Cartridge {
                 let was = earlier
                     .iter()
                     .find(|was| was.start == now.start && was.size == now.size);
-                let was = was.filter(|was| was.chip == now.chip)?;
-                (was.offset != now.offset).then_some((was.bank, now))
+                let was = *was?;
+                ((was.chip, was.offset) != (now.chip, now.offset)).then_some((was, now))
             })
             .collect()
     }
@@ -644,34 +755,52 @@ impl Cartridge {
 
     /// What the video chip sees at an address below `$2000`.
     pub fn picture_byte(&self, address: u16) -> u8 {
-        let (_, bytes) = self.shapes();
-        let offset = self.picture_offset(address) % bytes.len().max(1);
-        bytes.get(offset).copied().unwrap_or(0)
+        let (window, offset) = self.picture_offset(address);
+        let (_, bytes) = self.shapes(window);
+        bytes.get(offset % bytes.len().max(1)).copied().unwrap_or(0)
     }
 
     /// The video chip writes, which only memory takes notice of.
     pub fn write_picture(&mut self, address: u16, value: u8) {
-        if self.chr_ram.is_empty() {
-            return;
+        let (window, offset) = self.picture_offset(address);
+        if self.shapes(window).0 == Chip::PictureRam && !self.chr_ram.is_empty() {
+            let offset = offset % self.chr_ram.len();
+            self.chr_ram[offset] = value;
         }
-        let offset = self.picture_offset(address) % self.chr_ram.len();
-        self.chr_ram[offset] = value;
     }
 
     /// The video chip has put an address on its wires. `dots` is how many dots
     /// it has drawn. Some boards count the picture's lines by listening to this.
     pub fn hear_picture_address(&mut self, address: u16, dots: u64) {
-        if let Board::Mmc3(chip) = &mut self.board {
+        if let Board::Mmc3(chip) | Board::Txsrom(chip) | Board::Tqrom(chip) = &mut self.board {
             chip.hear_picture_address(address, dots);
         }
     }
 
-    /// The chip with the shapes, and its contents.
-    fn shapes(&self) -> (Chip, &[u8]) {
-        if self.chr_ram.is_empty() {
-            (Chip::PictureRom, &self.chr_rom)
-        } else {
+    /// The video chip has finished reading an address. On the MMC2 and MMC4 that
+    /// can switch the shapes. No instruction did it, so it doesn't go in
+    /// `switches`.
+    pub fn picture_was_read(&mut self, address: u16) {
+        if address >= 0x2000 {
+            return;
+        }
+        match &mut self.board {
+            Board::Mmc2(chip) => chip.picture_was_read(address, 0x0FFF),
+            Board::Mmc4(chip) => chip.picture_was_read(address, 0x0FF8),
+            _ => {}
+        }
+    }
+
+    /// The chip that a picture window shows part of, and its contents.
+    fn shapes(&self, window: usize) -> (Chip, &[u8]) {
+        let in_memory = match &self.board {
+            Board::Tqrom(chip) => chip.picture_bank(window) & 0x40 != 0,
+            _ => !self.chr_ram.is_empty(),
+        };
+        if in_memory {
             (Chip::PictureRam, &self.chr_ram)
+        } else {
+            (Chip::PictureRom, &self.chr_rom)
         }
     }
 
@@ -690,10 +819,13 @@ impl Cartridge {
         Some((bank * size + within) % self.prg_rom.len().max(1))
     }
 
-    fn picture_offset(&self, address: u16) -> usize {
+    /// Which picture window an address is in, and how far into its chip that is.
+    fn picture_offset(&self, address: u16) -> (usize, usize) {
         let size = self.board.picture_bank_size();
         let address = address as usize & (8 * KB - 1);
-        self.board.picture_bank(address / size).0 * size + address % size
+        let window = address / size;
+        let offset = self.board.picture_bank(window).0 * size + address % size;
+        (window, offset)
     }
 
     /// Where on the extra memory an address is, if it shows there.
@@ -703,7 +835,7 @@ impl Cartridge {
         }
         let bank = match &self.board {
             Board::Mmc1(chip) => chip.ram_bank(self.prg_ram.len(), self.chr_ram.len())?,
-            Board::Mmc3(chip) if !chip.ram_enabled => return None,
+            board if board.mmc3().is_some_and(|chip| !chip.ram_enabled) => return None,
             _ => 0,
         };
         Some((bank * 8 * KB + (address as usize - 0x6000)) % self.prg_ram.len())

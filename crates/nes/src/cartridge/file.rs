@@ -125,8 +125,14 @@ impl Cartridge {
         };
         let mut cartridge = Cartridge::new(board, prg_rom.to_vec(), Vec::new(), wiring);
         cartridge.chr_rom = Arc::new(chr_rom.to_vec());
-        // Something has to answer the video chip.
-        let chr_ram = if chr_len == 0 { chr_ram.max(8 * KB) } else { 0 };
+        // Something has to answer the video chip. One board has shapes in memory
+        // beside its ROM, which the original format has no way to say.
+        let has_both = matches!(cartridge.board, Board::Tqrom(_));
+        let chr_ram = if chr_len == 0 || has_both {
+            chr_ram.max(8 * KB)
+        } else {
+            0
+        };
         cartridge.chr_ram = vec![0; chr_ram];
         cartridge.prg_ram = vec![0; prg_ram];
         cartridge.battery = header[6] & 0x02 != 0 && prg_ram > 0;

@@ -147,7 +147,10 @@ fn mmc1_switches_on_the_fifth_write() {
     }
     let changed = cartridge.write(0xE000, 0, 40);
     assert_eq!(program_banks(&cartridge), [3, 7]);
-    assert_eq!((changed.len(), changed[0].0, changed[0].1.bank), (1, 0, 3));
+    assert_eq!(
+        (changed.len(), changed[0].0.bank, changed[0].1.bank),
+        (1, 0, 3)
+    );
     assert_eq!(
         (cartridge.peek(0x8000), cartridge.peek(0xC000)),
         (Some(3), Some(7))
@@ -336,7 +339,7 @@ fn nina_001_listens_on_top_of_its_memory() {
     assert_eq!(program_banks(&cartridge), [0], "nothing listens up here");
     let changed = cartridge.write(0x7FFD, 0xFF, 0);
     assert_eq!(program_banks(&cartridge), [1]);
-    assert_eq!((changed[0].0, changed[0].1.bank), (0, 1));
+    assert_eq!((changed[0].0.bank, changed[0].1.bank), (0, 1));
     cartridge.write(0x7FFE, 0xF3, 0);
     cartridge.write(0x7FFF, 0x0A, 0);
     assert_eq!(picture_banks(&cartridge), [3, 10]);
@@ -413,6 +416,10 @@ fn windows_say_what_reads_give() {
         (34, 128, 0),
         (71, 256, 0),
         (206, 128, 64),
+        (9, 128, 128),
+        (10, 256, 128),
+        (118, 128, 128),
+        (119, 128, 64),
     ] {
         let mut cartridge = numbered(mapper, program, picture);
         cartridge.prg_ram = (0..0x2000).map(|at| at as u8).collect();
@@ -491,7 +498,7 @@ fn a_breakpoint_can_be_for_one_bank() {
 #[test]
 fn a_small_program_can_still_move() {
     // All of it fits, but which part is where can change.
-    for mapper in [1, 2, 4, 71, 206] {
+    for mapper in [1, 2, 4, 9, 10, 71, 118, 119, 206] {
         let mut cartridge = numbered(mapper, 32, 8);
         for bank in 0..cartridge.program_banks() as u16 {
             let window = cartridge.show_bank(bank).unwrap();
@@ -566,6 +573,10 @@ fn any_bank_can_be_put_in_view() {
         (34, 128),
         (71, 256),
         (206, 128),
+        (9, 128),
+        (10, 256),
+        (118, 256),
+        (119, 128),
     ] {
         let mut cartridge = numbered(mapper, program_kb, 8);
         for bank in 0..cartridge.program_banks() as u16 {

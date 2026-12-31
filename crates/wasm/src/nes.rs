@@ -198,6 +198,15 @@ impl JsNes {
         state::mirroring(self.it.machine.cartridge.mirroring())
     }
 
+    /// Which screen shows in each of the four places: the two on top, then the
+    /// two below them. The console has 0 and 1, and a cartridge can have memory
+    /// for 2 and 3.
+    #[wasm_bindgen(getter, unchecked_return_type = "number[]")]
+    pub fn screens(&self) -> Vec<JsValue> {
+        let screens = self.it.machine.cartridge.screens();
+        screens.into_iter().map(JsValue::from).collect()
+    }
+
     /// What the cartridge's battery keeps, or `undefined` if it has none.
     /// Store this to keep a game, and give it to `restoreMemory` next time.
     #[wasm_bindgen(js_name = savedMemory)]

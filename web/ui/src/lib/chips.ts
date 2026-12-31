@@ -1,5 +1,5 @@
 import { type C64, type CiaState, type ControllerState, Nes, type PpuState, type SpriteShown, type TimerState, type VicState } from "emu6502-wasm";
-import { describeBoard, SCREENS } from "./cartridge";
+import { describeBoard, describeScreens } from "./cartridge";
 import type { Computer } from "./computers";
 import { hex2, hex4 } from "./hex";
 import { describeFilter } from "./sid";
@@ -32,7 +32,7 @@ const CYCLES = 63;
 export function describeChips(computer: Computer): Chip[] {
   if (computer instanceof Nes) {
     return [
-      { name: "Video chip", facts: describePpu(computer.ppu, SCREENS[computer.mirroring]) },
+      { name: "Video chip", facts: describePpu(computer.ppu, describeScreens(computer)) },
       { name: "Sound chip", facts: describeSound(computer) },
       { name: "Cartridge", facts: describeBoard(computer) },
       { name: "Controller", facts: describeController(computer.controller1) },
