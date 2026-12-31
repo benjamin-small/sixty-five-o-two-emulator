@@ -1,7 +1,8 @@
-//! `emu6502`: run, trace, disassemble and debug 6502 programs.
+//! `emu6502`: run, trace, disassemble and debug 6502 and DOS programs.
 
 mod cartridge;
 mod debug;
+mod dos;
 mod explain;
 mod format;
 mod program;
@@ -18,7 +19,7 @@ use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
-/// Run, trace, disassemble and debug 6502 programs.
+/// Run, trace, disassemble and debug 6502 and DOS programs.
 ///
 /// Addresses are hexadecimal. 0600, $0600 and 0x0600 all mean the same.
 #[derive(Parser)]
@@ -38,6 +39,8 @@ enum Command {
         machine: MachineArgs,
         #[command(flatten)]
         limits: Limits,
+        #[command(flatten)]
+        dos: dos::DosArgs,
         /// Print the result as one JSON object
         #[arg(long)]
         json: bool,
@@ -53,6 +56,11 @@ enum Command {
         /// Print every clock cycle instead of every instruction
         #[arg(long)]
         cycles: bool,
+        /// Print only what a DOS program asks of DOS and the BIOS
+        #[arg(long)]
+        requests: bool,
+        #[command(flatten)]
+        dos: dos::DosArgs,
         /// Print one JSON object per line
         #[arg(long)]
         json: bool,
@@ -98,6 +106,8 @@ enum Command {
         /// for each second of a C64's time. With 0, there is no going back
         #[arg(long, value_name = "COUNT", default_value_t = 120)]
         copies: usize,
+        #[command(flatten)]
+        dos: dos::DosArgs,
     },
     /// Run a C64 or NES program and show its screen, as text or a picture
     Screen {
@@ -139,8 +149,9 @@ enum Command {
 
 #[derive(Args)]
 struct ProgramArgs {
-    /// The program. A .prg file says where to load itself, and a .nes file is a whole
-    /// cartridge; anything else is raw bytes
+    /// The program. A .prg file says where to load itself, a .nes file is a whole
+    /// cartridge, and a .com or .exe file runs on a PC with DOS; anything else is raw
+    /// bytes
     file: PathBuf,
     /// Where to load the program [default: the address in a .prg, or 0600]
     #[arg(long, value_name = "ADDRESS", value_parser = program::parse_address)]
@@ -203,14 +214,25 @@ impl RomArgs {
 #[derive(Args)]
 struct Limits {
     /// Stop before running the instruction at this address
-    #[arg(long, value_name = "ADDRESS", value_parser = program::parse_address)]
-    until: Option<u16>,
-    /// Stop after this many clock cycles
-    #[arg(long, value_name = "COUNT", default_value_t = 100_000_000)]
-    max_cycles: u64,
+    #[arg(long, value_name = "ADDRESS")]
+    until: Option<String>,
+    /// Stop after this many clock cycles, or instructions on a PC [default: 100 million,
+    /// or 1 billion on a PC]
+    #[arg(long, value_name = "COUNT")]
+    max_cycles: Option<u64>,
     /// Run BRK instructions instead of stopping at them
     #[arg(long)]
     run_brk: bool,
+}
+
+impl Limits {
+    /// The address to stop at, on a 6502 machine.
+    fn until(&self) -> Result<Option<u16>, String> {
+        self.until
+            .as_deref()
+            .map(program::parse_address)
+            .transpose()
+    }
 }
 
 fn main() -> ExitCode {
@@ -232,8 +254,15 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
             program,
             machine,
             limits,
+            dos,
             json,
         } => {
+            if dos::is_dos(&program.file) {
+                dos::check_options(&program, &machine, &limits)?;
+                let mut session = dos::Session::start(&program.file, &dos, &limits)?;
+                return dos::run(&mut session, json, &mut out);
+            }
+            dos.check_unused()?;
             let mut target = program::start(&program, &machine)?;
             run::run(&mut target, &limits, json, &mut out)?;
         }
@@ -242,8 +271,22 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
             machine,
             limits,
             cycles,
+            requests,
+            dos,
             json,
         } => {
+            if dos::is_dos(&program.file) {
+                dos::check_options(&program, &machine, &limits)?;
+                if cycles {
+                    return Err("a PC runs here by instruction, not by clock cycle".into());
+                }
+                let mut session = dos::Session::start(&program.file, &dos, &limits)?;
+                return dos::trace(&mut session, requests, json, &mut out);
+            }
+            dos.check_unused()?;
+            if requests {
+                return Err("--requests is only for .com and .exe programs".into());
+            }
             let mut target = program::start(&program, &machine)?;
             run::trace(&mut target, &limits, cycles, json, &mut out)?;
         }
@@ -252,6 +295,15 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
             bank,
             json,
         } => {
+            if dos::is_dos(&program.file) {
+                if bank.is_some() {
+                    return Err("only .nes files have banks".into());
+                }
+                dos::check_places(&program)?;
+                dos::disasm(&program.file, json, &mut out)?;
+                out.flush()?;
+                return Ok(());
+            }
             run::disasm(&program::list(&program, bank)?, json, &mut out)?;
         }
         Command::Cartridge { file, json } => {
@@ -268,8 +320,16 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
             program,
             machine,
             copies,
+            dos,
         } => {
             let input = io::stdin().lock();
+            if dos::is_dos(&program.file) {
+                dos::check_places(&program)?;
+                dos::check_machine(&machine)?;
+                let session = dos::Session::start_paused(&program.file, &dos)?;
+                return dos::debug::Debugger::new(session, copies).run(input, &mut out);
+            }
+            dos.check_unused()?;
             match machine.kind(&program) {
                 MachineKind::Flat => {
                     let target = program::start_flat(&program, &machine)?;
@@ -291,6 +351,7 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
             frames,
             png,
         } => {
+            dos::check_no_pc(&program.file, "screen")?;
             if let Some(file) = &png {
                 program::check_not_replaced(&program.file, &roms, file)?;
             }
@@ -319,6 +380,7 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
             rate,
             mute,
         } => {
+            dos::check_no_pc(&program.file, "sound")?;
             program::check_not_replaced(&program.file, &roms, &wav)?;
             if program::is_nes(&program.file) {
                 let mut nes = program::load_nes(&program)?;

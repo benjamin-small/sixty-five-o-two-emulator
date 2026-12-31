@@ -65,12 +65,11 @@ test("nothing shows for what comes to a pointer that stands still, until it move
   await expect(passing(page)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(passing(page)).toHaveCount(0);
-  // Not every line it stops at is an instruction.
-  await expect.poll(async () => {
+  // Not every line it stops at is an instruction. Turning it again starts the wait again, so leave time for a slow computer.
+  await expect(async () => {
     await page.mouse.wheel(0, 20);
-    await page.waitForTimeout(800);
-    return passing(page).count();
-  }).toBe(1);
+    await expect(passing(page)).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 20_000 });
 });
 
 test("everything in the code and the registers explains itself", async ({ page }) => {
@@ -223,12 +222,29 @@ test("cards stay in the window with text twice as large, and in high contrast", 
   const { width, height } = page.viewportSize()!;
   for (const name of ["Zero", "Negative"]) {
     await flag(page, name).scrollIntoViewIfNeeded();
+    // Browsers say that something scrolled in their next picture, and that ends resting on it.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await flag(page, name).hover();
     await expect(passing(page)).toBeVisible();
     const card = (await passing(page).boundingBox())!;
     expect(card.x >= 0 && card.y >= 0 && card.x + card.width <= width + 1 && card.y + card.height <= height + 1).toBe(true);
     await page.keyboard.press("Escape");
   }
+});
+
+test("resting on something before the entries have arrived explains it once they do", async ({ page }) => {
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route(/\/flags-[^/]*\.js/, async (route) => {
+    await arrived;
+    await route.continue();
+  });
+  await paused(page);
+  await flag(page, "Zero").hover();
+  await page.waitForTimeout(700);
+  await expect(passing(page)).toHaveCount(0);
+  arrive();
+  await expect(passing(page)).toContainText("was it zero?");
 });
 
 test("if the entries can't be fetched, asking for one says so", async ({ page }) => {

@@ -1,0 +1,21 @@
+# What to run in DOSBox and in our own PC, whose answers must be the same. Each has a name of
+# up to eight letters, a program, its arguments, and after < what it reads. They run in this
+# order in one folder, so later ones can use what earlier ones made.
+SORTUP    SORT.EXE  <FRUIT.TXT
+SORTDOWN  SORT.EXE  /R <FRUIT.TXT
+SORTFROM  SORT.EXE  /+3 <FRUIT.TXT
+FIND      FIND.EXE  "an" FRUIT.TXT
+FINDNONE  FIND.EXE  "xyz" FRUIT.TXT
+FINDNOT   FIND.EXE  /V "a" FRUIT.TXT
+FINDHOW   FIND.EXE  /C "a" FRUIT.TXT BAD.ASM
+FINDNUM   FIND.EXE  /N "1" <FRUIT.TXT
+FINDLOST  FIND.EXE  "a" NOTHERE.TXT
+MASM      MASM.EXE  COUNT;
+MASMBAD   MASM.EXE  BAD;
+MASMLOST  MASM.EXE  NOTHERE;
+LINK      LINK.EXE  COUNT,COUNT,COUNT/MAP;
+LINKLOST  LINK.EXE  NOTHERE;
+COUNT     COUNT.EXE  FRUIT.TXT
+COUNTBIG  COUNT.EXE  LINK.EXE
+COUNTNO   COUNT.EXE
+COUNTBAD  COUNT.EXE  NOTHERE.TXT

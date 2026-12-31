@@ -1,0 +1,73 @@
+//! Instructions that were taken apart before.
+
+use alloc::vec;
+use alloc::vec::Vec;
+use core::fmt;
+
+use emu6502_x86::{Cpu, Instruction};
+
+use crate::Memory;
+
+/// How many to remember. Two instructions that want the same row take turns.
+const ROWS: usize = 1024;
+/// Longer instructions are rare, and aren't remembered.
+const LONGEST: usize = 8;
+
+/// The instructions that ran lately, so that they needn't be taken apart again.
+///
+/// Each is kept with the bytes it was made from, and only used while the same bytes are
+/// there. So a program may change its own code, and nothing has to notice.
+#[derive(Default)]
+pub(crate) struct Remembered {
+    rows: Vec<Row>,
+}
+
+/// A copy of a PC starts without any, as they are large and quickly there again.
+impl Clone for Remembered {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+/// They change nothing about what the PC does.
+impl PartialEq for Remembered {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Remembered {}
+
+impl fmt::Debug for Remembered {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Remembered")
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct Row {
+    /// Its offset, and the bytes there. `None` if it can't be used again.
+    made_from: Option<(u32, u64)>,
+    line: Option<Instruction>,
+}
+
+impl Remembered {
+    /// The instruction that the processor runs next.
+    #[inline(always)]
+    pub(crate) fn next(&mut self, cpu: &Cpu, memory: &mut Memory) -> Option<&Instruction> {
+        if self.rows.is_empty() {
+            self.rows = vec![Row::default(); ROWS];
+        }
+        let address = memory.resolve(cpu.next_address()) as usize;
+        let row = &mut self.rows[address % ROWS];
+        let is_inside = cpu.ip <= cpu.segments[1].limit.saturating_sub(LONGEST as u32);
+        let bytes = memory.bytes.row::<LONGEST>(address).filter(|_| is_inside);
+        let now = bytes.map(|bytes| (cpu.ip, u64::from_le_bytes(bytes)));
+        if now.is_none() || row.made_from != now {
+            row.line = cpu.fetch_instruction(memory);
+            let is_short = |line: &Instruction| line.length as usize <= LONGEST;
+            row.made_from = now.filter(|_| row.line.as_ref().is_some_and(is_short));
+        }
+        row.line.as_ref()
+    }
+}

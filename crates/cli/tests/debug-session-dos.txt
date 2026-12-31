@@ -1,0 +1,160 @@
+> regs
+AX=0000 BX=0000 CX=00FF DX=0742 SP=0100 BP=091C SI=0000 DI=0100
+DS=0742 ES=0742 SS=0793 CS=0752 IP=0000 --I------
+0752:0000  B8 63 07             MOV AX,0763
+> dis 0000 4
+0752:0000  B8 63 07             MOV AX,0763
+0752:0003  8E C0                MOV ES,AX
+0752:0005  E8 53 00             CALL 005B
+0752:0008  B8 63 07             MOV AX,0763
+> next
+MOV AX,0763 runs.
+AX         0000 to 0763
+> over
+AX=0763 BX=0000 CX=00FF DX=0742 SP=0100 BP=091C SI=0000 DI=0100
+DS=0742 ES=0742 SS=0793 CS=0752 IP=0003 --I------
+0752:0003  8E C0                MOV ES,AX
+> step
+AX=0763 BX=0000 CX=00FF DX=0742 SP=0100 BP=091C SI=0000 DI=0100
+DS=0742 ES=0763 SS=0793 CS=0752 IP=0005 --I------
+0752:0005  E8 53 00             CALL 005B
+> calls
+Nothing called this.
+> out
+Nothing called this, so there is nothing to go back to.
+> break dos 3d
+Will stop before DOS 3D (open a file).
+> continue
+Breakpoint: the program asks for DOS 3D.
+AX=3D00 BX=0000 CX=0000 DX=0006 SP=0100 BP=091C SI=008B DI=000F
+DS=0763 ES=0763 SS=0793 CS=0752 IP=001A --I----P-
+0752:001A  CD 21                INT 21  ; DOS 3D, open a file: fruit.txt, to read
+> next
+INT 21 asks for DOS 3D, open a file: fruit.txt, to read.
+0000:0084  read 21
+0000:0085  read 00
+0000:0086  read 00
+0000:0087  read F0
+0793:00FE  written 06
+0793:00FF  written 02
+0793:00FC  written 52
+0793:00FD  written 07
+0793:00FA  written 1C
+0793:00FB  written 00
+SP         0100 to 00FA
+CS         0752 to F000
+IP         to 0021
+IF         1 to 0
+> back 2
+AX=0763 BX=0000 CX=0000 DX=0742 SP=0100 BP=091C SI=008B DI=000F
+DS=0763 ES=0763 SS=0793 CS=0752 IP=0014 --I----P-
+0752:0014  BA 06 00             MOV DX,0006
+> continue
+Breakpoint: the program asks for DOS 3D.
+AX=3D00 BX=0000 CX=0000 DX=0006 SP=0100 BP=091C SI=008B DI=000F
+DS=0763 ES=0763 SS=0793 CS=0752 IP=001A --I----P-
+0752:001A  CD 21                INT 21  ; DOS 3D, open a file: fruit.txt, to read
+> over
+AX=0005 BX=0000 CX=0000 DX=0006 SP=0100 BP=091C SI=008B DI=000F
+DS=0763 ES=0763 SS=0793 CS=0752 IP=001C --I----P-
+0752:001C  72 31                JB 004F
+> files
+handle 0  the screen and the keyboard
+handle 1  the screen and the keyboard
+handle 2  the screen and the keyboard
+handle 3  nothing
+handle 4  nothing
+handle 5  FRUIT.TXT, at 0
+BAD.ASM       218 bytes
+FRUIT.TXT     57 bytes
+COUNT.EXE     1539 bytes
+> delete dos 3d
+Will no longer stop for DOS 3D (open a file).
+> watch ds:0289
+Will stop when 0763:0289 changes.
+> continue
+Breakpoint: 0763:0289 changed from 00 to 01 by
+0752:008F  83 06 89 02 01       ADD WORD [0289],0001
+AX=000A BX=0005 CX=0032 DX=0086 SP=00FE BP=091C SI=008E DI=000F
+DS=0763 ES=0763 SS=0793 CS=0752 IP=0094 --I------
+0752:0094  83 16 8B 02 00       ADC WORD [028B],0000
+> calls
+0752:0035  E8 44 00             CALL 007C
+> back 1
+AX=000A BX=0005 CX=0032 DX=0086 SP=00FE BP=091C SI=008E DI=000F
+DS=0763 ES=0763 SS=0793 CS=0752 IP=008F --I--Z-P-
+0752:008F  83 06 89 02 01       ADD WORD [0289],0001
+> break ds:0289 written if al = 0a
+Will stop when 0763:0289 is written if AL = 0A.
+> break
+0763:0289 when it changes
+0763:0289 when it is written  if AL = 0A
+> off ds:0289
+Will no longer stop for 0763:0289 until you turn it on.
+> continue
+| 7 lines, 12 words, 57 bytes
+Stopped: the program ended with code 0.
+> regs
+AX=4C00 BX=000A CX=0000 DX=02A7 SP=00FA BP=091C SI=00BF DI=0000
+DS=0763 ES=0763 SS=0793 CS=F000 IP=0021 ---------
+Stopped: the program ended with code 0.
+> mem ds:0286 12
+0763:0286  05 00 00 07 00 00 00 0C 00 00 00 39              ...........9
+> set cx 1
+AX=4C00 BX=000A CX=0001 DX=02A7 SP=00FA BP=091C SI=00BF DI=0000
+DS=0763 ES=0763 SS=0793 CS=F000 IP=0021 ---------
+Stopped: the program ended with code 0.
+> until 0045
+Stopped: the program ended with code 0.
+> stack
+0793:00FA  004A
+0793:00FC  0752
+0793:00FE  0202
+0793:0100  0000
+0793:0102  0000
+0793:0104  0000
+0793:0106  0000
+0793:0108  0000
+> back 100000
+Went back 738, which is as far as it goes.
+AX=0000 BX=0000 CX=00FF DX=0742 SP=0100 BP=091C SI=0000 DI=0100
+DS=0742 ES=0742 SS=0793 CS=0752 IP=0000 --I------
+0752:0000  B8 63 07             MOV AX,0763
+> back
+There is nothing further back.
+> break int 10
+Will stop before INT 10 (the screen).
+> delete int 10
+Will no longer stop for INT 10 (the screen).
+> areas
+000000-0003FF  Interrupts
+000400-0004FF  BIOS notes
+007000-00700F  DOS notes
+007010-00740F  Environment
+007410-00741F  DOS notes
+007420-00751F  Notes about the program
+007520-09FFFF  Program
+0A0000-0BFFFF  Screen
+0F0000-0FFFFF  BIOS
+100000-7FFFFF  Above 1 MB
+> set nothing 1
+There is no register or flag called 'nothing'.
+> break dos zz
+'zz' is not a hexadecimal byte from 00 to FF
+> until 0045
+| 7 lines, 12 words, 57 bytes
+AX=0924 BX=000A CX=0000 DX=02A7 SP=0100 BP=091C SI=00BF DI=0000
+DS=0763 ES=0763 SS=0793 CS=0752 IP=0045 --I------
+0752:0045  B8 00 4C             MOV AX,4C00
+> step 2
+AX=4C00 BX=000A CX=0000 DX=02A7 SP=00FA BP=091C SI=00BF DI=0000
+DS=0763 ES=0763 SS=0793 CS=F000 IP=0021 ---------
+F000:0021  DOS 4C, end the program: code 0
+> jump 0752:0000
+AX=4C00 BX=000A CX=0000 DX=02A7 SP=00FA BP=091C SI=00BF DI=0000
+DS=0763 ES=0763 SS=0793 CS=0752 IP=0000 ---------
+0752:0000  B8 63 07             MOV AX,0763
+> step
+AX=0763 BX=000A CX=0000 DX=02A7 SP=00FA BP=091C SI=00BF DI=0000
+DS=0763 ES=0763 SS=0793 CS=0752 IP=0003 ---------
+0752:0003  8E C0                MOV ES,AX

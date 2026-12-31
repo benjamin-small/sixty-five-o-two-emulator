@@ -24,3 +24,22 @@ fn checksums_match_the_published_files() {
         );
     }
 }
+
+#[test]
+fn microsofts_tools_are_as_published() {
+    let source = include_str!("../ms-dos/SOURCE.md");
+    for program in emu6502_roms::dos::DOS_PROGRAMS {
+        if program.name == "COUNT.EXE" {
+            continue; // Ours.
+        }
+        let sum: String = Sha256::digest(program.file)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        let start = format!("| `{}`", program.name);
+        let listed = source
+            .lines()
+            .any(|line| line.starts_with(&start) && line.contains(&sum));
+        assert!(listed, "{} has checksum {sum}", program.name);
+    }
+}

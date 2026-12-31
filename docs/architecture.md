@@ -2,7 +2,7 @@
 
 This project is a 6502 emulator **library** with apps built on top of it. The
 web page is the app that matters most, but nothing in the library knows it
-exists.
+exists. Beside the 6502 there is now also a [PC](#inside-the-pc), so far only for the command line.
 
 ```
 web/ui (Svelte)     crates/cli        later: Mac/Windows window
@@ -22,6 +22,16 @@ crates/wasm             |                      |
 Each layer depends only on the ones below it. The C64 and the NES know nothing of
 each other. `crates/facts` stands beside them: it knows only the processor, and only
 `crates/cli` and `crates/wasm` use it.
+
+The PC shares nothing with the computers above but the apps:
+
+```
+              crates/cli
+                   |
+               crates/pc             memory, BIOS, DOS, files, and a debugger of its own
+                   |
+               crates/x86            386 and disassembler, knows only a Bus
+```
 
 ## Inside the C64
 
@@ -61,6 +71,33 @@ made it. [The guide to cartridges](cartridges.md) explains all of this from the 
 As one address can lead to several places, the `Machine` trait has `bank_at(address)`.
 It is `None` where nothing switches, as everywhere on a C64. Breakpoints can name a bank, and names
 and listings follow whichever is showing.
+
+## Inside the PC
+
+A PC has a 386, 8 MB of memory and DOS. It runs programs that read and print text. It has no
+screen, sound or keyboard yet, and isn't on the page. [Programs for DOS](dos.md) says what works.
+
+**One table** says what each opcode of the 386 is. Decoding makes an `Instruction`, which both the
+processor and the disassembler use. The PC remembers the instructions it has decoded, and checks each
+time that their bytes are still the same, so that a program can change its own code. Flags are worked out when
+someone looks, with `cpu.flags()`.
+
+**DOS is ours**, in Rust. A program asks for something with `INT 21h`, which goes to the address that
+an entry in memory gives. That leads to a small area where a BIOS would be. When the processor gets there, the PC does what
+was asked, and the program goes on. As it has an address, a program can put a routine of its
+own in front of it, and many do. A request that isn't there stops the program and is named, as a wrong
+answer would only show up much later. `Request` has the names, and how it went.
+
+**Files are a copy.** `pc.drive` has the files that an app put there, and what the program did to them stays
+in it. The app decides what to do with those.
+
+**Copies are cheap.** Memory is in pages of 4 KB, which copies of a PC share until one of them writes to
+it. Files are shared in the same way. So going back undoes changes to files too.
+
+**Its debugger is its own**, in `crates/pc`, with the same words as the one below. `crates/machine` is
+made for a 6502: 64K of memory, single clock cycles, and banks. Making it work for both would have
+changed nearly every public type, and made it harder to read. What must be the same is what people
+see, so tests run matching programs on both and compare why they pause. A PC's debugger can also stop when a program asks DOS for something.
 
 ## Sound
 
@@ -221,11 +258,16 @@ the browser.
 **Deterministic.** The same start state, inputs and edits always give the same
 result.
 
+**One tick is one clock cycle**, on the C64, the NES and the flat machine. On a PC, one tick is one
+instruction, or one round of one that repeats. A 386 works on several at once, so its exact timing can't
+be told apart that way, and hardly any program depends on it. Its clock follows from the ticks and
+`ticks_per_second`, which an app can change.
+
 **Looking is safe, changing is deliberate.** `peek` and `poke` reach memory
 directly, without the side effects real reads and writes have on some chips.
 `bus_read` and `bus_write` are there when an app wants those side effects.
 
-**One opcode table.** The CPU and the disassembler read the same table, so
+**One opcode table.** Each processor and its disassembler read the same table, so
 they cannot disagree.
 
 **Apps get equal access.** The WebAssembly and command line layers pass the

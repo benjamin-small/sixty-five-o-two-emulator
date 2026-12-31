@@ -2,7 +2,7 @@
   import { onMount, untrack } from "svelte";
   import { explain } from "../lib/explain";
   import { type Asked, askAbout, setting } from "../lib/explaining.svelte";
-  import { loadLibrary } from "../lib/library.svelte";
+  import { loadLibrary, theLibrary } from "../lib/library.svelte";
   import type { Machine } from "../lib/machine.svelte";
   import Explanation from "./Explanation.svelte";
 
@@ -52,21 +52,32 @@
   const cardAt = (target: EventTarget | null) => (target instanceof Element ? target.closest("[data-explanation]") : null);
   const thingAt = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLElement>("[data-explain]") : null);
 
-  function later(wait: number, then: () => void) {
+  function stop() {
     clearTimeout(timer);
+    timer = 0;
+  }
+
+  function later(wait: number, then: () => void) {
+    stop();
     settling = false;
     timer = window.setTimeout(then, wait);
   }
 
   function pass(element: HTMLElement, byKey = false) {
     if (!element.isConnected) return;
+    if (!theLibrary()) {
+      // Still on its way. Someone who goes on resting there sees it when it comes.
+      const since = timer;
+      loadLibrary().then(() => since === timer && pass(element, byKey), () => {});
+      return;
+    }
     const asked = askAbout(element);
     if (!asked || !explain(machine, asked.subject)) return leave();
     passing = { ...asked, element, byKey };
   }
 
   function leave() {
-    clearTimeout(timer);
+    stop();
     passing = null;
   }
 
@@ -121,19 +132,19 @@
     if (event.buttons !== 0) return;
     // Something came to it, such as the next line of a program that runs. Nobody pointed at that.
     if (isStill) {
-      if (!passing && !settling) clearTimeout(timer);
+      if (!passing && !settling) stop();
       at = null;
       return;
     }
-    if (cardAt(event.target)) return void (clearTimeout(timer), (at = passing?.element ?? null));
+    if (cardAt(event.target)) return void (stop(), (at = passing?.element ?? null));
     const thing = thingAt(event.target);
     if (thing === at) return;
     at = thing;
     if (thing !== done) done = null;
-    if (thing && thing === passing?.element) return clearTimeout(timer);
+    if (thing && thing === passing?.element) return stop();
     if (thing && !done && setting.onPointing) later(passing ? NEXT : REST, () => pass(thing));
     else if (passing && !passing.byKey) later(LEAVE, leave);
-    else clearTimeout(timer);
+    else stop();
   }
 
   function down(event: PointerEvent) {

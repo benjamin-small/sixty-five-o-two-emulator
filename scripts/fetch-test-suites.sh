@@ -52,11 +52,15 @@ volume_tests: volumes
 "
 # zlib licensed: https://github.com/pinobatch/holy-mapperel
 HOLY_URL=https://github.com/pinobatch/holy-mapperel/releases/download/v0.02/holy-mapperel-bin-0.02.7z
+# Code MIT licensed, recordings in the public domain: a real 386, instruction by
+# instruction: https://github.com/SingleStepTests/80386
+X86_COMMIT=96d4dca7dca4111928391204e0bec7b15ebae757
+X86_TESTS=crates/x86/tests/suite.txt
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 dir="${EMU6502_TEST_SUITES:-$root/.cache/test-suites}"
 mkdir -p "$dir/singlestep-6502" "$dir/singlestep-nes" "$dir/dormann" "$dir/lorenz" \
-  "$dir/holy-mapperel"
+  "$dir/holy-mapperel" "$dir/singlestep-386"
 
 config="$(mktemp)"
 trap 'rm -f "$config"' EXIT
@@ -96,6 +100,12 @@ while IFS=: read -r folder names; do
       "$dir/nes/$folder/$name.nes"
   done
 done <<<"$NES_TESTS"
+while read -r name; do
+  want "https://raw.githubusercontent.com/SingleStepTests/80386/$X86_COMMIT/v1_ex_real_mode/$name.MOO.gz" \
+    "$dir/singlestep-386/$name.MOO.gz"
+done < <(grep -v '^#' "$root/$X86_TESTS")
+want "https://raw.githubusercontent.com/SingleStepTests/80386/$X86_COMMIT/80386.csv" \
+  "$dir/singlestep-386/80386.csv"
 want "$HOLY_URL" "$dir/holy-mapperel.7z"
 
 if [ -s "$config" ]; then
@@ -126,4 +136,6 @@ count="$(find "$dir/vice" -name '*.prg' | wc -l | tr -d ' ')"
 [ "$count" = 157 ] || { echo "expected 157 of VICE's test programs, found $count" >&2; exit 1; }
 count="$(find "$dir/vice-sound" -name '*.prg' | wc -l | tr -d ' ')"
 [ "$count" = 102 ] || { echo "expected 102 of VICE's sound programs, found $count" >&2; exit 1; }
+count="$(find "$dir/singlestep-386" -name '*.MOO.gz' | wc -l | tr -d ' ')"
+[ "$count" = 941 ] || { echo "expected 941 files for the 386, found $count" >&2; exit 1; }
 echo "test suites ready in $dir"

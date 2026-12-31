@@ -199,6 +199,7 @@ dependencies = [
  "emu6502-facts",
  "emu6502-machine",
  "emu6502-nes",
+ "emu6502-pc",
  "emu6502-roms",
  "png",
  "same-file",
@@ -240,6 +241,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "emu6502-pc"
+version = "0.3.0"
+dependencies = [
+ "emu6502-machine",
+ "emu6502-x86",
+]
+
+[[package]]
 name = "emu6502-roms"
 version = "0.3.0"
 dependencies = [
@@ -263,6 +272,13 @@ dependencies = [
  "serde-wasm-bindgen",
  "serde_bytes",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "emu6502-x86"
+version = "0.3.0"
+dependencies = [
+ "flate2",
 ]
 
 [[package]]

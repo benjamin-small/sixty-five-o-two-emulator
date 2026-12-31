@@ -37,9 +37,12 @@
 //! # Ok::<(), emu6502_c64::ProgramError>(())
 //! ```
 //!
+//! [`dos`] has programs for a PC with DOS.
+//!
 //! [`source`] has what each of them was made from, line by line.
 #![no_std]
 
+pub mod dos;
 mod programs;
 pub mod source;
 

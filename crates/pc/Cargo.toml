@@ -1,0 +1,17 @@
+[package]
+name = "emu6502-pc"
+description = "A PC that runs DOS programs, with a debugger, open to the app using it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+emu6502-x86 = { path = "../x86" }
+
+[dev-dependencies]
+emu6502-machine = { path = "../machine" }

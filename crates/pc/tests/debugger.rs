@@ -1,0 +1,481 @@
+//! Pausing, stepping, looking ahead and going back.
+
+mod common;
+
+use common::{at, get, name, pc_with, put};
+use emu6502_pc::{
+    Address, Breakpoint, CallKind, Cause, Condition, Debugger, Event, Goal, History, Pause, Pc,
+    Request, Stop, Touch, When,
+};
+
+const PLENTY: u64 = 10_000;
+
+fn linear(offset: u16) -> u32 {
+    at(offset).linear()
+}
+
+fn condition(text: &str) -> Condition {
+    let find = |place: &str| {
+        let (segment, offset) = place.split_once(':')?;
+        let number = |text| u16::from_str_radix(text, 16).ok();
+        let (segment, offset) = (number(segment)?, number(offset)?);
+        Some(Address { segment, offset }.linear())
+    };
+    Condition::parse(text, find).unwrap()
+}
+
+/// A near routine, a far one, one that removes its own arguments, and DOS.
+#[rustfmt::skip]
+const ROUTINES: &[u8] = &[
+    0xE8, 0x1D, 0x00,             // 100: CALL 120
+    0x9A, 0x30, 0x01, 0x42, 0x07, // 103: CALL 0742:0130
+    0x50,                         // 108: PUSH AX
+    0xE8, 0x34, 0x00,             // 109: CALL 140
+    0xB4, 0x02,                   // 10C: MOV AH,2
+    0xB2, 0x41,                   // 10E: MOV DL,41
+    0xCD, 0x21,                   // 110: INT 21
+    0xCD, 0x20,                   // 112: INT 20
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0x40, 0xE8, 0x2C, 0x00, 0xC3, // 120: INC AX; CALL 150; RET
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0x41, 0xCB,                   // 130: INC CX; RETF
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0xC2, 0x02, 0x00,             // 140: RET 2
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0x42, 0xC3,                   // 150: INC DX; RET
+];
+
+#[test]
+fn it_pauses_before_an_instruction() {
+    let mut pc = pc_with(ROUTINES, "");
+    let mut debugger = Debugger::default();
+    debugger.add(Breakpoint::new(linear(0x120), When::Run));
+    let (ran, pause) = debugger.run(&mut pc, PLENTY);
+    assert_eq!(ran, 1);
+    assert_eq!(
+        pause,
+        Pause::Reached {
+            breakpoint: 0,
+            address: at(0x120)
+        }
+    );
+    assert_eq!(debugger.breakpoints[0].hits, 1);
+    // Running again moves on.
+    let end = Pause::Stopped(Stop::Finished { code: 0 });
+    assert_eq!(debugger.run(&mut pc, PLENTY).1, end);
+    debugger.breakpoints[0].enabled = false;
+    let mut pc = pc_with(ROUTINES, "");
+    assert_eq!(debugger.run(&mut pc, PLENTY).1, end);
+}
+
+#[test]
+fn a_place_has_many_names() {
+    // JMP 0752:0000, and there NOP
+    let mut pc = pc_with(&[0xEA, 0x08, 0x00, 0x52, 0x07, 0, 0, 0, 0x90], "");
+    let mut debugger = Debugger::default();
+    debugger.add(Breakpoint::new(linear(0x108), When::Run));
+    let address = Address {
+        segment: 0x0752,
+        offset: 8,
+    };
+    let pause = debugger.run(&mut pc, PLENTY).1;
+    assert_eq!(
+        pause,
+        Pause::Reached {
+            breakpoint: 0,
+            address
+        }
+    );
+}
+
+#[test]
+fn a_condition_must_hold() {
+    // again: INC AX; JMP again
+    let mut pc = pc_with(&[0x40, 0xEB, 0xFD], "");
+    let mut debugger = Debugger::default();
+    debugger.add(Breakpoint {
+        condition: Some(condition("ax = 12")),
+        ..Breakpoint::new(linear(0x101), When::Run)
+    });
+    debugger.run(&mut pc, PLENTY);
+    assert_eq!(pc.cpu.ax(), 0x12);
+}
+
+#[test]
+fn conditions_are_read_and_checked() {
+    let mut pc = pc_with(&[0x90], "");
+    pc.cpu.registers[0] = 0x1234_5678;
+    pc.cpu.flags.set_zero(true);
+    put(&mut pc, 0x200, &[0x34, 0x12]);
+    for text in [
+        "ax = 5678",
+        "AH = 56",
+        "al<79",
+        "eax > 12345677",
+        "zf = 1",
+        "cf <> 1",
+        "cs = 742",
+        "ip = 100",
+        "0742:0200 = 34",
+        "word 0742:0200 = 1234",
+        "sp != 0",
+    ] {
+        assert!(condition(text).holds(&pc), "{text}");
+    }
+    for (text, shown) in [
+        ("ax=5", "AX = 0005"),
+        ("eax>5", "EAX > 00000005"),
+        ("ah != 1", "AH <> 01"),
+        ("zf=1", "ZF = 1"),
+        ("0742:0200=5", "$07620 = 05"),
+        ("word 0742:0200=5", "word $07620 = 0005"),
+    ] {
+        assert_eq!(condition(text).to_string(), shown);
+    }
+    for (text, message) in [
+        ("ax", "comparison"),
+        ("ax =< 5", "not a hexadecimal"),
+        ("al = 100", "from 00 to FF"),
+        ("zf = 2", "0 or 1"),
+        ("bogus = 1", "not a register"),
+    ] {
+        let error = Condition::parse(text, |_| None).unwrap_err().to_string();
+        assert!(error.contains(message), "{text}: {error}");
+    }
+}
+
+#[test]
+fn a_word_counts_for_each_of_its_bytes() {
+    // MOV AX,1234; MOV [200],AX; MOV AX,[200]
+    let program = [
+        0xB8, 0x34, 0x12, 0xA3, 0x00, 0x02, 0xA1, 0x00, 0x02, 0xCD, 0x20,
+    ];
+    let mut pc = pc_with(&program, "");
+    let mut debugger = Debugger::default();
+    for when in [When::Changed, When::Read] {
+        debugger.add(Breakpoint::new(linear(0x201), when));
+    }
+    let touch = Touch {
+        address: linear(0x201),
+        from: 0,
+        to: 0x12,
+    };
+    let by = Cause::Instruction(at(0x103));
+    let pause = Pause::Touched {
+        breakpoint: 0,
+        touch,
+        by,
+    };
+    assert_eq!(debugger.run(&mut pc, PLENTY).1, pause);
+    let touch = Touch {
+        from: 0x12,
+        ..touch
+    };
+    let by = Cause::Instruction(at(0x106));
+    let pause = Pause::Touched {
+        breakpoint: 1,
+        touch,
+        by,
+    };
+    assert_eq!(debugger.run(&mut pc, PLENTY).1, pause);
+}
+
+#[test]
+fn writing_the_same_value_isnt_a_change() {
+    // MOV byte [200],0; MOV byte [200],0
+    let program = [0xC6, 0x06, 0x00, 0x02, 0x00, 0xCD, 0x20];
+    let run = |when, address| {
+        let mut pc = pc_with(&program, "");
+        let mut debugger = Debugger::default();
+        debugger.add(Breakpoint::new(address, when));
+        debugger.run(&mut pc, PLENTY).1
+    };
+    assert!(matches!(
+        run(When::Written, linear(0x200)),
+        Pause::Touched { .. }
+    ));
+    assert!(matches!(
+        run(When::Changed, linear(0x200)),
+        Pause::Stopped(_)
+    ));
+}
+
+#[test]
+fn a_repeated_instruction_is_one_step() {
+    // MOV CX,100; MOV DI,200; MOV AL,55; REP STOSB; INT 20
+    let program = [0xB9, 0, 1, 0xBF, 0, 2, 0xB0, 0x55, 0xF3, 0xAA, 0xCD, 0x20];
+    let mut pc = pc_with(&program, "");
+    let mut debugger = Debugger::default();
+    for _ in 0..4 {
+        debugger.goal = Some(Goal::Instruction);
+        assert_eq!(debugger.run(&mut pc, PLENTY).1, Pause::Arrived);
+    }
+    assert_eq!(pc.next_address(), at(0x10A));
+    assert_eq!(pc.steps, 4);
+    // Changing one of those bytes pauses once it is done.
+    let mut pc = pc_with(&program, "");
+    debugger.add(Breakpoint::new(linear(0x280), When::Changed));
+    let pause = debugger.run(&mut pc, PLENTY).1;
+    let by = Cause::Instruction(at(0x108));
+    assert!(matches!(pause, Pause::Touched { by: it, .. } if it == by));
+    assert_eq!(pc.next_address(), at(0x10A));
+}
+
+#[test]
+fn it_pauses_before_a_request() {
+    let mut pc = pc_with(ROUTINES, "");
+    let mut debugger = Debugger::default();
+    debugger.add(Breakpoint::for_dos(None));
+    let request = Request {
+        interrupt: 0x21,
+        number: 2,
+    };
+    let pause = debugger.run(&mut pc, PLENTY).1;
+    assert_eq!(
+        pause,
+        Pause::Asked {
+            breakpoint: 0,
+            request
+        }
+    );
+    assert_eq!(pc.next_address(), at(0x110));
+    assert_eq!(pc.printed.len(), 0);
+    // Not a second time on the way there. INT 20 isn't one of INT 21's.
+    let pause = debugger.run(&mut pc, PLENTY).1;
+    assert_eq!(pause, Pause::Stopped(Stop::Finished { code: 0 }));
+
+    // One by its number, and one of any interrupt.
+    let mut pc = pc_with(ROUTINES, "");
+    let any = When::Asked {
+        interrupt: None,
+        number: None,
+    };
+    debugger.breakpoints = vec![Breakpoint::for_dos(Some(0x3D)), Breakpoint::new(0, any)];
+    let pauses: Vec<u8> = (0..2)
+        .map(|_| match debugger.run(&mut pc, PLENTY).1 {
+            Pause::Asked {
+                breakpoint: 1,
+                request,
+            } => request.interrupt,
+            pause => panic!("{pause:?}"),
+        })
+        .collect();
+    assert_eq!(pauses, [0x21, 0x20]);
+}
+
+#[test]
+fn a_request_by_way_of_the_programs_own_routine() {
+    // PUSHF; CALL F000:0021
+    let mut pc = pc_with(&[0x9C, 0x9A, 0x21, 0x00, 0x00, 0xF0, 0xCD, 0x20], "");
+    pc.cpu.set_ax(0x0200);
+    let mut debugger = Debugger::default();
+    debugger.add(Breakpoint::for_dos(Some(2)));
+    assert!(matches!(
+        debugger.run(&mut pc, PLENTY).1,
+        Pause::Asked { .. }
+    ));
+    assert_eq!(pc.next_address().segment, 0xF000);
+}
+
+#[test]
+fn dos_can_be_the_cause() {
+    // MOV AH,47; MOV SI,200; MOV DL,0; INT 21; INT 20: which folder is this?
+    let mut pc = pc_with(
+        &[0xB4, 0x47, 0xBE, 0, 2, 0xB2, 0, 0xCD, 0x21, 0xCD, 0x20],
+        "",
+    );
+    put(&mut pc, 0x200, b"x");
+    let mut debugger = Debugger::default();
+    debugger.add(Breakpoint::new(linear(0x200), When::Changed));
+    let request = Request {
+        interrupt: 0x21,
+        number: 0x47,
+    };
+    let pause = debugger.run(&mut pc, PLENTY).1;
+    assert!(matches!(pause, Pause::Touched { by: Cause::Request(it), .. } if it == request));
+}
+
+#[test]
+fn calls_are_kept_and_stepped_over() {
+    let mut pc = pc_with(ROUTINES, "");
+    let mut debugger = Debugger::default();
+    let mut places = Vec::new();
+    while debugger.step_over(&mut pc, PLENTY).1 == Pause::Arrived {
+        places.push(pc.next_address().offset);
+        assert_eq!(debugger.calls, []);
+    }
+    assert_eq!(places, [0x103, 0x108, 0x109, 0x10C, 0x10E, 0x110, 0x112]);
+
+    let mut pc = pc_with(ROUTINES, "");
+    debugger.run_to(&mut pc, linear(0x150), PLENTY);
+    let calls: Vec<_> = debugger
+        .calls
+        .iter()
+        .map(|it| (it.from, it.to, it.back))
+        .collect();
+    let expected = [
+        (at(0x100), at(0x120), at(0x103)),
+        (at(0x121), at(0x150), at(0x124)),
+    ];
+    assert_eq!(calls, expected);
+    assert!(matches!(
+        debugger.step_out(&mut pc, PLENTY),
+        Some((_, Pause::Arrived))
+    ));
+    assert_eq!(pc.next_address(), at(0x124));
+    assert!(matches!(
+        debugger.step_out(&mut pc, PLENTY),
+        Some((_, Pause::Arrived))
+    ));
+    assert_eq!(pc.next_address(), at(0x103));
+    assert_eq!(debugger.step_out(&mut pc, PLENTY), None);
+
+    debugger.run_to(&mut pc, linear(0x130), PLENTY);
+    assert_eq!(debugger.calls[0].kind, CallKind::Far);
+    debugger.step_out(&mut pc, PLENTY);
+    debugger.run_to(&mut pc, linear(0x110), PLENTY);
+    debugger.goal = Some(Goal::Instruction);
+    debugger.run(&mut pc, PLENTY);
+    assert_eq!(debugger.calls[0].kind, CallKind::Asked(0x21));
+    debugger.step_out(&mut pc, PLENTY);
+    assert_eq!(pc.next_address(), at(0x112));
+}
+
+#[test]
+fn a_step_can_pause_on_the_way_and_wait_for_keys() {
+    // MOV AH,1; INT 21; INT 20
+    let mut pc = pc_with(&[0xB4, 0x01, 0xCD, 0x21, 0xCD, 0x20], "");
+    let mut debugger = Debugger::default();
+    debugger.step_over(&mut pc, PLENTY);
+    let request = Request {
+        interrupt: 0x21,
+        number: 1,
+    };
+    assert_eq!(
+        debugger.step_over(&mut pc, PLENTY).1,
+        Pause::Waiting(request)
+    );
+    pc.press(b"k");
+    assert_eq!(debugger.run(&mut pc, PLENTY).1, Pause::Arrived);
+    assert_eq!((pc.next_address(), pc.cpu.al()), (at(0x104), b'k'));
+}
+
+#[test]
+fn looking_ahead_changes_nothing() {
+    let mut pc = pc_with(&[0xA3, 0x00, 0x02, 0x74, 0x10, 0xF3, 0xAA], "");
+    pc.cpu.set_ax(0x1234);
+    let before = pc.clone();
+    let ahead = pc.look_ahead();
+    let bytes: Vec<_> = ahead
+        .accesses
+        .iter()
+        .map(|it| (it.address, it.to))
+        .collect();
+    assert_eq!(bytes, [(linear(0x200), 0x34), (linear(0x201), 0x12)]);
+    assert_eq!((ahead.event, ahead.takes_branch()), (Event::Done, None));
+    assert!(pc == before);
+    pc.tick();
+    assert_eq!(pc.look_ahead().takes_branch(), Some(false));
+    pc.cpu.flags.set_zero(true);
+    assert_eq!(pc.look_ahead().takes_branch(), Some(true));
+}
+
+/// Writes ABC to a file a letter at a time, copies 256 bytes in between, and calls a routine.
+#[rustfmt::skip]
+const WRITER: &[u8] = &[
+    0xB4, 0x3C, 0x31, 0xC9,       // 100: MOV AH,3C; XOR CX,CX
+    0xBA, 0x40, 0x01,             // 104: MOV DX,140
+    0xCD, 0x21, 0x89, 0xC3,       // 107: INT 21; MOV BX,AX
+    0xE8, 0x07, 0x00,             // 10B: CALL 115
+    0xFE, 0x06, 0x48, 0x01,       // 10E: INC byte [148]
+    0xEB, 0xF7,                   // 112: JMP 10B
+    0x90,
+    0xB9, 0x01, 0x00,             // 115: MOV CX,1
+    0xBA, 0x48, 0x01,             // 118: MOV DX,148
+    0xB4, 0x40, 0xCD, 0x21,       // 11B: MOV AH,40; INT 21
+    0xBE, 0x00, 0x01,             // 11F: MOV SI,100
+    0xBF, 0x00, 0x04,             // 122: MOV DI,400
+    0xB9, 0x80, 0x00, 0xFC,       // 125: MOV CX,80; CLD
+    0xF3, 0xA5, 0xC3,             // 129: REP MOVSW; RET
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    b'O', b'U', b'T', b'.', b'T', b'X', b'T', 0, b'A',
+];
+
+#[test]
+fn going_back_restores_everything() {
+    let mut pc = pc_with(WRITER, "");
+    let mut debugger = Debugger::default();
+    let mut history = History::default();
+    history.every = 500;
+    // Every moment on the way, to compare with.
+    let mut moments: Vec<(Pc, Debugger)> = Vec::new();
+    while pc.steps < 200 {
+        moments.push((pc.clone(), debugger.clone()));
+        debugger.goal = Some(Goal::Instruction);
+        history.run(&mut debugger, &mut pc, PLENTY);
+    }
+    assert!(history.copies.len() > 3);
+    assert!(pc.drive.file(name("OUT.TXT")).unwrap().contents.len() > 5);
+    for back in [1, 2, 7, 30, 1, 90] {
+        assert_eq!(history.back(&mut debugger, &mut pc, back), back);
+        let (then, debugger_then) = &moments[pc.steps as usize];
+        assert!(pc == *then, "{back} back to {}", pc.steps);
+        assert_eq!(debugger.calls, debugger_then.calls);
+    }
+    // Further than there is.
+    let steps = pc.steps;
+    assert_eq!(history.back(&mut debugger, &mut pc, 1_000), steps);
+    assert!(pc == moments[0].0);
+    assert!(pc.drive.files.is_empty());
+    assert!(!history.can_go_back(&pc));
+}
+
+#[test]
+fn going_back_from_partway_through_a_copy() {
+    let mut pc = pc_with(WRITER, "");
+    let (mut debugger, mut history) = (Debugger::default(), History::default());
+    debugger.goal = Some(Goal::Address(linear(0x129)));
+    history.run(&mut debugger, &mut pc, PLENTY);
+    let before = pc.clone();
+    assert_eq!(
+        history.run(&mut debugger, &mut pc, 50),
+        (50, Pause::TickLimit)
+    );
+    assert!(pc.repeats);
+    assert_eq!(history.back(&mut debugger, &mut pc, 1), 1);
+    assert!(pc == before);
+}
+
+#[test]
+fn going_back_keeps_what_was_typed() {
+    // again: MOV AH,1; INT 21; JMP again
+    let mut pc = pc_with(&[0xB4, 0x01, 0xCD, 0x21, 0xEB, 0xFA], "");
+    let (mut debugger, mut history) = (Debugger::default(), History::default());
+    for key in b"abc" {
+        assert!(matches!(
+            history.run(&mut debugger, &mut pc, PLENTY).1,
+            Pause::Waiting(_)
+        ));
+        pc.press(&[*key]);
+        history.changed();
+    }
+    history.run(&mut debugger, &mut pc, PLENTY);
+    assert_eq!(pc.printed.to_vec(), b"abc");
+    // The answer, JMP, MOV and INT.
+    history.back(&mut debugger, &mut pc, 4);
+    assert_eq!(pc.printed.to_vec(), b"ab");
+    // And on again, with the key that was pressed then.
+    history.run(&mut debugger, &mut pc, 1);
+    assert_eq!(pc.printed.to_vec(), b"abc");
+    assert_eq!(get(&pc, 0x100, 1), [0xB4]);
+}
+
+#[test]
+fn going_back_from_the_end() {
+    let mut pc = pc_with(ROUTINES, "");
+    let (mut debugger, mut history) = (Debugger::default(), History::default());
+    history.run(&mut debugger, &mut pc, PLENTY);
+    assert!(pc.stopped.is_some());
+    history.back(&mut debugger, &mut pc, 1);
+    assert_eq!((pc.stopped, pc.next_address()), (None, at(0x112)));
+}
