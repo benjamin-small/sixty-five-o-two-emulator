@@ -11,6 +11,7 @@
   import Code from "./components/Code.svelte";
   import Console from "./components/Console.svelte";
   import Controls from "./components/Controls.svelte";
+  import Explain from "./components/Explain.svelte";
   import Here from "./components/Here.svelte";
   import Keys from "./components/Keys.svelte";
   import Line from "./components/Line.svelte";
@@ -232,6 +233,7 @@
 
 <Console {machine} open={consoleOpen} onclose={closeConsole} />
 <Notices {machine} />
+<Explain {machine} />
 <Picker bind:this={picker} {machine} onstart={() => screen.focus()} />
 <About bind:this={about} />
 <Keys bind:this={keys} />

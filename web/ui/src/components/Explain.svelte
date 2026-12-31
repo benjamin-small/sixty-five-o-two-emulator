@@ -1,0 +1,204 @@
+<script lang="ts">
+  import { untrack } from "svelte";
+  import { explain } from "../lib/explain";
+  import { type Asked, askAbout, setting } from "../lib/explaining.svelte";
+  import type { Machine } from "../lib/machine.svelte";
+  import Card from "./Card.svelte";
+
+  let { machine }: { machine: Machine } = $props();
+
+  // How long to rest on something, in milliseconds
+  const REST = 500;
+  /** Once a card shows, going to the next thing is quicker. */
+  const NEXT = 200;
+  /** How long the way from a thing to its card may take. */
+  const LEAVE = 300;
+  const PRESS = 500;
+  /** How far a finger may slip, in pixels. */
+  const SLIP = 10;
+
+  const id = $props.id();
+  /** What the mouse or the keyboard rests on, with what it is about. */
+  let passing: (Asked & { element: HTMLElement; byKey: boolean }) | null = $state.raw(null);
+  /** What someone asked more about. It stays. */
+  let kept: Asked | null = $state.raw(null);
+  /** Where to give the keyboard back to. */
+  let origin: HTMLElement | null = null;
+  /** The element that the mouse is at, and one that was clicked, which needs no more explaining. */
+  let at: HTMLElement | null = null;
+  let done: HTMLElement | null = null;
+  let timer = 0;
+  let press: { timer: number; x: number; y: number } | null = null;
+  let pressed = false;
+
+  const cardAt = (target: EventTarget | null) => (target instanceof Element ? target.closest("[data-card]") : null);
+  const thingAt = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLElement>("[data-explain]") : null);
+
+  function later(wait: number, then: () => void) {
+    clearTimeout(timer);
+    timer = window.setTimeout(then, wait);
+  }
+
+  function pass(element: HTMLElement, byKey = false) {
+    if (!element.isConnected) return;
+    const asked = askAbout(element);
+    if (!asked || !explain(machine, asked.subject)) return leave();
+    passing = { ...asked, element, byKey };
+  }
+
+  function leave() {
+    clearTimeout(timer);
+    passing = null;
+  }
+
+  function keep(asked: Asked | null, from: HTMLElement | null) {
+    if (!asked || !explain(machine, asked.subject)) return;
+    leave();
+    if (!kept) origin = from;
+    // A new card each time, so that none has another's way back.
+    kept = { ...asked };
+  }
+
+  function close() {
+    kept = null;
+    // Without a line of its own that shows, focus goes nowhere useful.
+    if (origin?.isConnected) origin.focus({ preventScroll: true });
+    origin = null;
+  }
+
+  // What the keyboard is at is described by its card, for screen readers.
+  $effect(() => {
+    if (!passing?.byKey) return;
+    const { element } = passing;
+    const target = element.matches(":focus") ? element : (element.querySelector<HTMLElement>(":focus") ?? element);
+    target.setAttribute("aria-describedby", `${id}-short`);
+    return () => target.removeAttribute("aria-describedby");
+  });
+
+  // The list under it can move, and then it is about something else.
+  $effect(() => {
+    machine.look;
+    untrack(() => {
+      if (passing && !passing.element.isConnected && !document.querySelector("[data-card]:hover")) leave();
+    });
+  });
+
+  function over(event: PointerEvent) {
+    if (event.pointerType === "touch" || event.buttons !== 0) return;
+    if (cardAt(event.target)) return void (clearTimeout(timer), (at = passing?.element ?? null));
+    const thing = thingAt(event.target);
+    if (thing === at) return;
+    at = thing;
+    if (thing !== done) done = null;
+    if (thing && thing === passing?.element) return clearTimeout(timer);
+    if (thing && !done && setting.onPointing) later(passing ? NEXT : REST, () => pass(thing));
+    else if (passing && !passing.byKey) later(LEAVE, leave);
+    else clearTimeout(timer);
+  }
+
+  function down(event: PointerEvent) {
+    if (cardAt(event.target)) return;
+    done = at = thingAt(event.target);
+    leave();
+    if (event.pointerType !== "touch") return;
+    // A finger that taps elsewhere has read enough.
+    if (kept) kept = null;
+    if (!done) return;
+    const thing = done;
+    press = {
+      x: event.clientX, y: event.clientY,
+      timer: window.setTimeout(() => {
+        press = null;
+        pressed = true;
+        keep(askAbout(thing), null);
+      }, PRESS),
+    };
+  }
+
+  function letGo() {
+    if (press) clearTimeout(press.timer);
+    press = null;
+  }
+
+  function move(event: PointerEvent) {
+    if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > SLIP) letGo();
+  }
+
+  /** Lifting the finger after a long press isn't a tap. */
+  function click(event: MouseEvent) {
+    if (!pressed) return;
+    pressed = false;
+    if (cardAt(event.target)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  function focus(event: FocusEvent) {
+    const thing = thingAt(event.target);
+    // In a list the arrow keys would show one after another. There, `?` asks.
+    const isInList = event.target instanceof Element && event.target.closest("[role=grid], [role=listbox]");
+    if (!thing || isInList || !setting.onPointing || !(event.target as Element).matches(":focus-visible")) return;
+    later(REST, () => pass(thing, true));
+  }
+
+  function blur() {
+    if (passing?.byKey) leave();
+  }
+
+  /** What the keyboard is at: in the code, the chosen line or the one that runs next. */
+  function focused(): HTMLElement | null {
+    const element = document.activeElement;
+    if (!(element instanceof HTMLElement) || element === document.body) return null;
+    const line = element.matches("[role=listbox]") && (element.querySelector("[aria-selected=true]") ?? element.querySelector("[aria-current]"));
+    return (line || null)?.querySelector<HTMLElement>("[data-explain=instruction]") ?? element.closest<HTMLElement>("[data-explain]");
+  }
+
+  /** What it is about has moved, unless some other list did, as the code does while a program runs. */
+  function scrolled({ target }: Event) {
+    const element = passing?.element ?? at;
+    if (element && target instanceof Node && target.contains(element)) leave();
+  }
+
+  function keyDown(event: KeyboardEvent) {
+    if (document.querySelector("dialog[open]")) return;
+    if (event.key === "Escape" && (passing || kept)) {
+      if (passing) leave();
+      else close();
+    } else if (event.key === "?" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const { activeElement } = document;
+      // A game or a box gets what someone types there.
+      if (activeElement?.closest("input, textarea, select, [role=application], section[aria-label=Console]")) return;
+      const thing = passing?.element ?? focused();
+      if (!thing) return;
+      keep(askAbout(thing), activeElement instanceof HTMLElement ? activeElement : null);
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+</script>
+
+<svelte:window
+  onpointerovercapture={over}
+  onpointerdowncapture={down}
+  onpointermovecapture={move}
+  onpointerupcapture={letGo}
+  onpointercancelcapture={letGo}
+  onclickcapture={click}
+  oncontextmenucapture={(event) => pressed && event.preventDefault()}
+  onfocusincapture={focus}
+  onfocusoutcapture={blur}
+  onkeydowncapture={keyDown}
+  onscrollcapture={scrolled}
+  onblur={leave}
+/>
+<svelte:document onpointerleave={() => passing && !passing.byKey && later(LEAVE, leave)} />
+
+{#if kept}
+  {#key kept}<Card {machine} asked={kept} id="{id}-kept" open onclose={close} />{/key}
+{/if}
+{#if passing}
+  {#key passing}
+    <Card {machine} asked={passing} {id}
+      onopen={() => passing && keep(passing, document.activeElement instanceof HTMLElement ? document.activeElement : null)} />
+  {/key}
+{/if}

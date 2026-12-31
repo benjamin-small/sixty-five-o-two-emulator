@@ -40,7 +40,7 @@
 
 <dl class={{ noted }}>
   {#each registers as { id, name, value, meaning, note } (id)}
-    <div title={meaning}>
+    <div title={id === "sp" ? undefined : meaning} data-explain={id === "sp" ? "register/sp" : undefined} data-explain-row={noted || undefined} data-does="Click to change it">
       <dt>{name}</dt>
       <dd data-register={name}>
         {#if editing === id}

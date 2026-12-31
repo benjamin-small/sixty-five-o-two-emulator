@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { explainOnPointing, setting } from "../lib/explaining.svelte";
   import { SHORTCUTS } from "../lib/shortcuts";
   import Dialog from "./Dialog.svelte";
 
@@ -29,6 +30,10 @@
       {/each}
     </tbody>
   </table>
+  <label>
+    <input type="checkbox" checked={setting.onPointing} onchange={(event) => explainOnPointing(event.currentTarget.checked)} />
+    Explain what I point at. The ? key works either way.
+  </label>
 </Dialog>
 
 <style>

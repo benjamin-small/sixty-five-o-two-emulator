@@ -32,8 +32,8 @@
   <ol class="scrolls">
     {#each entries as { address, values, returnsTo, isFlags } (address)}
       <li>
-        <span class="address">{hex4(address)}</span>
-        <span>{values}</span>
+        <span class="address" data-explain="byte" data-at={address} data-explain-row>{hex4(address)}</span>
+        <span data-explain="byte" data-at={address} data-explain-row>{values}</span>
         {#if returnsTo}
           <button title="A call left these two bytes, to go back to {hex4(returnsTo.address)}. Show it in the code"
             onclick={() => page.goToCode(returnsTo.address)}>
