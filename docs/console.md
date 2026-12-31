@@ -207,6 +207,7 @@ Several have a one-letter short form, shown in brackets.
 | `reset` | Press the computer's reset button. A C64 goes to its prompt, and an NES game starts over |
 | `regs` (`r`) | Registers, flags and the next instruction |
 | `next` (`n`) | What the next instruction will read, write and change, before it does |
+| `explain [name]` | What an instruction, flag, register or word means, such as `explain z`. Without a name, the next instruction |
 | `mem <address> [count]` (`m`) | Memory, 64 bytes unless you say |
 | `dis [address] [count]` (`d`) | Assembly, 10 instructions unless you say |
 | `source [address] [count]` | Lines of source around the one that made an instruction, for the page's own programs |

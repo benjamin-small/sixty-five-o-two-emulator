@@ -119,6 +119,7 @@ The page also has [a console of its own](docs/console.md), where you can type
 | `crates/machine` | The interface apps use to run, inspect and edit a machine |
 | `crates/c64` | The Commodore 64: video chip, timers, keyboard, joysticks |
 | `crates/nes` | The NES: video chip, controllers, and the hardware in cartridges |
+| `crates/facts` | What each instruction, flag and register is for, in plain words |
 | `crates/roms` | The free system ROMs the C64 starts with, our games, and BASIC |
 | `roms` | The source of the games and BASIC, in 6502 assembly |
 | `crates/cli` | `emu6502`, the command line tool |
@@ -144,6 +145,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 - [The hardware inside a cartridge](docs/cartridges.md)
 - [How the NES makes sound](docs/sound.md), and [how the C64 does](docs/sound-c64.md)
 - [Writing programs in BASIC](docs/basic.md)
+- [Writing an explanation](docs/explanations.md), such as what a flag is for
 - [Command line tool](docs/cli.md)
 - [JavaScript API](crates/wasm/README.md)
 - [The web page](web/ui/README.md)

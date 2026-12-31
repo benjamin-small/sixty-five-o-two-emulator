@@ -1,0 +1,84 @@
+# Writing an explanation
+
+Point at a flag on the page, and it says what the flag is for. `emu6502 explain z` says the same,
+and so does `explain z` in the page's console. The words come from one place:
+[`crates/facts/text`](../crates/facts/text), Markdown files with one entry for each thing. To fix or
+add one, edit a file there. There is no code to write.
+
+So far the entries are about the processor: its instructions, flags and registers, the ways to name
+an address, and the ideas behind them. A few about the computers are there too, and the rest will follow.
+
+## One entry
+
+````markdown
+## Z: the zero flag
+
+```fact
+id: flag/z
+see: beq, flag/c, lda
+check: with a = 05: CMP #$05 gives z = 1
+check: with x = 01: DEX gives x = 00, z = 1
+```
+
+Answers one question about the last result: was it zero? 1 is yes, and 0 is no.
+
+It reads backwards at first, as a result of 0 makes Z 1. Think of it as an answer, not as a copy.
+````
+
+The heading is the name, and what it is short for if it is short for something. The first paragraph
+shows when someone points. It has to be enough by itself, in 130 characters at most. The rest shows
+when they ask for more. In all of it, `` `code` `` and `*titles*` are the only marks.
+
+These lines go in the block:
+
+| Line | What it is for |
+|---|---|
+| `id:` | What other entries call it. Instructions have just their name, such as `lda`. Others say what kind of thing they are: `flag/z`, `mode/absolute-x`, `idea/page` |
+| `see:` | What to read next, by `id`, most useful first |
+| `check:` | An instruction to run, and what has to come of it |
+| `quicker:` | Two instructions, such as `LDA $10 than LDA $1000`. The first has to take one cycle less |
+| `guide:` | A part of a guide in this folder: `debugging.md#who-called-it` |
+
+A register of a chip can also have a table of what its bits do, after the first paragraph:
+
+```
+| Bits | Name | What they do |
+|---|---|---|
+| 7 | Line, ninth bit | ... |
+| 0-2 | Scroll | ... |
+```
+
+## Let the emulator say it
+
+Never write down how many bytes or cycles an instruction takes, or which flags it changes. The
+library finds those out by running it, and shows them beside your words.
+
+For anything else that can be tried, add a `check:`. Before `gives` is what there is to begin with,
+then an instruction. After it is what must be so:
+
+```
+check: with 0200 = 40, a = 00: BIT $0200 gives v = 1
+```
+
+Registers are `a`, `x`, `y`, `sp` and `pc`, flags are `n`, `v`, `d`, `i`, `z` and `c`, and four digits
+are an address. Whatever you don't mention is 0. The instruction itself is at 0300.
+
+## Say it plainly
+
+- Begin with what it is for, not with what it is called.
+- Write for someone who has never seen a processor from the inside. Someone who has should find
+  nothing wrong.
+- If something has a name people will meet elsewhere, use it, and say what it means.
+- Use your own words. Never copy a sentence from a manual or a website.
+- Name what you went by under `Sources:` at the top of the file. If no `check:` can show
+  something, two sources should agree on it.
+
+## Then
+
+```sh
+cargo test -p emu6502-facts
+cargo run -p emu6502-cli -- explain z
+```
+
+The tests run every `check:`, follow every link, and measure the first paragraphs. They also fail if an
+instruction, a flag, a register or a way to name an address has no entry.

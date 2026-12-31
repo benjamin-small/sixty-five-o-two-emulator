@@ -190,6 +190,17 @@ the whole file [in the project](../roms/turnip-patrol/patch.s) too.
   [Watching a sprite take its time](sprites.md) uses both.
 - **Busiest first**, in **Routines**, sorts them by how much of the time they take.
 
+## What does that mean?
+
+Rest the pointer on an instruction, what it works on, a flag or a register, and a card says what it is
+for. While the game is paused, it also says what is so right now. **More** opens the rest and keeps it
+open while you step, so you can watch what it describes happen.
+
+By keyboard, press **?** on the chosen line, a flag or a register, and Escape to go back. On a phone or
+tablet, hold a finger on something, or press **Explain** and then tap things.
+
+If you know all this, clear the box in **Keys**. Then only **?** and **Explain** show a card.
+
 ## Keys
 
 These work anywhere on the page, even in the middle of a game:
