@@ -9,9 +9,11 @@
   const ROOM_FOR_ROW = 470;
   let width = $state(ROOM_FOR_ROW);
   const noted = $derived(width < ROOM_FOR_ROW);
+  /** In a row, but with no space to spare. */
+  const ROOM_TO_SPARE = 540;
 </script>
 
-<section class={["panel", { noted }]} aria-label="Registers" bind:clientWidth={width}>
+<section class={["panel", { noted, close: width < ROOM_TO_SPARE }]} aria-label="Registers" bind:clientWidth={width}>
   {#if noted}<div class="heading"><h2>Registers</h2></div>{/if}
   <div class="values">
     <RegisterList {machine} {noted} />
@@ -39,6 +41,14 @@
   .values > :global(dl) {
     --register: 1rem;
     gap: 0.875rem;
+  }
+
+  .close:not(.noted) .values {
+    column-gap: 0.75rem;
+  }
+
+  .close:not(.noted) .values > :global(dl) {
+    gap: 0.5rem;
   }
 
   .noted .values {
