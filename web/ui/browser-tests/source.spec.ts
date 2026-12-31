@@ -87,10 +87,12 @@ test("a breakpoint has the same red dot in the code and its source, whichever it
     expect(drawn.width).toBeGreaterThan(8);
     expect(drawn.backgroundColor).toBe(drawn.borderTopColor);
     expect(await dot("Source")).toEqual(drawn);
+    let last = JSON.stringify(drawn);
     for (const how of ["sometimes", "off"]) {
       await change(how);
-      await expect.poll(async () => (await dot("Code")).backgroundColor).not.toBe(drawn.backgroundColor);
-      await expect.poll(async () => await dot("Source")).toEqual(await dot("Code"));
+      await expect.poll(async () => JSON.stringify(await dot("Code"))).not.toBe(last);
+      last = JSON.stringify(await dot("Code"));
+      await expect.poll(async () => JSON.stringify(await dot("Source"))).toBe(last);
     }
     await page.evaluate(() => (window.c64.breakpoints = []));
   }
