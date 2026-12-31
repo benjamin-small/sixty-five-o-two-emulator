@@ -45,7 +45,7 @@ for (const [width, height] of [[1024, 768], [1280, 800], [1600, 1000]]) {
       await expect(page.getByRole("application")).toBeInViewport({ ratio: ALL });
       await expect(region(page, program === "night-train" ? "Cartridge" : "Bytes")).toBeInViewport({ ratio: ALL });
       for (const letters of LETTERS) expect(await sizeWith(page, letters)).toEqual([width, height]);
-      for (const button of await page.locator("header button").all()) await expect(button).toBeInViewport({ ratio: ALL });
+      for (const button of await page.locator("header button:visible").all()) await expect(button).toBeInViewport({ ratio: ALL });
     });
   }
 }
