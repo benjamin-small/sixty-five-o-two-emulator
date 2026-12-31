@@ -7,7 +7,7 @@ export type PanelName =
   | "here" | "uses" | "breakpoints" | "variables" | "routines"
   | "map" | "bytes" | "bus" | "stack" | "chips"
   | "cartridge" | "tiles" | "sound"
-  | "sprites" | "line";
+  | "sprites" | "line" | "lookup";
 
 /** Panels about something that only one of the computers has. */
 const ONLY_ON: Partial<Record<PanelName, ComputerName>> = {
@@ -38,6 +38,7 @@ export const TABS: Partial<Record<PanelName, string>> = {
   sound: "Sound",
   sprites: "Sprites",
   line: "Line",
+  lookup: "Look up",
   registers: "Registers",
   next: "What happens next",
   ran: "Just ran",
@@ -194,7 +195,7 @@ export const VIEWS: Record<ViewId, View> = numbered({
           grow: 1,
           parts: [
             { panels: ["screen"], grow: 6 },
-            { panels: ["bytes", "map", "sprites", "cartridge", "tiles", "sound"], tabs: true, grow: 3 },
+            { panels: ["bytes", "map", "sprites", "cartridge", "tiles", "sound", "lookup"], tabs: true, grow: 3 },
           ],
         },
         {
@@ -227,7 +228,7 @@ export const VIEWS: Record<ViewId, View> = numbered({
               way: "across",
               grow: 4,
               parts: [
-                { panels: ["bytes", "map", "sprites", "line", "sound", "bus", "chips", "cartridge", "tiles"], tabs: true, grow: 9 },
+                { panels: ["bytes", "map", "sprites", "line", "sound", "bus", "chips", "cartridge", "tiles", "lookup"], tabs: true, grow: 9 },
                 { panels: ["here", "uses", "breakpoints"], tabs: true, grow: 6 },
               ],
             },

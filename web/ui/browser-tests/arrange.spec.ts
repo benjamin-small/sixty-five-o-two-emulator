@@ -197,7 +197,7 @@ test("a tab can be dragged into other tabs, to another place among them, and to 
 
   const { x, y, height: tall } = (await tab(page, "Memory").boundingBox())!;
   await drag(page, tab(page, "Chips"), [x + 3, y + tall / 2]);
-  expect(await tabsBeside(page, "Memory")).toEqual(["Chips", "Memory", "Sprites", "Line", "Sound", "Bus"]);
+  expect(await tabsBeside(page, "Memory")).toEqual(["Chips", "Memory", "Sprites", "Line", "Sound", "Bus", "Look up"]);
 
   const code = (await region(page, "Code").boundingBox())!;
   await drag(page, tab(page, "Calls"), [code.x + code.width / 2, code.y + code.height - 12]);
@@ -249,7 +249,7 @@ test("panes stay as they were left, on both computers, until they are put back",
   await page.reload();
   await page.getByRole("application").waitFor();
   expect(await tabsBeside(page, "Map")).toContain("Calls");
-  expect(await tabsBeside(page, "Memory")).toEqual(["Cartridge", "Tiles", "Sound", "Memory", "Bus", "Chips"]);
+  expect(await tabsBeside(page, "Memory")).toEqual(["Cartridge", "Tiles", "Sound", "Memory", "Bus", "Chips", "Look up"]);
   await expect(region(page, "Routines")).toBeHidden();
 
   // By keyboard, as Safari's buttons don't take it from the mouse.

@@ -2,7 +2,7 @@
   import { hex4 } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
-  import { describeStretches, HOLDS, PART, PARTS, Screens, stretches, TITLES, whatIsWhere } from "../lib/strip";
+  import { describeStretches, EXPLAINED, HOLDS, PART, PARTS, Screens, stretches, TITLES, whatIsWhere } from "../lib/strip";
 
   let { machine, page }: { machine: Machine; page: Page } = $props();
 
@@ -102,7 +102,7 @@
   </div>
   <div class="key">
     {#each HOLDS as holds (holds)}
-      {#if holds !== "nothing"}<span><i style:background="var(--holds-{holds})"></i>{TITLES[holds]}</span>{/if}
+      {#if holds !== "nothing"}<span data-explain={EXPLAINED[holds]}><i style:background="var(--holds-{holds})"></i>{TITLES[holds]}</span>{/if}
     {/each}
     <span class="pointed">{pointed === null ? "" : describe(pointed)}</span>
   </div>

@@ -232,7 +232,7 @@ test("cards stay in the window with text twice as large, and in high contrast", 
 });
 
 test("if the entries can't be fetched, asking for one says so", async ({ page }) => {
-  await page.route(/\/(flags|registers|ideas|modes|instructions|undocumented|computers)-[^/]*\.js/, (route) => route.abort());
+  await page.route(/\/(flags|registers|ideas|modes|instructions|undocumented|memory|c64-memory|c64-video|nes-memory|boards)-[^/]*\.js/, (route) => route.abort());
   await paused(page);
   await flag(page, "Zero").hover();
   await page.waitForTimeout(700);
@@ -250,4 +250,83 @@ test("the console says the same", async ({ page }) => {
   await terminal.locator("textarea").pressSequentially("explain z\n");
   await expect(terminal).toContainText("Answers one question about the last result");
   await expect(terminal).toContainText("Right now: Z is");
+});
+
+const lookUp = (page: Page) => pane(page, "Look up");
+
+test("everything can be looked up, by word or by address, and a click opens it", async ({ page }) => {
+  await paused(page);
+  await page.getByRole("tab", { name: "Look up" }).click();
+  const list = lookUp(page);
+  await expect(list).toContainText(/2\d\d entries/);
+  await expect(list.getByRole("heading", { name: "Instructions", exact: true })).toBeVisible();
+  const box = list.getByRole("searchbox");
+  await box.fill("carry");
+  await expect(list.getByRole("listitem").first()).toContainText("the carry flag");
+  await expect(list.getByRole("listitem").filter({ hasText: "ADC" })).toHaveCount(1);
+  await list.getByRole("listitem").first().click();
+  await expect(kept(page).getByRole("heading").first()).toContainText("the carry flag");
+  await kept(page).getByRole("button", { name: "Close" }).click();
+
+  await box.fill("$d011");
+  await box.press("Enter");
+  await expect(kept(page).getByRole("heading").first()).toContainText("Screen control");
+  await expect(kept(page)).toContainText("D011 reads");
+  await page.keyboard.press("Escape");
+  await expect(kept(page)).toHaveCount(0);
+
+  await box.fill("zebra");
+  await expect(list).toContainText('Nothing says "zebra"');
+});
+
+test("the list works with only a keyboard, and gives focus back", async ({ page }) => {
+  await paused(page);
+  await page.getByRole("tab", { name: "Look up" }).click();
+  const box = lookUp(page).getByRole("searchbox");
+  await box.fill("pointer");
+  await box.press("ArrowDown");
+  const first = lookUp(page).getByRole("listitem").first().getByRole("button");
+  await expect(first).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowUp");
+  await expect(first).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(kept(page)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(first).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(box).toBeFocused();
+});
+
+test("a cartridge explains its board, its banks and what a store tells it", async ({ page }) => {
+  await open(page, "inside", "deep-roots");
+  await press(page, "Pause");
+  const cartridge = pane(page, "Cartridge");
+  await cartridge.locator("[data-explain=board]").hover();
+  await expect(passing(page).getByRole("heading").first()).toContainText("MMC1");
+  await expect(passing(page)).toContainText(/Has heard \d of the 5 bits/);
+  await page.keyboard.press("Escape");
+  await cartridge.locator("[data-start]").first().hover();
+  await expect(passing(page)).toContainText(/The processor sees bank \d of 0 to 7 at 8000/);
+  await page.keyboard.press("Escape");
+
+  // STA $E000
+  await page.evaluate(() => {
+    [0x8d, 0x00, 0xe0].forEach((byte, index) => window.nes.poke(0x300 + index, byte));
+    window.nes.jumpTo(0x300);
+  });
+  await expect(code(page).locator("[aria-current]")).toContainText("STA $E000");
+  await code(page).locator("[aria-current] [data-explain=operand]").first().hover();
+  await expect(passing(page).getByRole("heading").first()).toContainText("which program");
+  await expect(passing(page).getByRole("table")).toContainText("Now");
+});
+
+test("every byte and the key to all of memory explain themselves", async ({ page }) => {
+  await paused(page);
+  await page.getByRole("tab", { name: "Memory" }).click();
+  await pane(page, "Bytes").getByRole("gridcell").first().hover();
+  await expect(passing(page)).toContainText("Screen memory");
+  await page.keyboard.press("Escape");
+  await pane(page, "All of memory").getByText("Stack", { exact: true }).hover();
+  await expect(passing(page).getByRole("heading").first()).toContainText("The stack");
 });

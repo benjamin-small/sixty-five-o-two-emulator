@@ -46,6 +46,7 @@ export function askAbout(element: HTMLElement): Asked | null {
   const address = Number(at ?? line);
   const subject: Subject | null =
     what === "instruction" || what === "operand" ? (line === undefined ? null : { kind: what, at: address })
+    : what === "board" ? { kind: "board" }
     : what === "byte" ? { kind: "byte", at: address }
     : what === "bank" ? { kind: "bank", chip: chip as "ProgramRom", start: start ? Number(start) : undefined, number: number ? Number(number) : undefined }
     : { kind: "entry", id: what };

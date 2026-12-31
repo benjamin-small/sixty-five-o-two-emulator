@@ -84,7 +84,7 @@
 <section class="panel" aria-label="Tiles">
   <div class="heading">
     <h2>Tiles</h2>
-    <p>{caption}</p>
+    <p data-explain="nes/shapes">{caption}</p>
     {#if bank}<button class="small" onclick={() => (page.shapes = null)}>Show what is in view</button>{/if}
   </div>
   <div class="space">

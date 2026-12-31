@@ -180,11 +180,13 @@
     const isOver = pressed;
     pressed = false;
     if (cardAt(event.target)) return;
-    const thing = setting.onTapping ? thingAt(event.target) : null;
+    const found = thingAt(event.target);
+    // In the list of everything, a click has nothing else to do.
+    const thing = setting.onTapping || found?.dataset.opens !== undefined ? found : null;
     if (!isOver && !thing) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!isOver && thing) keep(askAbout(thing), null);
+    if (!isOver && thing) keep(askAbout(thing), thing.matches(":focus") ? thing : null);
   }
 
   // What can be explained shows itself.

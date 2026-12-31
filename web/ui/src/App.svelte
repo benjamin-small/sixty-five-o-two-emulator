@@ -15,6 +15,7 @@
   import Here from "./components/Here.svelte";
   import Keys from "./components/Keys.svelte";
   import Line from "./components/Line.svelte";
+  import LookUp from "./components/LookUp.svelte";
   import MemoryMap from "./components/MemoryMap.svelte";
   import MemoryRibbon from "./components/MemoryRibbon.svelte";
   import Next from "./components/Next.svelte";
@@ -175,6 +176,7 @@
   {:else if name === "tiles" && machine.nes}<Tiles {machine} {page} />
   {:else if name === "sprites" && machine.is("c64")}<Sprites {machine} {page} />
   {:else if name === "line" && machine.is("c64")}<Line {machine} />
+  {:else if name === "lookup"}<LookUp {machine} />
   {:else if name === "sound"}<SoundChip {machine} {page} />
   {/if}
 {/snippet}

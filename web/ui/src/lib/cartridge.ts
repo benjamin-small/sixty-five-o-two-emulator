@@ -20,33 +20,13 @@ export function describeScreens({ mirroring, screens }: Nes): string {
   return SCREENS[mirroring] + chosen;
 }
 
-/** What each board is for, for people who have never seen one. */
-const BOARDS: Record<string, string> = {
-  NROM: "No switching. Everything fits at once",
-  MMC1: "Nintendo's first switching chip. It takes everything one bit at a time",
-  UxROM: "Switches the first half of the program, by one write",
-  CNROM: "Switches all the shapes at once",
-  MMC3: "Switches small pieces, and counts the picture's lines",
-  AxROM: "Switches the whole program at once",
-  GxROM: "Switches the whole program and all the shapes, by one write",
-  "Color Dreams": "Switches the whole program and all the shapes, by one write",
-  BNROM: "Switches the whole program at once",
-  "NINA-001": "Switches the whole program and each half of the shapes, by writes to its memory",
-  Camerica: "Switches the first half of the program, by one write",
-  DxROM: "Switches small pieces. It came before the MMC3",
-  MMC2: "The picture switches its own shapes, as it is drawn",
-  MMC4: "The picture switches its own shapes, as it is drawn",
-  TxSROM: "An MMC3 that also picks which screen shows in each place",
-  TQROM: "An MMC3 with shapes in ROM and in memory",
-};
-
 /** `16 KB`, or bytes for less than one. */
 export const sizeInWords = (bytes: number) => (bytes % 1024 === 0 ? `${bytes / 1024} KB` : `${bytes} bytes`);
 
 /** The cartridge's board, and what it is up to. */
 export function describeBoard(nes: Nes): Fact[] {
   const { board, boardName } = nes;
-  const facts: Fact[] = [{ name: "Board", text: `${boardName}. ${BOARDS[boardName] ?? ""}`.trim() }];
+  const facts: Fact[] = [{ name: "Board", text: boardName }];
   if (board.kind === "Mmc1") {
     facts.push({ name: "Has heard", text: `${board.count} of the 5 bits it needs` });
   }
