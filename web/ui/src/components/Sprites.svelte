@@ -44,12 +44,12 @@
     NUMBERS.map((sprite) => {
       const times = showings(sprite).filter(isInSight).length;
       const state = times > 0 ? "on" : isOn(0x15, sprite) ? "out of sight" : "off";
-      const often = times > 1;
       return {
         sprite,
         best: bestOf(now.vic, now.shown, sprite),
-        note: often ? `×${times}` : state === "on" ? "" : state,
-        name: `Sprite ${sprite}, ${state}${often ? `, seen ${times} times` : ""}`,
+        // Each is as short as "off". A second line would move all that is below, under someone's pointer.
+        note: state === "off" ? "off" : times === 1 ? "" : `×${times}`,
+        name: `Sprite ${sprite}, ${state}${times > 1 ? `, seen ${times} times` : ""}`,
       };
     }),
   );
