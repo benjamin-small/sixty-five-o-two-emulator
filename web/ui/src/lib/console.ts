@@ -652,12 +652,33 @@ async function explain(machine: Machine, name: string | undefined, say: Context[
   const { computer } = machine;
   // Even while someone looks at another bank.
   const opcode = machine.asItRuns(() => computer.peek(computer.currentInstruction()));
-  const id = name ?? facts.forOpcode(opcode).instruction!.id;
-  const lines = facts.describe(id);
-  const now = describeNow(facts.entry(id)!.id, computer.cpu);
-  if (now !== null) lines.push("", `Right now: ${now}.`);
+  const at = name === undefined || facts.entry(name) ? null : addressOf(machine, name);
+  const entry = at === null ? facts.entry(name ?? facts.forOpcode(opcode).instruction!.id) : entryAt(machine, facts, at);
+  // It says what is close to a name that nothing has.
+  const lines = facts.describe(entry?.id ?? name!);
+  const now: string[] = [];
+  const holds = (value: number) => `${hex2(value)}${value > 9 ? `, which is ${value} in decimal` : ""}.`;
+  if (at !== null) {
+    const value = machine.asItRuns(() => computer.peek(at));
+    now.push(`reading ${hex4(at)} gives ${holds(value)}`, ...facts.describeValue(entry!.id, value));
+    const { nes } = machine;
+    const register = nes && facts.part("nes", nes.boardName, at);
+    if (register) now.push(`A store there is for the ${nes.boardName}: explain ${register.id}.`);
+  } else if (name !== undefined) {
+    const says = describeNow(entry!.id, computer.cpu);
+    if (says !== null) now.push(`${says}.`);
+    const value = machine.asItRuns(() => heldBy(machine, entry!));
+    if (value !== null) now.push(`it holds ${holds(value)}`, ...facts.describeValue(entry!.id, value));
+  }
+  if (now.length > 0) lines.push("", `Right now: ${now[0]}`, ...now.slice(1));
   lines.forEach(say);
   return [];
+}
+
+/** The address that someone means: a name in the program, `$D011`, or four digits. Null for any other word. */
+function addressOf({ names }: Machine, text: string): number | null {
+  const [, digits] = /^(?:\$([0-9a-f]{1,4})|([0-9a-f]{4}))$/i.exec(text)?.filter((it, index) => index === 0 || it !== undefined) ?? [];
+  return digits === undefined ? (names.find(text) ?? null) : parseInt(digits, 16);
 }
 
 /** Lines of source around the one that made what is at an address, with a mark at that one. */

@@ -1,5 +1,6 @@
 //! One thing, explained.
 
+use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -36,6 +37,15 @@ pub struct Entry {
     pub quicker: Vec<(String, String)>,
 }
 
+impl Entry {
+    /// What each part of a register says when it holds this, such as `Bits 0-2, Down: 3`. Empty if this
+    /// isn't about a register.
+    pub fn describe_value(&self, value: u8) -> Vec<String> {
+        let describe = |it: &Bits| format!("{}, {}: {}", it.which(), it.name, it.of(value));
+        self.bits.iter().map(describe).collect()
+    }
+}
+
 /// Some neighboring bits of a register.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bits {
@@ -50,6 +60,15 @@ pub struct Bits {
 }
 
 impl Bits {
+    /// Which they are, in words: `Bit 7` or `Bits 0-2`.
+    pub fn which(&self) -> String {
+        if self.high == self.low {
+            format!("Bit {}", self.high)
+        } else {
+            format!("Bits {}-{}", self.low, self.high)
+        }
+    }
+
     /// What these bits are in a value, as a number of their own.
     pub fn of(&self, value: u8) -> u8 {
         let count = self.high - self.low + 1;
@@ -79,6 +98,11 @@ impl Place {
     pub fn contains(&self, address: u16) -> bool {
         (self.first..=self.last).contains(&address)
             && (address - self.first).is_multiple_of(self.by)
+    }
+
+    /// Whether this is all of an area, however large that is.
+    pub fn is_whole(&self) -> bool {
+        self.count() == 0x10000
     }
 
     /// How many addresses these are.

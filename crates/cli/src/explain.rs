@@ -3,44 +3,92 @@
 use std::error::Error;
 use std::io::{self, Write};
 
+use emu6502_c64::C64;
 use emu6502_facts::cpu::{Flags, Opcode};
 use emu6502_facts::{forms, plain, Entry, Facts, Form};
+use emu6502_machine::{FlatMachine, Machine};
+use emu6502_nes::cartridge::{Board, Cartridge, Mirroring};
+use emu6502_nes::Nes;
 use serde_json::{json, Value};
+
+use crate::cartridge::Banks;
+use crate::program::parse_address;
+use crate::MachineKind;
 
 /// How wide to print. Narrow enough to read with ease.
 const WIDTH: usize = 80;
 
-/// Print what there is to say about something, or fail and name what is close.
-pub fn explain(name: &str, as_json: bool, out: &mut impl Write) -> Result<(), Box<dyn Error>> {
+/// Print what there is to say about something, or fail and name what is close. What is at an address
+/// depends on the computer.
+pub fn explain(
+    name: &str,
+    on: MachineKind,
+    as_json: bool,
+    out: &mut impl Write,
+) -> Result<(), Box<dyn Error>> {
     let facts = Facts::ours();
-    let entry = facts.find(name)?;
+    let at = as_address(name).and_then(|it| what_is_at(&facts, on, it));
+    let entry = match at {
+        Some(entry) => entry,
+        None => facts.find(name)?,
+    };
     if as_json {
         writeln!(out, "{}", to_json(entry))?;
     } else {
-        write(&facts, entry, None, out)?;
+        write(&facts, entry, &[], out)?;
     }
     Ok(())
 }
 
+/// The address that someone means, written as `$D011`, or without a sign in four digits. Anything
+/// else could be a name.
+pub fn as_address(text: &str) -> Option<u16> {
+    match text.strip_prefix('$') {
+        Some(digits) if (1..=4).contains(&digits.len()) => parse_address(text).ok(),
+        None if text.len() == 4 => parse_address(text).ok(),
+        _ => None,
+    }
+}
+
+/// What is at an address when a computer has just been switched on.
+fn what_is_at(facts: &Facts, on: MachineKind, address: u16) -> Option<&Entry> {
+    match on {
+        MachineKind::Flat => by_region(facts, &FlatMachine::new(), address),
+        MachineKind::C64 => by_region(facts, &C64::new(emu6502_roms::open_roms()), address),
+        MachineKind::Nes => {
+            let program = vec![0; 32 * 1024];
+            let cartridge = Cartridge::new(Board::Nrom, program, vec![], Mirroring::Vertical);
+            by_region(facts, &Nes::new(cartridge), address)
+        }
+    }
+}
+
+fn by_region<'a, M: Machine + Banks>(
+    facts: &'a Facts,
+    machine: &M,
+    address: u16,
+) -> Option<&'a Entry> {
+    facts.at(M::COMPUTER, machine.region_at(address)?.name, address)
+}
+
 /// The same as one text, with what is so right now if there is anything.
-pub fn page(facts: &Facts, entry: &Entry, now: Option<String>) -> String {
+pub fn page(facts: &Facts, entry: &Entry, now: &[String]) -> String {
     let mut out = Vec::new();
     write(facts, entry, now, &mut out).expect("writing to memory works");
     String::from_utf8_lossy(&out).trim_end().into()
 }
 
-fn write(
-    facts: &Facts,
-    entry: &Entry,
-    now: Option<String>,
-    out: &mut impl Write,
-) -> io::Result<()> {
+fn write(facts: &Facts, entry: &Entry, now: &[String], out: &mut impl Write) -> io::Result<()> {
     let lines = facts.describe(entry);
-    let now = now.map(|now| [String::new(), format!("Right now: {now}.")]);
-    for line in lines.into_iter().chain(now.into_iter().flatten()) {
+    for line in lines {
         wrap(&line, out)?;
     }
-    Ok(())
+    let Some((first, rest)) = now.split_first() else {
+        return Ok(());
+    };
+    writeln!(out)?;
+    wrap(&format!("Right now: {first}"), out)?;
+    rest.iter().try_for_each(|line| wrap(line, out))
 }
 
 /// Print a line, or several if it is too long for one.
@@ -79,6 +127,13 @@ fn to_json(entry: &Entry) -> Value {
         "bits": bits.collect::<Vec<_>>(),
         "forms": forms.iter().map(form_to_json).collect::<Vec<_>>(),
         "see": entry.see,
+        "at": entry.places.iter().map(|it| json!({
+            "computer": it.computer,
+            "area": it.area,
+            "first": it.first,
+            "last": it.last,
+            "by": it.by,
+        })).collect::<Vec<_>>(),
         "guide": entry.guide,
     })
 }

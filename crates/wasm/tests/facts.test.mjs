@@ -42,11 +42,28 @@ test("describes an entry in lines, or names others", () => {
   assert.throws(() => facts.describe("carry"), /^Error: Nothing is called "carry"\. Try flag\/c, /);
 });
 
+test("finds what is at an address, by the name of what is there", () => {
+  const facts = new Facts(text);
+  const c64 = new C64({ kernal: null, basic: null, characters: null });
+  const at = (address) => {
+    const { name } = c64.regions().find(({ start, end }) => start <= address && address <= end);
+    return facts.at("c64", name, address)?.id;
+  };
+  assert.equal(at(0x0400), "c64/screen-memory");
+  assert.equal(at(0xd051), "c64/d011");
+  assert.equal(at(0xd012), "c64/video-chip");
+  assert.equal(facts.part("c64", "Video chip", 0xd012), null);
+  assert.equal(facts.part("nes", "MMC3", 0x9fff).id, "mmc3/bank");
+  assert.equal(facts.at("nes", "Bakery", 0), null);
+  assert.deepEqual(facts.describeValue("c64/d011", 0x1b).at(-1), "Bits 0-2, Down: 3");
+  assert.deepEqual(facts.describeValue("lda", 0x1b), []);
+});
+
 test("works with entries of someone's own, and names the line of a mistake", () => {
   const own = "# Mine\n\n## Pea: a small one\n```fact\nid: pea\n```\nIt is `green`.\n";
   assert.deepEqual(new Facts(own).entries, [{
     id: "pea", subject: "Mine", name: "Pea", meaning: "a small one", short: "It is `green`.",
-    more: [], bits: [], see: [], guide: "", checks: [], quicker: [],
+    more: [], bits: [], see: [], guide: "", checks: [], quicker: [], places: [],
   }]);
   assert.throws(() => new Facts(own.replace("id: pea", "id pea")), /^Error: line 5: /);
 });
@@ -74,7 +91,7 @@ test("the type definitions list every field", () => {
   const types = readFileSync(new URL("../pkg/emu6502_wasm.d.ts", import.meta.url), "utf8");
   const entry = new Facts(text).entry("d011");
   const [form] = forms("lda");
-  const shapes = { Entry: entry, Bits: entry.bits[0], Form: form, Measured: form.measured, TextSpan: spans("a")[0] };
+  const shapes = { Entry: entry, Place: entry.places[0], Bits: entry.bits[0], Form: form, Measured: form.measured, TextSpan: spans("a")[0] };
   for (const [name, value] of Object.entries(shapes)) {
     const body = types.match(new RegExp(`interface ${name} \\{([^}]*)\\}`))[1];
     const fields = [...body.matchAll(/^\s*(\w+)\??:/gm)].map((match) => match[1]);

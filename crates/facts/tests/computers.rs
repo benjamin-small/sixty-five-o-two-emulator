@@ -282,8 +282,12 @@ fn the_bits_of_every_board_do_something_and_no_other_does() {
         };
         for entry in entries.filter(on_this) {
             checked += 1;
-            let place = entry.places.iter().find(|it| it.area == name).unwrap();
-            let address = place.first.max(0x7FFD);
+            let place = entry
+                .places
+                .iter()
+                .find(|it| it.area == name && !it.is_whole())
+                .unwrap();
+            let address = place.first;
             assert_eq!(facts.at("nes", name, address).unwrap().id, entry.id);
             let mut listed = [false; 8];
             for bits in &entry.bits {
@@ -299,9 +303,8 @@ fn the_bits_of_every_board_do_something_and_no_other_does() {
                 (0x40, 0x46),
             ] {
                 let mut before = cartridge(board.clone());
-                if matches!(board, Board::Mmc1(_)) {
-                    tell(&mut before, 0x8000, first);
-                } else if board.mmc3().is_some() || matches!(board, Board::Dxrom(_)) {
+                let has_first = matches!(board, Board::Mmc1(_) | Board::Dxrom(_));
+                if has_first || board.mmc3().is_some() {
                     tell(&mut before, 0x8000, first);
                 }
                 let after = |value| {
@@ -310,13 +313,17 @@ fn the_bits_of_every_board_do_something_and_no_other_does() {
                     behavior(&it)
                 };
                 let plain = after(value);
-                for bit in 0..8 {
-                    does[bit] |= after(value ^ 1 << bit) != plain;
+                for (bit, does) in does.iter_mut().enumerate() {
+                    *does |= after(value ^ 1 << bit) != plain;
                 }
             }
             for bit in 0..8 {
                 // Ours has only as many banks as fit in fewer bits.
-                let is_spare = listed[bit] && matches!(&*entry.bits[0].name, "Bank" | "Shapes");
+                let row = entry
+                    .bits
+                    .iter()
+                    .find(|it| (it.low..=it.high).contains(&(bit as u8)));
+                let is_spare = row.is_some_and(|it| matches!(&*it.name, "Bank" | "Shapes"));
                 assert!(
                     does[bit] == listed[bit] || is_spare,
                     "{} on {name}: bit {bit} does {}, and the table says {}",

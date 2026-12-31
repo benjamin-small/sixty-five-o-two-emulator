@@ -998,6 +998,20 @@ export interface Entry {
   checks: string[];
   /** Pairs of instructions, the first of which takes a cycle less. */
   quicker: [string, string][];
+  /** Where in a computer it is. Empty if it is nowhere in particular. */
+  places: Place[];
+}
+
+/** Some addresses in a computer. */
+export interface Place {
+  /** `c64`, `nes` or `flat`. */
+  computer: string;
+  /** The name of one of its regions, or of a cartridge's board. */
+  area: string;
+  first: number;
+  last: number;
+  /** How far apart they are, such as 64 for a register that comes round again. */
+  by: number;
 }
 
 /** One or several of a register's bits. */

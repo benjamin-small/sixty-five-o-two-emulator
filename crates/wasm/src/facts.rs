@@ -1,7 +1,7 @@
 //! What there is to say about the processor, and what its instructions cost.
 
 use emu6502_facts::cpu::Opcode;
-use emu6502_facts::{now, Bits, Entry, Facts, Form, Kind, Measured};
+use emu6502_facts::{now, Bits, Entry, Facts, Form, Kind, Measured, Place};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -41,6 +41,30 @@ impl JsFacts {
     #[wasm_bindgen(unchecked_return_type = "Entry | null")]
     pub fn entry(&self, name: &str) -> JsValue {
         to_js(&self.0.entry(name).map(EntryState::from))
+    }
+
+    /// The entry for what answers at an address, given the name of what is there now: one of a computer's
+    /// `regions()`, or a cartridge's `boardName` for what a program stores. A register of a chip comes
+    /// before the region that it is in. `computer` is `c64`, `nes` or `flat`.
+    #[wasm_bindgen(unchecked_return_type = "Entry | null")]
+    pub fn at(&self, computer: &str, area: &str, address: u16) -> JsValue {
+        let found = self.0.at(computer, area, address);
+        to_js(&found.map(EntryState::from))
+    }
+
+    /// The same, but null if there is no more to say than about the whole area.
+    #[wasm_bindgen(unchecked_return_type = "Entry | null")]
+    pub fn part(&self, computer: &str, area: &str, address: u16) -> JsValue {
+        let found = self.0.part(computer, area, address);
+        to_js(&found.map(EntryState::from))
+    }
+
+    /// What each part of a register says when it holds this, such as `Bits 0-2, Down: 3`. Empty for an
+    /// entry that isn't about one.
+    #[wasm_bindgen(js_name = describeValue)]
+    pub fn describe_value(&self, name: &str, value: u8) -> Vec<String> {
+        let entry = self.0.entry(name);
+        entry.map_or_else(Vec::new, |it| it.describe_value(value))
     }
 
     /// Every entry with all of these words in it, the best first.
@@ -136,6 +160,7 @@ struct EntryState<'a> {
     guide: &'a str,
     checks: &'a [String],
     quicker: &'a [(String, String)],
+    places: Vec<PlaceState<'a>>,
 }
 
 impl<'a> From<&'a Entry> for EntryState<'a> {
@@ -153,6 +178,7 @@ impl<'a> From<&'a Entry> for EntryState<'a> {
             guide,
             checks,
             quicker,
+            places,
         } = entry;
         Self {
             id,
@@ -166,6 +192,35 @@ impl<'a> From<&'a Entry> for EntryState<'a> {
             guide,
             checks,
             quicker,
+            places: places.iter().map(PlaceState::from).collect(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct PlaceState<'a> {
+    computer: &'a str,
+    area: &'a str,
+    first: u16,
+    last: u16,
+    by: u16,
+}
+
+impl<'a> From<&'a Place> for PlaceState<'a> {
+    fn from(place: &'a Place) -> Self {
+        let Place {
+            computer,
+            area,
+            first,
+            last,
+            by,
+        } = place;
+        Self {
+            computer,
+            area,
+            first: *first,
+            last: *last,
+            by: *by,
         }
     }
 }

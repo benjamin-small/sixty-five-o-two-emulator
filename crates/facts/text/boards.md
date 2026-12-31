@@ -26,6 +26,7 @@ Storing something in the program's addresses does nothing, as nobody listens.
 ```fact
 id: board/uxrom
 at: nes UxROM
+at: nes UxROM, 8000-FFFF
 see: nes/bank, nes/fixed-bank, board/camerica
 guide: cartridges.md#the-boards
 ```
@@ -46,6 +47,7 @@ The shapes are in memory, so a program that switches banks also has to copy shap
 ```fact
 id: board/cnrom
 at: nes CNROM
+at: nes CNROM, 8000-FFFF
 see: nes/picture-rom, nes/bank, board/gxrom
 guide: cartridges.md#the-boards
 ```
@@ -66,6 +68,7 @@ each part of its world.
 ```fact
 id: board/axrom
 at: nes AxROM
+at: nes AxROM, 8000-FFFF
 see: nes/screens, nes/fixed-bank, board/bnrom
 guide: cartridges.md#the-boards
 ```
@@ -74,8 +77,8 @@ Switches the whole program at once, and picks which of the two screens shows.
 
 | Bits | Name | What they do |
 |---|---|---|
-| 0-2 | Bank | Which 32 KB show at 8000 |
 | 4 | Screen | Which of the console's two screens shows, everywhere |
+| 0-2 | Bank | Which 32 KB show at 8000 |
 
 *Battletoads* and *Marble Madness* have it. The shapes are in memory.
 
@@ -89,6 +92,7 @@ certain line and the other below.
 ```fact
 id: board/gxrom
 at: nes GxROM
+at: nes GxROM, 8000-FFFF
 see: board/color-dreams, nes/bank, nes/picture-rom
 guide: cartridges.md#the-boards
 ```
@@ -97,8 +101,8 @@ Switches the whole program and all of the shapes, both with one store.
 
 | Bits | Name | What they do |
 |---|---|---|
-| 0-1 | Shapes | Which 8 KB of shapes the video chip sees |
 | 4-5 | Bank | Which 32 KB of the program show at 8000 |
+| 0-1 | Shapes | Which 8 KB of shapes the video chip sees |
 
 That suits a cartridge with several games in it. The one with *Super Mario Bros.* and *Duck Hunt*
 has it, and each game gets a bank for its program and one for its shapes.
@@ -110,6 +114,7 @@ As no bank stays, each needs its own copy of the code that switches.
 ```fact
 id: board/color-dreams
 at: nes Color Dreams
+at: nes Color Dreams, 8000-FFFF
 see: board/gxrom, nes/bank, nes/picture-rom
 guide: cartridges.md#the-boards
 ```
@@ -119,8 +124,8 @@ GxROM.
 
 | Bits | Name | What they do |
 |---|---|---|
-| 0-1 | Bank | Which 32 KB of the program show at 8000 |
 | 4-7 | Shapes | Which 8 KB of shapes the video chip sees |
+| 0-1 | Bank | Which 32 KB of the program show at 8000 |
 
 It does what GxROM does, with the two numbers the other way around. *Crystal Mines* and *Bible
 Adventures* have it.
@@ -132,6 +137,7 @@ A company called Color Dreams made it, and sold its games without Nintendo's per
 ```fact
 id: board/bnrom
 at: nes BNROM
+at: nes BNROM, 8000-FFFF
 see: board/axrom, board/nina-001, nes/fixed-bank
 guide: cartridges.md#the-boards
 ```
@@ -279,9 +285,9 @@ Says how the screens lie, and how large the windows for the program and the shap
 
 | Bits | Name | What they do |
 |---|---|---|
-| 0-1 | Screens | 0 shows only the first and 1 only the second. 2 puts them side by side, and 3 one above the other |
-| 2-3 | Program | 0 and 1 switch all 32 KB. With 2, the first bank stays at 8000. With 3, the last stays at C000 |
 | 4 | Shapes | 0 switches all 8 KB at once, and 1 each half by itself |
+| 2-3 | Program | 0 and 1 switch all 32 KB. With 2, the first bank stays at 8000. With 3, the last stays at C000 |
+| 0-1 | Screens | 0 shows only the first and 1 only the second. 2 puts them side by side, and 3 one above the other |
 
 It takes five stores, one bit each. What it holds is what it last heard in full.
 
@@ -333,8 +339,8 @@ Picks the bank of the program, and switches the extra memory on and off.
 
 | Bits | Name | What they do |
 |---|---|---|
-| 0-3 | Bank | Which 16 KB show in the window that switches. If all 32 KB are switched as one, bit 0 is left out |
 | 4 | Memory off | 1 makes the memory at 6000 disappear |
+| 0-3 | Bank | Which 16 KB show in the window that switches. If all 32 KB are switched as one, bit 0 is left out |
 
 Switching the memory off keeps saved games safe when the power goes, and the processor stores
 nonsense for a moment.
@@ -485,9 +491,9 @@ Says which window the next number at 8001 is for, and how the windows are laid o
 
 | Bits | Name | What they do |
 |---|---|---|
-| 0-2 | Which | 0 and 1 are for 2 KB of shapes each, and 2 to 5 for 1 KB. 6 and 7 are for 8 KB of the program |
-| 6 | Program | 0 has bank 6 at 8000, and 1 has it at C000. The other shows the last bank but one |
 | 7 | Shapes | 0 has the two large pieces first, and 1 the four small ones |
+| 6 | Program | 0 has bank 6 at 8000, and 1 has it at C000. The other shows the last bank but one |
+| 0-2 | Which | 0 and 1 are for 2 KB of shapes each, and 2 to 5 for 1 KB. 6 and 7 are for 8 KB of the program |
 
 So switching takes two stores: which one here, and what to show at 8001.
 
@@ -543,8 +549,8 @@ Switches the memory at 6000 on and off, and can keep it from being changed.
 
 | Bits | Name | What they do |
 |---|---|---|
-| 6 | Read only | 1 ignores whatever a program stores there |
 | 7 | On | 0 makes the memory disappear |
+| 6 | Read only | 1 ignores whatever a program stores there |
 
 Games use it to keep saved games safe when the power goes, and the processor stores nonsense for a
 moment.
@@ -702,8 +708,8 @@ Picks the bank for the window that 8000 named, and for shapes also a screen.
 
 | Bits | Name | What they do |
 |---|---|---|
-| 0-6 | Bank | Which piece to show, counted in 8 KB for the program and 1 KB for the shapes |
 | 7 | Screen | For shapes, which of the console's two screens shows in the place that goes with this window |
+| 0-6 | Bank | Which piece to show, counted in 8 KB for the program and 1 KB for the shapes |
 
 The video chip asks for a screen in the same way as for shapes, so the MMC3 answers with one of its
 banks. The four windows for the first half of the shapes stand for the four places.
@@ -736,7 +742,7 @@ Picks the bank for the window that 8000 named, and for shapes also which chip.
 
 | Bits | Name | What they do |
 |---|---|---|
-| 0-5 | Bank | Which piece to show, counted in 8 KB for the program and 1 KB for the shapes |
 | 6 | Memory | For shapes, 1 shows a piece of the memory, and 0 one of the ROM |
+| 0-5 | Bank | Which piece to show, counted in 8 KB for the program and 1 KB for the shapes |
 
 There are 8 KB of memory, so eight pieces of it.

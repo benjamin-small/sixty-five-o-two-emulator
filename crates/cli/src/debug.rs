@@ -2,7 +2,7 @@
 
 use std::io::{self, BufRead, Write};
 
-use emu6502_facts::{now, Facts};
+use emu6502_facts::{now, Entry, Facts};
 use emu6502_machine::cpu::{disassemble, BusCycle, Instruction, Stage};
 use emu6502_machine::{
     Breakpoint, CallKind, Cause, Condition, Goal, History, Pause, Touch, UseKind, When,
@@ -31,8 +31,8 @@ Moving:
 Looking:
   regs                  registers and flags               (r)
   next                  what the next instruction will do (n)
-  explain [name]        what an instruction, flag, register or word means, or
-                        the next instruction
+  explain [name]        what an instruction, flag, register or word means, what
+                        is at an address, or the next instruction
   mem <address> [count] memory                            (m)
   dis [address] [count] assembly                          (d)
   source [address] [count]
@@ -64,6 +64,14 @@ For one bank of a cartridge, write its number first: 3:8123.
 Numbers are hexadecimal, except counts. Enter repeats the last command.";
 
 const NOT_A_C64: &str = "This is about the C64's video chip. Add --machine c64.";
+
+/// `2A, which is 42 in decimal`, if that isn't clear without.
+fn decimal(value: u8) -> String {
+    match value {
+        0..=9 => format!("{value:02X}"),
+        _ => format!("{value:02X}, which is {value} in decimal"),
+    }
+}
 
 /// The most cycles `continue` runs before handing back the prompt.
 const CONTINUE_LIMIT: u64 = 100_000_000;
@@ -680,10 +688,53 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
             let line = machine.disassemble(machine.current_instruction());
             let entry = facts.instruction(line.opcode.mnemonic);
             let entry = entry.ok_or("There is nothing about it.")?;
-            return Ok(explain::page(&facts, entry, None));
+            return Ok(explain::page(&facts, entry, &[]));
+        }
+        if let Some(address) = explain::as_address(name) {
+            let region = machine.region_at(address).ok_or("Nothing is there.")?;
+            let entry = facts.at(M::COMPUTER, region.name, address);
+            let entry = entry.ok_or("There is nothing about it.")?;
+            let value = machine.peek(address);
+            let mut now = vec![format!("reading {address:04X} gives {}.", decimal(value))];
+            now.extend(entry.describe_value(value));
+            let board = machine.board().map(|it| it.name());
+            if let Some(register) = board.and_then(|it| facts.part(M::COMPUTER, it, address)) {
+                let board = board.unwrap_or_default();
+                now.push(format!(
+                    "A store there is for the {board}: explain {}.",
+                    register.id
+                ));
+            }
+            return Ok(explain::page(&facts, entry, &now));
         }
         let entry = facts.find(name).map_err(|error| error.to_string())?;
-        Ok(explain::page(&facts, entry, now(&entry.id, machine.cpu())))
+        let mut now: Vec<String> = now(&entry.id, machine.cpu())
+            .map(|it| format!("{it}."))
+            .into_iter()
+            .collect();
+        if let Some(value) = self.held_by(entry) {
+            now.push(format!("it holds {}.", decimal(value)));
+            now.extend(entry.describe_value(value));
+        }
+        Ok(explain::page(&facts, entry, &now))
+    }
+
+    /// What a chip's register holds, if the machine has it and it is there now.
+    fn held_by(&self, entry: &Entry) -> Option<u8> {
+        let machine = &self.target.machine;
+        let mut places = entry.places.iter();
+        places.find_map(|it| {
+            if entry.bits.is_empty() || it.computer != M::COMPUTER || it.is_whole() {
+                return None;
+            }
+            match machine.board() {
+                Some(board) if board.name() == it.area => board.register_at(it.first),
+                _ => {
+                    let region = machine.region_at(it.first)?;
+                    (region.name == it.area).then(|| machine.peek(it.first))
+                }
+            }
+        })
     }
 
     /// Rows of 16 bytes, with their characters.

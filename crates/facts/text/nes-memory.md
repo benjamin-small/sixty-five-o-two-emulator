@@ -137,8 +137,8 @@ The program, from 8000 to FFFF. It is in a ROM in the cartridge, and there is ro
 A larger program is cut into banks, and the cartridge shows some of them at a time. So what is here
 can change while a program runs.
 
-Storing something here can't change the ROM. But the chip that switches banks listens for it, and
-takes the byte as an order.
+Storing something here can't change the ROM. But if there is a chip that switches banks, it listens,
+and takes the byte as an order.
 
 ## Cartridge
 
