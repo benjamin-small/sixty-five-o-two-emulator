@@ -7,7 +7,7 @@ panel or several in tabs. `redesign-debugger` left dragging for later, and has t
 graph beside the code, and names of your own. Guided lessons are being planned too. All of them
 need to know where a panel is.
 
-A prototype on the branch `feat/movable-panels` does everything below. Its last section says what it lacks.
+The last section says what is still to be tried.
 
 ## Goals / Non-Goals
 
@@ -118,7 +118,8 @@ All that could be left would be hard to remember. Tab and the menu reach everyth
 ### Keeping it
 
 **In the browser's storage, for each view,** as the tree itself. It is saved when someone lets go of a
-boundary, not on the way.
+boundary, not on the way. Several of the browser's tabs share one arrangement, and each follows the others
+at once. Otherwise the last one to change something would quietly undo what was done in another.
 
 **Reading it back never fails.** Panels that this version doesn't know are dropped. New ones, such as the graph,
 get a tab beside the ones they usually share, or their usual place. If nothing is left that makes sense, the
@@ -154,9 +155,8 @@ screen as before. A test drags a boundary for a few seconds, and the game must k
 - **Someone asks for help and has other panes.** A link with `panes=usual` gets both to the same place.
 - **Moving a pane may draw the screen's canvas anew.** The game goes on, but a key that is held is let go.
 
-## What the prototype lacks
+## Still to be tried
 
-- Nothing in the guide, `docs/architecture.md` or the **Keys** dialog mentions any of this yet.
-- It hasn't been tried with a real screen reader or a finger. Playwright's tests cover names, roles and focus.
-- Two of the page's tabs open at once don't tell each other, and the last one to change something is kept.
+- A real screen reader, and a finger on a real tablet. Playwright's tests cover names, roles and focus, and
+  drag a finger in Chromium.
 - The menu always offers "to the left of" first, and doesn't show where that is before someone presses Move.

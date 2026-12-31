@@ -29,6 +29,10 @@
       {/each}
     </tbody>
   </table>
+  <p>
+    To change the panes, Tab to the line between two of them and press the arrow keys, or Enter to put it back. The dots
+    in a pane's corner fold it, move it, or make it fill the window.
+  </p>
 </Dialog>
 
 <style>
@@ -43,6 +47,10 @@
     font-weight: inherit;
     text-align: left;
     vertical-align: baseline;
+  }
+
+  table + p {
+    margin-top: 1rem;
   }
 
   td {

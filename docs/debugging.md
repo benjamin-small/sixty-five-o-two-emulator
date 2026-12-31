@@ -32,6 +32,24 @@ game, pretend we don't know where it is, and track it down.
 - **Registers** marks in red what changed since the last stop.
 - **The line at the bottom** says why it paused, and where the picture has got to.
 
+## Make room for what you need
+
+Nothing has to stay where it is, in Inside or in Split.
+
+- **Drag the line between two panes** to share the room out differently. Double-click it to put it back.
+- **Double-click a pane's title to fold it.** The panes beside it get its room. Click what is left of it to
+  open it again.
+- **Drag a tab or a title** to put it somewhere else: among another pane's tabs, or beside, above or below any
+  pane. An outline shows where it would go, and Escape stops.
+- **The dots in a pane's corner** open a small menu that does all of that without a mouse. From there a pane can
+  also fill the window for a while.
+
+By keyboard, Tab to a line and move it with the arrow keys. Enter puts it back.
+
+Your browser remembers how you left each view. **Put panes back**, at the top, starts over, and **Undo** changes
+your mind. To show someone a place on the page, add `&panes=usual` to its address. They see the panes where
+this guide has them, and keep their own for later.
+
 ## Put the bug in
 
 1. Open [Turnip Patrol in Inside](https://benjamin-small.github.io/sixty-five-o-two-emulator/#view=inside&program=turnip-patrol).

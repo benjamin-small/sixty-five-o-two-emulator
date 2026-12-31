@@ -50,6 +50,10 @@ The page SHALL keep each view's arrangement in the browser, and SHALL NOT send i
 - **WHEN** someone moves Map beside the stack on a C64, reloads the page and opens an NES game
 - **THEN** Map is beside the stack, and Cartridge and Tiles are there too
 
+#### Scenario: Two at once
+- **WHEN** Inside is open in two of the browser's tabs, and someone folds Routines in one
+- **THEN** it folds in the other too, and what they change there next is kept with it
+
 #### Scenario: A new panel
 - **WHEN** a later version adds a panel that a saved arrangement doesn't have
 - **THEN** it gets a tab beside the panels it usually shares one with
