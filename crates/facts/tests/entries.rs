@@ -393,7 +393,7 @@ fn every_flag_and_register_says_what_it_is_now() {
     assert_eq!(says("register/x").unwrap(), "X holds 09");
     assert_eq!(
         says("memory/stack").unwrap(),
-        "1 byte is on the stack, and the next goes to 01FE"
+        "SP is FE, so the next push goes to 01FE"
     );
     assert_eq!(says("flag/c").unwrap(), "C is 0, so BCC would jump");
     for entry in Facts::ours().entries {

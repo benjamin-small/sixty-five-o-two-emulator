@@ -2,7 +2,7 @@ import { type BankWindow, describeNow, type Entry, type Line } from "emu6502-was
 import { describeIfNext, describeNext, onCopyAt, plural } from "./ahead";
 import { describeBoard } from "./cartridge";
 import { hex2, hex4 } from "./hex";
-import { measure, theLibrary } from "./library.svelte";
+import { measure, theLibrary, waysToWrite } from "./library.svelte";
 import { named } from "./listing";
 import type { Machine } from "./machine.svelte";
 
@@ -22,6 +22,8 @@ export interface Explanation {
   entry: Entry;
   /** What an instruction costs and changes. */
   measured: string;
+  /** The ways to write it and what each costs, if this isn't about one of them. */
+  ways: { example: string; cost: string }[];
   /** How things are at this moment. */
   now: { title: string; says: string[] } | null;
   /** What a register holds, to go with its bits. */
@@ -29,6 +31,8 @@ export interface Explanation {
   /** Other things to explain, the nearest first. */
   links: { subject: Subject; name: string }[];
 }
+
+const NEVER_ENDS = "It never ends.";
 
 const entryOf = (id: string) => theLibrary()?.entry(id) ?? null;
 
@@ -44,14 +48,24 @@ export function explain(machine: Machine, subject: Subject): Explanation | null 
     case "bank":
       return from("nes/bank", nowOf(machine, bankNow(machine, subject)));
   }
-  const now = subject.id === "c64/d011" ? registerNow(machine, 0xd011) : nowOf(machine, entryNow(machine, subject.id));
-  return from(subject.id, now, subject.id === "c64/d011" ? machine.computer.peek(0xd011) : null);
+  if (subject.id === "c64/d011") return explainRegister(machine, subject.id, 0xd011);
+  return from(subject.id, nowOf(machine, entryNow(machine, subject.id)));
 }
 
 function from(id: string, now: Explanation["now"] = null, value: number | null = null): Explanation | null {
   const entry = entryOf(id);
   if (!entry) return null;
-  return { name: entry.name, meaning: entry.meaning, entry, measured: "", now, value: now ? value : null, links: linksOf(entry) };
+  return { name: entry.name, meaning: entry.meaning, entry, ...costOf(id), now, value: now ? value : null, links: linksOf(entry) };
+}
+
+/** What an instruction costs in each way to write it, as `emu6502 explain` has it. */
+function costOf(id: string): Pick<Explanation, "measured" | "ways"> {
+  const ways = waysToWrite(id);
+  const [first] = ways;
+  if (!first) return { measured: "", ways: [] };
+  if (!first.measured) return { measured: NEVER_ENDS, ways: [] };
+  if (ways.length === 1) return { measured: `${first.measured.cost} ${first.measured.changes}`, ways: [] };
+  return { measured: first.measured.changes, ways: ways.map(({ example, undocumented, measured }) => ({ example: `${undocumented ? "*" : ""}${example}`, cost: measured?.cost ?? "" })) };
 }
 
 const linksOf = (entry: Entry) =>
@@ -88,8 +102,8 @@ function explainInstruction(machine: Machine, at: number): Explanation | null {
   const nearest = operand ? [{ subject: { kind: "operand", at } as Subject, name: operand.name }] : [];
   const links = [...nearest, ...linksOf(entry).filter(({ name }) => name !== operand?.name)];
   return {
-    name: entry.name, meaning: entry.meaning, entry, value: null, now, links,
-    measured: measured ? `${measured.cost} ${measured.changes}` : "It never ends.",
+    name: entry.name, meaning: entry.meaning, entry, value: null, now, links, ways: [],
+    measured: measured ? `${measured.cost} ${measured.changes}` : NEVER_ENDS,
   };
 }
 
@@ -159,10 +173,12 @@ function explainByte(machine: Machine, address: number): Explanation | null {
   return from(id, nowOf(machine, [holds(machine, address), ...entryNow(machine, id)]));
 }
 
-function registerNow(machine: Machine, address: number): Explanation["now"] {
+function explainRegister(machine: Machine, id: string, address: number): Explanation | null {
   // Where an NES has something else.
-  if (!machine.is("c64")) return null;
-  return nowOf(machine, [`${hex4(address)} reads ${hex2(machine.computer.peek(address))}`]);
+  if (!machine.is("c64")) return from(id);
+  if (registerAt(machine, address) !== id) return from(id, nowOf(machine, [`The program has switched the chips off here, so ${hex4(address)} is something else`]));
+  const value = machine.computer.peek(address);
+  return from(id, nowOf(machine, [`${hex4(address)} reads ${hex2(value)}`]), value);
 }
 
 /** What an entry's subject is up to. */
@@ -186,6 +202,8 @@ function bankNow({ nes }: Machine, subject: Extract<Subject, { kind: "bank" }> |
   const chip = subject?.chip ?? "ProgramRom";
   const sees = chip === "ProgramRom" || chip === "ProgramRam" ? "The processor" : "The video chip";
   const windows = [...nes.programWindows(), ...nes.pictureWindows()].filter((it) => it.chip === chip);
+  // Another cartridge may have come since, without that chip.
+  if (windows.length === 0) return [];
   const count = Math.ceil(nes.chipSizes[chip] / windows[0].size);
   const about = windows.filter(({ start, offset, size }) =>
     start === (subject?.start ?? start) && offset / size === (subject?.number ?? offset / size),

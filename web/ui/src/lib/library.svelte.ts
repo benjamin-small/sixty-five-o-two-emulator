@@ -1,4 +1,4 @@
-import { type Entry, Facts, measure as run, type Measured } from "emu6502-wasm";
+import { type Entry, Facts, type Form, forms, measure as run, type Measured } from "emu6502-wasm";
 
 // Each file is one of its own on the site. They are fetched once the page has started.
 const TEXTS = import.meta.glob<string>("../../../../crates/facts/text/*.md", { query: "?raw", import: "default" });
@@ -41,5 +41,14 @@ const measured = new Map<number, Measured | null>();
 export function measure(opcode: number): Measured | null {
   let known = measured.get(opcode);
   if (known === undefined) measured.set(opcode, (known = run(opcode)));
+  return known;
+}
+
+const written = new Map<string, Form[]>();
+
+/** Every way to write an instruction, with what each costs. None for anything else. */
+export function waysToWrite(name: string): Form[] {
+  let known = written.get(name);
+  if (known === undefined) written.set(name, (known = forms(name)));
   return known;
 }

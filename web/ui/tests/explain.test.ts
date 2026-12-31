@@ -86,6 +86,21 @@ describe("On a running machine", () => {
     ]);
     machine.setByte(0x01, 0x34);
     expect(name(0xd011)).toBeUndefined();
+    // What is there now isn't what the entry is about.
+    const screen = explain(machine, { kind: "entry", id: "c64/d011" })!;
+    expect([screen.value, screen.now!.says]).toEqual([null, ["The program has switched the chips off here, so D011 is something else"]]);
+  });
+
+  test("an instruction that isn't one in the code says what each way to write it takes", () => {
+    start("turnip-patrol");
+    const beq = explain(machine, { kind: "entry", id: "beq" })!;
+    expect([beq.measured, beq.ways]).toEqual(["2 bytes. 2 cycles, 3 if it jumps, 4 if that is into another page. Changes no flags.", []]);
+    const lda = explain(machine, { kind: "entry", id: "lda" })!;
+    expect(lda.ways).toHaveLength(8);
+    expect(lda.ways[4]).toEqual({ example: "LDA $1234,X", cost: "3 bytes. 4 cycles, or 5 into the next page." });
+    expect(lda.measured).toBe("Can change N and Z.");
+    expect(explain(machine, { kind: "entry", id: "jam" })!.measured).toBe("It never ends.");
+    expect(explain(machine, { kind: "entry", id: "flag/z" })!.measured).toBe("");
   });
 
   test("an NES has no D011, and its banks say where they are", () => {
@@ -98,6 +113,8 @@ describe("On a running machine", () => {
     const hidden = [0, 1, 2, 3, 4, 5, 6].find((bank) => bank !== machine.nes!.bankAt(0x8000))!;
     expect(says({ kind: "bank", chip, number: hidden })).toEqual([`Bank ${hidden} of 0 to 7 isn't in view`]);
     expect(says({ kind: "entry", id: "board/mmc1" })![0]).toMatch(/^Has heard \d of the 5 bits it needs$/);
+    // A card that stays can be about a chip that only the last cartridge had.
+    expect(says({ kind: "bank", chip: "PictureRom", number: 3 })).toBeNull();
   });
 });
 

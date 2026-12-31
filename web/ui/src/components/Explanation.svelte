@@ -129,6 +129,14 @@
     {#if open}
       {#each about.entry.more as paragraph, index (index)}<p>{@render words(paragraph)}</p>{/each}
     {/if}
+    {#if open && about.ways.length > 0}
+      <table>
+        <thead><tr><th scope="col">Written</th><th scope="col">Takes</th></tr></thead>
+        <tbody>
+          {#each about.ways as { example, cost } (example)}<tr><td class="mono">{example}</td><td>{cost}</td></tr>{/each}
+        </tbody>
+      </table>
+    {/if}
     {#if about.measured}<p class="muted">{about.measured}</p>{/if}
 
     {#if open}

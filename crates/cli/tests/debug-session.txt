@@ -35,7 +35,7 @@ that way.
 
 See also: memory/stack, jsr
 
-Right now: 6 bytes are on the stack, and the next goes to 01F9.
+Right now: SP is F9, so the next push goes to 01F9.
 > explain
 LDA: load A
 

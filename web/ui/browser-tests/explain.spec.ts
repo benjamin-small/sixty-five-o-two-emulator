@@ -118,11 +118,37 @@ test("an entry kept open follows the machine, leads to others and back, and give
 
   await kept(page).getByRole("button", { name: "BEQ" }).click();
   await expect(kept(page).getByRole("heading").first()).toContainText("branch if equal");
+  await expect(kept(page)).toContainText("2 bytes. 2 cycles, 3 if it jumps");
+  await kept(page).getByRole("button", { name: "LDA" }).click();
+  await expect(kept(page).getByRole("row", { name: "LDA $1234,X" })).toContainText("4 cycles, or 5 into the next page");
+  await kept(page).getByRole("button", { name: "Back", exact: true }).click();
   await kept(page).getByRole("button", { name: "Back", exact: true }).click();
   await expect(kept(page).getByRole("heading").first()).toContainText("the zero flag");
   await page.keyboard.press("Escape");
   await expect(kept(page)).toHaveCount(0);
   await expect(flag(page, "Zero")).toBeFocused();
+  // It asked for no other by getting that back.
+  await page.waitForTimeout(800);
+  await expect(page.locator("[data-explanation]")).toHaveCount(0);
+});
+
+test("? is about the card that shows, until someone goes on by keyboard", async ({ page }) => {
+  await paused(page);
+  await code(page).focus();
+  await flag(page, "Zero").hover();
+  await expect(page.locator("[data-explanation]")).toContainText("Z");
+  await page.keyboard.press("?");
+  await expect(kept(page).getByRole("heading").first()).toContainText("the zero flag");
+  await page.keyboard.press("Escape");
+  await expect(code(page)).toBeFocused();
+
+  await flag(page, "Carry").hover();
+  await expect(page.locator("[data-explanation]")).toHaveCount(1);
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator("[data-explanation]")).toHaveCount(0);
+  await page.keyboard.press("?");
+  const chosen = code(page).locator("[aria-selected=true] [data-explain=instruction]");
+  await expect(kept(page).getByRole("heading").first()).toContainText((await chosen.innerText()).replace("*", "").trim());
 });
 
 test("? explains the chosen line of code, and goes to a box that has the keyboard", async ({ page }) => {

@@ -37,16 +37,9 @@ pub fn now(id: &str, cpu: &Cpu) -> Option<String> {
             let byte = flags.to_byte_with_break();
             format!("PHP would put {byte:02X} on the stack")
         }
+        // How many bytes are there isn't known. A reset moves SP without pushing any.
         "register/sp" | "memory/stack" => {
-            let there = match 0xFF - cpu.sp {
-                0 => "Nothing is".into(),
-                1 => "1 byte is".into(),
-                count => format!("{count} bytes are"),
-            };
-            format!(
-                "{there} on the stack, and the next goes to 01{:02X}",
-                cpu.sp
-            )
+            format!("SP is {0:02X}, so the next push goes to 01{0:02X}", cpu.sp)
         }
         _ => return None,
     })

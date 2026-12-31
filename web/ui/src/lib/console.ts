@@ -646,12 +646,12 @@ function usesOf({ computer, names }: Machine, text: string, say: Context["say"])
   });
 }
 
-/** Lines of source around the one that made what is at an address, with a mark at that one. */
 /** Say all there is to say about something, as `emu6502 explain` does, and how it is now. */
 async function explain(machine: Machine, name: string | undefined, say: Context["say"]): Promise<Value> {
   const { facts } = await loadLibrary();
   const { computer } = machine;
-  const opcode = computer.peek(computer.currentInstruction());
+  // Even while someone looks at another bank.
+  const opcode = machine.asItRuns(() => computer.peek(computer.currentInstruction()));
   const id = name ?? facts.forOpcode(opcode).instruction!.id;
   const lines = facts.describe(id);
   const now = describeNow(facts.entry(id)!.id, computer.cpu);
@@ -660,6 +660,7 @@ async function explain(machine: Machine, name: string | undefined, say: Context[
   return [];
 }
 
+/** Lines of source around the one that made what is at an address, with a mark at that one. */
 async function sourceAround(machine: Machine, at: number, count: number, say: Context["say"]): Promise<Value> {
   const { program, computer, names } = machine;
   if (!program) throw new Error("There is only source for the page's own programs.");

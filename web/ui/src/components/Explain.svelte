@@ -19,6 +19,8 @@
   const SLIP = 10;
   /** A list that scrolls this soon after someone turned the wheel or dropped something was scrolled by them. */
   const RECENT = 1000;
+  /** The keys that go from one thing to another. */
+  const GOES = /^(Arrow|Page|Home$|End$|Tab$)/;
 
   const id = $props.id();
   /** What the mouse or the keyboard rests on, with what it is about. */
@@ -41,6 +43,8 @@
   let dragging = $state(false);
   let press: { timer: number; x: number; y: number } | null = null;
   let pressed = false;
+  /** Whether focus is only being given back, which asks for nothing. */
+  let returning = false;
 
   // Not needed for the first picture. If they don't come, asking for one says so.
   onMount(() => void loadLibrary().catch(() => {}));
@@ -83,7 +87,9 @@
   function close() {
     kept = null;
     // Without a line of its own that shows, focus goes nowhere useful.
+    returning = true;
     if (origin?.isConnected) origin.focus({ preventScroll: true });
+    returning = false;
     origin = null;
   }
 
@@ -190,7 +196,7 @@
     const thing = thingAt(event.target);
     // In a list the arrow keys would show one after another. There, `?` asks.
     const isInList = event.target instanceof Element && event.target.closest("[role=grid], [role=listbox]");
-    if (!thing || isInList || !setting.onPointing || !(event.target as Element).matches(":focus-visible")) return;
+    if (!thing || returning || isInList || !setting.onPointing || !(event.target as Element).matches(":focus-visible")) return;
     later(REST, () => pass(thing, true));
   }
 
@@ -220,6 +226,8 @@
   }
 
   function keyDown(event: KeyboardEvent) {
+    // Someone who goes on by keyboard has left what the mouse is at, and `?` is no longer about that.
+    if (passing && !passing.byKey && GOES.test(event.key) && !document.activeElement?.closest("[role=application]")) leave();
     // While something is dragged, Escape is for that.
     if (dragging || document.querySelector("dialog[open]")) return;
     if (event.key === "Escape" && (passing || kept)) {

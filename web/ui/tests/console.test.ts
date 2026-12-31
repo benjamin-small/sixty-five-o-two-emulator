@@ -481,3 +481,23 @@ test("the video chip's commands are for a C64", async () => {
   machine.start(bundled("night-train"));
   for (const command of ["line", "sprites"]) await expect(type(command)).rejects.toThrow("An NES is running. This is about the C64's video chip.");
 });
+
+test("explain by itself is about the instruction that runs next, whichever bank someone looks at", async () => {
+  machine.start(bundled("deep-roots"));
+  machine.refresh(now);
+  for (let i = 0; i < 120; i++) machine.refresh((now += 1000 / 60));
+  machine.pause();
+  const nes = machine.nes!;
+  nes.jumpTo(0x8000);
+  const own = nes.peek(0x8000);
+  await type("explain");
+  const before = said;
+  const differs = (bank: number) => {
+    machine.lookAtBank(bank);
+    return nes.peek(0x8000) !== own;
+  };
+  expect([0, 1, 2, 3, 4, 5, 6].some(differs)).toBe(true);
+  said = [];
+  await type("explain");
+  expect(said).toEqual(before);
+});
