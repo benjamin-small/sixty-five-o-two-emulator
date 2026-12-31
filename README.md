@@ -36,8 +36,8 @@ on the page, or save it as a file with `emu6502 sound`. You
 can use all of it on the web page, from the command line, or from Rust or JavaScript. See
 the [roadmap](docs/ROADMAP.md).
 
-**New: programs for MS-DOS.** `emu6502` also runs and debugs DOS programs that print text, on a 386 checked
-against a real one. Games aren't possible yet, and it isn't on the web page. See [Programs for DOS](docs/dos.md).
+**New: programs for MS-DOS.** `emu6502` also runs and debugs DOS programs, on a 386 checked against a real one. Small
+games run, without sound. It isn't on the web page yet. See [Programs for DOS](docs/dos.md).
 
 ## Getting started
 
@@ -124,7 +124,7 @@ The page also has [a console of its own](docs/console.md), where you can type
 | `crates/nes` | The NES: video chip, controllers, and the hardware in cartridges |
 | `crates/facts` | What each instruction, flag, register, address and cartridge board is for, in plain words |
 | `crates/x86` | A 386, the processor of a PC, and a disassembler |
-| `crates/pc` | A PC that runs DOS programs: memory, DOS, files, and a debugger |
+| `crates/pc` | A PC that runs DOS programs: memory, a screen, keys, a timer, DOS, files, and a debugger |
 | `crates/roms` | The free system ROMs the C64 starts with, our games, BASIC, and some DOS programs |
 | `roms` | The source of the games and BASIC, in 6502 assembly, and of a DOS program |
 | `crates/cli` | `emu6502`, the command line tool |

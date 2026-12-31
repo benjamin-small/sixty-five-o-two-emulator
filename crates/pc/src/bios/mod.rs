@@ -71,7 +71,7 @@ const AFTER_TIMER_CODE: [u8; 13] = [
 
 /// Numbers that count in decimal, a digit in each half.
 fn decimal(number: u8) -> u8 {
-    number / 10 << 4 | number % 10
+    ((number / 10) << 4) | (number % 10)
 }
 
 fn from_decimal(number: u8) -> u8 {

@@ -195,7 +195,7 @@ impl Pc {
     fn cell(&self, place: Place) -> u32 {
         let start = place.page as u32 * self.peek_word(note::PAGE_SIZE) as u32;
         let count = place.row as u32 * self.peek_word(note::COLUMNS) as u32 + place.column as u32;
-        0xB_8000 + (start + count * 2 & 0x7FFF)
+        0xB_8000 + ((start + count * 2) & 0x7FFF)
     }
 
     /// The offset in the planes, and the plane or the bits there, for a dot of a graphics mode.
@@ -203,13 +203,13 @@ impl Pc {
         let start = page as usize * self.peek_word(note::PAGE_SIZE) as usize;
         let row = mode.columns as usize;
         let (offset, part) = match mode.kind {
-            Kind::Bytes => (y * 320 + x & 0xFFFC, x & 3),
+            Kind::Bytes => ((y * 320 + x) & 0xFFFC, x & 3),
             // Two bytes hold eight dots, and even and odd lines are apart.
             Kind::Pairs => {
                 let byte = y / 2 * 80 + x / 4;
                 ((y & 1) << 13 | byte & !1, (byte & 1) << 2 | x & 3)
             }
-            _ if mode.number == 6 => ((y & 1) << 13 | y / 2 * 80 + x / 8, x & 7),
+            _ if mode.number == 6 => (((y & 1) << 13) | (y / 2 * 80 + x / 8), x & 7),
             _ => (start + y * row + x / 8, x & 7),
         };
         (offset & 0xFFFF, part)
@@ -428,11 +428,11 @@ impl Pc {
         let rows = seen / lines as u16;
         let end = rows * lines as u16 - 1;
         let controller = &mut self.video.controller;
-        controller[9] = controller[9] & 0xE0 | lines - 1;
+        controller[9] = controller[9] & 0xE0 | (lines - 1);
         controller[10] = lines - 2;
         controller[11] = lines - 1;
         controller[18] = end as u8;
-        controller[7] = controller[7] & !0x42 | (end >> 8 & 1) as u8 * 2;
+        controller[7] = controller[7] & !0x42 | ((end >> 8 & 1) as u8 * 2);
         let columns = self.peek_word(note::COLUMNS);
         self.bus_write(note::LAST_ROW, rows as u8 - 1);
         self.bus_write_word(note::LETTER, lines as u16);

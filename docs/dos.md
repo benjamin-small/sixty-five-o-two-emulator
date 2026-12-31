@@ -3,8 +3,8 @@
 `emu6502` can run programs for MS-DOS, the system that most PCs had before Windows, and you can
 stop one at any moment to see what it is doing. Those are files that end in `.COM` or `.EXE`.
 
-So far it runs programs that **read and print text and use files**. Games need a screen, a
-keyboard that is read as you press it, and sound. Those are [still to come](ROADMAP.md).
+So far it runs programs that **read and print text and use files**, and small games: there is a screen
+with graphics, a keyboard and a timer. Sound and the larger games are [still to come](ROADMAP.md).
 
 ## Try one
 
@@ -85,6 +85,32 @@ $ emu6502 trace crates/roms/dos/COUNT.EXE --requests --folder . -- NOPE.TXT
 0752:0059  DOS 4C      end the program: code 1  ->  the program ended with code 1
 ```
 
+## See its screen
+
+A game draws, and `run` only shows what a program prints. `screen` runs one for some
+seconds of its own time, presses keys on the way, and saves the picture:
+
+```sh
+emu6502 screen game.exe --folder game --seconds 3 --keys "1:enter,2:left+space" --png title.png
+```
+
+That presses Enter after one second, and two keys at once after two. A key stays down for a tenth of a second. Without
+`--png` it prints the text on the screen, if there is any. An unknown name for a key gets you a list of
+all of them.
+
+The screen has the modes with 40 or 80 columns of text, and these graphics:
+
+| Mode | Dots | Colors | Of |
+|---|---|---|---|
+| 04h, 05h | 320 × 200 | 4 | CGA, 1981 |
+| 06h | 640 × 200 | 2 | CGA |
+| 0Dh, 0Eh | 320 or 640 × 200 | 16 | EGA, 1984 |
+| 10h | 640 × 350 | 16 | EGA |
+| 11h, 12h | 640 × 480 | 2 or 16 | VGA, 1987 |
+| 13h | 320 × 200 | 256 | VGA. Most games use this one |
+
+Programs can also set up the card by themselves, for more pages or lines than that.
+
 ## Look inside
 
 `debug` stops before the first instruction and waits for you. [`count.asm`](../roms/dos/count.asm) is
@@ -132,8 +158,11 @@ DS=0763 ES=0763 SS=0793 CS=0752 IP=008F --I--Z-P-
 
 ## What isn't there yet
 
-- **A screen, a mouse, sound and a timer.** A program that asks the BIOS for one stops, and
-  `emu6502` says what it asked for. One that writes to the screen's memory runs, but you won't see it.
+- **Sound, a mouse and a joystick.** A program that looks for them finds none, and goes on. The speaker's timer
+  works, but nobody hears it.
+- **The page.** DOS programs only run on the command line so far.
+- **Pictures larger than 640 × 480**, which cards from 1990 on had. A program that asks for one is told no.
+- **How fast the card is.** Drawing takes no longer than using any other memory.
 - **32-bit programs**, such as most large games from 1993 on. They stop when they switch the processor to protected mode.
 - **Starting another program.** So `DEBUG` can assemble, run and look at small programs, but `DEBUG HELLO.EXE`
   stops. Use `emu6502 debug` for that.
@@ -143,13 +172,70 @@ DS=0763 ES=0763 SS=0793 CS=0752 IP=008F --I--Z-P-
 If a program asks DOS for something that isn't there, it stops and you are told what it was. That
 is deliberate: a made-up answer would go wrong somewhere else, much later.
 
+## What the BIOS does
+
+DOS is for files and text. For the screen, single keys and the time, programs ask the **BIOS**, which every PC has built in.
+Ours does this much, and stops a program that asks for more:
+
+| Request | What for |
+|---|---|
+| `INT 10h`, 00h | Choose a mode |
+| `INT 10h`, 01h | Shape the cursor |
+| `INT 10h`, 02h | Move the cursor |
+| `INT 10h`, 03h | Where is the cursor? |
+| `INT 10h`, 04h | Where is the light pen? |
+| `INT 10h`, 05h | Show another page |
+| `INT 10h`, 06h | Move text up |
+| `INT 10h`, 07h | Move text down |
+| `INT 10h`, 08h | Which character is at the cursor? |
+| `INT 10h`, 09h | Put characters and their color at the cursor |
+| `INT 10h`, 0Ah | Put characters at the cursor |
+| `INT 10h`, 0Bh | Choose a color for the oldest graphics |
+| `INT 10h`, 0Ch | Draw a dot |
+| `INT 10h`, 0Dh | What color is a dot? |
+| `INT 10h`, 0Eh | Print a character |
+| `INT 10h`, 0Fh | Which mode is it? |
+| `INT 10h`, 10h | Look at or change colors |
+| `INT 10h`, 11h | Look at or change the shapes of letters |
+| `INT 10h`, 12h | Ask about the card, or change its settings |
+| `INT 10h`, 13h | Put text on the screen |
+| `INT 10h`, 1Ah | Which card is it? |
+| `INT 10h`, 4Fh | Larger pictures |
+| `INT 10h`, FEh | Is the screen copied to a window? |
+| `INT 10h`, FFh | Copy the screen to its window |
+| `INT 11h` | What is connected? |
+| `INT 12h` | How much memory is there? |
+| `INT 15h`, 86h | Wait for a while |
+| `INT 15h`, 88h | How much memory is above 1 MB? |
+| `INT 16h`, 00h | Wait for a key |
+| `INT 16h`, 01h | Is there a key? |
+| `INT 16h`, 02h | Are Shift, Ctrl or Alt down? |
+| `INT 16h`, 03h | How fast does a key repeat? |
+| `INT 16h`, 05h | Add a key, as if someone pressed it |
+| `INT 16h`, 10h | Wait for a key, of 101 |
+| `INT 16h`, 11h | Is there a key, of 101? |
+| `INT 16h`, 12h | Which Shift, Ctrl or Alt is down? |
+| `INT 1Ah`, 00h | How long is it since midnight? |
+| `INT 1Ah`, 01h | Set how long it is since midnight |
+| `INT 1Ah`, 02h | What time is it? |
+| `INT 1Ah`, 03h | Set the time |
+| `INT 1Ah`, 04h | What day is it? |
+| `INT 1Ah`, 05h | Set the date |
+
+To `INT 15h` with another number the answer is that it can't do that. `INT 33h` is for a mouse, and says that there is none.
+The BIOS keeps notes in memory from `0040:0000` on, where many programs look instead of asking: which
+keys are down, the mode, where the cursor is, and the time.
+
 ## How it works
 
 The PC has a 386, the processor of 1985, and 8 MB of memory. No copy of DOS or of a BIOS is needed, as
 we wrote what programs need of them. The processor is checked against
-[1.76 million recordings of a real 386](testing.md#the-full-suites), and Microsoft's tools against
-DOSBox. The date is always 1 January 1990 unless you say otherwise with `--date`, so that running
+[1.76 million recordings of a real 386](testing.md#the-full-suites), and Microsoft's tools, the BIOS and
+the card against DOSBox. The date is always 1 January 1990 unless you say otherwise with `--date`, so that running
 a program twice gives the same result.
+
+The shapes of the letters are [Unscii 2.0](http://viznut.fi/unscii/) by viznut, whose 8 by 8 and 8 by 16 fonts are in the
+public domain. It lacks four of a PC's 256 characters, which are ours. `scripts/make-font.sh` puts them together.
 
 The [architecture guide](architecture.md#inside-the-pc) says how it is built. To use it from Rust, start with the
 documentation of `crates/pc`:

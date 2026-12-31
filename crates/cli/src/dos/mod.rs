@@ -9,7 +9,7 @@ use std::io::{self, BufRead, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 
 use clap::Args;
-use emu6502_pc::{text, Address, DateTime, Event, Loaded, Name, Pc, Request, Stop};
+use emu6502_pc::{text, Address, DateTime, Event, Key, Loaded, Name, Pc, Request, Stop};
 use serde_json::{json, Value};
 
 use crate::program::{has_extension, read};
@@ -94,6 +94,87 @@ pub fn check_machine(machine: &MachineArgs) -> Result<(), String> {
         return Err("a .com or .exe program always runs on a PC".into());
     }
     Ok(())
+}
+
+/// Keys to press while a program runs, as `--keys` has them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Press {
+    /// After how many seconds.
+    seconds: f64,
+    /// All go down at once.
+    keys: Vec<Key>,
+}
+
+/// How long a key stays down, in seconds.
+const HELD: f64 = 0.1;
+
+/// Read `2:left+space`.
+pub fn parse_press(text: &str) -> Result<Press, String> {
+    let (seconds, keys) = text
+        .split_once(':')
+        .ok_or("it needs a time and a key, such as 2:left+space")?;
+    let seconds: f64 = seconds
+        .trim()
+        .parse()
+        .ok()
+        .filter(|seconds| (0.0..=3600.0).contains(seconds))
+        .ok_or(format!("'{seconds}' is not a number of seconds"))?;
+    let key = |name: &str| {
+        Key::named(name.trim()).ok_or_else(|| {
+            let names: Vec<_> = Key::ALL.iter().map(|key| key.name()).collect();
+            format!(
+                "there is no key '{}'. These are: {}",
+                name.trim(),
+                names.join(", ")
+            )
+        })
+    };
+    let keys = keys.split('+').map(key).collect::<Result<_, _>>()?;
+    Ok(Press { seconds, keys })
+}
+
+/// What `screen` does with a DOS program: run it for a while, and leave it there.
+pub fn run_for(
+    file: &Path,
+    args: &DosArgs,
+    seconds: f64,
+    presses: &[Press],
+) -> Result<Pc, Box<dyn Error>> {
+    let mut session = Session::start_paused(file, args)?;
+    session.folder.warn();
+    let pc = &mut session.pc;
+    pc.keyboard.is_live = true;
+    let ticks = |seconds: f64| (seconds * pc.ticks_per_second as f64) as u64;
+    let end = ticks(seconds);
+    let mut changes: Vec<(u64, Key, bool)> = Vec::new();
+    for press in presses {
+        for &key in &press.keys {
+            changes.push((ticks(press.seconds), key, true));
+            changes.push((ticks(press.seconds + HELD), key, false));
+        }
+    }
+    changes.sort_by_key(|(tick, _, is_down)| (*tick, *is_down));
+    for (tick, key, is_down) in changes.into_iter().filter(|change| change.0 < end) {
+        pc.run(tick - pc.cpu.ticks.min(tick));
+        if is_down {
+            pc.press(key);
+        } else {
+            pc.release(key);
+        }
+    }
+    pc.run(end - pc.cpu.ticks.min(end));
+    match pc.stopped {
+        None | Some(Stop::Finished { code: 0 }) => {}
+        Some(Stop::Finished { code }) => eprintln!("The program ended with code {code}."),
+        Some(stop) => eprintln!("warning: {stop}"),
+    }
+    for line in session
+        .folder
+        .save(&session.pc.drive, session.save_changes.as_deref())?
+    {
+        eprintln!("{line}");
+    }
+    Ok(session.pc)
 }
 
 /// Refuse a command that the PC can't do yet.
@@ -232,7 +313,8 @@ impl Session {
             Input::Terminal => {
                 let mut line = String::new();
                 if io::stdin().lock().read_line(&mut line)? > 0 {
-                    self.pc.press(&typed(line.trim_end_matches(['\r', '\n'])));
+                    self.pc
+                        .type_text(&typed(line.trim_end_matches(['\r', '\n'])));
                     return Ok(());
                 }
                 println!();
@@ -288,6 +370,9 @@ impl Session {
             eprintln!("{line}");
         }
         let instructions = self.pc.steps;
+        if !self.pc.video.shows_text() {
+            eprintln!("note: this program shows a picture; emu6502 screen --png <file> saves it");
+        }
         match end {
             End::Stopped(Stop::Finished { code: 0 }) => {}
             End::Stopped(Stop::Finished { code }) => {
@@ -360,6 +445,7 @@ fn end_json(end: &End) -> Value {
             let name = match stop {
                 Stop::Finished { .. } => "finished",
                 Stop::Unknown { .. } => "unknown_request",
+                Stop::NoMode { .. } => "unknown_mode",
                 Stop::Fault { .. } => "fault",
                 Stop::ProtectedMode { .. } => "protected_mode",
                 Stop::Shutdown => "shutdown",
@@ -387,7 +473,9 @@ pub fn trace(
         if let Some(end) = session.end() {
             break end;
         }
-        if let Some(request) = session.pc.arrived() {
+        // What the timer and the keyboard ask isn't the program's doing.
+        let request = session.pc.arrived();
+        if let Some(request) = request.filter(|request| !request.is_from_chip()) {
             let line = trace_request(session, request, json)?;
             writeln!(out, "{line}")?;
             continue;
@@ -417,15 +505,18 @@ fn trace_request(session: &mut Session, request: Request, json: bool) -> io::Res
     let what = request.describe(&session.pc);
     let how = loop {
         match session.pc.tick() {
-            Event::Answered(_, how) => break Ok(how),
+            Event::Answered(answered, how) if answered == request => break Ok(how),
             Event::Waiting(_) => session.answer()?,
-            Event::Stopped(stop) => break Err(stop),
-            _ => unreachable!("a request is answered, waits or stops the program"),
+            Event::Stopped(stop) => break Err(Some(stop)),
+            // Interrupts come in between while it waits.
+            _ if session.pc.cpu.ticks >= session.most_ticks => break Err(None),
+            _ => {}
         }
     };
     let result = match how {
         Ok(how) => request.result(&session.pc, how),
-        Err(stop) => stop.to_string(),
+        Err(Some(stop)) => stop.to_string(),
+        Err(None) => "still waiting".into(),
     };
     if json {
         let entry = json!({
@@ -434,7 +525,7 @@ fn trace_request(session: &mut Session, request: Request, json: bool) -> io::Res
             "interrupt": request.interrupt,
             "number": request.has_number().then_some(request.number),
             "description": what,
-            "worked": matches!(how, Ok(Ok(())) | Err(Stop::Finished { .. })),
+            "worked": matches!(how, Ok(Ok(())) | Err(Some(Stop::Finished { .. }))),
             "result": result,
         });
         return Ok(entry.to_string());
@@ -474,7 +565,7 @@ pub fn disasm(file: &Path, json: bool, out: &mut impl Write) -> Result<(), Box<d
         };
         let len = u32::from(line.length).min(stop - at);
         let is_whole = len == u32::from(line.length);
-        let bytes: Vec<u8> = (at..at + len).map(|at| pc.memory.peek(at)).collect();
+        let bytes: Vec<u8> = (at..at + len).map(|at| pc.peek(at)).collect();
         let entry = match (json, is_whole) {
             (true, true) => format::instruction_json(pc, address, &line).to_string(),
             (true, false) => format::data_json(address, &bytes).to_string(),

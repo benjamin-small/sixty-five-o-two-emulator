@@ -109,19 +109,30 @@ enum Command {
         #[command(flatten)]
         dos: dos::DosArgs,
     },
-    /// Run a C64 or NES program and show its screen, as text or a picture
+    /// Run a program and show its screen, as text or a picture
     Screen {
         #[command(flatten)]
         program: ProgramArgs,
         #[command(flatten)]
         roms: RomArgs,
-        /// How many frames to run first. A second has 50 on a C64 and 60 on an NES
-        #[arg(long, value_name = "COUNT", default_value_t = 50)]
-        frames: u64,
+        /// How many frames to run first on a C64 or an NES. A second has 50 on a C64 and 60 on
+        /// an NES [default: 50]
+        #[arg(long, value_name = "COUNT")]
+        frames: Option<u64>,
+        /// How many seconds of its time a DOS program runs first [default: 1]
+        #[arg(long, value_name = "COUNT", conflicts_with = "frames",
+              value_parser = parse_seconds)]
+        seconds: Option<f64>,
+        /// Keys to press on the way in a DOS program, and after how many seconds. This is
+        /// Enter after one second, and two keys at once after two: 1:enter,2:left+space
+        #[arg(long, value_name = "KEYS", value_delimiter = ',', value_parser = dos::parse_press)]
+        keys: Vec<dos::Press>,
         /// Save the picture to this PNG file instead of printing the text. The NES has
         /// no text to print, so it needs this
         #[arg(long, value_name = "FILE")]
         png: Option<PathBuf>,
+        #[command(flatten)]
+        dos: dos::DosArgs,
     },
     /// Run a C64 or NES program and save what it plays as a WAV file
     Sound {
@@ -145,6 +156,13 @@ enum Command {
         #[arg(long, value_name = "VOICES", value_delimiter = ',')]
         mute: Vec<String>,
     },
+}
+
+fn parse_seconds(text: &str) -> Result<f64, String> {
+    let seconds = text.parse().ok();
+    seconds
+        .filter(|seconds| (0.0..=3600.0).contains(seconds))
+        .ok_or("this has to be a number up to 3600".into())
 }
 
 #[derive(Args)]
@@ -349,12 +367,36 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
             program,
             roms,
             frames,
+            seconds,
+            keys,
             png,
+            dos,
         } => {
-            dos::check_no_pc(&program.file, "screen")?;
             if let Some(file) = &png {
                 program::check_not_replaced(&program.file, &roms, file)?;
             }
+            if dos::is_dos(&program.file) {
+                dos::check_places(&program)?;
+                if roms.any() || frames.is_some() {
+                    return Err("a DOS program has no use for --frames or a C64's ROMs. \
+                                --seconds says how long it runs"
+                        .into());
+                }
+                let pc = dos::run_for(&program.file, &dos, seconds.unwrap_or(1.0), &keys)?;
+                match png {
+                    Some(file) => screen::save_picture(&pc.picture(), &file)?,
+                    None => screen::print_pc(&pc, &mut out)?,
+                }
+                out.flush()?;
+                return Ok(());
+            }
+            dos.check_unused()?;
+            if seconds.is_some() || !keys.is_empty() {
+                return Err("--seconds and --keys are only for DOS programs. \
+                            --frames says how long others run"
+                    .into());
+            }
+            let frames = frames.unwrap_or(50);
             if program::is_nes(&program.file) {
                 let file = png.ok_or(
                     "an NES has no text to print. Save its picture with --png picture.png",

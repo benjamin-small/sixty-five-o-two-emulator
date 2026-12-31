@@ -52,6 +52,26 @@
 //! # Ok::<(), emu6502_pc::LoadError>(())
 //! ```
 //!
+//! Press keys as a person would, and look at the screen:
+//!
+//! ```
+//! use emu6502_pc::{Key, Name, Pc};
+//!
+//! // Wait for a key, and draw a dot in its color: MOV AX,13; INT 10; XOR AX,AX; INT 16;
+//! // MOV AH,0C; XOR CX,CX; XOR DX,DX; INT 10; JMP to itself
+//! let program = b"\xB8\x13\0\xCD\x10\x31\xC0\xCD\x16\xB4\x0C\x31\xC9\x31\xD2\xCD\x10\xEB\xFE";
+//! let mut pc = Pc::default();
+//! pc.keyboard.is_live = true;
+//! pc.load(Name::parse("dot.com").unwrap(), program, "")?;
+//! pc.run(pc.ticks_per_second);
+//! pc.press(Key::A);
+//! pc.run(pc.ticks_per_second / 10);
+//! let picture = pc.picture();
+//! assert_eq!((picture.width, picture.height), (320, 200));
+//! assert_eq!(picture.dots[0], b'a');
+//! # Ok::<(), emu6502_pc::LoadError>(())
+//! ```
+//!
 //! This crate is `no_std` on purpose: it cannot open files, read a clock, or start threads. Apps
 //! do those things and hand the data in. So the same start always gives the same result.
 #![no_std]

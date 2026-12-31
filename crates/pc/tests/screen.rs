@@ -306,7 +306,7 @@ fn drawn(mode: u16) -> Pc {
     let is_text = mode < 4;
     let write = |pc: &mut Pc, row: u16, column: u16, text: &str, color: u16| {
         for (index, letter) in text.bytes().enumerate() {
-            ask(pc, [0x0200, 0, 0, row << 8 | column + index as u16]);
+            ask(pc, [0x0200, 0, 0, (row << 8) | (column + index as u16)]);
             ask(pc, [0x0900 | letter as u16, color, 1, 0]);
         }
     };
@@ -329,7 +329,7 @@ fn drawn(mode: u16) -> Pc {
     for letter in 0..256_u16 {
         ask(
             &mut pc,
-            [0x0200, 0, 0, (4 + letter / 32) << 8 | 4 + letter % 32],
+            [0x0200, 0, 0, ((4 + letter / 32) << 8) | (4 + letter % 32)],
         );
         let color = if is_text { letter } else { 1 + letter % 15 };
         ask(&mut pc, [0x0900 | letter, color, 1, 0]);
@@ -380,6 +380,13 @@ fn every_mode_looks_the_same() {
 }
 
 #[test]
+fn modes_for_other_monitors_look_like_their_twins() {
+    for (mode, twin) in [(0, 1), (2, 3), (5, 4)] {
+        assert!(seen(&drawn(mode)) == seen(&drawn(twin)), "{mode}");
+    }
+}
+
+#[test]
 fn what_blinks() {
     let mut pc = pc();
     pc.bus_write_word(0xB_8000 + 20, 0x9FDB);
@@ -417,6 +424,10 @@ fn going_back_brings_the_picture_back() {
     }
     assert!(pc == start);
     // Keys come again too, if the history hears of them.
+    while pc.steps < moments[17].steps {
+        debugger.goal = Some(emu6502_pc::Goal::Instruction);
+        history.run(&mut debugger, &mut pc, 20_000_000);
+    }
     pc.press(Key::A);
     history.changed();
     debugger.add(Breakpoint::new(at(0x110).linear(), When::Run));
@@ -431,4 +442,9 @@ fn going_back_brings_the_picture_back() {
     let back = pc.steps - later.steps;
     history.back(&mut debugger, &mut pc, back);
     assert!(pc == later);
+    // And to before the key, when nobody had pressed it yet.
+    let back = pc.steps - moments[5].steps;
+    assert_eq!(history.back(&mut debugger, &mut pc, back), back);
+    assert!(pc == moments[5]);
+    assert_ne!(pc.keyboard, later.keyboard);
 }

@@ -6,6 +6,7 @@ use std::path::Path;
 
 use emu6502_c64::{Machine, Stop, C64};
 use emu6502_nes::Nes;
+use emu6502_pc::{Pc, Picture};
 
 /// Run some frames, and warn on standard error if the processor stops.
 pub fn run(c64: &mut C64, frames: u64) {
@@ -39,6 +40,33 @@ pub fn print(c64: &C64, out: &mut impl Write) -> io::Result<()> {
         writeln!(out, "{row}")?;
     }
     Ok(())
+}
+
+/// Print the text on a PC's screen, or say how to see a picture.
+pub fn print_pc(pc: &Pc, out: &mut impl Write) -> io::Result<()> {
+    match pc.video.text() {
+        Some(rows) => rows
+            .iter()
+            .try_for_each(|row| writeln!(out, "{}", row.trim_end())),
+        None => {
+            eprintln!("note: this program shows a picture; --png <file> saves it");
+            Ok(())
+        }
+    }
+}
+
+/// Save what a PC's screen shows.
+pub fn save_picture(picture: &Picture, file: &Path) -> Result<(), String> {
+    let write = || -> Result<(), png::EncodingError> {
+        let out = BufWriter::new(File::create(file)?);
+        let mut encoder = png::Encoder::new(out, picture.width as u32, picture.height as u32);
+        encoder.set_color(png::ColorType::Indexed);
+        encoder.set_palette(picture.colors.concat());
+        let mut writer = encoder.write_header()?;
+        writer.write_image_data(&picture.dots)?;
+        writer.finish()
+    };
+    write().map_err(|error| format!("cannot write {}: {error}", file.display()))
 }
 
 pub fn save(machine: &impl Machine, file: &Path) -> Result<(), String> {

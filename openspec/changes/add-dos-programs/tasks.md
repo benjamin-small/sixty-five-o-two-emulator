@@ -56,7 +56,6 @@ Each step starts with a failing test.
 ## 7. Check it
 
 - [x] 7.1 Docs: the rule in `docs/architecture.md`, `docs/dos.md`, `docs/cli.md`, `docs/testing.md`, the roadmap and `README.md`
-- [ ] 7.2 CI: the full suite, and `emu6502` with a DOS program on Windows and Linux.
-  Written, and to be ticked once it has passed on GitHub
+- [x] 7.2 CI: the full suite, and `emu6502` with a DOS program on Windows and Linux
 - [x] 7.3 The validation commands in `AGENTS.md`, with the new crates added to them
 - [ ] 7.4 A person has debugged a DOS program with it

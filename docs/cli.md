@@ -15,7 +15,7 @@ start where they were loaded unless you pass `--start`.
 ## Programs for the C64
 
 `run`, `trace` and `debug` use a flat machine, just a processor and 64K of RAM,
-unless you pass `--machine c64`. `screen` always uses a C64.
+unless you pass `--machine c64`. `screen` always uses a C64, unless the file is for an NES or a PC.
 
 ```sh
 emu6502 debug game.prg --machine c64
@@ -257,7 +257,7 @@ The words are [in Markdown](explanations.md), if you would like to change them.
 
 ## screen
 
-Runs a C64 or NES program for a while, then prints the text on its screen. The NES has
+Runs a program for a while, then prints the text on its screen. The NES has
 no text of its own to print, so it needs `--png`.
 
 ```
@@ -267,7 +267,18 @@ $ emu6502 screen game.prg
 | Option | Meaning |
 |---|---|
 | `--frames <count>` | How many frames to run first; a second has 50 on a C64 and 60 on an NES. Default: 50 |
-| `--png <file>` | Save the picture as a PNG instead: 384 by 272 pixels on a C64, 256 by 240 on an NES |
+| `--png <file>` | Save the picture as a PNG instead: 384 by 272 pixels on a C64, 256 by 240 on an NES, and as many as the mode has on a PC |
+
+A DOS program has no frames. It takes these instead, and the options for files and arguments [above](#programs-for-dos):
+
+| Option | Meaning |
+|---|---|
+| `--seconds <count>` | How many seconds of its own time it runs, such as `2.5`. Default: 1 |
+| `--keys <keys>` | Keys to press on the way, each for a tenth of a second. `1:enter,2:left+space` presses Enter after one second and two keys at once after two. A name that isn't there gets you a list of all |
+
+```sh
+emu6502 screen game.exe --seconds 3 --keys 1:enter --png title.png
+```
 
 Programs that draw their own character shapes may not read as text, and one that
 has switched the screen off prints blank rows. Rows that show a bitmap, a picture
@@ -329,7 +340,7 @@ For a DOS program, `run --json` prints one object:
 
 | Field | Meaning |
 |---|---|
-| `stop` | `finished`, `unknown_request`, `fault`, `protected_mode`, `shutdown`, `halted`, `no_more_input`, `address` or `instruction_limit` |
+| `stop` | `finished`, `unknown_request`, `unknown_mode`, `fault`, `protected_mode`, `shutdown`, `halted`, `no_more_input`, `address` or `instruction_limit` |
 | `message` | The same in words |
 | `exit_code` | The code that the program ended with, or `null` |
 | `instructions` | How many it ran |

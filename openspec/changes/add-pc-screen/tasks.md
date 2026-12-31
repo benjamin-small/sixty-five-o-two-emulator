@@ -5,25 +5,29 @@ Each step starts with a failing test, and brings its own docs. Each group from 1
 
 ## 1. The hardware
 
-- [ ] 1.1 `scripts/make-font.sh` takes 256 characters in both sizes from Unscii 2.0, pinned by checksum. A test
+- [x] 1.1 `scripts/make-font.sh` takes 256 characters in both sizes from Unscii 2.0, pinned by checksum. A test
   finds a shape for each, and `docs/dos.md` names the source and license
-- [ ] 1.2 Test programs for the card and the BIOS, and what DOSBox does with them, as `scripts/dosbox` does now
-- [ ] 1.3 The interrupt controller and the timer. Tests for 18.2 and 100 Hz, for interrupts switched off or
+- [x] 1.2 Test programs for the card and the BIOS, and what DOSBox does with them, as `scripts/dosbox` does now
+- [x] 1.3 The interrupt controller and the timer. Tests for 18.2 and 100 Hz, for interrupts switched off or
   masked, and that two runs are the same
-- [ ] 1.4 Halting and waiting jump to the next interrupt. Tests that time passes, and that `Stop::Halted` is
+- [x] 1.4 Halting and waiting jump to the next interrupt. Tests that time passes, and that `Stop::Halted` is
   left for when nothing can wake it
-- [ ] 1.5 The card's memory: four planes, each way to read and write, and mode X. The same as DOSBox's results
-- [ ] 1.6 The picture: every mode in the spec, colors, start, row width, cursor and blinking. Compared with kept pictures
-- [ ] 1.7 Keys: down, up, port 60h, characters, shift keys, and the room for 15. Tests with a routine of the
+- [x] 1.5 The card's memory: four planes, each way to read and write, and mode X. The same as DOSBox's results
+- [x] 1.6 The picture: every mode in the spec, colors, start, row width, cursor and blinking. Compared with kept pictures. Ten are kept, as modes 0, 2 and 5
+  look like 1, 3 and 4 here. They are this emulator's own, looked at by Claude and not compared with DOSBox's screen
+- [x] 1.7 Keys: down, up, port 60h, characters, shift keys, and the room for 15. Tests with a routine of the
   program's own and without
-- [ ] 1.8 The BIOS requests in the design, and its notes at segment 40h. The same as DOSBox's results, and a test that
+- [x] 1.8 The BIOS requests in the design, and its notes at segment 40h. The same as DOSBox's results, and a test that
   `docs/dos.md` lists each. Part 1's test that a mouse request stops moves to `INT 67h`
-- [ ] 1.9 DOS prints to the screen and reads from the keyboard. Everything part 1 tests still passes unchanged
-- [ ] 1.10 Going back over a change of mode, a key and a timer interrupt. Matching tests as in part 1
-- [ ] 1.11 `emu6502 screen` with `--seconds`, `--keys`, `--png` and `--folder`, and the note from `run`. Tests on
+- [x] 1.9 DOS prints to the screen and reads from the keyboard. Everything part 1 tests still passes unchanged, but for names
+  and setup: `press(b"…")` is now `type_text` and its queue `typed`, as `press` is for keys, and tests that ask DOS one thing mask the timer
+- [x] 1.10 Going back over a change of mode, a key and a timer interrupt. Matching tests as in part 1
+- [x] 1.11 `emu6502 screen` with `--seconds`, `--keys`, `--png` and `--folder`, and the note from `run`. Tests on
   a program for each, and `docs/cli.md`
-- [ ] 1.12 The two free games start and play for ten seconds with keys pressed, in the full suites that CI downloads
-- [ ] 1.13 Measure the speed again in three browsers, and record it here
+- [ ] 1.12 The two free games start and play for ten seconds with keys pressed, in the full suites that CI downloads.
+  Written and passing on a Mac, and to be ticked once it has passed on GitHub
+- [x] 1.13 Measure the speed again in three browsers, and record it here. In millions of instructions a second, with a
+  breakpoint and going back, on a busy Mac on 2026-12-31: Chromium 60, Firefox 45, WebKit 36, native 76 to 81
 
 ## 2. Keeper's Light
 
