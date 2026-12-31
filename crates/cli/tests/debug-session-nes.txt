@@ -371,3 +371,57 @@ Right now: reading 4017 gives 00.
 Bit 7, Longer beat: 0
 Bit 6, No interrupt: 0
 Bit 0, Button: 0
+It was set to 00.
+> poke 4001 81
+4001  08                                               .
+> step 9000
+A=08 X=00 Y=00 SP=FD ---I--
+C037  4C 37 C0  JMP $C037
+> explain 4002
+Pitch, lower part
+
+How high a note is, in fine steps. 4003, 4007 or 400B has the rest of the
+number.
+
+A larger number is a lower note. It says how long to wait before the wave moves
+on. For a pulse, 253 is an A with 440 waves a second, and for the triangle the A
+an octave below.
+
+A pulse with a number under 8 is silent.
+
+Storing only here changes the pitch without starting the note again. That is how
+a note wavers.
+
+If a pulse slides, the chip changes this number itself.
+
+Bits 0-7: Pitch. The lower eight bits of a number from 0 to 2047.
+
+See also: nes/4003, nes/pulse, nes/triangle
+
+Right now: 4002 was set to 1C, which is 28 in decimal.
+Bits 0-7, Pitch: 28
+A slide has changed that to AA.
+> explain nes/4002
+Pitch, lower part
+
+How high a note is, in fine steps. 4003, 4007 or 400B has the rest of the
+number.
+
+A larger number is a lower note. It says how long to wait before the wave moves
+on. For a pulse, 253 is an A with 440 waves a second, and for the triangle the A
+an octave below.
+
+A pulse with a number under 8 is silent.
+
+Storing only here changes the pitch without starting the note again. That is how
+a note wavers.
+
+If a pulse slides, the chip changes this number itself.
+
+Bits 0-7: Pitch. The lower eight bits of a number from 0 to 2047.
+
+See also: nes/4003, nes/pulse, nes/triangle
+
+Right now: 4002 holds 1C, which is 28 in decimal.
+4006 holds 00.
+400A holds 39, which is 57 in decimal.

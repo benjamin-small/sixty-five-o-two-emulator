@@ -58,12 +58,12 @@ test("says what a register was told, where a program can't read it", () => {
   const nes = after(nightTrain, 60);
   nes.busWrite(0x2001, 0x1e);
   nes.busWrite(0x4014, 0x02);
-  assert.deepEqual(nes.registerAt(0x2001), { reads: null, stored: 0x1e });
-  assert.deepEqual(nes.registerAt(0x3ff9), { reads: null, stored: 0x1e });
-  assert.deepEqual(nes.registerAt(0x4014), { reads: null, stored: 0x02 });
-  assert.deepEqual(nes.registerAt(0x2002), { reads: nes.peek(0x2002), stored: null });
+  assert.deepEqual(nes.registerAt(0x2001), { reads: null, answers: 0, stored: 0x1e });
+  assert.deepEqual(nes.registerAt(0x3ff9), { reads: null, answers: 0, stored: 0x1e });
+  assert.deepEqual(nes.registerAt(0x4014), { reads: null, answers: 0, stored: 0x02 });
+  assert.deepEqual(nes.registerAt(0x2002), { reads: nes.peek(0x2002), answers: 0xe0, stored: null });
   nes.busWrite(0x4017, 0x40);
-  assert.deepEqual(nes.registerAt(0x4017), { reads: nes.peek(0x4017), stored: 0x40 });
+  assert.deepEqual(nes.registerAt(0x4017), { reads: nes.peek(0x4017), answers: 0x1f, stored: 0x40 });
   assert.equal(nes.registerAt(0x4018), undefined);
   assert.equal(nes.registerAt(0x8000), undefined);
 });

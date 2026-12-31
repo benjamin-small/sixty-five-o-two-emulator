@@ -188,7 +188,8 @@ Tests in the crate go through both computers and every board, and fail if someth
 `Machine::register_at` does so for the chips of both computers, and also what reading gives. Those can be different
 things: reading D012 on a C64 gives the line being drawn, and storing there sets the one to interrupt at. Some of an
 NES's registers have nothing to read, and the chip doesn't keep the byte either. `Nes::last_stores` has the last one
-for each.
+for each. And where a chip answers with only some bits, `Register::bits` takes the others from what was stored, not
+from what happens to be on the wires.
 
 The command line carries the text with it. The WebAssembly doesn't: the page fetches it as files of
 their own once it has started, and hands it to `Facts`. An app can add entries of its own the

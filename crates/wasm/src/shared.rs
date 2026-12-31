@@ -475,12 +475,14 @@ macro_rules! shared_methods {
                 #[derive(Serialize)]
                 struct RegisterState {
                     reads: Option<u8>,
+                    answers: u8,
                     stored: Option<u8>,
                 }
                 let register = self.it.machine.register_at(address);
                 register.map_or(JsValue::UNDEFINED, |it| {
                     to_js(&RegisterState {
                         reads: it.reads,
+                        answers: it.answers,
                         stored: it.stored,
                     })
                 })

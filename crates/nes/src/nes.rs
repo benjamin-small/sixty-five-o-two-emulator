@@ -382,6 +382,7 @@ impl Machine for Nes {
             0x4000..=0x400F => {
                 let from_start = address as usize - 0x4000;
                 self.apu.voices[from_start / 4].registers[from_start % 4] = value;
+                self.last_stores[from_start + 8] = value;
             }
             0x4010..=0x4013 => self.apu.recording.registers[address as usize - 0x4010] = value,
             0x4017 => self.apu.frame_control = value,
@@ -482,33 +483,36 @@ impl Machine for Nes {
     /// ```
     fn register_at(&self, address: u16) -> Option<Register> {
         let last = self.last_stores[register_index(address)?];
-        let (can_read, stored) = match address {
+        let (answers, stored) = match address {
             0x2000..=0x3FFF => match address & 7 {
-                0 => (false, Some(self.ppu.control)),
-                1 => (false, Some(self.ppu.mask)),
-                2 | 4 | 7 => (true, None),
-                _ => (false, Some(last)),
+                0 => (0, Some(self.ppu.control)),
+                1 => (0, Some(self.ppu.mask)),
+                2 => (0xE0, None),
+                7 if self.ppu.is_at_colors() => (0x3F, None),
+                4 | 7 => (0xFF, None),
+                _ => (0, Some(last)),
             },
             // The triangle and the noise do nothing with one of theirs.
             0x4009 | 0x400D => return None,
+            // A slide changes the pitch that a pulse keeps, and that isn't a store.
+            0x4002 | 0x4003 | 0x4006 | 0x4007 => (0, Some(last)),
             0x4000..=0x400F => {
                 let from_start = usize::from(address - 0x4000);
                 let voice = &self.apu.voices[from_start / 4];
-                (false, Some(voice.registers[from_start % 4]))
+                (0, Some(voice.registers[from_start % 4]))
             }
             0x4010..=0x4013 => {
                 let recording = &self.apu.recording;
-                (
-                    false,
-                    Some(recording.registers[usize::from(address - 0x4010)]),
-                )
+                (0, Some(recording.registers[usize::from(address - 0x4010)]))
             }
-            0x4014 => (false, Some(last)),
-            0x4017 => (true, Some(self.apu.frame_control)),
-            _ => (true, Some(last)),
+            0x4014 => (0, Some(last)),
+            0x4015 => (0xDF, Some(last)),
+            0x4017 => (0x1F, Some(self.apu.frame_control)),
+            _ => (0x1F, Some(last)),
         };
         Some(Register {
-            reads: can_read.then(|| self.peek(address)),
+            reads: (answers != 0).then(|| self.peek(address)),
+            answers,
             stored,
         })
     }

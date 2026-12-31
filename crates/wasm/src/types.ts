@@ -241,6 +241,8 @@ export interface PortState {
 export interface RegisterState {
   /** What reading it gives. Null if it can only be told things, as with most of a sound chip. */
   reads: number | null;
+  /** Which bits of that a chip answers with. The others are whatever was left on the wires. */
+  answers: number;
   /** What it was last told, as far as that is known. Null if nothing is kept. */
   stored: number | null;
 }

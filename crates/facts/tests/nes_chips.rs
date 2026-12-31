@@ -367,8 +367,8 @@ fn scrolling_across_counts_from_the_next_line_and_down_from_the_next_picture() {
     let mut nes = waiting();
     scatter(&mut nes.ppu.screens[..]);
     tell(&mut nes, &[(0x2001, 0x0A), (0x2005, 0), (0x2005, 0)]);
-    for color in 0..32 {
-        nes.ppu.palette[color] = color as u8;
+    for (number, color) in (0..).zip(&mut nes.ppu.palette) {
+        *color = number;
     }
     nes.run_frame(|_| false);
     let picture = |mut nes: Nes, orders: &[(u16, u8)]| {

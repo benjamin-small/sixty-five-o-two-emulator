@@ -16,7 +16,7 @@ fn waiting() -> Nes {
 
 /// What reading a register gives, and what the chip was last told there.
 fn register(nes: &Nes, address: u16) -> (Option<u8>, Option<u8>) {
-    let Register { reads, stored } = nes.register_at(address).unwrap();
+    let Register { reads, stored, .. } = nes.register_at(address).unwrap();
     (reads, stored)
 }
 
@@ -83,6 +83,75 @@ fn some_read_something_else_than_was_stored() {
     nes.bus_write(0x4017, 0xC0);
     let (reads, stored) = register(&nes, 0x4017);
     assert_eq!((reads.unwrap() & 1, stored), (0, Some(0xC0)));
+}
+
+#[test]
+fn a_chip_answers_with_some_bits_and_the_wires_with_the_rest() {
+    let mut nes = waiting();
+    nes.controller2.buttons.a = true;
+    nes.bus_write(0x4016, 1);
+    nes.bus_write(0x4016, 0);
+    nes.bus_write(0x4017, 0x40);
+    for wires in [0x40, 0x80, 0xC0] {
+        nes.bus = wires;
+        let it = nes.register_at(0x4017).unwrap();
+        assert_eq!((it.reads, it.answers), (Some(wires | 1), 0x1F));
+        // The sound chip's settings, and the controller's button
+        assert_eq!(it.bits(), 0x41);
+    }
+    for (address, answers) in [
+        (0x2002, 0xE0),
+        (0x4015, 0xDF),
+        (0x4016, 0x1F),
+        (0x2004, 0xFF),
+    ] {
+        assert_eq!(
+            nes.register_at(address).unwrap().answers,
+            answers,
+            "{address:04X}"
+        );
+    }
+    // Nothing answers for those that can only be told.
+    let told = nes.register_at(0x2001).unwrap();
+    assert_eq!((told.answers, Some(told.bits())), (0, told.stored));
+}
+
+#[test]
+fn a_slide_is_not_a_store() {
+    for (first, on) in [(0x4000, 1), (0x4004, 2)] {
+        let mut nes = waiting();
+        nes.bus_write(0x4015, on);
+        // Slide to lower notes, as fast as it can.
+        for (register, value) in [(0, 0xBF), (1, 0x81), (2, 0xF0), (3, 0x08)] {
+            nes.bus_write(first + register, value);
+        }
+        nes.run_cycles(40_000);
+        let kept = nes.apu.voices[usize::from(on) - 1].registers;
+        assert_ne!(kept[2..], [0xF0, 0x08], "it did slide");
+        assert_eq!(register(&nes, first + 2), (None, Some(0xF0)));
+        assert_eq!(register(&nes, first + 3), (None, Some(0x08)));
+        // An app's store counts too.
+        nes.poke(first + 2, 0x33);
+        assert_eq!(register(&nes, first + 2), (None, Some(0x33)));
+    }
+}
+
+#[test]
+fn looking_at_2007_says_what_a_read_gives_even_right_after_one() {
+    let mut nes = waiting();
+    nes.ppu.palette[1..4].copy_from_slice(&[0x11, 0x22, 0x33]);
+    nes.bus_read(0x2002);
+    for value in [0x3F, 0x01] {
+        nes.bus_write(0x2006, value);
+    }
+    nes.bus_read(0x2007);
+    for _ in 0..4 {
+        let looked = nes.register_at(0x2007).unwrap().reads;
+        assert_eq!(looked, Some(nes.peek(0x2007)));
+        assert_eq!(looked, Some(nes.clone().bus_read(0x2007)));
+        nes.tick();
+    }
+    assert_eq!(nes.peek(0x2007) & 0x3F, 0x22);
 }
 
 #[test]

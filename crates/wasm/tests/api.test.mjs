@@ -706,10 +706,10 @@ test("says what a C64's filter lets through", () => {
 test("says what a C64's registers read, and what they were told", () => {
   const c64 = humming();
   c64.busWrite(0xd418, 0x0f);
-  assert.deepEqual(c64.registerAt(0xd418), { reads: null, stored: 0x0f });
+  assert.deepEqual(c64.registerAt(0xd418), { reads: null, answers: 0, stored: 0x0f });
   c64.busWrite(0xd012, 0xfa);
   c64.change({ vic: { line: 0x8f } });
-  assert.deepEqual(c64.registerAt(0xd012), { reads: 0x8f, stored: 0xfa });
+  assert.deepEqual(c64.registerAt(0xd012), { reads: 0x8f, answers: 0xff, stored: 0xfa });
   assert.equal(c64.registerAt(0xd01e).stored, null);
   // The clock runs on, and the alarm stays.
   c64.busWrite(0xdc0f, 0x80);

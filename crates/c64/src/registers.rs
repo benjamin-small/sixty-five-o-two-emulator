@@ -29,6 +29,7 @@ impl C64 {
         };
         Some(Register {
             reads: can_read.then(|| self.peek(address)),
+            answers: if can_read { 0xFF } else { 0 },
             stored,
         })
     }

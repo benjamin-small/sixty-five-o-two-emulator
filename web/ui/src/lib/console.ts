@@ -659,16 +659,16 @@ async function explain(machine: Machine, name: string | undefined, say: Context[
   machine.asItRuns(() => {
     if (at !== null) {
       entry = entryAt(machine, at)!;
-      const { value, told, canRead } = registerAt(machine, at, entry.bits);
+      const { value, bits, told, canRead } = registerAt(machine, at, entry.bits);
       now.push(canRead ? `reading ${hex4(at)} gives ${decimal(value)}.` : `${hex4(at)} was set to ${decimal(value)}.`);
-      now.push(...facts.describeValue(entry.id, value), ...setTo(told), ...ledTo(machine, at).map(sentence));
+      now.push(...facts.describeValue(entry.id, bits), ...setTo(told), ...ledTo(machine, at).map(sentence));
       const heard = heardAt(machine, at);
       if (heard) now.push(`A store there is for the ${machine.nes!.boardName}: explain ${heard.id}.`);
     } else if (name !== undefined && entry) {
       const says = describeNow(entry.id, computer.cpu);
       if (says !== null) now.push(`${says}.`);
       const held = heldBy(machine, entry);
-      if (held.length === 1) now.push(`it holds ${decimal(held[0].value)}.`, ...facts.describeValue(entry.id, held[0].value), ...setTo(held[0].told), ...ledTo(machine, held[0].address).map(sentence));
+      if (held.length === 1) now.push(`it holds ${decimal(held[0].value)}.`, ...facts.describeValue(entry.id, held[0].bits), ...setTo(held[0].told), ...ledTo(machine, held[0].address).map(sentence));
       else now.push(...held.map(({ address, value, told }) => `${hex4(address)} holds ${decimal(value)}${told === null ? "" : `, and was set to ${decimal(told)}`}.`));
     }
   });

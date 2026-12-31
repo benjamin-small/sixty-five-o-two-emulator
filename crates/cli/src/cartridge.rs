@@ -52,9 +52,15 @@ impl Banks for Nes {
         Some(&self.cartridge.board)
     }
 
-    /// Two of the video chip's take a pair of bytes.
+    /// Two of the video chip's take a pair of bytes, and a slide changes a pulse's pitch.
     fn led_to(&self, address: u16) -> Option<String> {
         match (address, address & 7) {
+            (0x4002 | 0x4003 | 0x4006 | 0x4007, _) => {
+                let voice = &self.apu.voices[usize::from(address - 0x4000) / 4];
+                let now = voice.registers[usize::from(address & 3)];
+                let told = emu6502_machine::Machine::register_at(self, address)?.stored?;
+                (now != told).then(|| format!("A slide has changed that to {now:02X}."))
+            }
             (0x2000..=0x3FFF, 5) => {
                 let (across, down) = self.ppu.starts_at();
                 Some(format!(

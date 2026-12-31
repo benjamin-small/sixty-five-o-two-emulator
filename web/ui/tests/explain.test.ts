@@ -313,6 +313,36 @@ describe("What an instruction works on", () => {
     expect(at(0x4015).now!.says.at(-1)).toBe("It was set to 0F, which is 15 in decimal");
   });
 
+  test("where no chip answers, the bits say what was stored, whatever is on the wires", () => {
+    machine.start(bundled("night-train"));
+    machine.pause();
+    const nes = machine.nes!;
+    const settings = () => explain(machine, { kind: "byte", at: 0x4017 })!;
+    for (const wires of [0x40, 0x80]) {
+      nes.busWrite(0x4017, 0x40);
+      nes.change({ bus: wires });
+      expect(settings().value! & 0xc0).toBe(0x40);
+      expect(settings().now!.says).toEqual([
+        `4017 reads ${wires.toString(16)}, which is ${wires} in decimal`, "It was set to 40, which is 64 in decimal",
+      ]);
+    }
+  });
+
+  test("a slide isn't what a pulse was told", () => {
+    machine.start(bundled("night-train"));
+    machine.pause();
+    const nes = machine.nes!;
+    for (const [address, value] of [[0x4015, 2], [0x4004, 0xbf], [0x4005, 0x81], [0x4006, 0xf0], [0x4007, 0x08]]) nes.busWrite(address, value);
+    const pitch = () => explain(machine, { kind: "byte", at: 0x4006 })!;
+    expect(pitch().now!.says).toEqual(["4006 was set to F0, which is 240 in decimal"]);
+    // Two slides later
+    nes.run(40_000);
+    const now = nes.apu.voices[1].registers[2];
+    expect(now).not.toBe(0xf0);
+    expect(pitch().value).toBe(0xf0);
+    expect(pitch().now!.says).toEqual(["4006 was set to F0, which is 240 in decimal", `A slide has changed that to ${now.toString(16).toUpperCase().padStart(2, "0")}`]);
+  });
+
   test("the registers that take a pair of bytes say where those lead", () => {
     machine.start(bundled("night-train"));
     machine.pause();

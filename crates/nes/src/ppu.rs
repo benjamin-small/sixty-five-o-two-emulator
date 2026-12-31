@@ -641,6 +641,24 @@ impl Ppu {
 
     /// What reading a register would give. Changes nothing.
     pub fn peek(&self, cartridge: &Cartridge, register: u16) -> u8 {
+        if register & 7 == 7 && self.is_too_soon() {
+            return self.faded_bus();
+        }
+        self.answer(cartridge, register)
+    }
+
+    /// Whether `$2007` was read so lately that the chip doesn't notice another read.
+    fn is_too_soon(&self) -> bool {
+        let since = self.dots.checked_sub(self.last_data_read);
+        self.last_data_read > 0 && since.is_some_and(|dots| dots <= 3)
+    }
+
+    /// Whether `$2007` leads to the colors.
+    pub(crate) fn is_at_colors(&self) -> bool {
+        self.address & 0x3F00 == 0x3F00
+    }
+
+    fn answer(&self, cartridge: &Cartridge, register: u16) -> u8 {
         let bus = self.faded_bus();
         match register & 7 {
             2 => {
@@ -651,9 +669,7 @@ impl Ppu {
             }
             4 if self.is_drawing() => self.search.latch,
             4 => self.read_sprite_byte(),
-            7 if self.address & 0x3F00 == 0x3F00 => {
-                self.color(self.address as u8 & 0x1F) | bus & 0xC0
-            }
+            7 if self.is_at_colors() => self.color(self.address as u8 & 0x1F) | bus & 0xC0,
             7 => self.read_buffer,
             _ => {
                 let _ = cartridge;
@@ -664,13 +680,13 @@ impl Ppu {
 
     pub(crate) fn read(&mut self, cartridge: &mut Cartridge, register: u16) -> u8 {
         if register & 7 == 7 {
-            if self.last_data_read > 0 && self.dots - self.last_data_read <= 3 {
+            if self.is_too_soon() {
                 self.last_data_read = 0;
                 return self.faded_bus();
             }
             self.last_data_read = self.dots;
         }
-        let value = self.peek(cartridge, register);
+        let value = self.answer(cartridge, register);
         match register & 7 {
             2 => {
                 self.charge_bus(value, 0xE0);
@@ -680,7 +696,7 @@ impl Ppu {
             }
             4 => self.charge_bus(value, 0xFF),
             7 => {
-                let is_palette = self.address & 0x3F00 == 0x3F00;
+                let is_palette = self.is_at_colors();
                 self.charge_bus(value, if is_palette { 0x3F } else { 0xFF });
                 // Beneath the palette is more of the screens.
                 self.read_buffer = self.receive(cartridge, self.address);
