@@ -1,7 +1,7 @@
 # Tasks
 
-Each step starts with a failing test. Each part is one pull request, with its own docs. The sample on this branch isn't
-merged. Part 1 takes from it what holds up.
+Each step starts with a failing test. Each part is one pull request, with its own docs. Part 1 took from the
+sample what held up.
 
 ## 1. The processor, and the card
 
@@ -18,7 +18,7 @@ merged. Part 1 takes from it what holds up.
 - [x] 1.10 `explain` in the console, checked by the sessions that it shares with `debug`
 - [x] 1.11 The words in `Flags.svelte` and `RegisterList.svelte` go
 - [x] 1.12 Docs: `docs/explanations.md` on writing one, plus architecture, command line, console, JavaScript and testing
-- [ ] 1.13 The validation commands in `AGENTS.md`
+- [x] 1.13 The validation commands in `AGENTS.md`
 
 **Try it:** pause a game, and point at everything in the code and the registers.
 
