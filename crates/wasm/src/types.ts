@@ -237,6 +237,14 @@ export interface PortState {
   held: number;
 }
 
+/** A register of one of the C64's chips. Reading it and storing in it can be about different things. */
+export interface RegisterState {
+  /** What reading it gives. Null if it can only be told things, as with most of the sound chip. */
+  reads: number | null;
+  /** What it was last told, as far as it keeps that. Null if it keeps nothing. */
+  stored: number | null;
+}
+
 /** The video chip. The Rust documentation for `Vic` explains each field. */
 export interface VicState {
   registers: Uint8Array;

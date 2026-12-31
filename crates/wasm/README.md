@@ -197,6 +197,8 @@ facts.at("c64", name, 0xd011).id;         // "c64/d011"
 facts.describeValue("c64/d011", 0x1b);    // each of its bits, and what they hold
 facts.at("nes", nes.boardName, 0xe000);   // what a store there tells the cartridge
 nes.boardRegister(0xe000);                // the byte it was last told, if it keeps one
+c64.registerAt(0xd418);                   // { reads: null, stored: 15 }, as a program can't read that one
+c64.registerAt(0xd012);                   // { reads: 0x8f, stored: 0xfa }: this line, and where to interrupt
 ```
 
 `facts.part` does the same, but only finds what is about less than the whole region.

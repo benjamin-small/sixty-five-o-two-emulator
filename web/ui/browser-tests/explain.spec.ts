@@ -248,7 +248,7 @@ test("resting on something before the entries have arrived explains it once they
 });
 
 test("if the entries can't be fetched, asking for one says so", async ({ page }) => {
-  await page.route(/\/(flags|registers|ideas|modes|instructions|undocumented|memory|c64-memory|c64-video|nes-memory|boards)-[^/]*\.js/, (route) => route.abort());
+  await page.route(/\/(flags|registers|ideas|modes|instructions|undocumented|memory|c64-memory|c64-video|c64-sound|c64-timers|nes-memory|boards)-[^/]*\.js/, (route) => route.abort());
   await paused(page);
   await flag(page, "Zero").hover();
   await page.waitForTimeout(700);
@@ -381,4 +381,80 @@ test("every byte and the key to all of memory explain themselves", async ({ page
   await page.keyboard.press("Escape");
   await pane(page, "All of memory").getByText("Stack", { exact: true }).hover();
   await expect(passing(page).getByRole("heading").first()).toContainText("The stack");
+});
+
+test("a store in the sound chip's volume says what it was set to", async ({ page }) => {
+  await paused(page);
+  await page.evaluate(() => {
+    [0x8d, 0x18, 0xd4].forEach((byte, index) => window.c64.poke(0x0300 + index, byte));
+    window.c64.busWrite(0xd418, 0x1f);
+    window.c64.jumpTo(0x0300);
+  });
+  const store = code(page).locator("[aria-current]");
+  await expect(store).toContainText("D418");
+  await store.locator("[data-explain=operand]").first().hover();
+  await expect(passing(page).getByRole("heading").first()).toContainText("Volume");
+  await expect(passing(page)).toContainText("D418 was set to 1F");
+});
+
+test("the panels about a C64's chips explain what they show", async ({ page }) => {
+  await paused(page);
+  const ask = async (tab: string, name: string, says: string) => {
+    await page.getByRole("tab", { name: tab, exact: true }).click();
+    await pane(page, tab).getByRole("button", { name, exact: true }).first().click();
+    await expect(kept(page).getByRole("heading").first()).toContainText(says);
+    await page.keyboard.press("Escape");
+    await expect(kept(page)).toHaveCount(0);
+  };
+  await ask("Chips", "Timer chip 2", "CIA 2");
+  await ask("Chips", "Border", "The border's color");
+  await ask("Sound", "Voice 1", "Voice");
+  await ask("Sound", "Filter", "Filter");
+  await ask("Line", "Processor", "Bad line");
+  await ask("Sprites", "sprite", "Sprite");
+
+  // A click on a write goes to its instruction, and resting on it explains the register.
+  await page.getByRole("tab", { name: "Sound", exact: true }).click();
+  const write = pane(page, "Sound").locator("ol button").first();
+  const address = (await write.locator(".written").textContent())!.slice(0, 4);
+  await write.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(200);
+  await write.hover();
+  await expect(passing(page)).toContainText(`${address} `);
+  await page.keyboard.press("Escape");
+
+  // Where a sprite is, with the keyboard, for that sprite alone.
+  await page.getByRole("tab", { name: "Sprites", exact: true }).click();
+  await pane(page, "Sprites").getByRole("button", { name: /^Sprite 3,/ }).click();
+  await pane(page, "Sprites").getByLabel("On", { exact: true }).focus();
+  await page.keyboard.press("?");
+  await expect(kept(page).getByRole("heading").first()).toContainText("Sprites, on or off");
+  await page.keyboard.press("Escape");
+  const across = pane(page, "Sprites").getByRole("spinbutton", { name: "x" });
+  await across.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(200);
+  await across.hover();
+  await expect(passing(page)).toContainText("D006 reads");
+});
+
+test("everything about a C64's sound can be reached and opened by keyboard", async ({ page }) => {
+  await paused(page);
+  // A write by hand, which no instruction did
+  await page.evaluate(() => window.c64.busWrite(0xd418, 0x1f));
+  await page.getByRole("tab", { name: "Sound", exact: true }).click();
+  const sound = pane(page, "Sound");
+  const ask = async (button: ReturnType<typeof sound.getByRole>, key: string, says: string) => {
+    await button.focus();
+    await page.keyboard.press(key);
+    await expect(kept(page).getByRole("heading").first()).toContainText(says);
+    await page.keyboard.press("Escape");
+    await expect(button).toBeFocused();
+  };
+  const voice = sound.getByRole("listitem", { name: "Voice 2", exact: true });
+  await ask(voice.getByRole("button", { name: "About its wave" }), "?", "The four waves");
+  await ask(voice.getByRole("button", { name: "About how its note rises and fades" }), "Enter", "How a note rises and fades");
+  const byHand = sound.locator("ol button").first();
+  await expect(byHand).toContainText("D418");
+  await ask(byHand, "?", "Volume");
+  await ask(byHand, "Enter", "Volume");
 });

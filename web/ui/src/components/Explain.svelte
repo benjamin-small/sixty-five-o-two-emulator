@@ -255,8 +255,8 @@
       setting.onTapping = false;
     } else if (event.key === "?" && !event.ctrlKey && !event.metaKey && !event.altKey) {
       const { activeElement } = document;
-      // A game or a box gets what someone types there.
-      if (activeElement?.closest("input, textarea, select, [role=application], section[aria-label=Console]")) return;
+      // A game or a box for words gets what someone types there.
+      if (activeElement?.closest("input:not([type=checkbox], [type=number]), textarea, [role=application], section[aria-label=Console]")) return;
       const thing = passing?.element ?? focused();
       if (!thing) return;
       keep(askAbout(thing), activeElement instanceof HTMLElement ? activeElement : null);

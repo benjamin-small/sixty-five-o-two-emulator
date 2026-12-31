@@ -136,7 +136,7 @@ test("the Chips panel says the same as the Sound panel", () => {
   write(...G4);
   c64.run(300_000);
   const { facts } = describeChips(c64).find(({ name }) => name === "Sound chip")!;
-  expect(facts[0]).toEqual({ name: "Voice 1", text: "G4, 392 Hz, level 136 of 255. Sawtooth. Held (sustain)." });
+  expect(facts[0]).toEqual({ name: "Voice 1", about: { id: "c64/voice" }, text: "G4, 392 Hz, level 136 of 255. Sawtooth. Held (sustain)." });
   expect(facts.at(-1)!.name).toBe("Filter");
 });
 

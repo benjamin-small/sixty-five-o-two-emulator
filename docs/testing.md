@@ -138,6 +138,10 @@ tools in [`web/ui`](../web/ui/README.md):
 - **The console's commands**, without a browser. Three sessions, `debug-session.txt`,
   `debug-session-nes.txt` and `debug-session-c64-sound.txt` in `crates/cli/tests`, are run through both `emu6502 debug` and
   the console, and both must give the answers in them.
+- **What the explanations say about the C64's chips**: each bit in a register's table is changed, and the
+  machine has to do something else or read differently. A bit that isn't in the table must change nothing.
+  What can't be tried here, such as a tape recorder, is listed in the test. Much of what the text says is
+  tried too: where a sprite is at 24 and 50, how long it keeps the processor waiting, and what clears an interrupt.
 - **The explanations on the page**, in the browsers below: by mouse, keyboard and touch, with large
   text and high contrast, after a pane has moved, and without the entries. The list of all of them is
   searched and gone through by keyboard.

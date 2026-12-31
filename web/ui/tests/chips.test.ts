@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 import { describeChips } from "../src/lib/chips";
+import { explain } from "../src/lib/explain";
+import { loadLibrary } from "../src/lib/library.svelte";
 import { Machine } from "../src/lib/machine.svelte";
 import { bundled } from "./bundled";
 
@@ -51,4 +53,19 @@ test("other settings", () => {
   c64.busWrite(0xdd0e, 0x19);
   c64.run(20);
   expect(facts(machine)[2]["Timer A"]).toMatch(/^At [\d,]+, counting down once$/);
+});
+
+test("everything about a C64's chips can be explained, and says how it is now", async () => {
+  await loadLibrary();
+  const machine = new Machine();
+  machine.startAtPrompt();
+  machine.pause();
+  for (const { name, about, facts } of describeChips(machine.c64)) {
+    for (const it of [{ name, about }, ...facts]) {
+      const found = it.about && explain(machine, { kind: "entry", ...it.about });
+      expect(found, `${name}: ${it.name}`).toBeTruthy();
+      // One register's bits, not those of both timer chips.
+      if (found!.entry.bits.length > 0) expect(found!.value, `${name}: ${it.name}`).not.toBeNull();
+    }
+  }
 });

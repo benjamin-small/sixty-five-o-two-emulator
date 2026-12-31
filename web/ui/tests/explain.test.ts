@@ -84,8 +84,8 @@ describe("On a running machine", () => {
     const name = (at: number) => explain(machine, { kind: "byte", at })?.name;
     // The game has switched the ROMs off.
     expect([0x0001, 0x0049, 0x01f8, 0x0801, 0xd011, 0xd051, 0xd020, 0xe123].map(name)).toEqual([
-      "The processor port", "The zero page", "The stack", "Program memory", "Screen control", "Screen control",
-      "VIC-II", "Free memory",
+      "What the processor sees", "The zero page", "The stack", "Program memory", "Screen control", "Screen control",
+      "The border's color", "Free memory",
     ]);
     expect(says({ kind: "entry", id: "c64/processor-port" })).toEqual(["A000 leads to RAM, D000 to the video chip and E000 to RAM"]);
     expect(says({ kind: "entry", id: "c64/kernal-rom" })).toEqual(["The program has switched it off, so the processor sees memory here"]);
@@ -148,7 +148,7 @@ describe("Looking something up", () => {
   });
 
   test("an address leads to what is there on this computer", () => {
-    expect([ids("$0400")[0], ids("0400")[0], ids("d011")[0], ids("$d020")[0]]).toEqual(["c64/screen-memory", "c64/screen-memory", "c64/d011", "c64/video-chip"]);
+    expect([ids("$0400")[0], ids("0400")[0], ids("d011")[0], ids("$d020")[0]]).toEqual(["c64/screen-memory", "c64/screen-memory", "c64/d011", "c64/d020"]);
     // Without the sign, this could be the start of a name.
     expect(ids("40")).not.toContain("memory/zero-page");
     // What is there now comes before the register that has that name.
@@ -205,11 +205,12 @@ describe("What an instruction works on", () => {
   test("a chip comes first, and memory after how it is named", () => {
     machine.start(bundled("turnip-patrol"));
     machine.pause();
-    // STA $D020 is about the video chip, and STA $D011 about its register.
     const chip = operand(0x8d, 0x20, 0xd0);
-    expect(chip.entry.id).toBe("c64/video-chip");
+    expect(chip.entry.id).toBe("c64/d020");
     expect(linked(chip)[0]).toBe("A whole address");
     expect(operand(0x8d, 0x11, 0xd0).value).toBe(machine.computer.peek(0xd011));
+    // It isn't a chip's, but it is a register, and leads to one.
+    expect(operand(0x85, 0x01).entry.id).toBe("c64/0001");
     const memory = operand(0xad, 0x00, 0x04);
     expect(memory.entry.id).toBe("mode/absolute");
     expect(linked(memory)[0]).toBe("Screen memory");
@@ -217,6 +218,75 @@ describe("What an instruction works on", () => {
     expect(linked(operand(0x4c, 0x00, 0x04))).not.toContain("Screen memory");
     // Which byte it is depends on X.
     expect(operand(0x9d, 0x20, 0xd0).entry.id).toBe("mode/absolute-x");
+  });
+
+  test("a register that can't be read says what it was set to", () => {
+    machine.start(bundled("turnip-patrol"));
+    machine.pause();
+    machine.c64.busWrite(0xd418, 0x1f);
+    const volume = operand(0x8d, 0x18, 0xd4);
+    expect([volume.entry.id, volume.value, volume.now!.says]).toEqual(["c64/d418", 0x1f, ["D418 was set to 1F, which is 31 in decimal"]]);
+    expect(explain(machine, { kind: "byte", at: 0xd438 })!.now!.says).toEqual(["D438 was set to 1F, which is 31 in decimal"]);
+  });
+
+  test("a register that says something else than it was told says both", () => {
+    machine.start(bundled("turnip-patrol"));
+    machine.pause();
+    machine.c64.busWrite(0xd012, 0xfa);
+    machine.c64.change({ vic: { line: 0x8f } });
+    const line = explain(machine, { kind: "entry", id: "c64/d012" })!;
+    expect([line.value, line.now!.says]).toEqual([0x8f, ["D012 reads 8F, which is 143 in decimal", "It was set to FA, which is 250 in decimal"]]);
+    // The upper half isn't connected, so that it reads as 1 is no news.
+    machine.c64.busWrite(0xd020, 0x06);
+    expect(explain(machine, { kind: "entry", id: "c64/d020" })!.now!.says).toEqual(["D020 reads F6, which is 246 in decimal", "Color 6 is blue"]);
+  });
+
+  test("one of several registers that do the same can be asked about", () => {
+    machine.start(bundled("turnip-patrol"));
+    machine.pause();
+    [0xd400, 0xd407].forEach((address, index) => machine.c64.busWrite(address, index + 1));
+    const all = explain(machine, { kind: "entry", id: "c64/d400" })!;
+    expect([all.value, all.now!.says.length]).toEqual([null, 6]);
+    const second = explain(machine, { kind: "entry", id: "c64/d400", at: 0xd407 })!;
+    expect([second.value, second.now!.says]).toEqual([2, ["D407 was set to 02"]]);
+  });
+
+  test("registers that share an entry say what each was told, if that is something else", () => {
+    machine.start(bundled("turnip-patrol"));
+    machine.pause();
+    machine.c64.busWrite(0xdc04, 0x25);
+    machine.c64.busWrite(0xdc05, 0x40);
+    machine.c64.change({ cia1: { timer_a: { counter: 0x4034 } } });
+    const { value, now } = explain(machine, { kind: "entry", id: "c64/dc04" })!;
+    expect([value, now!.says.length]).toEqual([null, 4]);
+    expect(now!.says.slice(0, 2)).toEqual([
+      "DC04 reads 34, which is 52 in decimal, and was set to 25, which is 37 in decimal",
+      "DC05 reads 40, which is 64 in decimal",
+    ]);
+  });
+
+  test("a register is named by the address that was used, wherever it is repeated", () => {
+    machine.start(bundled("turnip-patrol"));
+    machine.pause();
+    machine.c64.busWrite(0xd438, 0x1f);
+    expect(operand(0x8d, 0x38, 0xd4).now!.says).toEqual(["D438 was set to 1F, which is 31 in decimal"]);
+  });
+
+  test("a write to the sound chip is about that chip, even once memory is there instead", () => {
+    machine.start(bundled("turnip-patrol"));
+    machine.pause();
+    machine.setByte(0x01, 0x35);
+    machine.c64.busWrite(0xd438, 0x1f);
+    const write = () => explain(machine, { kind: "sound", at: 0xd438 })!;
+    expect([write().entry.id, write().value, write().now!.says]).toEqual(["c64/d418", 0x1f, ["D438 was set to 1F, which is 31 in decimal"]]);
+    machine.setByte(0x01, 0x34);
+    expect(explain(machine, { kind: "byte", at: 0xd438 })!.entry.id).not.toBe("c64/d418");
+    expect([write().entry.id, write().value]).toEqual(["c64/d418", null]);
+    expect(write().now!.says).toEqual(["The program has switched the chips off here, so D438 is something else"]);
+    // An NES's is always there.
+    machine.start(bundled("deep-roots"));
+    machine.pause();
+    expect(explain(machine, { kind: "sound", at: 0x4015 })!.entry.id).toBe(explain(machine, { kind: "byte", at: 0x4015 })!.entry.id);
   });
 
   test("a store in a cartridge is for its board, and a load is not", () => {

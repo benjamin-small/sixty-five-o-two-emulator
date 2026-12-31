@@ -6,9 +6,16 @@ import { describeFilter } from "./sid";
 import { describeVoices } from "./sound-chip";
 import { spritesNow, summarize } from "./video";
 
+/** What explains something: an entry, and which address it is about if there are several like it. */
+export interface About {
+  id: string;
+  at?: number;
+}
+
 /** Something a chip is doing, in words. */
 export interface Fact {
   name: string;
+  about?: About;
   text: string;
   /** One of the computer's colors, to show beside it. */
   color?: number;
@@ -16,6 +23,7 @@ export interface Fact {
 
 export interface Chip {
   name: string;
+  about?: About;
   facts: Fact[];
 }
 
@@ -39,10 +47,10 @@ export function describeChips(computer: Computer): Chip[] {
     ];
   }
   return [
-    { name: "Video chip", facts: describeVic(computer.vic, bankOf(computer.cia2), computer.spritesInPicture()) },
-    { name: "Timer chip 1: keyboard, joysticks and IRQ", facts: describeCia(computer.cia1, computer.cyclesPerSecond) },
-    { name: "Timer chip 2: serial port and NMI", facts: describeCia(computer.cia2, computer.cyclesPerSecond) },
-    { name: "Sound chip", facts: describeSid(computer) },
+    { name: "Video chip", about: { id: "c64/video-chip" }, facts: describeVic(computer.vic, bankOf(computer.cia2), computer.spritesInPicture()) },
+    { name: "Timer chip 1", about: { id: "c64/timer-1" }, facts: describeCia(computer.cia1, 0xdc00, computer.cyclesPerSecond) },
+    { name: "Timer chip 2", about: { id: "c64/timer-2" }, facts: describeCia(computer.cia2, 0xdd00, computer.cyclesPerSecond) },
+    { name: "Sound chip", about: { id: "c64/sound-chip" }, facts: describeSid(computer) },
   ];
 }
 
@@ -69,18 +77,19 @@ function describeVic(vic: VicState, bank: number, shown: SpriteShown[]): Fact[] 
       ? `Dots from ${hex4(dots)}, their colors from ${hex4(screen)}${across & 0x10 ? " and color memory" : ""}`
       : `Characters from ${hex4(screen)}, their shapes from ${hex4(shapes)}`;
   const facts: Fact[] = [
-    { name: "Drawing", text: `Line ${line} of ${LINES}, cycle ${cycle} of ${CYCLES}` },
-    { name: "Shows", text: describeMode(control, across) },
-    { name: "Reads", text: reads },
-    { name: "Sprites", text: summarize(vic, shown) },
-    { name: "Border", ...color(0x20) },
-    { name: "Background", ...color(0x21) },
+    { name: "Drawing", about: { id: "c64/line" }, text: `Line ${line} of ${LINES}, cycle ${cycle} of ${CYCLES}` },
+    { name: "Shows", about: { id: "c64/d011" }, text: describeMode(control, across) },
+    { name: "Reads", about: { id: "c64/d018" }, text: reads },
+    { name: "Sprites", about: { id: "c64/sprite" }, text: summarize(vic, shown) },
+    { name: "Border", about: { id: "c64/d020" }, ...color(0x20) },
+    { name: "Background", about: { id: "c64/d021" }, ...color(0x21) },
     {
       name: "Interrupts",
+      about: { id: "c64/d01a" },
       text: allowed ? `At line ${stopLine}${line < stopLine ? "" : " of the next picture"}` : "Not allowed",
     },
   ];
-  if (interrupts & 1) facts.push({ name: "Waiting", text: "The interrupt for reaching its line" });
+  if (interrupts & 1) facts.push({ name: "Waiting", about: { id: "c64/d019" }, text: "The interrupt for reaching its line" });
   return facts;
 }
 
@@ -107,15 +116,16 @@ function describeMode(control: number, across: number): string {
 
 const EVENTS = ["timer A", "timer B", "the alarm", "the serial port", "the cassette or serial port"];
 
-function describeCia({ timer_a, timer_b, enabled, events }: CiaState, speed: number): Fact[] {
+function describeCia({ timer_a, timer_b, enabled, events }: CiaState, start: number, speed: number): Fact[] {
   const list = (bits: number) => EVENTS.filter((_, bit) => bits & (1 << bit)).join(" and ");
   const waiting = events & enabled;
+  const interrupts = { id: "c64/dc0d", at: start + 0x0d };
   const facts: Fact[] = [
-    { name: "Timer A", text: describeTimer(timer_a, timer_a.control & 0x20 ? 1 : 0, speed) },
-    { name: "Timer B", text: describeTimer(timer_b, (timer_b.control >> 5) & 3, speed) },
-    { name: "Interrupts", text: enabled & 0x1f ? `From ${list(enabled)}` : "Not allowed" },
+    { name: "Timer A", about: { id: "c64/dc0e", at: start + 0x0e }, text: describeTimer(timer_a, timer_a.control & 0x20 ? 1 : 0, speed) },
+    { name: "Timer B", about: { id: "c64/dc0f", at: start + 0x0f }, text: describeTimer(timer_b, (timer_b.control >> 5) & 3, speed) },
+    { name: "Interrupts", about: interrupts, text: enabled & 0x1f ? `From ${list(enabled)}` : "Not allowed" },
   ];
-  if (waiting) facts.push({ name: "Waiting", text: `The interrupt from ${list(waiting)}` });
+  if (waiting) facts.push({ name: "Waiting", about: interrupts, text: `The interrupt from ${list(waiting)}` });
   return facts;
 }
 
@@ -168,7 +178,10 @@ function voicesAsFacts(computer: Computer): Fact[] {
   });
 }
 
-const describeSid = (c64: C64): Fact[] => [...voicesAsFacts(c64), { name: "Filter", text: describeFilter(c64).words }];
+const describeSid = (c64: C64): Fact[] => [
+  ...voicesAsFacts(c64).map((fact) => ({ ...fact, about: { id: "c64/voice" } })),
+  { name: "Filter", about: { id: "c64/filter" }, text: describeFilter(c64).words },
+];
 
 /** What each voice plays, as in the Sound panel, and what else programs use this chip for: keeping time. */
 function describeSound(nes: Nes): Fact[] {

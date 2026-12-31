@@ -51,8 +51,9 @@ test("finds what is at an address, by the name of what is there", () => {
   };
   assert.equal(at(0x0400), "c64/screen-memory");
   assert.equal(at(0xd051), "c64/d011");
-  assert.equal(at(0xd012), "c64/video-chip");
-  assert.equal(facts.part("c64", "Video chip", 0xd012), null);
+  assert.equal(at(0xd412), "c64/d404");
+  assert.equal(facts.part("c64", "Video chip", 0xd012).id, "c64/d012");
+  assert.equal(facts.part("c64", "BASIC ROM", 0xa000), null);
   assert.equal(facts.part("nes", "MMC3", 0x9fff).id, "mmc3/bank");
   assert.equal(facts.at("nes", "Bakery", 0), null);
   assert.deepEqual(facts.describeValue("c64/d011", 0x1b).at(-1), "Bits 0-2, Down: 3");

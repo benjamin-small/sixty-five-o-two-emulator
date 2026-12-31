@@ -47,9 +47,9 @@ export function askAbout(element: HTMLElement): Asked | null {
   const subject: Subject | null =
     what === "instruction" || what === "operand" ? (line === undefined ? null : { kind: what, at: address })
     : what === "board" ? { kind: "board" }
-    : what === "byte" ? { kind: "byte", at: address }
+    : what === "byte" || what === "sound" ? { kind: what, at: address }
     : what === "bank" ? { kind: "bank", chip: chip as "ProgramRom", start: start ? Number(start) : undefined, number: number ? Number(number) : undefined }
-    : { kind: "entry", id: what };
+    : { kind: "entry", id: what, at: at === undefined ? undefined : address };
   if (!subject) return null;
   const { left, top, width, height } = (row ?? element).getBoundingClientRect();
   return { subject, clear: { left, top, width, height }, beside: row !== null, does };

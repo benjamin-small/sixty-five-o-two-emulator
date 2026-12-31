@@ -108,7 +108,7 @@ processor never waits for them. Programs that load something slow, or work out
 something long, often switch it off for a while.
 
 Bit 7: Line, ninth bit. D012 has the other eight. Reading gives the line being
-drawn, and writing sets the one to interrupt at.
+drawn, and storing sets the one to interrupt at.
 Bit 6: Four backgrounds. Each character picks one of four background colors, and
 only 64 shapes are left.
 Bit 5: Bitmap. 1 for a picture made dot by dot, 0 for characters.
@@ -117,7 +117,7 @@ Bit 3: 25 rows. 0 makes it 24, and the border covers the rest.
 Bits 0-2: Down. Moves the picture down by 0 to 7 lines, to scroll smoothly. 3 is
 usual.
 
-See also: c64/video-chip, c64/screen-memory, sta
+See also: c64/d016, c64/bitmap, c64/bad-line, c64/d012
 
 Right now: reading D011 gives 1B, which is 27 in decimal.
 Bit 7, Line, ninth bit: 0
@@ -127,18 +127,148 @@ Bit 4, Screen on: 1
 Bit 3, 25 rows: 1
 Bits 0-2, Down: 3
 > explain d418
-SID: the C64's sound chip
+Volume
 
-Plays three voices at once. Its registers are at D400.
+How loud everything is, and what the filter lets through.
 
-Each voice has a pitch, one of four kinds of wave, and a way to fade in and out.
-A filter can make them duller or thinner. Nothing else in a home computer
-sounded like it, and people still write music for it.
+0F is full volume without the filter, and 1F the same with low notes let
+through. A C64 starts at 0, so a program that forgets this is silent.
 
-It has 29 registers, which come round again every 32 addresses. Nearly all of
-them can only be written. A program can't ask it what it is playing, so games
-keep a copy of what they stored.
+Each change of the volume makes a small click. That was a fault, but someone
+found that thousands of clicks a second can play a recording. That is how a C64
+talks, and plays real drums.
 
-See also: idea/chip-register, idea/mirror, c64/timer-1
+Voice 3 can be off so that a program can use what it does without anyone hearing
+it. See D41B.
 
-Right now: reading D418 gives 81, which is 129 in decimal.
+Bit 7: Voice 3 off. 1 silences it, unless it goes through the filter.
+Bit 6: High. 1 lets through what is above the filter's edge.
+Bit 5: Middle. 1 lets through what is near it.
+Bit 4: Low. 1 lets through what is below it.
+Bits 0-3: Volume. From 0 for silence to 15 for full.
+
+See also: c64/filter, c64/d417, c64/voice
+
+Right now: D418 was set to 1F, which is 31 in decimal.
+Bit 7, Voice 3 off: 0
+Bit 6, High: 0
+Bit 5, Middle: 0
+Bit 4, Low: 1
+Bits 0-3, Volume: 15
+> explain dd00
+The disk drive's wires, and what the video chip sees
+
+Picks which 16 KB of memory the video chip sees, and talks to the disk drive and
+the printer.
+
+The numbers for the video chip go backward. A C64 starts with 3, the first 16
+KB.
+
+The drive sits on the same few wires as the printer, and the KERNAL sends each
+bit by hand. Fast loaders use both wires for data, which is most of their
+secret.
+
+A program that moves the picture changes only the lowest two bits, or it could
+confuse a drive.
+
+Bit 7: Data in. Reads 0 while anyone pulls the wire for data.
+Bit 6: Clock in. Reads 0 while anyone pulls the wire for the clock.
+Bit 5: Data out. 1 pulls that wire.
+Bit 4: Clock out. 1 pulls that wire.
+Bit 3: Attention. 1 tells everyone on the cable to listen.
+Bit 2: Spare. A wire of the plug at the back.
+Bits 0-1: Video memory. 3 for 0000, 2 for 4000, 1 for 8000, and 0 for C000.
+
+See also: c64/video-bank, c64/dc02, c64/d018
+
+Right now: reading DD00 gives 97, which is 151 in decimal.
+Bit 7, Data in: 1
+Bit 6, Clock in: 0
+Bit 5, Data out: 0
+Bit 4, Clock out: 1
+Bit 3, Attention: 0
+Bit 2, Spare: 1
+Bits 0-1, Video memory: 3
+It was set to D7, which is 215 in decimal.
+> explain c64/d404
+Wave and note
+
+Picks a voice's wave, and starts and ends its notes. D404 is for voice 1, D40B
+for 2 and D412 for 3.
+
+21 plays a note with a sawtooth, and 20 ends it. The wave has to stay chosen
+while it fades, or there is nothing left to hear.
+
+To start another note, a program has to let go first. Storing 21 twice does
+nothing the second time.
+
+The voice before the first one is voice 3.
+
+Bit 7: Noise. 1 for random noise.
+Bit 6: Pulse. 1 for a wave that is only high or low.
+Bit 5: Sawtooth. 1 for a wave that climbs and drops.
+Bit 4: Triangle. 1 for a wave that climbs and falls.
+Bit 3: Test. 1 holds the wave at its start.
+Bit 2: Ring. 1 turns the triangle over in time with the voice before, like a
+bell.
+Bit 1: Sync. 1 starts the wave over each time the voice before does, like
+tearing metal.
+Bit 0: Note. 1 starts a note and holds it, and 0 lets go.
+
+See also: c64/wave, c64/envelope, c64/d405
+
+Right now: D404 holds 21, which is 33 in decimal.
+D40B holds 11, which is 17 in decimal.
+D412 holds 81, which is 129 in decimal.
+> explain 0001
+What the processor sees
+
+Switches the ROMs and the chips in and out of the processor's view, and runs the
+tape recorder.
+
+37 is what a C64 starts with. 36 takes only BASIC away, 35 both ROMs, and 34 the
+chips as well.
+
+With 0 in both of the lowest bits, everything is memory, whatever bit 2 says.
+
+Bit 5: Tape motor. 0 runs it.
+Bit 4: Tape button. Reads 0 while one is held down.
+Bit 3: Tape data. What to write on the tape.
+Bit 2: Chips. 1 has the chips at D000, and 0 the character ROM.
+Bit 1: KERNAL. 1 has its ROM at E000, and 0 memory.
+Bit 0: BASIC. 1 has its ROM at A000, if bit 1 is 1 too, and 0 memory.
+
+See also: c64/processor-port, c64/behind-rom, c64/character-rom, c64/0000
+
+Right now: reading 0001 gives 37, which is 55 in decimal.
+Bit 5, Tape motor: 1
+Bit 4, Tape button: 1
+Bit 3, Tape data: 0
+Bit 2, Chips: 1
+Bit 1, KERNAL: 1
+Bit 0, BASIC: 1
+> explain c64/dc04
+Timer A
+
+Reading gives timer A's count at this moment. Storing sets the number that it
+starts again from.
+
+The first chip's is at DC04 and DC05, and the second's at DD04 and DD05.
+
+A number that is stored counts from the next time that the timer runs out. If it
+stands still, storing the upper half puts the number in at once.
+
+From one 0 to the next it takes one cycle more than the number says. The KERNAL
+uses chip 1's to interrupt 60 times a second.
+
+Bits 0-7: Count. Half of a number from 0 to 65,535. The first address has the
+lower half.
+
+See also: c64/timer, c64/dc0e, c64/dc0d, idea/low-byte-first
+
+Right now: DC04 holds 3E, which is 62 in decimal, and was set to 25, which is 37
+in decimal.
+DC05 holds 16, which is 22 in decimal, and was set to 40, which is 64 in
+decimal.
+DD04 holds FF, which is 255 in decimal.
+DD05 holds FF, which is 255 in decimal.
