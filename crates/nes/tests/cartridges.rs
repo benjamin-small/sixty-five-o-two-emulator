@@ -7,6 +7,8 @@ use emu6502_nes::cartridge::{Board, Cartridge, Chip, FileError, Mirroring};
 use emu6502_nes::machine::{Breakpoint, Debugger, Machine, Pause, When};
 use emu6502_nes::Nes;
 
+const KB: usize = 1024;
+
 fn file(header: [u8; 12], contents: usize) -> Vec<u8> {
     let mut file = b"NES\x1A".to_vec();
     file.extend(header);
@@ -586,5 +588,93 @@ fn any_bank_can_be_put_in_view() {
         }
         let banks = cartridge.program_banks() as u16;
         assert_eq!(cartridge.show_bank(banks), None);
+    }
+}
+
+/// What each address keeps of a store, by the boards that listen there.
+#[test]
+fn a_board_says_what_its_register_at_an_address_holds() {
+    let new = |mapper| Board::new(mapper).unwrap();
+    // The board, an address, and the bits it keeps. `None` keeps nothing to read back.
+    let cases = [
+        (new(0), 0x8000, None),
+        (new(2), 0xFFFF, Some(0xFF)),
+        (new(3), 0x8000, Some(0xFF)),
+        (new(7), 0x9000, Some(0x17)),
+        (new(66), 0x8000, Some(0x33)),
+        (new(11), 0x8000, Some(0xF3)),
+        (new(34), 0x8000, Some(0xFF)),
+        (Board::nina_001(), 0x7FFD, Some(0x01)),
+        (Board::nina_001(), 0x7FFE, Some(0x0F)),
+        (Board::nina_001(), 0x7FFF, Some(0x0F)),
+        (Board::nina_001(), 0x7FFC, None),
+        (Board::nina_001(), 0x8000, None),
+        (new(71), 0x8000, None),
+        (new(71), 0x9000, Some(0x10)),
+        (new(71), 0xC000, Some(0x0F)),
+        (new(206), 0x8000, Some(0x07)),
+        (new(206), 0x9FFF, Some(0xFF)),
+        (new(206), 0xA000, None),
+        (new(9), 0x8000, None),
+        (new(9), 0xA000, Some(0x0F)),
+        (new(9), 0xB000, Some(0x1F)),
+        (new(9), 0xC000, Some(0x1F)),
+        (new(9), 0xD000, Some(0x1F)),
+        (new(10), 0xE000, Some(0x1F)),
+        (new(10), 0xF000, Some(0x01)),
+        (new(4), 0x8000, Some(0xFF)),
+        (new(4), 0x8001, Some(0xFF)),
+        (new(4), 0xA000, Some(0x01)),
+        (new(118), 0xBFFF, Some(0xC0)),
+        (new(119), 0xC000, Some(0xFF)),
+        (new(4), 0xC001, None),
+        (new(4), 0xE000, None),
+        (new(4), 0xE001, None),
+    ];
+    for (board, address, keeps) in cases {
+        let name = board.name();
+        let program = vec![0; 128 * KB];
+        let mut cartridge = Cartridge::new(board, program, vec![0; 32 * KB], Mirroring::Vertical);
+        for value in [0xFF, 0x00, 0x55, 0xAA] {
+            cartridge.write(address, value, 0);
+            let holds = cartridge.board.register_at(address);
+            assert_eq!(
+                holds,
+                keeps.map(|bits| value & bits),
+                "{name} at {address:04X}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_register_that_was_told_nothing_yet_says_so() {
+    // The wires decide until a program does.
+    for (mapper, address) in [(4, 0xA000), (9, 0xF000), (71, 0x9000)] {
+        assert_eq!(Board::new(mapper).unwrap().register_at(address), None);
+    }
+}
+
+#[test]
+fn an_mmc1_says_what_it_holds_once_it_has_heard_five_bits() {
+    let mut cartridge = Cartridge::new(
+        Board::new(1).unwrap(),
+        vec![0; 128 * KB],
+        vec![0; 32 * KB],
+        Mirroring::Vertical,
+    );
+    for (address, value) in [
+        (0x8000, 0x1F),
+        (0xA000, 0x05),
+        (0xC000, 0x12),
+        (0xE000, 0x03),
+    ] {
+        let before = cartridge.board.register_at(address);
+        for bit in 0..5 {
+            assert_eq!(cartridge.board.register_at(address), before);
+            // It misses a store right after another.
+            cartridge.write(address, value >> bit, bit * 2 + 10 * u64::from(address));
+        }
+        assert_eq!(cartridge.board.register_at(address), Some(value));
     }
 }

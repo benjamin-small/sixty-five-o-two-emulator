@@ -6,7 +6,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use core::fmt;
 
-use crate::{Bits, Entry};
+use crate::{Bits, Entry, Place};
 
 /// Something in the text that can't be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -128,6 +128,7 @@ fn read_fact(entry: &mut Entry, at: usize, line: &str) -> Result<(), TextError> 
         "id" => entry.id = value,
         "see" => entry.see = value.split(',').map(|it| it.trim().to_owned()).collect(),
         "guide" => entry.guide = value,
+        "at" => entry.places.push(read_place(at, &value)?),
         "check" => entry.checks.push(value),
         "quicker" => match value.split_once(" than ") {
             Some((quick, slow)) => entry.quicker.push((quick.to_owned(), slow.to_owned())),
@@ -136,6 +137,36 @@ fn read_fact(entry: &mut Entry, at: usize, line: &str) -> Result<(), TextError> 
         _ => return error(at, format!("there is no such fact as \"{key}\"")),
     }
     Ok(())
+}
+
+/// `c64 KERNAL ROM`, or `c64 Video chip, D011-D3FF by 40` for some addresses in it.
+fn read_place(at: usize, text: &str) -> Result<Place, TextError> {
+    // A name can have a comma in it too.
+    let is_address =
+        |it: &str| it.len() >= 4 && it.bytes().take(4).all(|it| it.is_ascii_hexdigit());
+    let (area, addresses) = text
+        .rsplit_once(", ")
+        .filter(|(_, rest)| is_address(rest))
+        .unwrap_or((text, "0000-FFFF"));
+    let Some((computer, area)) = area.split_once(' ') else {
+        return error(at, "a place needs a computer and the name of an area");
+    };
+    let (range, by) = addresses.split_once(" by ").unwrap_or((addresses, "1"));
+    let (first, last) = range.split_once('-').unwrap_or((range, range));
+    let number = |digits: &str| u16::from_str_radix(digits.trim(), 16).ok();
+    match (number(first), number(last), number(by)) {
+        (Some(first), Some(last), Some(by)) if first <= last && by > 0 => Ok(Place {
+            computer: computer.to_owned(),
+            area: area.trim().to_owned(),
+            first,
+            last,
+            by,
+        }),
+        _ => error(
+            at,
+            format!("\"{addresses}\" isn't an address, or two with a dash between"),
+        ),
+    }
 }
 
 /// One row of a table of bits. The first two rows are its heading and a line.
@@ -246,6 +277,8 @@ see: beq, flag/c
 guide: debugging.md#flags
 check: LDA #$00 gives z = 1
 quicker: LDA $10 than LDA $1000
+at: c64 Video chip, D011-D3FF by 40
+at: nes Sound, sprites and controllers
 ```
 
 Was the last
@@ -281,6 +314,23 @@ id: page
         assert_eq!(entry.guide, "debugging.md#flags");
         assert_eq!(entry.checks, ["LDA #$00 gives z = 1"]);
         assert_eq!(entry.quicker, [("LDA $10".into(), "LDA $1000".into())]);
+        let [register, area] = &entry.places[..] else {
+            panic!("{:?}", entry.places);
+        };
+        assert_eq!(
+            (&*register.computer, &*register.area),
+            ("c64", "Video chip")
+        );
+        assert_eq!(
+            (register.first, register.last, register.by),
+            (0xD011, 0xD3FF, 0x40)
+        );
+        assert!(register.contains(0xD011) && register.contains(0xD3D1));
+        assert!(!register.contains(0xD010) && !register.contains(0xD012));
+        assert!(!register.contains(0x0011) && !register.contains(0xD411));
+        assert_eq!(area.area, "Sound, sprites and controllers");
+        assert_eq!((register.count(), area.count()), (16, 0x10000));
+        assert_eq!((area.first, area.last, area.by), (0, 0xFFFF, 1));
         assert_eq!(entry.bits.len(), 2);
         assert_eq!((entry.bits[1].high, entry.bits[1].low), (2, 0));
         assert_eq!((entry.bits[1].of(0xFD), entry.bits[0].of(0xFD)), (5, 1));
@@ -312,7 +362,7 @@ id: page
             (
                 "id: page\n",
                 "id: flag/z\n",
-                25,
+                27,
                 "there are two entries called flag/z",
             ),
             ("guide: ", "gide: ", 10, "there is no such fact as \"gide\""),
@@ -331,22 +381,40 @@ id: page
             (
                 "| 0-2 |",
                 "| low |",
-                23,
+                25,
                 "\"low\" isn't a bit, or two with a dash between",
             ),
-            ("| 0-2 |", "| 0-8 |", 23, "a byte has bits 0 to 7"),
+            ("| 0-2 |", "| 0-8 |", 25, "a byte has bits 0 to 7"),
             (
                 "| Down ",
                 "",
-                23,
+                25,
                 "a row needs three cells: bits, a name, and what they do",
             ),
-            ("256 bytes.", "", 25, "Page says nothing"),
+            ("256 bytes.", "", 27, "Page says nothing"),
             (
                 "id: page\n```",
                 "id: page",
-                29,
+                31,
                 "\"\" isn't a name, a colon and a value",
+            ),
+            (
+                "c64 Video chip,",
+                "c64,",
+                13,
+                "a place needs a computer and the name of an area",
+            ),
+            (
+                "D011-D3FF",
+                "D011-D000",
+                13,
+                "\"D011-D000 by 40\" isn't an address, or two with a dash between",
+            ),
+            (
+                "by 40",
+                "by 0",
+                13,
+                "\"D011-D3FF by 0\" isn't an address, or two with a dash between",
             ),
         ];
         for (from, to, line, expected) in cases {

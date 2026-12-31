@@ -454,3 +454,30 @@ fn a_reset_takes_three_off_the_stack_pointer_and_writes_nothing() {
     assert_eq!((cpu.sp, cpu.pc), (0xFC, 0x5555));
     assert!(memory.iter().all(|&byte| byte == 0x55));
 }
+
+/// A place that is misspelled would never be found.
+#[test]
+fn every_place_is_in_a_computer_and_a_register_is_found_before_its_area() {
+    let facts = Facts::ours();
+    for entry in &facts.entries {
+        for place in &entry.places {
+            assert!(
+                ["c64", "nes", "flat"].contains(&&*place.computer),
+                "{}: {}",
+                entry.id,
+                place.computer
+            );
+            let found = facts.at(&place.computer, &place.area, place.first);
+            let found = found.map(|it| &*it.id);
+            let is_all = place.count() == 0x10000;
+            assert!(
+                is_all || found == Some(&entry.id),
+                "{}: {found:?}",
+                entry.id
+            );
+        }
+    }
+    assert_eq!(facts.at("nes", "MMC3", 0x9F01).unwrap().id, "mmc3/bank");
+    assert_eq!(facts.at("nes", "MMC3", 0).unwrap().id, "board/mmc3");
+    assert_eq!(facts.at("c64", "MMC3", 0), None);
+}

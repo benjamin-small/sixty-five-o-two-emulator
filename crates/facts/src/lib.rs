@@ -1,4 +1,4 @@
-//! What every instruction, flag and register of the 6502 is for, in plain words.
+//! What the parts of a 6502 and the computers around it are for, in plain words.
 //!
 //! The words are in Markdown files in the `text` folder next to this code, an entry for each
 //! thing. This crate reads them, finds the one you want, and measures what an instruction costs.
@@ -30,7 +30,7 @@ mod now;
 mod text;
 
 pub use emu6502_cpu as cpu;
-pub use entry::{Bits, Entry};
+pub use entry::{Bits, Entry, Place};
 pub use facts::{Facts, NotFound, TEXTS};
 pub use measure::{forms, letters, measure, Form, Measured};
 pub use now::now;

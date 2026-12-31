@@ -91,6 +91,20 @@ impl Mmc3 {
         }
     }
 
+    /// What a program last told it at an address, as far as it keeps that.
+    pub(super) fn register_at(&self, address: u16) -> Option<u8> {
+        match (address & 0xE000, address & 1 != 0) {
+            (0x8000, false) => Some(self.select),
+            (0x8000, true) => Some(self.banks[self.select as usize & 0x07]),
+            (0xA000, false) => Some((self.mirroring? == Mirroring::Horizontal).into()),
+            (0xA000, true) => {
+                Some(u8::from(self.ram_enabled) << 7 | u8::from(self.ram_protected) << 6)
+            }
+            (0xC000, false) => Some(self.latch),
+            _ => None,
+        }
+    }
+
     pub(super) fn program_bank(&self, window: usize, banks: usize) -> (usize, bool) {
         let swapped = self.select & 0x40 != 0;
         match window {

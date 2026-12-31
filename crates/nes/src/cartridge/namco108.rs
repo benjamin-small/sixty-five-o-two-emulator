@@ -31,6 +31,15 @@ impl Namco108 {
         }
     }
 
+    /// What a program last told it at an address, as far as it keeps that.
+    pub(super) fn register_at(&self, address: u16) -> Option<u8> {
+        match (address & 0xE000, address & 1 != 0) {
+            (0x8000, false) => Some(self.select),
+            (0x8000, true) => Some(self.banks[self.select as usize & 0x07]),
+            _ => None,
+        }
+    }
+
     pub(super) fn program_bank(&self, window: usize, banks: usize) -> (usize, bool) {
         match window {
             0 | 1 => (self.banks[6 + window] as usize & 0x0F, false),

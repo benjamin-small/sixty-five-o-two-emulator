@@ -13,14 +13,18 @@ use crate::{forms, Entry, Measured, TextError};
 
 /// Our own text: the name of each file in the `text` folder, and what is in it. The order is
 /// the one to show them in.
-pub const TEXTS: [(&str, &str); 7] = [
+pub const TEXTS: [(&str, &str); 11] = [
     ("ideas.md", include_str!("../text/ideas.md")),
     ("registers.md", include_str!("../text/registers.md")),
     ("flags.md", include_str!("../text/flags.md")),
     ("instructions.md", include_str!("../text/instructions.md")),
     ("modes.md", include_str!("../text/modes.md")),
     ("undocumented.md", include_str!("../text/undocumented.md")),
-    ("computers.md", include_str!("../text/computers.md")),
+    ("memory.md", include_str!("../text/memory.md")),
+    ("c64-memory.md", include_str!("../text/c64-memory.md")),
+    ("c64-video.md", include_str!("../text/c64-video.md")),
+    ("nes-memory.md", include_str!("../text/nes-memory.md")),
+    ("boards.md", include_str!("../text/boards.md")),
 ];
 
 /// A set of entries.
@@ -116,6 +120,35 @@ impl Facts {
     /// The entry for an instruction.
     pub fn instruction(&self, mnemonic: Mnemonic) -> Option<&Entry> {
         self.entry(mnemonic.name())
+    }
+
+    /// The entry for what answers at an address, given the name of what is there now: a region of
+    /// the computer, or a cartridge's board for what a program stores. A register of a chip comes
+    /// before the region that it is in.
+    ///
+    /// ```
+    /// use emu6502_c64::{Machine, C64};
+    /// use emu6502_facts::Facts;
+    ///
+    /// let facts = Facts::ours();
+    /// let c64 = C64::new(emu6502_roms::open_roms());
+    /// let what_is_at = |address| {
+    ///     let region = c64.region_at(address)?;
+    ///     Some(&*facts.at("c64", region.name, address)?.id)
+    /// };
+    /// assert_eq!(what_is_at(0xE000), Some("c64/kernal-rom"));
+    /// // The registers of the video chip come round again every 64 bytes.
+    /// assert_eq!(what_is_at(0xD051), Some("c64/d011"));
+    /// ```
+    pub fn at(&self, computer: &str, area: &str, address: u16) -> Option<&Entry> {
+        let places = self.entries.iter().flat_map(|entry| {
+            let places = entry.places.iter();
+            places.map(move |place| (place, entry))
+        });
+        places
+            .filter(|(it, _)| it.computer == computer && it.area == area && it.contains(address))
+            .min_by_key(|(place, _)| place.count())
+            .map(|(_, entry)| entry)
     }
 
     /// The entry for how an instruction finds what it works on.

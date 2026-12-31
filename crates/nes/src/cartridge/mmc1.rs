@@ -66,6 +66,16 @@ impl Mmc1 {
         (self.received, self.count) = (0, 0);
     }
 
+    /// What one of its four registers holds, by an address that leads to it.
+    pub(super) fn register_at(&self, address: u16) -> u8 {
+        match address {
+            0..=0x9FFF => self.control,
+            0xA000..=0xBFFF => self.picture_low,
+            0xC000..=0xDFFF => self.picture_high,
+            _ => self.program,
+        }
+    }
+
     pub(super) fn program_bank(&self, window: usize, banks: usize) -> (usize, bool) {
         // Boards with 512 KB use a spare picture wire to choose which half.
         let half = if banks > 16 {
