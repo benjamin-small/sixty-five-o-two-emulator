@@ -1,5 +1,6 @@
 <script lang="ts">
   import { FLAG_LETTERS } from "../lib/ahead";
+  import { entryOf } from "../lib/facts";
   import type { Machine } from "../lib/machine.svelte";
 
   interface Props {
@@ -19,6 +20,9 @@
     C: "Carry: the last sum carried over, or a shift pushed out a 1",
   };
 
+  /** This sample explains only two of them. The others keep what they had. */
+  const isExplained = (letter: string) => entryOf(`flag/${letter.toLowerCase()}`) !== null;
+
   const { flags } = $derived(machine.look.cpu);
   const before = $derived(machine.look.before);
 </script>
@@ -28,7 +32,9 @@
     <li>
       <button
         class={{ on: flags[flag], changed: before !== null && before.flags[flag] !== flags[flag] }}
-        title={MEANINGS[letter]}
+        title={isExplained(letter) ? undefined : MEANINGS[letter]}
+        data-explain={isExplained(letter) ? `flag/${letter.toLowerCase()}` : undefined}
+        data-does="Click to switch it"
         aria-label={MEANINGS[letter].split(":")[0]}
         aria-pressed={flags[flag]}
         onclick={() => machine.flipFlag(flag)}

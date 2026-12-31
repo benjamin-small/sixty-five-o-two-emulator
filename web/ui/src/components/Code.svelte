@@ -324,7 +324,7 @@
           <Stop {stop} />
           <span class="ran" style:opacity={ran}></span>
           <span class="arrows">{#if label}<span class="label unseen">{label}</span>{/if}</span>
-          <span class="address">{hex4(address)}</span>
+          <span class="address" data-explain="byte">{hex4(address)}</span>
           <span class="bytes"
             >{#if within > 0}{hexes(bytes.subarray(0, within))} <b title={hex4(address + within)}
                 >{hex2(bytes[within])}</b
@@ -335,8 +335,7 @@
           {:else}
             <span
               class={["text", { names: goes(row, target), alone: !note && !(now && exactly) }]}
-              title={goes(row, target) ? "Go there. Enter does the same." : undefined}
-            ><Assembly {text} {target} marked={page.isMarked(target)} /></span>
+            ><Assembly {text} {target} marked={page.isMarked(target)} does={goes(row, target) ? "Click to go there" : undefined} /></span>
           {/if}
           {#if now && exactly}<span class="note" title={exactly}><mark><span class="whose">{exactly.slice(0, exactly.lastIndexOf("+"))}</span>{exactly.slice(exactly.lastIndexOf("+"))}</mark></span>
           {:else if isCode && note}<span class="note">{note}</span>{/if}

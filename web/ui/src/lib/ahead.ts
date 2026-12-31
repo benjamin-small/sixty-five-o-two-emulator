@@ -1,6 +1,6 @@
 import type { Ahead, BusCycle, CpuState, FlagsState } from "emu6502-wasm";
 import { describePlace } from "./breakpoints";
-import { describeWait } from "./computers";
+import { type Computer, describeWait } from "./computers";
 import { hex2, hex4 } from "./hex";
 import { BRANCHES, named } from "./listing";
 import type { Machine } from "./machine.svelte";
@@ -67,8 +67,26 @@ export function describeNext(machine: Machine): Next {
   return machine.asItRuns(() => describe(machine));
 }
 
-function describe(machine: Machine): Next {
-  const { computer, names } = machine;
+/** The same for any other instruction, as if the processor were there now. */
+export function describeIfNext(machine: Machine, address: number): Next {
+  return onCopyAt(machine, address, (copy) => describe(machine, copy));
+}
+
+/** Put a copy of the machine at an instruction, to see what it would do. */
+export function onCopyAt<T>({ computer }: Machine, address: number, look: (copy: Computer) => T): T {
+  const copy = computer.clone();
+  try {
+    copy.jumpTo(address);
+    // Or that would come first.
+    copy.change({ cpu: { interrupt_due: false, interrupt_due_at_branch: false, nmi_pending: false } });
+    return look(copy);
+  } finally {
+    copy.free();
+  }
+}
+
+function describe(machine: Machine, computer = machine.computer): Next {
+  const { names } = machine;
   const { cpu } = computer;
   if (cpu.current.stage === "Jammed") {
     return { code: "", begun: false, says: ["The processor has locked up. Only a reset, or a new PC, gets it going again."] };
@@ -81,7 +99,7 @@ function describe(machine: Machine): Next {
     const what = ahead.interrupt === "Reset" ? " reset" : `n interrupt (${nameOfInterrupt(ahead)})`;
     says.push(isWhole(cpu) ? `A${what} comes first.` : `The rest of a${what}.`);
   }
-  says.push(...access(machine, ahead));
+  says.push(...access(computer, ahead));
   const code = instruction ? named(instruction, names).text : "";
   const goes = after(cpu, ahead, place);
   if (goes) says.push(goes);
@@ -124,8 +142,7 @@ function indexOf(ahead: Ahead): "x" | "y" | null {
 }
 
 /** What it reads from memory or the stack and writes there. */
-function access({ computer }: Machine, ahead: Ahead): string[] {
-  const { cpu } = computer;
+function access({ cpu }: Computer, ahead: Ahead): string[] {
   const { cycles, instruction } = ahead;
   const at = (stage: string) => cycles.find((cycle) => cycle.stage === stage && !cycle.stalled);
   // A reset goes through the same steps as an interrupt, but only reads.
