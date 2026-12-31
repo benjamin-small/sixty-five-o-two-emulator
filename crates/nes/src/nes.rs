@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 
 use emu6502_machine::cpu::{Bus, BusCycle, Cpu, OtherAccess};
 use emu6502_machine::{
-    Activity, Filter, Levels, Machine, Region, RegisterWrite, Screen, Sound, SoundVoice,
+    Activity, Filter, Levels, Machine, Region, Register, RegisterWrite, Screen, Sound, SoundVoice,
 };
 
 use crate::apu::{self, Apu};
@@ -63,6 +63,10 @@ pub struct Nes {
     pub bus: u8,
     /// Where the instruction in progress is, and its bank if there are several.
     pub instruction: (u16, Option<u16>),
+    /// What was last stored in each register: the video chip's eight from `$2000`, then `$4000` to
+    /// `$4017`. The chips themselves forget some of these, so this is for showing. See
+    /// [`register_at`](Machine::register_at).
+    pub last_stores: [u8; 32],
     /// What the sound chip plays, for an app to take.
     pub sound: Sound,
     /// What the processor has been touching.
@@ -87,6 +91,7 @@ impl Nes {
             cartridge,
             bus: 0,
             instruction: (0, None),
+            last_stores: [0; 32],
             sound: Sound {
                 filters: vec![Filter::below(90), Filter::above(14_000)],
                 ..Sound::new(CYCLES_PER_SECOND as u32)
@@ -138,6 +143,9 @@ impl Nes {
     /// `by` is the instruction that does it, and its bank. An app has none.
     fn write_at(&mut self, address: u16, value: u8, cycle: u64, by: Option<(u16, Option<u16>)>) {
         self.bus = value;
+        if let Some(index) = register_index(address) {
+            self.last_stores[index] = value;
+        }
         match address {
             0x0000..=0x1FFF => self.ram[address as usize & 0x7FF] = value,
             0x2000..=0x3FFF => self.ppu.write(&mut self.cartridge, address, value),
@@ -321,6 +329,12 @@ impl Machine for Nes {
         self.ppu.reset();
         self.apu.reset();
         self.copier = Copier::default();
+        // The chips have dropped these.
+        for address in [0x2005, 0x2006, 0x4014, 0x4015] {
+            if let Some(index) = register_index(address) {
+                self.last_stores[index] = 0;
+            }
+        }
     }
 
     fn peek(&self, address: u16) -> u8 {
@@ -354,7 +368,10 @@ impl Machine for Nes {
                     self.ppu.sprite_zero_hit = value & 0x40 != 0;
                     self.ppu.sprite_overflow = value & 0x20 != 0;
                 }
-                3 => self.ppu.sprite_address = value,
+                3 => {
+                    self.ppu.sprite_address = value;
+                    self.last_stores[3] = value;
+                }
                 4 => self.ppu.sprites[self.ppu.sprite_address as usize] = value,
                 7 => {
                     let at = self.ppu.address;
@@ -449,6 +466,53 @@ impl Machine for Nes {
         ahead
     }
 
+    /// The register of the video chip, or of the sound chip and what shares its addresses.
+    ///
+    /// ```
+    /// use emu6502_nes::cartridge::{Board, Cartridge, Mirroring};
+    /// use emu6502_nes::{machine::Machine, Nes};
+    ///
+    /// let board = Board::Nrom;
+    /// let cartridge = Cartridge::new(board, vec![0; 0x8000], vec![], Mirroring::Vertical);
+    /// let mut nes = Nes::new(cartridge);
+    /// // Copy page 2 to the sprites. A program can't read that back, but you can.
+    /// nes.bus_write(0x4014, 0x02);
+    /// let copy = nes.register_at(0x4014).unwrap();
+    /// assert_eq!((copy.reads, copy.stored), (None, Some(0x02)));
+    /// ```
+    fn register_at(&self, address: u16) -> Option<Register> {
+        let last = self.last_stores[register_index(address)?];
+        let (can_read, stored) = match address {
+            0x2000..=0x3FFF => match address & 7 {
+                0 => (false, Some(self.ppu.control)),
+                1 => (false, Some(self.ppu.mask)),
+                2 | 4 | 7 => (true, None),
+                _ => (false, Some(last)),
+            },
+            // The triangle and the noise do nothing with one of theirs.
+            0x4009 | 0x400D => return None,
+            0x4000..=0x400F => {
+                let from_start = usize::from(address - 0x4000);
+                let voice = &self.apu.voices[from_start / 4];
+                (false, Some(voice.registers[from_start % 4]))
+            }
+            0x4010..=0x4013 => {
+                let recording = &self.apu.recording;
+                (
+                    false,
+                    Some(recording.registers[usize::from(address - 0x4010)]),
+                )
+            }
+            0x4014 => (false, Some(last)),
+            0x4017 => (true, Some(self.apu.frame_control)),
+            _ => (true, Some(last)),
+        };
+        Some(Register {
+            reads: can_read.then(|| self.peek(address)),
+            stored,
+        })
+    }
+
     fn screen(&self) -> Option<Screen<'_>> {
         Some(Screen {
             width: WIDTH,
@@ -458,5 +522,14 @@ impl Machine for Nes {
             tints: &self.ppu.tints,
             frame: self.ppu.frame,
         })
+    }
+}
+
+/// Where a register is in [`Nes::last_stores`].
+fn register_index(address: u16) -> Option<usize> {
+    match address {
+        0x2000..=0x3FFF => Some(usize::from(address & 7)),
+        0x4000..=0x4017 => Some(usize::from(address - 0x4000) + 8),
+        _ => None,
     }
 }

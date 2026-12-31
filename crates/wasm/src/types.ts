@@ -237,11 +237,11 @@ export interface PortState {
   held: number;
 }
 
-/** A register of one of the C64's chips. Reading it and storing in it can be about different things. */
+/** A register of a chip. Reading it and storing in it can be about different things. */
 export interface RegisterState {
-  /** What reading it gives. Null if it can only be told things, as with most of the sound chip. */
+  /** What reading it gives. Null if it can only be told things, as with most of a sound chip. */
   reads: number | null;
-  /** What it was last told, as far as it keeps that. Null if it keeps nothing. */
+  /** What it was last told, as far as that is known. Null if nothing is kept. */
   stored: number | null;
 }
 
@@ -668,6 +668,8 @@ export interface NesState {
   cartridge: CartridgeState;
   bus: number;
   instruction: [number, number | null];
+  /** What was last stored in each register: the video chip's eight, then 0x4000 to 0x4017. */
+  last_stores: Uint8Array;
   /** What it plays, for a script to take. Off until `enabled` is set. */
   sound: SoundState;
   activity: ActivityState;

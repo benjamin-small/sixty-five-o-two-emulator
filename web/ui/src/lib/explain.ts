@@ -104,7 +104,7 @@ interface Register {
 
 /** The register at an address, or any other byte. The bits that do nothing don't matter. */
 export function registerAt(machine: Machine, address: number, bits: Entry["bits"]): Register {
-  const register = machine.is("c64") ? machine.c64.registerAt(address) : undefined;
+  const register = machine.computer.registerAt(address);
   if (register && register.reads === null) return { value: register.stored!, told: null, canRead: false };
   const value = machine.computer.peek(address);
   const stored = register?.stored ?? value;
@@ -117,6 +117,21 @@ function saysOf(address: number, { value, told, canRead }: Register, isOneOfSeve
   const says = `${hex4(address)} ${canRead ? "reads" : "was set to"} ${decimal(value)}`;
   if (told === null) return [says];
   return isOneOfSeveral ? [`${says}, and was set to ${decimal(told)}`] : [says, `It was set to ${decimal(told)}`];
+}
+
+/**
+ * What a register has led to, if that takes more than the byte that was last stored there. Two of an NES's
+ * video chip take a pair of bytes.
+ */
+export function ledTo({ nes }: Machine, address: number): string[] {
+  if (!nes || address < 0x2000 || address > 0x3fff) return [];
+  const { next_address: place, fine_x, address: aim } = nes.ppu;
+  if ((address & 7) === 5) {
+    const across = (place & 0x1f) * 8 + fine_x + (place & 0x400 ? 256 : 0);
+    const down = ((place >> 5) & 0x1f) * 8 + ((place >> 12) & 7) + (place & 0x800 ? 240 : 0);
+    return [`The next picture starts ${across} dots across and ${down} down`];
+  }
+  return (address & 7) > 5 ? [`The video chip's address is ${hex4(aim & 0x3fff)}`] : [];
 }
 
 /** The name of a color, for a register that holds one. */
@@ -172,7 +187,7 @@ export function explain(machine: Machine, subject: Subject): Explanation | null 
   const [only] = held.length === 1 ? held : [];
   says.unshift(...held.flatMap((it) =>
     it.isBoard ? `${isOneOfSeveral ? hex4(it.address) : "It"} holds ${decimal(it.value)}` : saysOf(it.address, it, !only)));
-  if (only) says.push(...colorOf(entry, only.value));
+  if (only) says.push(...colorOf(entry, only.value), ...ledTo(machine, only.address));
   // The table of bits has room for one.
   return from(subject.id, nowOf(machine, says), only?.value ?? null);
 }
@@ -319,7 +334,7 @@ function explainByte(machine: Machine, address: number): Explanation | null {
   const heard = heardAt(machine, address);
   const register = entry.bits.length > 0 ? registerAt(machine, address, entry.bits) : null;
   const says = [
-    ...(register ? [...saysOf(address, register), ...colorOf(entry, register.value)] : [holds(machine, address)]),
+    ...(register ? [...saysOf(address, register), ...colorOf(entry, register.value), ...ledTo(machine, address)] : [holds(machine, address)]),
     ...bankOf(machine, address),
     ...(entry.id === "memory/stack" || entry.id === "c64/0001" ? entryNow(machine, entry) : []),
   ];

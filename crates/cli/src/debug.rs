@@ -703,6 +703,7 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
             }];
             now.extend(entry.describe_value(value));
             now.extend(set_to(entry, value, stored));
+            now.extend(machine.led_to(address));
             let board = machine.board().map(|it| it.name());
             if let Some(register) = board.and_then(|it| facts.part(M::COMPUTER, it, address)) {
                 let board = board.unwrap_or_default();
@@ -723,6 +724,7 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
                 now.push(format!("it holds {}.", decimal(value)));
                 now.extend(entry.describe_value(value));
                 now.extend(set_to(entry, value, self.held_at(address).1));
+                now.extend(machine.led_to(address));
             }
             ref several => now.extend(several.iter().map(|&(address, value)| {
                 let holds = format!("{address:04X} holds {}", decimal(value));

@@ -5,7 +5,7 @@ use core::fmt;
 
 use emu6502_cpu::{BusCycle, Cpu, Instruction};
 
-use crate::{Activity, Ahead, Levels, Sound, SoundVoice};
+use crate::{Activity, Ahead, Levels, Register, Sound, SoundVoice};
 
 /// A named stretch of memory, for labelling addresses in an app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -191,6 +191,12 @@ pub trait Machine {
     fn activity(&self) -> &Activity;
     /// The activity record, to clear or adjust.
     fn activity_mut(&mut self) -> &mut Activity;
+
+    /// The register of a chip at an address: what reading it gives, and what it was last told.
+    /// `None` if the processor sees none there now. This changes nothing.
+    fn register_at(&self, _address: u16) -> Option<Register> {
+        None
+    }
 
     /// The machine's picture, or `None` if it has no screen.
     fn screen(&self) -> Option<Screen<'_>> {

@@ -224,6 +224,17 @@ impl Ppu {
         self.ready = false;
     }
 
+    /// Where in the four screens of background the next picture starts: how many dots across, from 0
+    /// to 511, and how many down. Programs set this with `$2005` and the lowest two bits of `$2000`.
+    pub fn starts_at(&self) -> (u16, u16) {
+        let place = self.next_address;
+        let across = (place & 0x001F) * 8 + u16::from(self.fine_x);
+        let down = (place >> 5 & 0x001F) * 8 + (place >> 12 & 0x07);
+        let right = if place & 0x0400 != 0 { 256 } else { 0 };
+        let below = if place & 0x0800 != 0 { 240 } else { 0 };
+        (right + across, below + down)
+    }
+
     /// Whether it is asking to interrupt the processor.
     pub fn interrupting(&self) -> bool {
         self.vblank && self.control & 0x80 != 0

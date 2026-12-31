@@ -117,6 +117,13 @@ impl JsNes {
         self.part("instruction")
     }
 
+    /// What was last stored in each register: the video chip's eight, then `$4000` to `$4017`. For one of
+    /// them, `registerAt` is simpler.
+    #[wasm_bindgen(getter, unchecked_return_type = "Uint8Array")]
+    pub fn last_stores(&self) -> JsValue {
+        self.part("last_stores")
+    }
+
     // The cartridge
 
     /// The cartridge: its chips and how they are set up. This copies them all.
