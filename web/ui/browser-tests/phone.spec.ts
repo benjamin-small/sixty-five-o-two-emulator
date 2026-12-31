@@ -304,7 +304,7 @@ test("a line of code can be chosen by touch, and pauses there", async ({ page })
   const button = code.getByRole("button", { name: "Pause here" });
   expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(40);
   await button.tap();
-  await expect(code.locator(`[data-line="${address}"]`)).toContainText("Breakpoint");
+  await expect(code.locator(`[role=option][data-line="${address}"]`)).toContainText("Breakpoint");
   await page.getByRole("tab", { name: "Breakpoints" }).tap();
   await expect(page.getByRole("region", { name: "Breakpoints" }).getByRole("listitem")).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
