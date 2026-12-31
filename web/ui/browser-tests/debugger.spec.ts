@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { after, cycles, open, variable, why } from "./helpers";
+import { cycles, open, variable, why } from "./helpers";
 
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 const code = (page: Page) => page.getByRole("region", { name: "Code", exact: true });
@@ -31,9 +31,10 @@ for (const view of ["split", "inside"] as const) {
     await expect(code(page).locator("[aria-current]")).toContainText("Breakpoint");
     await expect(list(page).getByRole("listitem")).toContainText("1 time");
 
-    // Three lines further on.
-    const third = after(after(after(code(page).locator("[aria-current]"))));
-    const address = Number(await third.getAttribute("data-line"));
+    // Three lines further on, by keyboard, as the list may end before that. The first press chooses this one.
+    await code(page).getByRole("listbox").focus();
+    for (let press = 0; press < 4; press++) await page.keyboard.press("ArrowDown");
+    const address = Number(await code(page).locator("[aria-selected=true]").getAttribute("data-line"));
     const line = code(page).locator(`[role=option][data-line="${address}"]`);
     await line.locator(".gutter").click();
     await expect(line).toContainText("Breakpoint");
