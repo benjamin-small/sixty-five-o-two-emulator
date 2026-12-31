@@ -51,6 +51,30 @@ for (const [width, height] of [[1024, 768], [1280, 800], [1600, 1000]]) {
 }
 
 for (const view of ["split", "inside"] as const) {
+  test(`${view}: a pane's corner button covers no other control`, async ({ page }) => {
+    await open(page, view);
+    await press(page, "Pause");
+    for (const [width, height] of [[1024, 768], [1100, 800], [1280, 800], [1600, 1000]]) {
+      await page.setViewportSize({ width, height });
+      for (const letters of LETTERS) {
+        await sizeWith(page, letters);
+        const covered = await page.evaluate(() => [...document.querySelectorAll("main button:not(.corner *), main input, main select")].filter((it) => {
+          const { left, top, width, height } = it.getBoundingClientRect();
+          // Lists have rows above and below what shows of them.
+          for (let list = it.parentElement; list; list = list.parentElement) {
+            const shows = list.getBoundingClientRect();
+            if (getComputedStyle(list).overflowY !== "visible" && (top + height / 2 < shows.top || top + height / 2 > shows.bottom)) return false;
+          }
+          const found = width > 0 && [0.1, 0.5, 0.9].map((part) => document.elementFromPoint(left + width * part, top + height / 2));
+          return found && found.some((other) => other?.closest(".corner")?.parentElement!.contains(it));
+        }).map((it) => it.getAttribute("aria-label") ?? it.textContent));
+        expect(covered, `${width} by ${height}, ${letters}`).toEqual([]);
+      }
+    }
+  });
+}
+
+for (const view of ["split", "inside"] as const) {
   test(`${view}: nothing moves on pausing, stepping or resuming`, async ({ page }) => {
     await open(page, view);
     // The list of what ran fills up first.

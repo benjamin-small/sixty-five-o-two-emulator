@@ -18,6 +18,7 @@
   import MemoryRibbon from "./components/MemoryRibbon.svelte";
   import Next from "./components/Next.svelte";
   import Notices from "./components/Notices.svelte";
+  import Panes from "./components/Panes.svelte";
   import Picker from "./components/Picker.svelte";
   import Processor from "./components/Processor.svelte";
   import Ran from "./components/Ran.svelte";
@@ -37,11 +38,12 @@
   import type { Machine } from "./lib/machine.svelte";
   import type { Page } from "./lib/page.svelte";
   import { act, commandFor } from "./lib/shortcuts";
-  import { cardsOf, isGroup, stacked, VIEWS, type Card, type PanelName, type Part, type ViewId } from "./lib/views";
+  import { stacked, VIEWS, type Card, type PanelName, type ViewId } from "./lib/views";
 
   let { machine, page }: { machine: Machine; page: Page } = $props();
 
-  let screen: Screen = $state()!;
+  /** None while someone has folded it. */
+  let screen: Screen | undefined = $state();
   const view = $derived(page.layout);
   /** Whether there is room for panes side by side. Otherwise everything stacks. */
   const roomy = new MediaQuery("(min-width: 64rem)");
@@ -50,6 +52,7 @@
   const roomForSource = new MediaQuery("(min-width: 80rem)");
   $effect.pre(() => {
     page.isWide = roomForSource.current;
+    page.hasRoom = roomy.current;
   });
   /** Whether everything at the top of the window fits in one row. */
   const oneRow = new MediaQuery("(min-width: 92rem)");
@@ -78,7 +81,14 @@
     return () => lessMotion.removeEventListener("change", follow);
   });
 
-  onMount(() => screen.focus());
+  onMount(() => screen?.focus());
+
+  /** What to offer for the panes, once someone has arranged them. One button, so that it keeps the keyboard. */
+  const putBack = $derived.by(() => {
+    if (page.hasOwnPanes) return { name: "Use my panes", act: () => page.useOwnPanes() };
+    if (page.isArranged) return { name: "Put panes back", act: () => page.putBack() };
+    return page.canUndo ? { name: "Undo", act: () => page.undoPutBack() } : null;
+  });
 
   function closeConsole() {
     consoleOpen = false;
@@ -117,7 +127,7 @@
     event.preventDefault();
     if (await machine.openFile(file)) {
       picker.close();
-      screen.focus();
+      screen?.focus();
     }
   }
 </script>
@@ -125,6 +135,7 @@
 <svelte:window
   onpagehide={() => machine.keepMemory()}
   onhashchange={() => page.open(location.hash)}
+  onstorage={({ key }) => page.takeKept(key)}
   onkeydowncapture={keyDown}
   ondragover={dragOver}
   ondragleave={(event) => {
@@ -168,7 +179,7 @@
 {/snippet}
 
 {#snippet box(card: Card)}
-  <div class={["box", { deck: !card.panels.includes("screen"), grows: card.grow }]} style:--grow={card.grow}>
+  <div class={["box", { deck: !card.panels.includes("screen") }]}>
     {#if card.tabs}
       <Tabs panels={card.panels} {panel} open={page.tab(card)} onopen={(name) => page.openTab(card, name)} running={machine.running} />
     {:else}
@@ -188,6 +199,7 @@
     </svg>
   </button>
   {#if wide && oneRow.current}{@render bar()}{/if}
+  {#if wide && putBack}<button class="put" onclick={putBack.act}>{putBack.name}</button>{/if}
   <div class="views" role="group" aria-label="View">
     {#each Object.entries(VIEWS) as [id, { name }] (id)}
       <button aria-pressed={page.view === id} onclick={() => (page.view = id as ViewId)}>{name}</button>
@@ -209,20 +221,10 @@
   {#each view.bar.flatMap(({ panels }) => panels) as name (name)}{@render panel(name)}{/each}
 {/snippet}
 
-{#snippet area(part: Part)}
-  {#if isGroup(part)}
-    <div class={["group", part.way]} style:--grow={part.grow}>
-      {#each part.parts as inner (cardsOf(inner)[0].panels.join())}{@render area(inner)}{/each}
-    </div>
-  {:else}
-    {@render box(part)}
-  {/if}
-{/snippet}
-
 <main class={{ wide }}>
   {#if wide}
     {#each view.top as card (card.panels.join())}{@render box(card)}{/each}
-    {@render area(view.body)}
+    <Panes {machine} {page} {panel} />
     {#each view.foot as card (card.panels.join())}{@render box(card)}{/each}
   {:else}
     {#each stacked(view, barFits.current) as card (card.panels.join())}{@render box(card)}{/each}
@@ -232,7 +234,7 @@
 
 <Console {machine} open={consoleOpen} onclose={closeConsole} />
 <Notices {machine} />
-<Picker bind:this={picker} {machine} onstart={() => screen.focus()} />
+<Picker bind:this={picker} {machine} onstart={() => screen?.focus()} />
 <About bind:this={about} />
 <Keys bind:this={keys} />
 
@@ -258,6 +260,14 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .put {
+    margin-left: auto;
+  }
+
+  .put + .views {
+    margin-left: 0;
   }
 
   .views {
@@ -378,17 +388,6 @@
     padding: 0;
   }
 
-  .group {
-    display: flex;
-    flex: var(--grow, 1) 1 0;
-    min-width: 0;
-    min-height: 0;
-  }
-
-  .down {
-    flex-direction: column;
-  }
-
   .wide .box {
     display: flex;
     flex: none;
@@ -402,24 +401,6 @@
     border-radius: 0;
     background: none;
     box-shadow: none;
-  }
-
-  /* The picture can shrink, but what is under it can't. */
-  .wide .box:has(> :global(.fit)) {
-    min-height: min-content;
-  }
-
-  .wide .grows {
-    flex: var(--grow) 1 0;
-  }
-
-  .wide > :global(* + *),
-  .wide .down > :global(* + *) {
-    border-top: 1px solid var(--line);
-  }
-
-  .wide .across > :global(* + *) {
-    border-left: 1px solid var(--line);
   }
 
   .deck > :global(* + *) {

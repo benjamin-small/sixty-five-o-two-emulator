@@ -307,7 +307,7 @@ button.marked:focus-visible {
   align-items: center;
   min-height: 1.875rem;
   margin: 0 calc(-1 * var(--side, 0.75rem)) 0.25rem;
-  padding: 0.1875rem 0.75rem;
+  padding: 0.1875rem calc(0.75rem + var(--corner, 0px)) 0.1875rem 0.75rem;
   border-bottom: 1px solid var(--line);
   background: var(--bar);
 }
@@ -315,6 +315,7 @@ button.marked:focus-visible {
 /* Under tabs there is a bar already. */
 .window [role="tabpanel"] .heading {
   margin-bottom: 0;
+  padding-right: 0.75rem;
   border-bottom: 0;
   background: none;
 }

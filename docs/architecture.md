@@ -156,7 +156,15 @@ nothing moves when the machine pauses. Where there isn't room, `stacked` puts th
 same panels in one column. `Page` in `src/lib/page.svelte.ts`
 holds what someone has chosen to look at, and keeps the address in step, so
 that `#view=inside&program=pellet-eater` opens there. Changing the view never
-touches the machine. Things that move, such as the memory map, redraw on every
+touches the machine.
+
+In Split and Inside, people can resize, fold and move the panes. What they make is a tree
+of the same kind as the view's own. `src/lib/arrange.ts` turns one tree into another, and knows nothing about
+the browser. A tree always holds every panel once, those of the other computer too, so nothing gets
+lost and `page.show` can bring any panel to the front, wherever it is. `src/lib/arrangements.ts` keeps
+the trees in the browser.
+
+Things that move, such as the memory map, redraw on every
 refresh. Panels meant for reading change at most four times a second at full
 speed, and at once when paused.
 

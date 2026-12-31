@@ -27,7 +27,7 @@
 <section class="panel" aria-label="Stack">
   <div class="heading">
     <h2>Stack</h2>
-    <p class="size">{size} {size === 1 ? "byte" : "bytes"}, latest first</p>
+    <p class="size">{size} {size === 1 ? "byte" : "bytes"}<span class="order">, latest first</span></p>
   </div>
   <ol class="scrolls">
     {#each entries as { address, values, returnsTo, isFlags } (address)}
@@ -58,7 +58,7 @@
   :global(.window [role="tabpanel"]) .heading {
     position: absolute;
     top: 0;
-    right: 0.75rem;
+    right: calc(0.75rem + var(--corner, 0px));
     margin: 0;
   }
 
@@ -116,6 +116,13 @@
 
   .none {
     display: block;
+  }
+
+  /* Its tabs need the room. */
+  @container (max-width: 18rem) {
+    :global(.window [role="tabpanel"]) .order {
+      display: none;
+    }
   }
 
   @container (max-width: 16.5rem) {

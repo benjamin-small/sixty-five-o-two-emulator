@@ -2,10 +2,11 @@ import init from "emu6502-wasm";
 import { mount } from "svelte";
 import App from "./App.svelte";
 import "./app.css";
+import { Arrangements } from "./lib/arrangements";
 import { Machine } from "./lib/machine.svelte";
 import { Page } from "./lib/page.svelte";
 
-/** Where to keep what cartridges save, unless this browser refuses. */
+/** Where to keep what cartridges save and how the panes are, unless this browser refuses. */
 function storage(): Storage | null {
   try {
     return localStorage;
@@ -18,8 +19,9 @@ const target = document.getElementById("app")!;
 
 try {
   await init();
-  const machine = new Machine(undefined, storage());
-  const page = new Page(machine);
+  const store = storage();
+  const machine = new Machine(undefined, store);
+  const page = new Page(machine, new Arrangements(store));
   page.open(location.hash);
   // For anyone curious: type `c64` or `nes` in the browser's own console. It is
   // the machine on the page, and crates/wasm/README.md says what it can do.

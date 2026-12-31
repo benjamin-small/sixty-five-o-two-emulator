@@ -43,6 +43,8 @@ pnpm test:browser   # the real page, in three browsers
 | `src/lib/shortcuts.ts` | The debugger's keys, and what each does. Add one here. |
 | `src/lib/touch-typing.ts` | What someone typed on a phone, from what its keyboard did to a text box |
 | `src/lib/views.ts` | Which panels each view has, and where. Add a view here. |
+| `src/lib/arrange.ts` | What a view becomes when someone resizes, folds or moves its panes |
+| `src/lib/arrangements.ts` | How someone has arranged each view, in the browser's storage |
 | `src/lib/page.svelte.ts` | The view, and the bytes and line of code someone is looking at |
 | `src/lib/breakpoints.ts` | Breakpoints, and why it paused, in words |
 | `src/lib/console.ts` | The console's commands. Add one here. |
@@ -81,9 +83,14 @@ code stays where you scrolled to until you press **Follow** or it pauses.
 [Finding a bug on the page](../../docs/debugging.md) goes through one from start to
 finish. `browser-tests/guide.spec.ts` does what it says, so change both together.
 
+Panes can be resized, folded and moved, by mouse, touch and keyboard. The browser keeps that for each
+view. A link that says where to look can add `&panes=usual`, which shows the usual panes and leaves someone's own
+alone. To bring a panel to the front from code, call `page.show`, which finds it wherever it is.
+
 To add a panel, write a component that takes `machine`, add its name to
 `PanelName`, place it in a view, and draw it in `App.svelte`. A card with `tabs`
-shows one of its panels at a time; give each a name in `TABS`. If only one of the
+shows one of its panels at a time. Give every panel a name in `TABS`. Someone who has arranged their panes
+finds a new one beside those it usually shares tabs with. If only one of the
 computers has it, say so in `ONLY_ON`. If it shows a lot
 to read, have it follow `machine.steady`, which changes at a readable pace.
 
