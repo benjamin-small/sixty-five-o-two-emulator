@@ -104,6 +104,39 @@ fn a_file_can_stand_in_for_the_keyboard() {
 }
 
 #[test]
+fn a_program_waits_for_a_promised_file_once_it_looks() {
+    let read_all = |pc: &mut Pc| {
+        pc.cpu.set_bx(0);
+        pc.cpu.set_cx(100);
+        put(pc, 0x200, &[0; 8]);
+        ask(pc, 0x3F00).unwrap();
+        get(pc, 0x200, pc.cpu.ax())
+    };
+    // Whether there is a key, a key, a line, a read, whether a read would work, and the end.
+    for request in [0x0B00, 0x06FF, 0x0800, 0x0A00, 0x3F00, 0x4406, 0x4202] {
+        let mut pc = asking();
+        pc.expect_input();
+        // What kind of thing it is doesn't depend on what is in it.
+        pc.cpu.set_bx(0);
+        ask(&mut pc, 0x4400).unwrap();
+        assert_eq!(pc.cpu.dx() & 0x80, 0);
+        // So is a second handle for it.
+        ask(&mut pc, 0x4500).unwrap();
+
+        pc.cpu.set_ax(request);
+        put(&mut pc, 0x2FF, &[80]);
+        assert!(matches!(pc.run(10), Some(Event::Waiting(_))));
+        pc.redirect_input(b"one");
+        assert_eq!(pc.run(1), None);
+        assert_eq!(pc.stopped, None);
+    }
+    let mut pc = asking();
+    pc.expect_input();
+    pc.redirect_input(b"one");
+    assert_eq!(read_all(&mut pc), b"one");
+}
+
+#[test]
 fn a_file_is_written_and_read_back() {
     let mut pc = asking();
     put(&mut pc, 0x200, b"c:\\out.txt\0");
@@ -138,6 +171,86 @@ fn a_file_is_written_and_read_back() {
     let file = pc.drive.file(name("OUT.TXT")).unwrap();
     assert_eq!(file.contents.to_vec(), b"012");
     assert!(file.is_changed);
+}
+
+#[test]
+fn a_file_cant_outgrow_the_drive() {
+    let mut pc = asking();
+    pc.drive.add(name("A.DAT"), b"abc");
+    put(&mut pc, 0x200, b"a.dat\0");
+    ask(&mut pc, 0x3D02).unwrap();
+    pc.cpu.set_bx(pc.cpu.ax());
+    // Ten back from the end is in front of the start. DOS takes that for a place far behind it.
+    pc.cpu.set_cx(0xFFFF);
+    pc.cpu.set_dx(0xFFF6);
+    ask(&mut pc, 0x4202).unwrap();
+    assert_eq!((pc.cpu.dx(), pc.cpu.ax()), (0xFFFF, 0xFFF9));
+    // Writing there, reading there, and making the file that long all do nothing.
+    for (request, count) in [(0x4000, 1), (0x3F00, 1), (0x4000, 0)] {
+        pc.cpu.set_cx(count);
+        ask(&mut pc, request).unwrap();
+        assert_eq!(pc.cpu.ax(), 0);
+    }
+    let file = pc.drive.file(name("A.DAT")).unwrap();
+    assert_eq!(file.contents.to_vec(), b"abc");
+    assert!(!file.is_changed);
+    // It can go on from a good place.
+    pc.cpu.set_cx(0);
+    pc.cpu.set_dx(3);
+    ask(&mut pc, 0x4200).unwrap();
+    pc.cpu.set_cx(1);
+    ask(&mut pc, 0x4000).unwrap();
+    assert_eq!(pc.cpu.ax(), 1);
+    assert_eq!(pc.drive.file(name("A.DAT")).unwrap().contents.len(), 4);
+
+    // The same for records.
+    let mut block = [0; 37];
+    block[1..12].copy_from_slice(b"A       DAT");
+    put(&mut pc, 0x200, &block);
+    ask(&mut pc, 0x0F00).unwrap();
+    put(&mut pc, 0x20E, &[0, 1]);
+    for (request, count) in [(0x2800, 1), (0x2700, 1), (0x2800, 0)] {
+        put(&mut pc, 0x221, &[0xFF; 4]);
+        pc.cpu.set_dx(0x200);
+        pc.cpu.set_cx(count);
+        ask(&mut pc, request).unwrap();
+        assert_eq!((pc.cpu.al(), pc.cpu.cx()), (1, 0));
+    }
+    assert_eq!(pc.drive.file(name("A.DAT")).unwrap().contents.len(), 4);
+}
+
+#[test]
+fn a_number_out_of_bounds_stops_the_program() {
+    // MOV AX,5; BOUND AX,[0109]; INT 20; from 1 to 4
+    let program = [0xB8, 5, 0, 0x62, 0x06, 9, 1, 0xCD, 0x20, 1, 0, 4, 0];
+    let mut pc = pc_with(&program, "");
+    pc.run(100);
+    let stop = Stop::Fault {
+        interrupt: 5,
+        at: at(0x103),
+    };
+    assert_eq!(pc.stopped, Some(stop));
+    // INT 5 is also how programs print the screen, and nothing is wrong with that.
+    let mut pc = pc_with(&[0xCD, 5, 0xCD, 0x20], "");
+    pc.run(100);
+    assert_eq!(pc.stopped, Some(Stop::Finished { code: 0 }));
+    // Nor with a number in bounds right after it.
+    let program = [
+        0xB8, 4, 0, 0xCD, 5, 0x62, 0x06, 0x0B, 1, 0xCD, 0x20, 1, 0, 4, 0,
+    ];
+    let mut pc = pc_with(&program, "");
+    pc.run(100);
+    assert_eq!(pc.stopped, Some(Stop::Finished { code: 0 }));
+}
+
+#[test]
+fn what_a_program_names_is_safe_to_print() {
+    let mut pc = asking();
+    put(&mut pc, 0x200, b"a\x1B[2J\0");
+    pc.cpu.set_ax(0x3D00);
+    pc.tick();
+    let what = pc.arrived().unwrap().describe(&pc);
+    assert!(what.contains("a←[2J"), "{what}");
 }
 
 #[test]

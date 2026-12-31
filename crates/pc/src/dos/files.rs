@@ -19,6 +19,9 @@ pub enum Kind {
     File(Name),
     /// What an app gave the program to read, in place of the keyboard.
     Input(Pages),
+    /// What an app will give the program to read, once it looks. See
+    /// [`Pc::expect_input`](crate::Pc::expect_input).
+    Later,
 }
 
 /// A file or device that is open.
@@ -68,7 +71,7 @@ impl Dos {
             Kind::Console => "CON".into(),
             Kind::Nothing => "NUL".into(),
             Kind::File(name) => name.to_string(),
-            Kind::Input(_) => "the input".into(),
+            Kind::Input(_) | Kind::Later => "the input".into(),
         })
     }
 
@@ -401,6 +404,7 @@ impl Pc {
             Kind::Console => self.read_typed(count as usize)?,
             Kind::Nothing => Vec::new(),
             Kind::Input(contents) => contents.read(position, count as usize),
+            Kind::Later => return Err(Otherwise::Waits),
             Kind::File(name) => {
                 let file = self.drive.file(*name).ok_or(DosError::BadHandle)?;
                 file.contents.read(position, count as usize)
@@ -430,7 +434,8 @@ impl Pc {
         Ok(self.dos.line.drain(..count).collect())
     }
 
-    /// Write to an open file. Returns how many bytes that did.
+    /// Write to an open file. Returns how many bytes that did. As with DOS, a full drive isn't an
+    /// error: nothing is written then.
     pub(super) fn write_handle(&mut self, handle: u16, bytes: &[u8]) -> Result<u16, DosError> {
         let now = self.now();
         let file = self.dos.at_mut(handle).ok_or(DosError::BadHandle)?;
@@ -443,8 +448,12 @@ impl Pc {
                 self.printed.write(end, bytes);
             }
             Kind::Nothing => {}
-            Kind::Input(_) => return Err(DosError::AccessDenied),
+            Kind::Input(_) | Kind::Later => return Err(DosError::AccessDenied),
             Kind::File(name) => {
+                let end = file.position as u64 + bytes.len() as u64;
+                if !self.drive.has_room(*name, end) {
+                    return Ok(0);
+                }
                 let on_drive = self.drive.file_mut(*name).ok_or(DosError::BadHandle)?;
                 if bytes.is_empty() {
                     // This is how programs change how long a file is.
@@ -460,20 +469,22 @@ impl Pc {
         Ok(bytes.len() as u16)
     }
 
-    fn seek(&mut self, handle: u16, from: u8) -> Result<(), DosError> {
+    fn seek(&mut self, handle: u16, from: u8) -> Answer {
         let distance = (self.cpu.cx() as u32) << 16 | self.cpu.dx() as u32;
         let file = self.dos.at_mut(handle).ok_or(DosError::BadHandle)?;
         let len = match &file.kind {
             Kind::File(name) => self.drive.file(*name).map_or(0, |file| file.contents.len()),
             Kind::Input(contents) => contents.len(),
+            Kind::Later => return Err(Otherwise::Waits),
             Kind::Console | Kind::Nothing => 0,
         };
         let start = match from {
             0 => 0,
             1 => file.position,
             2 => len,
-            _ => return Err(DosError::BadRequest),
+            _ => return Err(DosError::BadRequest.into()),
         };
+        // In front of the start it wraps round, and is far behind the end. So it does in DOS.
         let position = (start as u32).wrapping_add(distance);
         if !matches!(file.kind, Kind::Console | Kind::Nothing) {
             file.position = position as usize;
@@ -484,7 +495,6 @@ impl Pc {
     }
 
     fn ask_device(&mut self, handle: u16, what: u8) -> Answer {
-        let has_key = self.has_key();
         // These are about a drive, not a handle.
         if matches!(what, 8 | 9 | 0x0E) {
             if !matches!(self.cpu.bl(), 0 | 3) {
@@ -515,7 +525,8 @@ impl Pc {
             1..=5 => return Err(DosError::BadRequest.into()),
             6 => {
                 let ready = match &file.kind {
-                    Kind::Console => has_key,
+                    Kind::Console => !self.keyboard.is_empty(),
+                    Kind::Later => return Err(Otherwise::Waits),
                     Kind::Nothing => false,
                     Kind::Input(contents) => file.position < contents.len(),
                     Kind::File(name) => {

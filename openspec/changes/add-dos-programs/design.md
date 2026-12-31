@@ -108,7 +108,8 @@ for.
 ### Files are a copy
 
 The library can't open files. An app gives the PC a `Drive`, a list of names and contents. The command
-line reads one folder into it, up to 64 MB, without the folders inside. Names that DOS can't have are left out, and listed.
+line reads one folder into it, up to 64 MB, without the folders inside. Names that DOS can't have are left out, and listed. So are
+links, which could lead to files that nobody meant to share.
 
 Contents are shared between copies of the machine, as memory is. So going back also undoes what a
 program did to its files.

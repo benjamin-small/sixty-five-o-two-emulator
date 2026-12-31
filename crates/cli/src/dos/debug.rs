@@ -531,6 +531,7 @@ impl Debugger {
             let name = match &file.kind {
                 Kind::Console => "the screen and the keyboard".into(),
                 Kind::Nothing => "nothing".into(),
+                Kind::Later => "the input".into(),
                 Kind::Input(input) => format!("the input, at {} of {}", file.position, input.len()),
                 Kind::File(name) => format!("{name}, at {}", file.position),
             };

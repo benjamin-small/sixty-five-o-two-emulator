@@ -97,6 +97,7 @@ impl fmt::Display for Stop {
             }
             Self::Fault { interrupt, at } => {
                 let what = match interrupt {
+                    5 => "found a number that is out of its bounds",
                     6 => "isn't one that a 386 has",
                     7 => "is for a math chip, which isn't there",
                     12 => "goes past the end of the stack's segment",

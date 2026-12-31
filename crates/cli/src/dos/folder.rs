@@ -20,26 +20,29 @@ pub struct Folder {
     names: Vec<(Name, String)>,
     /// Files that DOS can't have.
     left_out: Vec<String>,
+    /// Links to files, which may be anywhere outside the folder.
+    links: Vec<String>,
 }
 
 impl Folder {
     /// Copy the files in a folder to a drive.
     pub fn read(folder: &Path, drive: &mut Drive) -> Result<Self, Box<dyn Error>> {
         let problem = |path: &Path, error| format!("cannot read {}: {error}", path.display());
+        let mut kept = Self::default();
         let mut files: Vec<(String, PathBuf, u64)> = Vec::new();
         for entry in fs::read_dir(folder).map_err(|error| problem(folder, error))? {
             let path = entry.map_err(|error| problem(folder, error))?.path();
-            // A link whose file is gone is nothing that a program could read.
-            let Ok(about) = fs::metadata(&path) else {
-                continue;
-            };
-            if about.is_file() {
-                let name = path.file_name().unwrap_or_default().to_string_lossy();
+            // This is about a link itself, and not about where it leads.
+            let about = fs::symlink_metadata(&path).map_err(|error| problem(&path, error))?;
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            if about.is_symlink() && !path.is_dir() {
+                kept.links.push(name.into_owned());
+            } else if about.is_file() {
                 files.push((name.into_owned(), path.clone(), about.len()));
             }
         }
         files.sort();
-        let mut kept = Self::default();
+        kept.links.sort();
         let mut wanted: Vec<(Name, String, PathBuf, u64)> = Vec::new();
         for (name, path, len) in files {
             match Name::parse(&name) {
@@ -67,16 +70,11 @@ impl Folder {
     /// Say which files the program doesn't get.
     pub fn warn(&self) {
         if !self.left_out.is_empty() {
-            eprintln!("Left out, as DOS can't have such names: {}", self.list());
+            let names = list(&self.left_out);
+            eprintln!("Left out, as DOS can't have such names: {names}");
         }
-    }
-
-    fn list(&self) -> String {
-        let count = self.left_out.len();
-        let some = self.left_out[..count.min(MOST_NAMES)].join(", ");
-        match count.checked_sub(MOST_NAMES) {
-            None | Some(0) => some,
-            Some(more) => format!("{some} and {more} more"),
+        if !self.links.is_empty() {
+            eprintln!("Left out, as they are links: {}", list(&self.links));
         }
     }
 
@@ -159,6 +157,14 @@ impl Folder {
             .gone()
             .map(|name| json!({ "name": self.outside(name), "bytes": null, "change": "deleted" }));
         changed.chain(gone).collect()
+    }
+}
+
+fn list(names: &[String]) -> String {
+    let some = names[..names.len().min(MOST_NAMES)].join(", ");
+    match names.len().checked_sub(MOST_NAMES) {
+        None | Some(0) => some,
+        Some(more) => format!("{some} and {more} more"),
     }
 }
 

@@ -118,7 +118,8 @@ pub(crate) fn parse(letter: impl Fn(u16) -> u8, skips: bool) -> Parsed {
 #[derive(Clone, Copy, PartialEq)]
 enum Went {
     Well = 0,
-    /// Nothing was read, as the file ends before it.
+    /// Nothing was read, as the file ends before it. Or nothing was written, as the drive is
+    /// full or the file can't be changed.
     PastEnd = 1,
     /// The record would go past the end of its segment.
     TooLong = 2,
@@ -265,13 +266,20 @@ impl Pc {
             offset: start as u16,
             ..self.dos.transfer
         };
-        let offset = (record * size) as usize;
+        let offset = u64::from(record) * u64::from(size);
+        let has_room = self.drive.has_room(name, offset + u64::from(size));
+        let Ok(offset) = usize::try_from(offset) else {
+            return Went::PastEnd;
+        };
         let now = self.now();
         if writes {
             let bytes = self.take(place, size as u16);
             let Some(file) = self.drive.file_mut(name).filter(|file| !file.is_read_only) else {
                 return Went::PastEnd;
             };
+            if !has_room {
+                return Went::PastEnd;
+            }
             file.contents.write(offset, &bytes);
             file.modified = now;
             file.is_changed = true;
@@ -298,24 +306,28 @@ impl Pc {
         let (first, count) = (self.any_record(block), self.cpu.cx());
         if writes && count == 0 {
             // This is how programs change how long a file is.
-            let len = first * self.record_size(block);
+            let len = u64::from(first) * u64::from(self.record_size(block));
+            if !self.drive.has_room(name, len) {
+                return Went::PastEnd as u8;
+            }
             if let Some(file) = self.drive.file_mut(name) {
                 file.contents.resize(len as usize);
                 file.is_changed = true;
             }
-            self.put_dword(block, FILE_SIZE, len);
+            self.put_dword(block, FILE_SIZE, len as u32);
             return 0;
         }
         let mut went = Went::Well;
         let mut done = 0;
         while done < count && went == Went::Well {
-            went = self.record(block, name, first + done as u32, done, writes);
+            let record = first.wrapping_add(done as u32);
+            went = self.record(block, name, record, done, writes);
             if matches!(went, Went::Well | Went::Partly) {
                 done += 1;
             }
         }
         self.cpu.set_cx(done);
-        let next = first + done as u32;
+        let next = first.wrapping_add(done as u32);
         self.put_dword(block, ANY_RECORD, next);
         self.set_next_record(block, next);
         went as u8

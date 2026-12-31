@@ -112,6 +112,37 @@ fn a_program_reads_what_is_piped_to_it() {
 }
 
 #[test]
+fn a_program_that_looks_before_it_reads_gets_what_is_piped() {
+    // Prints ? if DOS 0B says that nothing is typed. If not, whatever DOS 06 gives it.
+    let program = [
+        0xB4, 0x0B, 0xCD, 0x21, 0x08, 0xC0, 0x74, 0x10, 0xB4, 0x06, 0xB2, 0xFF, 0xCD, 0x21, 0x74,
+        0x0E, 0x88, 0xC2, 0xB4, 0x02, 0xCD, 0x21, 0xEB, 0xF0, 0xB2, 0x3F, 0xB4, 0x02, 0xCD, 0x21,
+        0xCD, 0x20,
+    ];
+    let folder = folder(&[("look.com", &program), ("typed.txt", b"hi\n")]);
+    let program = folder.clone() + "/look.com";
+    assert_eq!(printed(&emu6502(&["run", &program], "hi\n")), "hi\n");
+    assert_eq!(printed(&emu6502(&["run", &program], "")), "?");
+    let typed = folder + "/typed.txt";
+    assert_eq!(text(&["run", &program, "--input", &typed]), "hi\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_in_a_folder_is_left_out() {
+    let outside = folder(&[("secret.txt", FRUIT)]);
+    let files = folder(&[("fruit.txt", FRUIT)]);
+    let link = Path::new(&files).join("link.txt");
+    std::os::unix::fs::symlink(Path::new(&outside).join("secret.txt"), link).unwrap();
+    let count = tool("COUNT.EXE");
+    let output = emu6502(&["run", &count, "--folder", &files, "--", "link.txt"], "");
+    assert!(!printed(&output).contains("3 lines"));
+    assert!(errors(&output).contains("Left out, as they are links: link.txt\n"));
+    let answer = text(&["run", &count, "--folder", &files, "--", "fruit.txt"]);
+    assert_eq!(answer, "3 lines, 6 words, 22 bytes\n");
+}
+
+#[test]
 fn a_program_finds_the_files_of_a_folder() {
     let files = folder(&[("fruit.txt", FRUIT)]);
     let count = tool("COUNT.EXE");

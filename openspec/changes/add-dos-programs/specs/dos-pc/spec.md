@@ -38,6 +38,17 @@ The PC SHALL only use files that the app gave it. What a program changes SHALL s
 - **WHEN** a program deletes a file
 - **THEN** the program can no longer open it, and the file on the real disk is untouched
 
+#### Scenario: A file that outgrows the drive
+- **WHEN** a program writes at a place that its drive has no room for, such as one in front of the file's start
+- **THEN** nothing is written and the file stays as it was, as with DOS
+
+### Requirement: Mistakes stop
+When an instruction can't be done and the program has no routine for that, it SHALL stop, and the reason SHALL name the instruction's address.
+
+#### Scenario: Out of bounds
+- **WHEN** `BOUND` finds a number that is out of its bounds
+- **THEN** the program stops at that instruction, while `INT 5`, which prints the screen, still does nothing
+
 ### Requirement: The same result every time
 The same program, files, input, date and changes SHALL give the same result, tick for tick.
 

@@ -5,7 +5,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 
-use crate::text::{character, from_dos};
+use crate::text::{character, picture};
 use crate::{Address, DosError, Pc};
 
 /// Something that a program asks for with an `INT` instruction.
@@ -487,24 +487,24 @@ impl Request {
             Some(name) => format!("handle {}, {name}", cpu.bx()),
             None => format!("handle {}, which isn't open", cpu.bx()),
         };
+        let name = |place| -> String { until(pc, place, 0).into_iter().map(picture).collect() };
         match about {
             About::Nothing => String::new(),
             About::Letter if self.number == 6 && cpu.dl() == 0xFF => "a key".into(),
             About::Letter => quote(&[cpu.dl()]),
             About::Text => quote(&until(pc, data, b'$')),
-            About::File => from_dos(&until(pc, data, 0)),
+            About::File => name(data),
             About::FileAndMode => {
                 let how = ["to read", "to write", "to read and write"];
                 let how = how.get(cpu.al() as usize & 7).unwrap_or(&"in no known way");
-                format!("{}, {how}", from_dos(&until(pc, data, 0)))
+                format!("{}, {how}", name(data))
             }
             About::NewName => {
                 let new = Address {
                     segment: cpu.es(),
                     offset: cpu.di(),
                 };
-                let [old, new] = [data, new].map(|place| from_dos(&until(pc, place, 0)));
-                format!("{old} to {new}")
+                format!("{} to {}", name(data), name(new))
             }
             About::Handle => handle(),
             About::Bytes => format!("{}, {} bytes", handle(), cpu.cx()),

@@ -80,7 +80,7 @@ emu6502 run crates/roms/dos/COUNT.EXE --folder . -- README.md
 | Option | Meaning |
 |---|---|
 | `-- <arguments>` | What the program gets, as if typed after its name. It has to come last |
-| `--folder <folder>` | Give the program a copy of the files there, up to 64 MB |
+| `--folder <folder>` | Give the program a copy of the files there, up to 64 MB. Links are left out, as they can lead anywhere |
 | `--save-changes <folder>` | Write the files that it made or changed into this folder. Nothing there is ever replaced: if one is in the way, nothing is saved |
 | `--input <file>` | What the program reads in place of typing. You can also pipe it in |
 | `--date <date>` | The date when the PC starts, such as `1995-12-09` or `1995-12-09T18:30`. Default: noon on 1 January 1990 |
@@ -89,7 +89,8 @@ emu6502 run crates/roms/dos/COUNT.EXE --folder . -- README.md
 `--max-cycles` counts instructions here, and is 1 billion unless you say. An address is `0752:001A`, `ds:0080`, an
 offset in the program's code such as `001A`, or `$` and one number.
 
-What the program prints goes to standard output, and everything `emu6502` has to say about it to standard
+What the program prints goes to standard output. In a terminal, bytes that would command it, such as escape
+codes, are shown as a PC's screen shows them. Everything `emu6502` has to say about it goes to standard
 error. The code that a program ends with is printed there. It isn't a failure of `emu6502`, so that ends with 0.
 
 In `debug`, what the program prints has `| ` in front. The commands are those below, except that a PC has no

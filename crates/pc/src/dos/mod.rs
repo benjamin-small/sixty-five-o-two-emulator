@@ -8,9 +8,9 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
 
-use emu6502_x86::Bus;
+use emu6502_x86::{Bus, Tick};
 
-use crate::{Address, DateTime, Pages, Pc, Request, Stop};
+use crate::{Address, DateTime, Drive, Pages, Pc, Request, Stop};
 
 mod files;
 mod memory;
@@ -208,6 +208,11 @@ impl Pc {
                 let at = self.asked_from();
                 Err(Otherwise::Stops(Stop::Fault { interrupt, at }))
             }
+            // A number that is out of bounds, or a program that wants the screen printed.
+            5 => match self.returns_to_fault(5) {
+                Some(at) => Err(Otherwise::Stops(Stop::Fault { interrupt: 5, at })),
+                None => Ok(()),
+            },
             // Ctrl+C, and a program that ends.
             0x20 => self.finish_by_segment(),
             0x23 | 0x27 => self.finish(0),
@@ -217,9 +222,19 @@ impl Pc {
             }
             // Nothing happens, as on a PC where no program has replaced them. With 2F a program
             // asks whether another one is there, and no answer means no.
-            0x01 | 0x03..=0x05 | 0x1B | 0x1C | 0x28 | 0x2F => Ok(()),
+            0x01 | 0x03 | 0x04 | 0x1B | 0x1C | 0x28 | 0x2F => Ok(()),
             _ => Err(Otherwise::Unknown),
         }
+    }
+
+    /// The instruction that this request returns to, if all it would do is call the same
+    /// interrupt again. Then the processor asked about a mistake, and not the program.
+    fn returns_to_fault(&self, interrupt: u8) -> Option<Address> {
+        let mut later = self.clone();
+        later.cpu.tick(&mut later.memory); // the `IRET`
+        let at = later.next_address();
+        let next = later.cpu.tick(&mut later.memory);
+        (next == Tick::Interrupted(interrupt)).then_some(at)
     }
 
     fn answer_dos(&mut self, number: u8) -> Answer {
@@ -243,7 +258,7 @@ impl Pc {
                 self.cpu.set_al(self.cpu.dl());
             }
             0x06 if self.cpu.dl() == 0xFF => {
-                let has_key = self.has_key();
+                let has_key = self.has_key()?;
                 let key = if has_key {
                     self.take_key(self.is_console(0))?
                 } else {
@@ -273,7 +288,7 @@ impl Pc {
             }
             0x0A => self.read_line()?,
             0x0B => {
-                let has_key = self.has_key();
+                let has_key = self.has_key()?;
                 self.cpu.set_al(if has_key { 0xFF } else { 0 });
             }
             0x0C => {
@@ -374,11 +389,12 @@ impl Pc {
                 self.cpu.set_bx(ZEROS);
             }
             0x36 if matches!(self.cpu.dl(), 0 | 3) => {
-                // 256 MB, half of it free, whatever is on it.
+                // In parts of 32 times 512 bytes.
+                let parts = |bytes: u64| (bytes / (32 * 512)) as u16;
                 self.cpu.set_ax(32);
-                self.cpu.set_bx(0x2000);
+                self.cpu.set_bx(parts(self.drive.free()));
                 self.cpu.set_cx(512);
-                self.cpu.set_dx(0x4000);
+                self.cpu.set_dx(parts(Drive::SIZE));
             }
             0x36 => self.cpu.set_ax(0xFFFF),
             0x37 => match al {
@@ -518,19 +534,20 @@ impl Pc {
         }
     }
 
-    fn has_key(&self) -> bool {
-        match self.dos.at(0) {
+    fn has_key(&self) -> Result<bool, Otherwise> {
+        Ok(match self.dos.at(0) {
             Some(file) if file.kind == Kind::Console => !self.keyboard.is_empty(),
+            Some(file) if file.kind == Kind::Later => return Err(Otherwise::Waits),
             Some(file) => self.byte_at(&file.kind, file.position).is_some(),
             None => false,
-        }
+        })
     }
 
     fn byte_at(&self, kind: &Kind, position: usize) -> Option<u8> {
         match kind {
             Kind::File(name) => self.drive.file(*name)?.contents.get(position),
             Kind::Input(contents) => contents.get(position),
-            Kind::Console | Kind::Nothing => None,
+            Kind::Console | Kind::Nothing | Kind::Later => None,
         }
     }
 
@@ -539,6 +556,7 @@ impl Pc {
         if is_typed {
             return self.keyboard.pop_front().ok_or(Otherwise::Waits);
         }
+        self.has_key()?;
         let byte = self
             .dos
             .at(0)
@@ -601,8 +619,26 @@ impl Pc {
 
     /// Give the program a file to read in place of what is typed, as `SORT < NAMES.TXT` does.
     pub fn redirect_input(&mut self, contents: &[u8]) {
-        let input = OpenFile::new(Kind::Input(Pages::from(contents)));
-        let index = self.dos.keep(input);
+        self.put_first(Kind::Input(Pages::from(contents)));
+    }
+
+    /// Promise the program a file to read in place of what is typed, for an app that would have
+    /// to wait to know what is in it. The first request that depends on that is
+    /// [`Event::Waiting`](crate::Event::Waiting). Then give it with
+    /// [`redirect_input`](Self::redirect_input).
+    pub fn expect_input(&mut self) {
+        self.put_first(Kind::Later);
+    }
+
+    /// Have the first handle read from something else.
+    fn put_first(&mut self, kind: Kind) {
+        // Other handles may have been promised the same.
+        let mut open = self.dos.open.iter_mut().flatten();
+        if let Some(file) = open.find(|file| file.kind == Kind::Later) {
+            file.kind = kind;
+            return;
+        }
+        let index = self.dos.keep(OpenFile::new(kind));
         self.dos.handles[0] = Some(index);
     }
 

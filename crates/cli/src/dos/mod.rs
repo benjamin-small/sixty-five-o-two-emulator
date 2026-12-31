@@ -132,7 +132,7 @@ fn parse_date(text: &str) -> Result<DateTime, String> {
 enum Input {
     /// A person, a line at a time.
     Terminal,
-    /// Another program or a file, all at once. Only read if it is needed.
+    /// Another program or a file, all at once. Only read once the program looks for it.
     Piped,
     /// Nowhere.
     Nothing,
@@ -169,6 +169,10 @@ impl Session {
             } else {
                 Input::Piped
             };
+            if !is_typed {
+                // Reading it can take as long as whatever writes it.
+                session.pc.expect_input();
+            }
             // A terminal shows what is typed by itself.
             session.pc.dos.echoes = !is_typed;
         }
@@ -312,7 +316,7 @@ pub fn run(session: &mut Session, json: bool, out: &mut impl Write) -> Result<()
         let is_shown = io::stdout().is_terminal();
         let end = session.run(|printed| {
             match is_shown {
-                true => out.write_all(text::from_dos(printed).as_bytes())?,
+                true => out.write_all(text::on_screen(printed).as_bytes())?,
                 // Whatever reads it gets the program's own bytes.
                 false => out.write_all(printed)?,
             }

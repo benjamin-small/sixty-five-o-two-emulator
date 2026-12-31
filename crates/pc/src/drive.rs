@@ -135,6 +135,21 @@ pub struct Drive {
 }
 
 impl Drive {
+    /// How many bytes a program can have on it. Real ones of the time were smaller.
+    pub const SIZE: u64 = 256 << 20;
+
+    /// How many bytes are left for programs to fill.
+    pub fn free(&self) -> u64 {
+        let used = self.files.iter().map(|file| file.contents.len() as u64);
+        Self::SIZE.saturating_sub(used.sum())
+    }
+
+    /// Whether there is room for a file to become this long.
+    pub(crate) fn has_room(&self, name: Name, len: u64) -> bool {
+        let now = self.file(name).map_or(0, |file| file.contents.len() as u64);
+        len <= now || len - now <= self.free()
+    }
+
     /// Add a file, or replace the one with that name.
     pub fn add(&mut self, name: Name, contents: &[u8]) -> &mut File {
         if !self.given.contains(&name) {
