@@ -3,7 +3,7 @@ import type { Store } from "./saves";
 import { VIEWS, type Group, type ViewId } from "./views";
 
 /** What the browser's storage has each view's arrangement under. */
-const keyOf = (view: ViewId) => `emu6502 panes ${view}`;
+export const keyOf = (view: ViewId) => `emu6502 panes ${view}`;
 
 /** Keeps how someone has arranged each view, in the browser. */
 export class Arrangements {

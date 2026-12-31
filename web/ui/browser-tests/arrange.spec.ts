@@ -266,3 +266,72 @@ test("dragging a boundary back and forth doesn't slow the game", async ({ page }
   const speed = (after[0] - before[0]) / (((after[1] - before[1]) / 1000) * 985_248);
   expect(Math.abs(speed - 1)).toBeLessThan(0.05);
 });
+
+test("two of the browser's tabs keep one arrangement between them", async ({ page, context }) => {
+  await open(page, "inside");
+  const other = await context.newPage();
+  await open(other, "inside");
+  await arrange(other, "Routines", "Fold");
+  await expect(region(page, "Routines")).toBeHidden();
+  await arrange(page, "Stack", "Fold");
+  await expect(region(other, "Stack")).toBeHidden();
+  await other.reload();
+  await expect(region(other, "Code")).toBeVisible();
+  for (const name of ["Routines", "Stack"]) await expect(region(other, name)).toBeHidden();
+});
+
+test("a boundary that ends up where it began has changed nothing", async ({ page }) => {
+  await open(page, "inside");
+  const [x, y] = await middle(boundary(page, "Routines", "Code, Source and 3 more"));
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y, { steps: 3 });
+  await page.mouse.move(x, y, { steps: 3 });
+  await page.mouse.up();
+  await expect(page.getByRole("button", { name: "Put panes back" })).toBeHidden();
+});
+
+test("letting go where nothing can go leaves the keyboard working", async ({ page }) => {
+  await open(page, "inside");
+  for (const how of ["let go", "Escape"]) {
+    const [x, y] = await middle(tab(page, "Calls"));
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 20);
+    await page.mouse.move(300, 20, { steps: 4 });
+    if (how === "Escape") await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await page.getByRole("button", { name: "Arrange Stack" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog", { name: "Arrange Stack" }), how).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+  await expect(page.getByRole("button", { name: "Put panes back" })).toBeHidden();
+});
+
+test("a finger can resize and move panes", async ({ browser, browserName, baseURL }) => {
+  test.skip(browserName !== "chromium", "Only here can a test drag a finger");
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 1280, height: 800 }, baseURL });
+  const page = await context.newPage();
+  await open(page, "inside");
+  const cdp = await context.newCDPSession(page);
+  const swipe = async (from: Locator, to: readonly [number, number]) => {
+    const [x, y] = await middle(from);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", ...at: [number, number][]) =>
+      cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at.map(([x, y]) => ({ x, y })) });
+    await touch("touchStart", [x, y]);
+    for (let step = 1; step <= 6; step++) await touch("touchMove", [x + ((to[0] - x) * step) / 6, y + ((to[1] - y) * step) / 6]);
+    await touch("touchEnd");
+  };
+  const before = await width(page, "Routines");
+  const line = boundary(page, "Routines", "Code, Source and 3 more");
+  const [x, y] = await middle(line);
+  await swipe(line, [x + 60, y]);
+  await expect.poll(() => width(page, "Routines")).toBeGreaterThan(before + 50);
+  await swipe(tab(page, "Map"), await middle(tab(page, "Calls")));
+  await expect.poll(() => tabsBeside(page, "Calls")).toContain("Map");
+  await page.getByRole("button", { name: "Arrange Routines" }).tap();
+  await page.getByRole("dialog").getByRole("button", { name: "Fold" }).tap();
+  await expect(region(page, "Routines")).toBeHidden();
+  await context.close();
+});

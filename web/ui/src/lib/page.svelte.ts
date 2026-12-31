@@ -1,7 +1,7 @@
 import { type ChipName, programs, type Use } from "emu6502-wasm";
 import { readAddress, writeAddress } from "./address";
 import { cardAt, evened, folded, isPointless, moved, resized, titleOf, type Moved, type Place as PanePlace } from "./arrange";
-import type { Arrangements } from "./arrangements";
+import { keyOf, type Arrangements } from "./arrangements";
 import type { Machine } from "./machine.svelte";
 import type { Names } from "./names";
 import { nameOf, type ComputerName } from "./computers";
@@ -139,7 +139,7 @@ export class Page {
   constructor(machine: Machine, arrangements: Arrangements | null = null) {
     this.#machine = machine;
     this.#arrangements = arrangements;
-    if (arrangements) this.#own = Object.fromEntries((Object.keys(VIEWS) as ViewId[]).map((id) => [id, VIEWS[id].isWindow ? arrangements.load(id) : null]));
+    this.takeKept(null);
     this.#names = machine.names;
     this.#computer = nameOf(machine.computer);
   }
@@ -468,6 +468,15 @@ export class Page {
     const before = this.#before[this.view];
     if (before) this.#arrange(before);
     this.said = "The panes are as you had them.";
+  }
+
+  /** Take what is kept under a key, as another of the browser's tabs may have changed it, or with null, all there is. */
+  takeKept(key: string | null): void {
+    for (const view of Object.keys(VIEWS) as ViewId[]) {
+      if (!this.#arrangements || !VIEWS[view].isWindow || (key !== null && key !== keyOf(view))) continue;
+      this.#own = { ...this.#own, [view]: this.#arrangements.load(view) };
+      if (!this.usualPanes) this.#before = { ...this.#before, [view]: undefined };
+    }
   }
 
   useOwnPanes(): void {

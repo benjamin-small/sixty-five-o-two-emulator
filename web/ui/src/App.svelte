@@ -135,6 +135,7 @@
 <svelte:window
   onpagehide={() => machine.keepMemory()}
   onhashchange={() => page.open(location.hash)}
+  onstorage={({ key }) => page.takeKept(key)}
   onkeydowncapture={keyDown}
   ondragover={dragOver}
   ondragleave={(event) => {

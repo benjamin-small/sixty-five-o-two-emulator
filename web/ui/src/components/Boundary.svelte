@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { between, givesOf, leastOf, namesOf, pushed, type Span } from "../lib/arrange";
   import type { Page } from "../lib/page.svelte";
   import { cardsOf, type Card, type Group, type Part } from "../lib/views";
@@ -20,6 +21,9 @@
 
   let line: HTMLDivElement | undefined = $state();
   let dragging = $state(false);
+  /** Stop following the mouse, if a drag is going on. */
+  let letGo = () => {};
+  onDestroy(() => letGo());
 
   const isAcross = $derived(group.way === "across");
   const gives = $derived(group.parts.map(givesOf));
@@ -67,24 +71,32 @@
     const start = isAcross ? event.clientX : event.clientY;
     const at = (event: PointerEvent) => (isAcross ? event.clientX : event.clientY) - start;
     let by = 0;
+    let hasMoved = false;
     dragging = true;
-    const drag = (event: PointerEvent) => move(spans, (by = at(event)), false);
+    const drag = (event: PointerEvent) => {
+      hasMoved = true;
+      move(spans, (by = at(event)), false);
+    };
     const end = (event: Event) => {
-      if (event instanceof KeyboardEvent && event.key !== "Escape") return;
-      line?.removeEventListener("pointermove", drag);
-      for (const name of ENDS) line?.removeEventListener(name, end);
-      window.removeEventListener("keydown", end, true);
-      dragging = false;
       if (event instanceof KeyboardEvent) {
+        if (event.key !== "Escape") return;
         event.preventDefault();
         event.stopPropagation();
-        page.restore(before);
-      } else if (by !== 0) move(spans, by, true);
+        by = 0;
+      }
+      letGo();
+      if (by !== 0) move(spans, by, true);
+      else if (hasMoved) page.restore(before);
     };
-    const ENDS = ["pointerup", "pointercancel"] as const;
-    line!.addEventListener("pointermove", drag);
-    for (const name of ENDS) line!.addEventListener(name, end);
-    window.addEventListener("keydown", end, true);
+    const ENDS = ["pointerup", "pointercancel", "keydown"] as const;
+    letGo = () => {
+      window.removeEventListener("pointermove", drag);
+      for (const name of ENDS) window.removeEventListener(name, end, true);
+      dragging = false;
+      letGo = () => {};
+    };
+    window.addEventListener("pointermove", drag);
+    for (const name of ENDS) window.addEventListener(name, end, true);
   }
 
   function keyDown(event: KeyboardEvent) {

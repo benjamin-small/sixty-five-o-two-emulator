@@ -75,6 +75,7 @@
   }
 
   let drag: Drag | null = $state(null);
+  /** Letting go after a drag can count as a click, which this is for ignoring. */
   let justDragged = false;
 
   function pressed(event: PointerEvent) {
@@ -106,7 +107,13 @@
       }
       window.removeEventListener("pointermove", move);
       for (const name of ENDS) window.removeEventListener(name, end, true);
-      justDragged = drag !== null;
+      if (drag) {
+        justDragged = true;
+        // The click comes straight after letting go, if it comes at all.
+        const forget = () => setTimeout(() => (justDragged = false));
+        if (event.type === "keydown") window.addEventListener("pointerup", forget, { capture: true, once: true });
+        else forget();
+      }
       const place = event.type === "pointerup" ? drag?.place : null;
       drag = null;
       if (!place) return;
