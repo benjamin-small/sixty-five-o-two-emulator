@@ -102,6 +102,21 @@ test("a sprite can be moved, colored and switched off by keyboard, which pauses"
   await expect(page.locator(".outline")).toHaveCount(0);
 });
 
+test("a sprite that goes out of sight moves nothing below it", async ({ page }) => {
+  await openSprites(page, "inside");
+  await sprite(page, 0).click();
+  await press(page, "Pause");
+  const places = () => panel(page, "Sprites").locator(".sprites button").evaluateAll((all) => all.map((it) => (it as HTMLElement).offsetHeight));
+  const before = await places();
+  // Its place is above the picture.
+  await page.evaluate(() => window.c64.busWrite(0xd015, window.c64.peek(0xd015) | 0b10));
+  await press(page, "Frame");
+  await press(page, "Frame");
+  await expect(sprite(page, 1)).toHaveAccessibleName("Sprite 1, out of sight");
+  await expect(sprite(page, 1)).toHaveText("1 ×0");
+  expect(await places()).toEqual(before);
+});
+
 test("a switch leaves alone what the program has just changed for other sprites", async ({ page }) => {
   await openSprites(page, "inside");
   await sprite(page, 0).click();

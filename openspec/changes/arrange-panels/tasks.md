@@ -23,7 +23,8 @@ Each step starts with a failing test. Those with a tick are done and reviewed.
 - [ ] 3.1 Try it with VoiceOver, and by touch on a real tablet (a test drags a finger in Chromium)
 - [x] 3.2 Two of the browser's tabs open at once keep one arrangement between them
 - [x] 3.3 `docs/debugging.md` with a new picture, `docs/architecture.md`, `web/ui/README.md`, and the **Keys** dialog
-- [ ] 3.4 Look at Inside and Split in every browser, light and dark, at 1024, 1280 and 1600 wide, at phone size, and with large text
-- [ ] 3.5 The slowed-down speed test passes in every view
-- [ ] 3.6 Run the validation commands in `AGENTS.md`
+- [x] 3.4 Look at Inside and Split in every browser, light and dark, at 1024, 1280 and 1600 wide, at phone size, and with large text
+- [ ] 3.5 The slowed-down speed test passes in every view (on a busy Mac, only the four about an NES's sound
+  fail, and they fail there without this change too, so GitHub's run decides)
+- [x] 3.6 Run the validation commands in `AGENTS.md`
 - [ ] 3.7 A person has arranged it for something they were doing
