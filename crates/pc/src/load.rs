@@ -7,7 +7,9 @@ use emu6502_x86::{Cpu, Flags};
 
 use crate::dos::records::parse;
 use crate::dos::{Piece, END, FAR_RETURN, FIRST, OLD_CALL, TABLES};
-use crate::{text, Address, Dos, Memory, Name, Pages, Pc, BIOS_SEGMENT};
+use crate::{
+    text, Address, Bios, Dos, Interrupts, Keyboard, Memory, Name, Pages, Pc, Timer, Video, BIOS_SEGMENT,
+};
 
 /// Where the text that every program is given is: which folders to look in, and its own name.
 const ENVIRONMENT: u16 = FIRST + 1;
@@ -249,7 +251,7 @@ impl Pc {
                         segment: place.segment.wrapping_add(base),
                         ..place
                     };
-                    let value = self.memory.peek_word(at.linear());
+                    let value = self.peek_word(at.linear());
                     self.memory.poke_word(at.linear(), value.wrapping_add(base));
                 }
                 let [start, stack] = [header.start, header.stack];
@@ -294,6 +296,15 @@ impl Pc {
     fn switch_on(&mut self) {
         self.cpu = Cpu::new();
         self.memory = Memory::default();
+        self.video = Video::default();
+        self.timer = Timer::new(self.ticks_per_second);
+        self.interrupts = Interrupts::default();
+        self.keyboard = Keyboard {
+            is_live: self.keyboard.is_live,
+            ..Keyboard::default()
+        };
+        self.tried_ports.clear();
+        self.bios = Bios::default();
         self.printed = Pages::default();
         self.stopped = None;
         self.steps = 0;
@@ -321,17 +332,7 @@ impl Pc {
             .poke_all(bios(OLD_CALL), &[0xEA, 0x30, 0x00, 0x00, 0xF0]);
         self.memory.poke_word(bios(TABLES) - 2, FIRST);
         self.memory.poke_all(bios(TABLES), &[0xFF; 0x40]);
-        // What the BIOS notes about the PC. 640 KB, a color screen with 25 lines of 80
-        // letters, and where its chip is.
-        self.memory.poke_word(0x410, 0x0021);
-        self.memory.poke_word(0x413, 640);
-        self.memory.poke(0x449, 3);
-        self.memory.poke_word(0x44A, 80);
-        self.memory.poke_word(0x463, 0x3D4);
-        self.memory.poke(0x484, 24);
-        // The kind of PC, and the BIOS's date, which are at the same place in all of them.
-        self.memory.poke_all(0xF_FFF5, b"01/01/90");
-        self.memory.poke(0xF_FFFE, 0xFC);
+        self.start_bios();
     }
 
     fn write_environment(&mut self, name: Name) {

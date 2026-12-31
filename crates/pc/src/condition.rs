@@ -79,8 +79,8 @@ impl Subject {
             Self::Segment(segment) => pc.cpu.segments[segment as usize].selector as u32,
             Self::Ip => pc.cpu.ip,
             Self::Flag(bit) => pc.cpu.flags.to_bits() >> bit & 1,
-            Self::Byte(address) => pc.memory.peek(address) as u32,
-            Self::Word(address) => pc.memory.peek_word(address) as u32,
+            Self::Byte(address) => pc.peek(address) as u32,
+            Self::Word(address) => pc.peek_word(address) as u32,
         }
     }
 

@@ -355,7 +355,7 @@ fn a_step_can_pause_on_the_way_and_wait_for_keys() {
         debugger.step_over(&mut pc, PLENTY).1,
         Pause::Waiting(request)
     );
-    pc.press(b"k");
+    pc.type_text(b"k");
     assert_eq!(debugger.run(&mut pc, PLENTY).1, Pause::Arrived);
     assert_eq!((pc.next_address(), pc.cpu.al()), (at(0x104), b'k'));
 }
@@ -456,7 +456,7 @@ fn going_back_keeps_what_was_typed() {
             history.run(&mut debugger, &mut pc, PLENTY).1,
             Pause::Waiting(_)
         ));
-        pc.press(&[*key]);
+        pc.type_text(&[*key]);
         history.changed();
     }
     history.run(&mut debugger, &mut pc, PLENTY);

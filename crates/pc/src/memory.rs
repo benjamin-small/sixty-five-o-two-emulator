@@ -1,8 +1,6 @@
-//! What the processor sees at each address.
+//! The PC's own memory.
 
 use alloc::vec::Vec;
-
-use emu6502_x86::Bus;
 
 use crate::Pages;
 
@@ -26,7 +24,8 @@ pub struct Access {
     pub is_write: bool,
 }
 
-/// A PC's memory.
+/// A PC's memory. What the video card answers for isn't in here, but in its
+/// [`planes`](crate::Video::planes). [`Pc::peek`](crate::Pc::peek) looks in both.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Memory {
     /// All of it, by address.
@@ -92,34 +91,13 @@ impl Memory {
         }
     }
 
-    #[cold]
-    #[inline(never)]
-    fn note(&mut self, address: u32, len: u32, written: Option<u32>) {
-        for offset in 0..len {
-            let address = self.resolve(address.wrapping_add(offset));
-            let from = self.peek(address);
-            let to = written.map_or(from, |value| (value >> (8 * offset)) as u8);
-            if let Some(notes) = &mut self.notes {
-                notes.push(Access {
-                    address,
-                    from,
-                    to,
-                    is_write: written.is_some(),
-                });
-            }
-        }
-    }
-
     #[inline(always)]
     fn is_fixed(address: u32) -> bool {
         address.wrapping_sub(BIOS) < MEGABYTE - BIOS
     }
 
     #[inline(always)]
-    fn read_row<const N: usize>(&mut self, address: u32) -> [u8; N] {
-        if self.notes.is_some() {
-            self.note(address, N as u32, None);
-        }
+    pub(crate) fn read_row<const N: usize>(&self, address: u32) -> [u8; N] {
         let at = self.resolve(address);
         self.bytes.row(at as usize).unwrap_or_else(|| {
             core::array::from_fn(|offset| self.peek(address.wrapping_add(offset as u32)))
@@ -127,12 +105,7 @@ impl Memory {
     }
 
     #[inline(always)]
-    fn write_row<const N: usize>(&mut self, address: u32, bytes: [u8; N]) {
-        if self.notes.is_some() {
-            let mut value = [0; 4];
-            value[..N].copy_from_slice(&bytes);
-            self.note(address, N as u32, Some(u32::from_le_bytes(value)));
-        }
+    pub(crate) fn write_row<const N: usize>(&mut self, address: u32, bytes: [u8; N]) {
         let at = self.resolve(address);
         if !Self::is_fixed(at) && self.bytes.set_row(at as usize, bytes) {
             return;
@@ -143,43 +116,5 @@ impl Memory {
                 self.bytes.set(address as usize, byte);
             }
         }
-    }
-}
-
-/// How programs reach it.
-impl Bus for Memory {
-    #[inline(always)]
-    fn read(&mut self, address: u32) -> u8 {
-        self.read_row::<1>(address)[0]
-    }
-
-    #[inline(always)]
-    fn read_word(&mut self, address: u32) -> u16 {
-        u16::from_le_bytes(self.read_row(address))
-    }
-
-    #[inline(always)]
-    fn read_dword(&mut self, address: u32) -> u32 {
-        u32::from_le_bytes(self.read_row(address))
-    }
-
-    #[inline(always)]
-    fn write(&mut self, address: u32, value: u8) {
-        self.write_row(address, [value]);
-    }
-
-    #[inline(always)]
-    fn write_word(&mut self, address: u32, value: u16) {
-        self.write_row(address, value.to_le_bytes());
-    }
-
-    #[inline(always)]
-    fn write_dword(&mut self, address: u32, value: u32) {
-        self.write_row(address, value.to_le_bytes());
-    }
-
-    #[inline(always)]
-    fn fetch(&mut self, address: u32) -> u8 {
-        self.peek(address)
     }
 }

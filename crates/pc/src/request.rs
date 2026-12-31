@@ -391,6 +391,8 @@ const DOS: &[Row] = &[
 
 /// Other interrupts that ask for something.
 const OTHERS: &[Row] = &[
+    (0x08, "the timer", About::Nothing, Gives::Nothing),
+    (0x09, "a key", About::Nothing, Gives::Nothing),
     (0x10, "the screen", About::Nothing, Gives::Nothing),
     (0x11, "what is connected?", About::Nothing, Gives::Nothing),
     (
@@ -405,6 +407,12 @@ const OTHERS: &[Row] = &[
     (0x16, "the keyboard", About::Nothing, Gives::Nothing),
     (0x17, "the printer", About::Nothing, Gives::Nothing),
     (0x1A, "the clock", About::Nothing, Gives::Nothing),
+    (
+        0x1C,
+        "the timer, for programs",
+        About::Nothing,
+        Gives::Nothing,
+    ),
     (0x20, "end the program", About::Nothing, Gives::Nothing),
     (0x25, "read a disk directly", About::Nothing, Gives::Nothing),
     (
@@ -456,6 +464,11 @@ impl Request {
             self.interrupt,
             0x10 | 0x13..=0x17 | 0x1A | 0x21 | 0x2F | 0x67
         )
+    }
+
+    /// Whether a chip leads to this, and not the program: the timer or the keyboard.
+    pub fn is_from_chip(self) -> bool {
+        matches!(self.interrupt, 0x08 | 0x09 | 0x1C)
     }
 
     /// What it does, in a few words. `None` if it isn't one that we have a name for.
@@ -563,7 +576,7 @@ impl fmt::Display for Request {
 
 /// The bytes from an address up to one that ends them. At most 256.
 fn until(pc: &Pc, place: Address, end: u8) -> Vec<u8> {
-    let bytes = (0..256).map(|offset| pc.memory.peek(place.plus(offset).linear()));
+    let bytes = (0..256).map(|offset| pc.peek(place.plus(offset).linear()));
     bytes.take_while(|&byte| byte != end).collect()
 }
 

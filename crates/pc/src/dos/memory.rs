@@ -5,8 +5,6 @@
 
 use alloc::vec::Vec;
 
-use emu6502_x86::Bus;
-
 use super::{Answer, DosError, Otherwise};
 use crate::Pc;
 
@@ -43,11 +41,11 @@ impl Pc {
         let mut note = FIRST;
         loop {
             let at = note as u32 * 16;
-            let kind = self.memory.peek(at);
+            let kind = self.peek(at);
             let piece = Piece {
                 segment: note + 1,
-                size: self.memory.peek_word(at + 3),
-                owner: self.memory.peek_word(at + 1),
+                size: self.peek_word(at + 3),
+                owner: self.peek_word(at + 1),
             };
             if !matches!(kind, ANOTHER | LAST) {
                 return pieces;
@@ -64,9 +62,9 @@ impl Pc {
     pub(crate) fn note_piece(&mut self, piece: Piece) {
         let at = piece.note();
         let is_last = piece.segment.saturating_add(piece.size) >= END;
-        self.memory.write(at, if is_last { LAST } else { ANOTHER });
-        self.memory.write_word(at + 1, piece.owner);
-        self.memory.write_word(at + 3, piece.size);
+        self.bus_write(at, if is_last { LAST } else { ANOTHER });
+        self.bus_write_word(at + 1, piece.owner);
+        self.bus_write_word(at + 3, piece.size);
     }
 
     /// Join free parts that are next to each other.

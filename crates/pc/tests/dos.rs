@@ -35,7 +35,7 @@ fn a_program_waits_for_keys() {
     assert_eq!(pc.run(1_000), Some(Event::Waiting(request)));
     assert!(pc == before);
 
-    pc.press(b"ab");
+    pc.type_text(b"ab");
     assert_eq!(pc.tick(), Event::Answered(request, Ok(())));
     assert_eq!(pc.cpu.al(), b'a');
     pc.tick();
@@ -50,7 +50,7 @@ fn a_program_waits_for_keys() {
     assert!(pc.cpu.flags.zero());
     ask(&mut pc, 0x0B00).unwrap();
     assert_eq!(pc.cpu.al(), 0);
-    pc.press(b"c");
+    pc.type_text(b"c");
     ask(&mut pc, 0x0B00).unwrap();
     assert_eq!(pc.cpu.al(), 0xFF);
     ask(&mut pc, 0x0600).unwrap();
@@ -62,11 +62,11 @@ fn a_program_waits_for_keys() {
 fn a_line_can_be_corrected_and_has_a_limit() {
     let mut pc = asking();
     put(&mut pc, 0x200, &[6]);
-    pc.press(b"abx\x08cdefg\rnext");
+    pc.type_text(b"abx\x08cdefg\rnext");
     ask(&mut pc, 0x0A00).unwrap();
     assert_eq!(get(&pc, 0x200, 8), b"\x06\x05abcde\r");
     assert_eq!(printed(&pc), "abx\u{8} \u{8}cde\u{7}\u{7}\r");
-    assert_eq!(pc.keyboard, b"next");
+    assert_eq!(pc.typed, b"next");
 }
 
 #[test]
@@ -75,7 +75,7 @@ fn typed_lines_are_read_like_a_file() {
     put(&mut pc, 0x200, &[0; 8]);
     pc.cpu.set_bx(0);
     pc.cpu.set_cx(4);
-    pc.press(b"abcd\r\x1A\r");
+    pc.type_text(b"abcd\r\x1A\r");
     ask(&mut pc, 0x3F00).unwrap();
     assert_eq!((pc.cpu.ax(), get(&pc, 0x200, 4)), (4, b"abcd".to_vec()));
     ask(&mut pc, 0x3F00).unwrap();
@@ -519,10 +519,10 @@ fn a_program_can_put_its_own_routine_in_front() {
 
 #[test]
 fn what_isnt_there_stops_the_program_by_name() {
-    // NOP; XOR AX,AX; INT 33
-    let mut pc = pc_with(&[0x90, 0x31, 0xC0, 0xCD, 0x33], "");
+    // NOP; XOR AX,AX; INT 67
+    let mut pc = pc_with(&[0x90, 0x31, 0xC0, 0xCD, 0x67], "");
     let request = Request {
-        interrupt: 0x33,
+        interrupt: 0x67,
         number: 0,
     };
     let stop = Stop::Unknown {
@@ -531,7 +531,7 @@ fn what_isnt_there_stops_the_program_by_name() {
     };
     assert_eq!(pc.run(100), Some(Event::Stopped(stop)));
     let text = stop.to_string();
-    assert!(text.contains("INT 33 (the mouse) at 0742:0103"), "{text}");
+    assert!(text.contains("INT 67, 00 (extra memory) at 0742:0103"), "{text}");
 
     let mut pc = asking();
     pc.cpu.set_ax(0x4B00);

@@ -24,7 +24,8 @@ pub enum When {
     /// The program is about to ask DOS or the BIOS for something. The breakpoint's addresses don't
     /// matter.
     Asked {
-        /// The interrupt it asks with, or `None` for any.
+        /// The interrupt it asks with, or `None` for any. That leaves out those of the timer and
+        /// the keyboard, which the program doesn't ask for.
         interrupt: Option<u8>,
         /// The number in AH, or `None` for any.
         number: Option<u8>,
@@ -79,7 +80,7 @@ impl Breakpoint {
     fn is_for(&self, request: Request) -> bool {
         match self.when {
             When::Asked { interrupt, number } => {
-                interrupt.is_none_or(|it| it == request.interrupt)
+                interrupt.map_or(!request.is_from_chip(), |it| it == request.interrupt)
                     && number.is_none_or(|it| it == request.number)
             }
             _ => false,
@@ -96,7 +97,8 @@ pub enum CallKind {
     Far,
     /// An `INT` instruction, with this number.
     Asked(u8),
-    /// The processor, because an instruction couldn't be done or the trap flag is set.
+    /// The processor, because a chip asked for it, an instruction couldn't be done or the trap flag
+    /// is set.
     Interrupt(u8),
 }
 
@@ -158,7 +160,7 @@ pub struct Touch {
 pub enum Cause {
     /// The instruction at this address.
     Instruction(Address),
-    /// The processor, calling the routine for an instruction that couldn't be done.
+    /// The processor, calling the routine for a chip or for an instruction that couldn't be done.
     Interrupt,
     /// DOS or the BIOS, doing what the program asked for.
     Request(Request),
@@ -289,22 +291,25 @@ impl Debugger {
     }
 
     fn run_prepared(&mut self, pc: &mut Pc, max_ticks: u64, wanted: Wanted) -> (u64, Pause) {
-        for ran in 1..=max_ticks {
+        let start = pc.cpu.ticks;
+        let end = start.saturating_add(max_ticks);
+        while pc.cpu.ticks < end {
             let stack = stack_of(pc);
             self.at = pc.next_address();
-            let (event, flow) = pc.tick_by_kind();
+            let (event, flow) = pc.tick_by_kind(end);
+            let ran = pc.cpu.ticks - start;
             match event {
                 Event::Stopped(stop) => {
                     self.goal = None;
-                    return (ran - 1, Pause::Stopped(stop));
+                    return (ran, Pause::Stopped(stop));
                 }
-                Event::Waiting(request) => return (ran - 1, Pause::Waiting(request)),
+                Event::Waiting(request) => return (ran, Pause::Waiting(request)),
                 _ => {}
             }
             if wanted.touches {
                 self.note_touches(pc);
             }
-            if event == Event::Repeats {
+            if matches!(event, Event::Repeats | Event::Idle) {
                 continue;
             }
 
@@ -323,7 +328,7 @@ impl Debugger {
                 return (ran, pause);
             }
         }
-        (max_ticks, Pause::TickLimit)
+        (pc.cpu.ticks - start, Pause::TickLimit)
     }
 
     /// Run one instruction, or a whole routine if it is a call or an interrupt.
@@ -465,7 +470,7 @@ impl Debugger {
         let back = match kind {
             // What it will return to is on the stack.
             CallKind::Interrupt(_) => {
-                let word = |at| pc.memory.peek_word(stack_of(pc).plus(at).linear());
+                let word = |at| pc.peek_word(stack_of(pc).plus(at).linear());
                 Address {
                     offset: word(0),
                     segment: word(2),
@@ -563,7 +568,7 @@ impl Debugger {
                 when => {
                     let mut touches = self.touches.iter().filter(|(kind, touch)| {
                         // Writing doesn't change what the BIOS has.
-                        let changed = pc.memory.peek(touch.address) != touch.from;
+                        let changed = pc.peek(touch.address) != touch.from;
                         *kind == when
                             && it.contains(touch.address)
                             && (when != When::Changed || changed)

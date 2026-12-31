@@ -5,8 +5,6 @@
 
 use alloc::vec::Vec;
 
-use emu6502_x86::Bus;
-
 use super::{Answer, Otherwise};
 use crate::{Address, Name, Pc};
 
@@ -30,7 +28,7 @@ const FAILED: u8 = 0xFF;
 
 /// Skip the 7 bytes that some blocks have in front, for hidden files.
 fn after_extension(pc: &Pc, block: Address) -> Address {
-    if pc.memory.peek(block.linear()) == 0xFF {
+    if pc.peek(block.linear()) == 0xFF {
         block.plus(7)
     } else {
         block
@@ -40,12 +38,12 @@ fn after_extension(pc: &Pc, block: Address) -> Address {
 /// The name in a block, unless it is on another drive.
 pub(crate) fn name_at(pc: &Pc, block: Address) -> Option<Name> {
     let block = after_extension(pc, block);
-    if !matches!(pc.memory.peek(block.linear()), 0 | 3) {
+    if !matches!(pc.peek(block.linear()), 0 | 3) {
         return None;
     }
     let mut name = [0; 11];
     for (offset, letter) in (0..).zip(&mut name) {
-        let byte = pc.memory.peek(block.plus(NAME + offset).linear());
+        let byte = pc.peek(block.plus(NAME + offset).linear());
         *letter = byte.to_ascii_uppercase();
     }
     Some(Name(name))
@@ -129,7 +127,7 @@ enum Went {
 
 impl Pc {
     fn word_at(&mut self, block: Address, offset: u16) -> u32 {
-        self.memory.read_word(block.plus(offset).linear()) as u32
+        self.bus_read_word(block.plus(offset).linear()) as u32
     }
 
     fn put_dword(&mut self, block: Address, offset: u16, value: u32) {
@@ -229,7 +227,7 @@ impl Pc {
 
     fn next_record(&mut self, block: Address) -> u32 {
         let group = self.word_at(block, GROUP);
-        group * GROUP_SIZE + self.memory.read(block.plus(RECORD).linear()) as u32
+        group * GROUP_SIZE + self.bus_read(block.plus(RECORD).linear()) as u32
     }
 
     fn set_next_record(&mut self, block: Address, record: u32) {
@@ -399,8 +397,8 @@ impl Pc {
         };
         // Which parts of the block to leave when the text has none.
         let keeps = self.cpu.al();
-        let memory = &self.memory;
-        let parsed = parse(|at| memory.peek(text.plus(at).linear()), keeps & 1 != 0);
+        let pc = &*self;
+        let parsed = parse(|at| pc.peek(text.plus(at).linear()), keeps & 1 != 0);
         if parsed.has_drive || keeps & 2 == 0 {
             self.put(block, &[parsed.drive]);
         }

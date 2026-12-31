@@ -1,14 +1,19 @@
 //! The machine.
 
-use alloc::collections::VecDeque;
+use alloc::collections::{BTreeSet, VecDeque};
 use alloc::vec::Vec;
 use core::fmt;
 
-use emu6502_x86::{Cpu, Instruction, Mnemonic, Operand, Tick};
+use emu6502_x86::{Bus, Cpu, Flags, Instruction, Mnemonic, Operand, Tick};
 
+use crate::bios::Bios;
+use crate::board::{board, is_video};
 use crate::dos::Otherwise;
 use crate::remembered::Remembered;
-use crate::{Address, Dos, DosError, Drive, Memory, Pages, Request, MEMORY};
+use crate::{
+    Address, Dos, DosError, Drive, Interrupts, Key, Keyboard, Memory, Pages, Picture, Request,
+    Timer, Video, MEMORY,
+};
 
 /// The segment where the BIOS is. Interrupt `n` leads to offset `n`, unless a program changes
 /// that.
@@ -28,13 +33,26 @@ pub struct Pc {
     pub cpu: Cpu,
     /// 8 MB of memory. DOS programs reach the first 1 MB of it.
     pub memory: Memory,
+    /// The video card.
+    pub video: Video,
+    /// The timer.
+    pub timer: Timer,
+    /// The chip that passes interrupts from the others to the processor.
+    pub interrupts: Interrupts,
+    /// The keyboard.
+    pub keyboard: Keyboard,
+    /// The ports that a program tried and that nothing answers, such as those of a sound card.
+    pub tried_ports: BTreeSet<u16>,
+    /// What the BIOS keeps track of beside its notes in memory.
+    pub bios: Bios,
     /// The files that programs can use.
     pub drive: Drive,
     /// What DOS keeps track of.
     pub dos: Dos,
-    /// Keys that were pressed, and that no program has read yet.
-    pub keyboard: VecDeque<u8>,
-    /// All that was printed, as a PC's letters. See [`text`](crate::text).
+    /// Characters that an app typed with [`Pc::type_text`], and that no program has read yet.
+    pub typed: VecDeque<u8>,
+    /// All that was printed through DOS or the BIOS, as a PC's letters. See
+    /// [`text`](crate::text).
     pub printed: Pages,
     /// How fast the PC's clock goes.
     pub ticks_per_second: u64,
@@ -64,6 +82,13 @@ pub enum Stop {
         /// The instruction that asked.
         at: Address,
     },
+    /// The program asked for a mode of the screen that isn't there.
+    NoMode {
+        /// Its number.
+        mode: u8,
+        /// The instruction that asked.
+        at: Address,
+    },
     /// An instruction couldn't be done, and the program has no routine for that.
     Fault {
         /// The interrupt that the processor called about it.
@@ -78,7 +103,7 @@ pub enum Stop {
     },
     /// The processor couldn't even call the routine for what went wrong. A real PC restarts.
     Shutdown,
-    /// The processor waits for an interrupt, and nothing here sends any yet.
+    /// The processor waits for an interrupt, and none can come.
     Halted,
     /// The program waits for a key, and what it was given to read has ended.
     NoMoreInput,
@@ -95,6 +120,10 @@ impl fmt::Display for Stop {
                 }
                 write!(f, " at {at}, which isn't there yet")
             }
+            Self::NoMode { mode, at } => write!(
+                f,
+                "the program asked for screen mode {mode:02X} at {at}, which isn't there"
+            ),
             Self::Fault { interrupt, at } => {
                 let what = match interrupt {
                     5 => "found a number that is out of its bounds",
@@ -128,12 +157,14 @@ pub enum Event {
     Done,
     /// Ran one round of an instruction that repeats. The next tick runs another.
     Repeats,
-    /// Called the routine for this interrupt, because an instruction couldn't be done or the trap
-    /// flag is set.
+    /// Called the routine for this interrupt, because a chip asked for it, an instruction couldn't
+    /// be done or the trap flag is set.
     Interrupted(u8),
     /// Did what the program asked of DOS or the BIOS, or told it why not. Then it returned to the
     /// program.
     Answered(Request, Result<(), DosError>),
+    /// Let time pass, as the program or the processor waits for something. No instruction ran.
+    Idle,
     /// Nothing: the program waits for this to have a key.
     Waiting(Request),
     /// Nothing: it can't go on.
@@ -189,9 +220,15 @@ impl Default for Pc {
         Self {
             cpu: Cpu::new(),
             memory: Memory::default(),
+            video: Video::default(),
+            timer: Timer::new(TICKS_PER_SECOND),
+            interrupts: Interrupts::default(),
+            keyboard: Keyboard::default(),
+            tried_ports: BTreeSet::new(),
+            bios: Bios::default(),
             drive: Drive::default(),
             dos: Dos::default(),
-            keyboard: VecDeque::new(),
+            typed: VecDeque::new(),
             printed: Pages::default(),
             ticks_per_second: TICKS_PER_SECOND,
             stopped: None,
@@ -204,24 +241,45 @@ impl Default for Pc {
 
 impl Pc {
     /// Run one instruction, or one round of one that repeats. Or do one thing that the program
-    /// asked of DOS.
+    /// asked of DOS, or call the routine for an interrupt.
+    ///
+    /// If the program waits, all the time until the next interrupt passes at once.
     #[inline]
     pub fn tick(&mut self) -> Event {
-        self.tick_by_kind().0
+        self.tick_by_kind(u64::MAX).0
     }
 
-    /// The same, and what kind of instruction it was, which only a debugger needs.
+    /// The same, and what kind of instruction it was, which only a debugger needs. If the program
+    /// waits, time passes up to the tick `end` at most.
     #[inline(always)]
-    pub(crate) fn tick_by_kind(&mut self) -> (Event, Flow) {
+    pub(crate) fn tick_by_kind(&mut self, end: u64) -> (Event, Flow) {
         if let Some(stop) = self.stopped {
             return (Event::Stopped(stop), Flow::Other);
         }
-        if let Some(request) = self.arrived() {
-            return (self.serve(request), Flow::Return);
+        let now = self.cpu.ticks;
+        // An instruction that repeats is finished first.
+        if (now >= self.timer.next || now >= self.keyboard.next || self.interrupts.asked != 0)
+            && !self.repeats
+        {
+            if let Some(event) = self.hear_chips() {
+                return (event, Flow::Other);
+            }
         }
-        let line = self.remembered.next(&self.cpu, &mut self.memory);
+        if self.cpu.halted {
+            return (self.wait_halted(end), Flow::Other);
+        }
+        if let Some(request) = self.arrived() {
+            let event = self.serve(request, end);
+            let flow = match event {
+                Event::Answered(..) => Flow::Return,
+                _ => Flow::Other,
+            };
+            return (event, flow);
+        }
+        let mut board = board!(self);
+        let line = self.remembered.next(&self.cpu, &mut board);
         let flow = line.map_or(Flow::Other, |line| Flow::of(line.mnemonic));
-        let done = self.cpu.tick_with(&mut self.memory, line);
+        let done = self.cpu.tick_with(&mut board, line);
         self.repeats = done == Tick::Repeats;
         let event = match done {
             Tick::Done => {
@@ -233,7 +291,8 @@ impl Pc {
                 self.steps += 1;
                 Event::Interrupted(interrupt)
             }
-            Tick::Halted => self.stop(Stop::Halted),
+            // It only gets here if an app halted it by hand in between.
+            Tick::Halted => Event::Idle,
             Tick::Stopped(emu6502_x86::Stop::Shutdown) => self.stop(Stop::Shutdown),
             Tick::Stopped(emu6502_x86::Stop::ProtectedMode) => {
                 let at = self.next_address();
@@ -248,13 +307,75 @@ impl Pc {
         Event::Stopped(stop)
     }
 
+    /// Find out which chips have something new, and call the routine for the most important
+    /// one, if the program lets it.
     #[cold]
     #[inline(never)]
-    fn serve(&mut self, request: Request) -> Event {
+    fn hear_chips(&mut self) -> Option<Event> {
+        let (now, rate) = (self.cpu.ticks, self.ticks_per_second);
+        if self.timer.take(now, rate) {
+            self.interrupts.ask(0);
+        }
+        let is_heard = (self.interrupts.asked | self.interrupts.busy) & 2 == 0
+            || self.interrupts.masked & 2 != 0;
+        if self.keyboard.take(now, rate, is_heard) {
+            self.interrupts.ask(1);
+        }
+        if !self.cpu.accepts_interrupts() {
+            return None;
+        }
+        let interrupt = self.interrupts.take()?;
+        let mut board = board!(self);
+        if self.cpu.interrupt(&mut board, interrupt).is_err() {
+            return Some(self.stop(Stop::Shutdown));
+        }
+        self.cpu.ticks += 1;
+        self.steps += 1;
+        Some(Event::Interrupted(interrupt))
+    }
+
+    /// Let time pass until something may happen, and call its routine if there is one. No
+    /// further than to the tick `end`.
+    fn wait(&mut self, end: u64) -> Event {
+        let now = self.cpu.ticks;
+        let next = self.timer.next.min(self.keyboard.next).min(end);
+        self.cpu.ticks = next.max(now + 1);
+        self.hear_chips().unwrap_or(Event::Idle)
+    }
+
+    /// The processor waits for an interrupt.
+    #[cold]
+    #[inline(never)]
+    fn wait_halted(&mut self, end: u64) -> Event {
+        let timer_comes = self.timer.next != u64::MAX && self.interrupts.hears(0);
+        let key_comes = self.keyboard.is_live || self.keyboard.next != u64::MAX;
+        let wakes = timer_comes || key_comes && self.interrupts.hears(1);
+        if !self.cpu.flags.has(Flags::INTERRUPTS) || !wakes {
+            return self.stop(Stop::Halted);
+        }
+        // Without a timer, the next key is all there is to wait for.
+        self.wait(end.min(self.cpu.ticks.saturating_add(self.ticks_per_second)))
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn serve(&mut self, request: Request, end: u64) -> Event {
         let how = match self.answer(request) {
             Ok(()) => Ok(()),
             Err(Otherwise::Failed(error)) => Err(error),
             Err(Otherwise::Waits) => return Event::Waiting(request),
+            Err(Otherwise::WaitsForKey) if !self.keyboard.is_live => {
+                return Event::Waiting(request)
+            }
+            // It will be asked again after the next interrupt.
+            Err(Otherwise::WaitsForKey) => return self.wait_in_bios(end),
+            Err(Otherwise::WaitsUntil(tick)) => return self.wait_in_bios(end.min(tick)),
+            Err(Otherwise::GoesOn(offset)) => {
+                self.cpu.ip = offset as u32;
+                self.cpu.ticks += 1;
+                self.steps += 1;
+                return Event::Done;
+            }
             Err(Otherwise::Stops(stop)) => return self.stop(stop),
             Err(Otherwise::Unknown) => {
                 let at = self.asked_from();
@@ -262,9 +383,104 @@ impl Pc {
             }
         };
         // Now the `IRET` that is there.
-        self.cpu.tick(&mut self.memory);
+        let mut board = board!(self);
+        self.cpu.tick(&mut board);
         self.steps += 1;
         Event::Answered(request, how)
+    }
+
+    /// Let time pass while the program waits for the BIOS or DOS.
+    fn wait_in_bios(&mut self, end: u64) -> Event {
+        // A program can count on interrupts coming while it waits.
+        self.cpu.flags.set(Flags::INTERRUPTS, true);
+        self.wait(end.min(self.cpu.ticks.saturating_add(self.ticks_per_second)))
+    }
+
+    /// Have a key go down. The program is interrupted, and finds the key's number at port 60h.
+    /// Unless it handles that itself, the BIOS keeps what the key types.
+    ///
+    /// Set [`Keyboard::is_live`] for programs that wait for a key.
+    pub fn press(&mut self, key: Key) {
+        self.keyboard.press(key);
+    }
+
+    /// Let go of a key.
+    pub fn release(&mut self, key: Key) {
+        self.keyboard.release(key);
+    }
+
+    /// What the screen shows now.
+    pub fn picture(&self) -> Picture {
+        let pictures = self.video.pictures(self.cpu.ticks, self.ticks_per_second);
+        self.video.picture(pictures)
+    }
+
+    /// Look at a byte, in memory or on the video card, without changing anything. Where there is
+    /// nothing, every bit is 1.
+    pub fn peek(&self, address: u32) -> u8 {
+        let at = self.memory.resolve(address);
+        if is_video(at) {
+            self.video.peek(at)
+        } else {
+            self.memory.peek(at)
+        }
+    }
+
+    /// Look at two bytes, the low one first.
+    pub fn peek_word(&self, address: u32) -> u16 {
+        u16::from_le_bytes([self.peek(address), self.peek(address.wrapping_add(1))])
+    }
+
+    /// Change a byte, in memory, on the video card or even in the BIOS. Nothing else notices.
+    pub fn poke(&mut self, address: u32, value: u8) {
+        let at = self.memory.resolve(address);
+        if is_video(at) {
+            self.video.poke(at, value);
+        } else {
+            self.memory.poke(at, value);
+        }
+    }
+
+    /// Change two bytes, the low one first.
+    pub fn poke_word(&mut self, address: u32, value: u16) {
+        self.poke_all(address, &value.to_le_bytes());
+    }
+
+    /// Change several bytes in a row.
+    pub fn poke_all(&mut self, address: u32, bytes: &[u8]) {
+        for (offset, byte) in bytes.iter().enumerate() {
+            self.poke(address.wrapping_add(offset as u32), *byte);
+        }
+    }
+
+    /// Read a byte as a program does, with all that this changes on the video card.
+    pub fn bus_read(&mut self, address: u32) -> u8 {
+        board!(self).read(address)
+    }
+
+    /// Read two bytes as a program does.
+    pub fn bus_read_word(&mut self, address: u32) -> u16 {
+        board!(self).read_word(address)
+    }
+
+    /// Write a byte as a program does. The BIOS keeps what it has.
+    pub fn bus_write(&mut self, address: u32, value: u8) {
+        board!(self).write(address, value);
+    }
+
+    /// Write two bytes as a program does.
+    pub fn bus_write_word(&mut self, address: u32, value: u16) {
+        board!(self).write_word(address, value);
+    }
+
+    /// Read a port as a program does.
+    pub fn input(&mut self, port: u16) -> u8 {
+        board!(self).input(port)
+    }
+
+    /// Write to a port as a program does.
+    pub fn output(&mut self, port: u16, value: u8) {
+        board!(self).output(port, value);
     }
 
     /// The request whose routine the processor has got to, if it is at one.
@@ -301,8 +517,8 @@ impl Pc {
         };
         let entry = interrupt as u32 * 4;
         let leads_to = (
-            self.memory.peek_word(entry),
-            self.memory.peek_word(entry + 2),
+            self.peek_word(entry),
+            self.peek_word(entry + 2),
         );
         (leads_to == (interrupt as u16, BIOS_SEGMENT)).then(|| self.request(interrupt))
     }
@@ -315,7 +531,7 @@ impl Pc {
     pub fn run(&mut self, ticks: u64) -> Option<Event> {
         let end = self.cpu.ticks.saturating_add(ticks);
         while self.cpu.ticks < end {
-            let event = self.tick();
+            let event = self.tick_by_kind(end).0;
             if matches!(event, Event::Waiting(_) | Event::Stopped(_)) {
                 return Some(event);
             }
@@ -334,14 +550,13 @@ impl Pc {
     /// The next instruction.
     pub fn next_instruction(&self) -> Instruction {
         self.cpu
-            .next_instruction(|address| self.memory.peek(address))
+            .next_instruction(|address| self.peek(address))
     }
 
     /// The instruction at any address.
     pub fn instruction_at(&self, address: Address) -> Instruction {
         Instruction::read(address.offset as u32, |offset| {
-            self.memory
-                .peek((address.segment as u32) * 16 + (offset & 0xFFFF))
+            self.peek((address.segment as u32) * 16 + (offset & 0xFFFF))
         })
     }
 
@@ -368,7 +583,7 @@ impl Pc {
                 let notes = len.min(0x100);
                 add("Notes about the program", start, notes);
                 add("Program", start + notes, len - notes);
-            } else if piece.segment == self.memory.peek_word(environment) {
+            } else if piece.segment == self.peek_word(environment) {
                 add("Environment", start, len);
             } else {
                 add("Asked for", start, len);
