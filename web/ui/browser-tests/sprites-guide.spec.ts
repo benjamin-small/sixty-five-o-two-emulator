@@ -29,7 +29,9 @@ test("the guide's sprite can be made and watched as it says", async ({ page }) =
     // Its steps are fine enough to stop close to 1,000.
     for (let i = 0; i < 100 && Number(await speed.inputValue()) < 50; i++) await page.keyboard.press("ArrowRight");
     await expect(speed).toHaveAttribute("aria-valuetext", /^(9\d\d|1,[01]\d\d) cycles a second$/);
-    await expect(page.locator(".beam")).toBeVisible({ timeout: 10_000 });
+    // The beam is out of sight for part of every line. Looking once a second, as toBeVisible
+    // does, can find it there each time, so look whenever the page is drawn.
+    await page.waitForFunction(() => !document.querySelector<HTMLElement>(".beam")!.hidden, undefined, { timeout: 10_000 });
     // The sprites go down to line 120. A slow computer can press Pause too late for that,
     // so do as the guide says: resume, and wait for the beam to come around.
     await expect(async () => {
