@@ -290,7 +290,8 @@
   bind:this={area}
   onpointerdown={pressed}
   onclickcapture={(event) => {
-    if (justDragged) event.stopPropagation();
+    // Enter on a button is a click too, but not one from letting go.
+    if (justDragged && event.detail > 0) event.stopPropagation();
     justDragged = false;
   }}
   ondblclick={doubleClicked}

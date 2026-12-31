@@ -347,6 +347,20 @@ test("letting go where nothing can go leaves the keyboard working", async ({ pag
   await expect(page.getByRole("button", { name: "Put panes back" })).toBeHidden();
 });
 
+test("a key pressed right after letting go still works", async ({ page }) => {
+  await open(page, "inside");
+  const [x, y] = await middle(tab(page, "Calls"));
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 20);
+  await page.mouse.move(300, 20, { steps: 4 });
+  // Enter on a button is a click that no mouse made. Sooner after letting go than a test could press it.
+  await page.getByRole("button", { name: "Arrange Stack" }).evaluate((button: HTMLElement) =>
+    window.addEventListener("pointerup", () => queueMicrotask(() => button.click()), { once: true }));
+  await page.mouse.up();
+  await expect(page.getByRole("dialog", { name: "Arrange Stack" })).toBeVisible();
+});
+
 test("a right click on a tab opens its pane's menu, and letting go leaves it open", async ({ page }) => {
   await open(page, "inside");
   await tab(page, "Calls").click({ button: "right", delay: 100 });
