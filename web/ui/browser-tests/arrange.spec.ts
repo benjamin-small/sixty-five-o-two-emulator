@@ -135,13 +135,13 @@ test("every tab of a narrow folded pane can still be reached", async ({ page }) 
   await boundary(page, "Routines, Memory", "Code, Source and 2 more").focus();
   await page.keyboard.press("Home");
   await arrange(page, "Memory", "Fold");
-  const last = page.getByRole("button", { name: "Bus", exact: true });
+  const last = page.getByRole("button", { name: "Look up", exact: true });
   await expect(last).not.toBeInViewport();
   await page.getByRole("button", { name: "Memory", exact: true }).hover();
   await page.mouse.wheel(0, 600);
   await expect(last).toBeInViewport({ ratio: 1 });
   await last.click();
-  await expect(tab(page, "Bus")).toHaveAttribute("aria-selected", "true");
+  await expect(tab(page, "Look up")).toHaveAttribute("aria-selected", "true");
 });
 
 test("Escape in the list of uses goes back to code that is a tab of the same pane", async ({ page }) => {

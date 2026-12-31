@@ -135,13 +135,19 @@ machine's size, and collect no sound. The oldest go once there are 120, or howev
 
 ## The explanations
 
-`crates/facts` has what there is to say about each instruction, flag and register, in Markdown
-files with one entry for each thing. The page, its console and `emu6502 explain` all read the
+`crates/facts` has what there is to say about each instruction, flag and register, each region of
+memory and each cartridge's board, in Markdown files with one entry for each thing. The page, its console and `emu6502 explain` all read the
 same entries. [Writing an explanation](explanations.md) shows what one looks like.
 
 Bytes, cycles and flags aren't in them. `measure` runs the instruction on a small machine of
 its own, with different values, and sees what it takes. So an explanation can't disagree with
 the emulator, and the emulator is tested against a real chip.
+
+The crate depends only on the processor and knows no computer. An entry says where it is by the name of a
+region, which every machine already has, and `Facts::at` finds it from such a name and an address. The app says
+which region answers now, so memory that a program has switched away is never explained by mistake.
+Tests in the crate go through both computers and every board, and fail if something in them has no entry.
+`Board::register_at` says what a cartridge's board was last told, for showing beside its entry.
 
 The command line carries the text with it. The WebAssembly doesn't: the page fetches it as files of
 their own once it has started, and hands it to `Facts`. An app can add entries of its own the

@@ -19,7 +19,7 @@ for some of them, and the cartridge for the rest:
 | Addresses | Who answers |
 |---|---|
 | `$0000`–`$1FFF` | The console: 2 KB of memory, which shows up four times |
-| `$2000`–`$401F` | The console: the video chip, [sound](sound.md) and controllers |
+| `$2000`–`$401F` | The console: the video chip, [sound](sound.md), copying sprites, and controllers |
 | `$4020`–`$5FFF` | The cartridge, though most leave it empty |
 | `$6000`–`$7FFF` | The cartridge: extra memory, if it has any |
 | `$8000`–`$FFFF` | The cartridge: the program |
@@ -122,26 +122,14 @@ With a game on this board, the **Cartridge** panel lists both banks for each hal
 ## The boards
 
 The chips sat on a small circuit board, and games are grouped by which one they
-used. These are emulated:
+used. Sixteen are emulated, from NROM, which switches nothing, to the MMC3 of Super Mario
+Bros. 3. [The list of boards](../crates/facts/text/boards.md) has what each can do, what a program
+tells it, bit by bit, and games that used it.
 
-| Board | What it can do | Games that used it |
-|---|---|---|
-| NROM | Nothing. The console sees all of it | Super Mario Bros., Donkey Kong |
-| UxROM | Switches half of the program | Mega Man, Castlevania |
-| CNROM | Switches all of the shapes | Arkanoid, Gradius |
-| AxROM | Switches the whole program, and which screen shows | Battletoads, Marble Madness |
-| GxROM | Switches the whole program and all of the shapes, by one write | Super Mario Bros. + Duck Hunt, Dragon Power |
-| Color Dreams | The same, with more shapes | Bible Adventures, Crystal Mines |
-| BNROM | Switches the whole program | Deadly Towers |
-| NINA-001 | Switches the whole program, and each half of the shapes | Impossible Mission II |
-| Camerica | Switches half of the program. In one game, also which screen shows | Fire Hawk, Bee 52 |
-| MMC1 | Switches program and shapes, and how the screens are arranged | The Legend of Zelda, Metroid |
-| DxROM | Switches both in smaller pieces | Gauntlet, Karnov |
-| MMC3 | Switches both in smaller pieces, and counts lines | Super Mario Bros. 3, Kirby's Adventure |
-| TxSROM | An MMC3 that also picks a screen for each of the four places | Armadillo, NES Play Action Football |
-| TQROM | An MMC3 with shapes in ROM and in memory at once | Pin-Bot, High Speed |
-| MMC2 | Lets the picture switch its own shapes | Mike Tyson's Punch-Out!! |
-| MMC4 | The same, with larger pieces of program | Fire Emblem, in Japan |
+On the page, rest the pointer on the board's name in the **Cartridge** panel, on a bank, or on an
+instruction that stores into the cartridge. The last says which of the board's registers hears it and what
+that register holds. **Look up** has every board, whichever game runs. On the command line,
+`emu6502 explain mmc3` says the same.
 
 Not all of these are Nintendo's. Color Dreams, American Video Entertainment (who made NINA-001)
 and Camerica sold games without its permission, and each found its own way to wire a cartridge.

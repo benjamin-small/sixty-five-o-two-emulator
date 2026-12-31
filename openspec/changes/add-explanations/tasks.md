@@ -24,11 +24,12 @@ sample what held up.
 
 ## 2. Memory, banks and boards
 
-- [ ] 2.1 Find an entry by address, with registers that repeat and memory that is switched away
-- [ ] 2.2 The 84 entries. A region or a board without one fails
-- [ ] 2.3 The words in `cartridge.ts` and `strip.ts` go, and so does the table in `docs/cartridges.md`
-- [ ] 2.4 The names of regions that say too little: 4020 to 5FFF, and 4000 to 401F
-- [ ] 2.5 The searchable list, as a tab
+- [x] 2.1 Find an entry by address, with registers that repeat and memory that is switched away
+- [x] 2.2 The entries: 85, and one for D011 to go with those to come. A region or a board without one fails
+- [x] 2.3 The words for each board in `cartridge.ts` go, the short labels in `strip.ts` lead to entries, and the table in
+  `docs/cartridges.md` goes
+- [x] 2.4 The names of regions that say too little: 4020 to 5FFF, and 4000 to 401F
+- [x] 2.5 The searchable list, as a tab
 - [ ] 2.6 The validation commands in `AGENTS.md`
 
 **Try it:** open Deep Roots, and point at the banks. Then search for "pointer".
