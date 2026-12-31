@@ -290,6 +290,7 @@ const MODES: [Mode; 13] = [
     },
     Mode {
         number: 0x11,
+        controller: with(TALL, [(23, 0xC3)]),
         graphics: [0, 0, 0, 0, 0, 0, 5, 1, 0xFF],
         attributes: Attributes::TwoOf(0x3F),
         ..VGA
@@ -376,9 +377,7 @@ fn one_of_16(index: u8) -> [u8; 3] {
 /// A VGA card's colors: those 16, then grays, then 24 around the color wheel, in three
 /// strengths, bright, dimmer and dark.
 fn one_of_256(index: u8) -> [u8; 3] {
-    const GRAYS: [u8; 16] = [
-        0, 5, 8, 11, 14, 17, 20, 24, 28, 32, 36, 40, 45, 50, 56, 63,
-    ];
+    const GRAYS: [u8; 16] = [0, 5, 8, 11, 14, 17, 20, 24, 28, 32, 36, 40, 45, 50, 56, 63];
     const STEPS: [[u8; 5]; 9] = [
         [0, 16, 31, 47, 63],
         [31, 39, 47, 55, 63],

@@ -8,7 +8,8 @@ use emu6502_x86::{Cpu, Flags};
 use crate::dos::records::parse;
 use crate::dos::{Piece, END, FAR_RETURN, FIRST, OLD_CALL, TABLES};
 use crate::{
-    text, Address, Bios, Dos, Interrupts, Keyboard, Memory, Name, Pages, Pc, Timer, Video, BIOS_SEGMENT,
+    text, Address, Bios, Dos, Interrupts, Keyboard, Memory, Name, Pages, Pc, Timer, Video,
+    BIOS_SEGMENT,
 };
 
 /// Where the text that every program is given is: which folders to look in, and its own name.

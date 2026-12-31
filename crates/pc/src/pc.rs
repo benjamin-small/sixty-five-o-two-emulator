@@ -516,10 +516,7 @@ impl Pc {
             _ => return self.arrived(),
         };
         let entry = interrupt as u32 * 4;
-        let leads_to = (
-            self.peek_word(entry),
-            self.peek_word(entry + 2),
-        );
+        let leads_to = (self.peek_word(entry), self.peek_word(entry + 2));
         (leads_to == (interrupt as u16, BIOS_SEGMENT)).then(|| self.request(interrupt))
     }
 
@@ -549,8 +546,7 @@ impl Pc {
 
     /// The next instruction.
     pub fn next_instruction(&self) -> Instruction {
-        self.cpu
-            .next_instruction(|address| self.peek(address))
+        self.cpu.next_instruction(|address| self.peek(address))
     }
 
     /// The instruction at any address.

@@ -106,9 +106,7 @@ impl Timer {
     fn advance(&mut self, ticks_per_second: u64) {
         let ticks = self.channels[0].from as u64 * ticks_per_second + self.remainder;
         // A very slow PC would have several in one tick.
-        self.next = self
-            .next
-            .saturating_add((ticks / COUNTS_PER_SECOND).max(1));
+        self.next = self.next.saturating_add((ticks / COUNTS_PER_SECOND).max(1));
         self.remainder = ticks % COUNTS_PER_SECOND;
     }
 

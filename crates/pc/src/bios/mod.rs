@@ -37,6 +37,8 @@ mod note {
     pub const CURSOR_SHAPE: u32 = 0x460;
     pub const PAGE: u32 = 0x462;
     pub const CARD_PORT: u32 = 0x463;
+    /// How the first color card was set for this mode. Nothing uses it.
+    pub const CARD_MODE: u32 = 0x465;
     pub const CARD_COLORS: u32 = 0x466;
     /// How many timer interrupts there were since midnight.
     pub const TIME: u32 = 0x46C;
@@ -85,7 +87,7 @@ impl Pc {
         self.start_keys();
         self.poke_word(note::CARD_PORT, 0x3D4);
         // A VGA card with 256 KB and a color screen, and 400 lines for text.
-        self.poke_all(note::CARD, &[0x60, 0xF9, 0x51]);
+        self.poke_all(note::CARD, &[0x60, 0x09, 0x51, 0x0B]);
         let now = self.now();
         let seconds = now.hour as u64 * 3600 + now.minute as u64 * 60 + now.second as u64;
         self.set_time(seconds * COUNTS_PER_SECOND / 0x1_0000);

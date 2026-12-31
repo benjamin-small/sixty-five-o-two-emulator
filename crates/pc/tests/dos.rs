@@ -531,7 +531,10 @@ fn what_isnt_there_stops_the_program_by_name() {
     };
     assert_eq!(pc.run(100), Some(Event::Stopped(stop)));
     let text = stop.to_string();
-    assert!(text.contains("INT 67, 00 (extra memory) at 0742:0103"), "{text}");
+    assert!(
+        text.contains("INT 67, 00 (extra memory) at 0742:0103"),
+        "{text}"
+    );
 
     let mut pc = asking();
     pc.cpu.set_ax(0x4B00);

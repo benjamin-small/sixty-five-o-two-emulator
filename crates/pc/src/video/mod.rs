@@ -250,9 +250,9 @@ impl Video {
             && self.graphics[5] & 3 == 0
             && (self.graphics[1], self.graphics[3], self.graphics[8]) == (0, 0, 0xFF);
         match self.place(address) {
-            Some(place) if is_plain && place & 3 <= 4 - N => self
-                .planes
-                .set_row((place & !3) * 4 + (place & 3), bytes),
+            Some(place) if is_plain && place & 3 <= 4 - N => {
+                self.planes.set_row((place & !3) * 4 + (place & 3), bytes)
+            }
             _ => false,
         }
     }

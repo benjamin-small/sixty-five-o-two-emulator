@@ -275,7 +275,11 @@ impl Video {
             let count = self.start() + row * row_width + column;
             text::picture(self.bytes(self.offset(count & 0xFFFF, 0))[0])
         };
-        let row = |row| (0..self.columns()).map(|column| letter(row, column)).collect();
+        let row = |row| {
+            (0..self.columns())
+                .map(|column| letter(row, column))
+                .collect()
+        };
         Some((0..rows).map(row).collect())
     }
 }

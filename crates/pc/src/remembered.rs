@@ -62,7 +62,11 @@ impl Remembered {
         let row = &mut self.rows[address % ROWS];
         let is_inside = cpu.ip <= cpu.segments[1].limit.saturating_sub(LONGEST as u32);
         let is_plain = is_inside && !is_video(address as u32);
-        let bytes = board.memory.bytes.row::<LONGEST>(address).filter(|_| is_plain);
+        let bytes = board
+            .memory
+            .bytes
+            .row::<LONGEST>(address)
+            .filter(|_| is_plain);
         let now = bytes.map(|bytes| (cpu.ip, u64::from_le_bytes(bytes)));
         if now.is_none() || row.made_from != now {
             row.line = cpu.fetch_instruction(board);

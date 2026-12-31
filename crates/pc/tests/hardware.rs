@@ -317,7 +317,13 @@ fn dos_reads_what_is_typed() {
     pc.press(Key::Up);
     let mut seen = Vec::new();
     while seen.len() < 2 {
-        if let Event::Answered(Request { interrupt: 0x21, .. }, _) = pc.tick() {
+        if let Event::Answered(
+            Request {
+                interrupt: 0x21, ..
+            },
+            _,
+        ) = pc.tick()
+        {
             seen.push(pc.cpu.al());
         }
     }

@@ -95,8 +95,7 @@ impl Pc {
     /// The mode that the screen is in, as far as the BIOS knows.
     fn mode(&self) -> &'static Mode {
         let number = self.peek(note::MODE);
-        Mode::numbered(number)
-            .unwrap_or_else(|| Mode::numbered(3).expect("that is the text mode"))
+        Mode::numbered(number).unwrap_or_else(|| Mode::numbered(3).expect("that is the text mode"))
     }
 
     /// Switch to a mode. Returns whether there is one with this number.
@@ -134,7 +133,11 @@ impl Pc {
         self.bus_write(note::PAGE, 0);
         self.bus_write(note::LAST_ROW, mode.rows - 1);
         self.bus_write_word(note::LETTER, mode.letter as u16);
-        self.bus_write(note::CARD_COLORS, if number == 6 { 0x3F } else { 0x30 });
+        let old_modes = [0x2C, 0x28, 0x2D, 0x29, 0x2A, 0x2E, 0x1E];
+        if let Some(&old) = old_modes.get(number as usize) {
+            self.bus_write(note::CARD_MODE, old);
+            self.bus_write(note::CARD_COLORS, if number == 6 { 0x3F } else { 0x30 });
+        }
         let card = self.peek(note::CARD);
         self.bus_write(note::CARD, card & 0x7F | (!clears as u8) << 7);
         true
@@ -443,12 +446,6 @@ impl Pc {
                     let (mode, at) = (al & 0x7F, self.asked_from());
                     return Err(Otherwise::Stops(Stop::NoMode { mode, at }));
                 }
-                // What a real one happens to leave there, and some programs look at.
-                self.cpu.set_al(match al & 0x7F {
-                    6 => 0x3F,
-                    0..=7 => 0x30,
-                    _ => 0x20,
-                });
             }
             0x01 => self.shape_cursor(),
             0x02 => self.move_cursor(Place {
@@ -460,7 +457,6 @@ impl Pc {
                 self.cpu.set_dh(here.row);
                 self.cpu.set_dl(here.column);
                 self.cpu.set_cx(self.peek_word(note::CURSOR_SHAPE));
-                self.cpu.set_ax(0);
             }
             // There is no light pen.
             0x04 => self.cpu.set_ax(0),
@@ -534,7 +530,7 @@ impl Pc {
                     // A VGA card with a color screen, and no other.
                     self.cpu.set_bx(8);
                 }
-                self.cpu.set_al(0x1A);
+                self.cpu.set_ax(0x1A);
             }
             // For larger pictures, and for a copy of the screen in windows. Nothing changes,
             // and that says no.
@@ -574,15 +570,21 @@ impl Pc {
     fn shape_cursor(&mut self) {
         let [first, last] = [self.cpu.ch(), self.cpu.cl()];
         self.bus_write_word(note::CURSOR_SHAPE, self.cpu.cx());
-        let lines = self.peek(note::LETTER) as u16;
-        // Programs count in eight lines, as on the first color card.
-        let scaled = |line: u8, less: u16| ((line as u16 + 1) * lines / 8 - less) as u8;
-        let (first, last) = match (first & 0x1F, last & 0x1F) {
-            (from, to) if lines <= 8 || to >= 8 || from > to || first & 0x60 == 0x20 => {
-                (first & 0x3F, to)
-            }
-            (from, to) if to == from + 1 => (scaled(from, 1), scaled(to, 2)),
-            (from, to) => (scaled(from, 1), scaled(to, 1)),
+        let lines = self.peek(note::LETTER);
+        let (from, to) = (first & 0x1F, last & 0x1F);
+        // Programs count in eight lines, as the first color card did. With taller letters, the
+        // BIOS goes by what the cursor looks like.
+        let (first, last) = match first & 0x60 {
+            0x20 => (0x1E, 0), // Hidden, as no letter is that tall.
+            0 if lines > 8 => match (from, to) {
+                _ if to < from => (to, lines - 1),
+                (_, 0..=3) => (from, to),
+                // A thin line goes below the letters, however thick it is.
+                _ if to - from <= 2 => (lines - 2 - (to - from), lines - 2),
+                (0..=2, _) => (from, lines - 1),
+                _ => (lines / 2, lines - 1),
+            },
+            _ => (first, last),
         };
         self.video.controller[10] = first;
         self.video.controller[11] = last;
