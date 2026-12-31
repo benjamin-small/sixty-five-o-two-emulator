@@ -2,7 +2,7 @@
 
 use std::io::{self, Write};
 
-use emu6502_c64::{Register, C64};
+use emu6502_c64::C64;
 use emu6502_machine::FlatMachine;
 use emu6502_nes::cartridge::{Board, Cartridge, Chip, Mirroring, Window};
 use emu6502_nes::Nes;
@@ -20,8 +20,8 @@ pub trait Banks {
         None
     }
 
-    /// The register of one of the computer's chips, if this knows more about it than a read says.
-    fn register_at(&self, _address: u16) -> Option<Register> {
+    /// What a register has led to, if that takes more than the byte that was last stored there.
+    fn led_to(&self, _address: u16) -> Option<String> {
         None
     }
 
@@ -44,16 +44,35 @@ impl Banks for FlatMachine {
 }
 impl Banks for C64 {
     const COMPUTER: &'static str = "c64";
-
-    fn register_at(&self, address: u16) -> Option<Register> {
-        C64::register_at(self, address)
-    }
 }
 impl Banks for Nes {
     const COMPUTER: &'static str = "nes";
 
     fn board(&self) -> Option<&Board> {
         Some(&self.cartridge.board)
+    }
+
+    /// Two of the video chip's take a pair of bytes, and a slide changes a pulse's pitch.
+    fn led_to(&self, address: u16) -> Option<String> {
+        match (address, address & 7) {
+            (0x4002 | 0x4003 | 0x4006 | 0x4007, _) => {
+                let voice = &self.apu.voices[usize::from(address - 0x4000) / 4];
+                let now = voice.registers[usize::from(address & 3)];
+                let told = emu6502_machine::Machine::register_at(self, address)?.stored?;
+                (now != told).then(|| format!("A slide has changed that to {now:02X}."))
+            }
+            (0x2000..=0x3FFF, 5) => {
+                let (across, down) = self.ppu.starts_at();
+                Some(format!(
+                    "The next picture starts {across} dots across and {down} down."
+                ))
+            }
+            (0x2000..=0x3FFF, 6 | 7) => Some(format!(
+                "The video chip's address is {:04X}.",
+                self.ppu.address & 0x3FFF
+            )),
+            _ => None,
+        }
     }
 
     /// A `.nes` has 16 bytes that describe it, then its banks.

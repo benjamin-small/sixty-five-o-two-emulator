@@ -467,6 +467,27 @@ macro_rules! shared_methods {
                 to_js(&areas.collect::<Vec<_>>())
             }
 
+            /// The register of a chip at an address, or on a C64 of the processor's port: what
+            /// reading it gives, and what it was last told. `undefined` if the processor sees none
+            /// there now.
+            #[wasm_bindgen(js_name = registerAt, unchecked_return_type = "RegisterState | undefined")]
+            pub fn register_at(&self, address: u16) -> JsValue {
+                #[derive(Serialize)]
+                struct RegisterState {
+                    reads: Option<u8>,
+                    answers: u8,
+                    stored: Option<u8>,
+                }
+                let register = self.it.machine.register_at(address);
+                register.map_or(JsValue::UNDEFINED, |it| {
+                    to_js(&RegisterState {
+                        reads: it.reads,
+                        answers: it.answers,
+                        stored: it.stored,
+                    })
+                })
+            }
+
             /// Read `count` instructions starting at an address.
             #[wasm_bindgen(unchecked_return_type = "Line[]")]
             pub fn disassemble(&self, address: u16, count: u32) -> JsValue {

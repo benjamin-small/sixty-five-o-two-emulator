@@ -13,7 +13,7 @@ use crate::{forms, Entry, Measured, Place, TextError};
 
 /// Our own text: the name of each file in the `text` folder, and what is in it. The order is
 /// the one to show them in.
-pub const TEXTS: [(&str, &str); 13] = [
+pub const TEXTS: [(&str, &str); 15] = [
     ("ideas.md", include_str!("../text/ideas.md")),
     ("registers.md", include_str!("../text/registers.md")),
     ("flags.md", include_str!("../text/flags.md")),
@@ -26,6 +26,8 @@ pub const TEXTS: [(&str, &str); 13] = [
     ("c64-sound.md", include_str!("../text/c64-sound.md")),
     ("c64-timers.md", include_str!("../text/c64-timers.md")),
     ("nes-memory.md", include_str!("../text/nes-memory.md")),
+    ("nes-video.md", include_str!("../text/nes-video.md")),
+    ("nes-sound.md", include_str!("../text/nes-sound.md")),
     ("boards.md", include_str!("../text/boards.md")),
 ];
 

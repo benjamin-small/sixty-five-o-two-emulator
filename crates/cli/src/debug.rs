@@ -694,15 +694,16 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
             let region = machine.region_at(address).ok_or("Nothing is there.")?;
             let entry = facts.at(M::COMPUTER, region.name, address);
             let entry = entry.ok_or("There is nothing about it.")?;
-            let (value, stored) = self.held_at(address);
-            let can_read = !matches!(machine.register_at(address), Some(it) if it.reads.is_none());
-            let mut now = vec![if can_read {
+            let held = self.held_at(address);
+            let value = held.value;
+            let mut now = vec![if held.can_read {
                 format!("reading {address:04X} gives {}.", decimal(value))
             } else {
                 format!("{address:04X} was set to {}.", decimal(value))
             }];
-            now.extend(entry.describe_value(value));
-            now.extend(set_to(entry, value, stored));
+            now.extend(entry.describe_value(held.bits));
+            now.extend(held.set_to(entry));
+            now.extend(machine.led_to(address));
             let board = machine.board().map(|it| it.name());
             if let Some(register) = board.and_then(|it| facts.part(M::COMPUTER, it, address)) {
                 let board = board.unwrap_or_default();
@@ -719,14 +720,15 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
             .into_iter()
             .collect();
         match self.held_by(entry)[..] {
-            [(address, value)] => {
-                now.push(format!("it holds {}.", decimal(value)));
-                now.extend(entry.describe_value(value));
-                now.extend(set_to(entry, value, self.held_at(address).1));
+            [(address, ref held)] => {
+                now.push(format!("it holds {}.", decimal(held.value)));
+                now.extend(entry.describe_value(held.bits));
+                now.extend(held.set_to(entry));
+                now.extend(machine.led_to(address));
             }
-            ref several => now.extend(several.iter().map(|&(address, value)| {
-                let holds = format!("{address:04X} holds {}", decimal(value));
-                match told(entry, value, self.held_at(address).1) {
+            ref several => now.extend(several.iter().map(|(address, held)| {
+                let holds = format!("{address:04X} holds {}", decimal(held.value));
+                match held.told(entry) {
                     Some(it) => format!("{holds}, and was set to {}.", decimal(it)),
                     None => format!("{holds}."),
                 }
@@ -737,33 +739,36 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
 
     /// What is at an address, and what was last stored in it if it is a register that keeps that.
     /// For one that can't be read, the first is what was stored too.
-    fn held_at(&self, address: u16) -> (u8, Option<u8>) {
+    fn held_at(&self, address: u16) -> Held {
         let machine = &self.target.machine;
-        let register = machine.register_at(address);
-        let stored = register.and_then(|it| it.stored);
-        let reads = match register {
-            Some(it) if it.reads.is_none() => it.stored,
-            _ => None,
-        };
-        (reads.unwrap_or_else(|| machine.peek(address)), stored)
+        match machine.register_at(address) {
+            None => Held::byte(machine.peek(address)),
+            Some(it) => Held {
+                value: it.reads.or(it.stored).unwrap_or_default(),
+                bits: it.bits(),
+                answers: it.answers,
+                stored: it.stored,
+                can_read: it.reads.is_some(),
+            },
+        }
     }
 
     /// Where the registers are that an entry is about, and what each holds. Only those that this
     /// machine has, and that are there now.
-    fn held_by(&self, entry: &Entry) -> Vec<(u16, u8)> {
+    fn held_by(&self, entry: &Entry) -> Vec<(u16, Held)> {
         let machine = &self.target.machine;
         let holds = |it: &emu6502_facts::Place| {
             if entry.bits.is_empty() || it.computer != M::COMPUTER || it.is_whole() {
                 return None;
             }
-            let value = match machine.board() {
-                Some(board) if board.name() == it.area => board.register_at(it.first)?,
+            let held = match machine.board() {
+                Some(board) if board.name() == it.area => Held::byte(board.register_at(it.first)?),
                 _ => {
                     let region = machine.region_at(it.first)?;
-                    (region.name == it.area).then(|| self.held_at(it.first).0)?
+                    (region.name == it.area).then(|| self.held_at(it.first))?
                 }
             };
-            Some((it.first, value))
+            Some((it.first, held))
         };
         entry.places.iter().filter_map(holds).collect()
     }
@@ -793,13 +798,42 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
     }
 }
 
-/// What a register was last told, if that isn't what it says.
-fn told(entry: &Entry, value: u8, stored: Option<u8>) -> Option<u8> {
-    stored.filter(|&it| !entry.is_same(it, value))
+/// What is at an address, or in a register.
+struct Held {
+    /// What reading it gives, or what was last stored there if a program can't read it.
+    value: u8,
+    /// The same, but with what was stored in those bits that no chip answers for.
+    bits: u8,
+    /// Which bits a chip answers with.
+    answers: u8,
+    stored: Option<u8>,
+    can_read: bool,
 }
 
-fn set_to(entry: &Entry, value: u8, stored: Option<u8>) -> Option<String> {
-    told(entry, value, stored).map(|it| format!("It was set to {}.", decimal(it)))
+impl Held {
+    fn byte(value: u8) -> Self {
+        Held {
+            value,
+            bits: value,
+            answers: 0xFF,
+            stored: None,
+            can_read: true,
+        }
+    }
+
+    /// What was last stored in it, if reading doesn't say that. The bits that do nothing don't matter.
+    fn told(&self, entry: &Entry) -> Option<u8> {
+        let says = |stored: &u8| {
+            let answers = entry.is_same(self.answers, 0xFF);
+            self.can_read && !(answers && entry.is_same(*stored, self.value))
+        };
+        self.stored.filter(says)
+    }
+
+    fn set_to(&self, entry: &Entry) -> Option<String> {
+        let told = self.told(entry)?;
+        Some(format!("It was set to {}.", decimal(told)))
+    }
 }
 
 /// Whether a cycle does what its instruction is for, and not something on the way

@@ -26,14 +26,14 @@ export const sizeInWords = (bytes: number) => (bytes % 1024 === 0 ? `${bytes / 1
 /** The cartridge's board, and what it is up to. */
 export function describeBoard(nes: Nes): Fact[] {
   const { board, boardName } = nes;
-  const facts: Fact[] = [{ name: "Board", text: boardName }];
+  const facts: Fact[] = [{ name: "Board", about: { id: "board" }, text: boardName }];
   if (board.kind === "Mmc1") {
-    facts.push({ name: "Has heard", text: `${board.count} of the 5 bits it needs` });
+    facts.push({ name: "Has heard", about: { id: "board" }, text: `${board.count} of the 5 bits it needs` });
   }
   if (board.kind === "Mmc3" || board.kind === "Txsrom" || board.kind === "Tqrom") {
     const lines = `${board.counter} ${board.counter === 1 ? "line" : "lines"} left`;
-    facts.push({ name: "Counter", text: board.enabled ? `${lines}, then it interrupts` : `${lines}, but it won't interrupt` });
-    if (board.interrupting) facts.push({ name: "Waiting", text: "The interrupt for having counted its lines" });
+    facts.push({ name: "Counter", about: { id: "nes/line-counter" }, text: board.enabled ? `${lines}, then it interrupts` : `${lines}, but it won't interrupt` });
+    if (board.interrupting) facts.push({ name: "Waiting", about: { id: "nes/line-counter" }, text: "The interrupt for having counted its lines" });
   }
   return facts;
 }

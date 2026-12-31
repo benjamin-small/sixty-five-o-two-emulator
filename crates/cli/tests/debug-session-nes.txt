@@ -81,24 +81,35 @@ The latest writes, by clock cycle:
           66  400E = 03, by C02F
           72  400F = 08, by C034
 > explain 2002
-PPU: the NES's video chip
+What the video chip noticed
 
-Draws the picture, 60 times a second, from shapes of 8 by 8 dots. Its registers
-are at 2000.
+Says whether the picture is done, and two things about sprites. It can only be
+read.
 
-It has only eight registers, which come round again every 8 addresses, up to
-3FFF.
+Reading it also has the chip expect the first of two bytes again in 2005 and
+2006. Programs read it for that alone, and throw away the answer.
 
-Unlike in a C64, it has memory of its own, with addresses of its own. The
-processor can't see that. To store something there, a program stores the address
-in 2006, in two halves, and then the bytes in 2007, one after another. And it
-has to do so between two pictures, or the picture breaks up.
+Bit 6 tells a program how far the picture is. A game puts the first sprite at
+the bottom of the score, waits for the bit, and then scrolls the rest. The score
+stays where it is.
 
-The name is short for "picture processing unit".
+Reading it just as bit 7 is about to be set makes the chip forget to do so, and
+no interrupt comes either. So waiting for it in a loop misses a picture now and
+then.
 
-See also: nes/shapes, nes/screens, idea/chip-register, idea/mirror
+Bit 7: Picture done. 1 from the end of a picture until this is read, or until
+the next one begins.
+Bit 6: First sprite. 1 once a dot of the first sprite was on a dot of the
+background.
+Bit 5: Too many. 1 if a line had more than eight sprites. The chip often gets
+this wrong.
+
+See also: nes/pause, nes/2005, nes/sprite
 
 Right now: reading 2002 gives 00.
+Bit 7, Picture done: 0
+Bit 6, First sprite: 0
+Bit 5, Too many: 0
 > explain c000
 The cartridge's program
 
@@ -127,3 +138,290 @@ Bros. and Donkey Kong.
 Storing something in the program's addresses does nothing, as nobody listens.
 
 See also: nes/board, nes/cartridge, board/uxrom
+> explain 4000
+A pulse's shape and volume
+
+How a pulse sounds, how loud it is, and whether it ends by itself.
+
+The fastest fade takes a 16th of a second, and the slowest one second.
+
+Most music doesn't use the fade. The program stores another volume here in every
+picture, and so gives its notes any form it likes.
+
+People call the shape "duty", and the fade "envelope". Three quarters high
+sounds just like one quarter.
+
+Bits 6-7: Shape. How much of each wave is high: 0 is an eighth, 1 a quarter, 2
+half, and 3 three quarters.
+Bit 5: Hold. 1 goes on until told to stop, and a fade starts over. 0 ends the
+note after the time in 4003 or 4007.
+Bit 4: Fixed volume. 1 keeps the volume below. 0 fades from 15 to 0.
+Bits 0-3: Volume. From 0 for silence to 15. For a fade, how slow it is.
+
+See also: nes/pulse, nes/4003, nes/4015
+
+Right now: 4000 was set to B9, which is 185 in decimal.
+Bits 6-7, Shape: 2
+Bit 5, Hold: 1
+Bit 4, Fixed volume: 1
+Bits 0-3, Volume: 9
+> explain 4002
+Pitch, lower part
+
+How high a note is, in fine steps. 4003, 4007 or 400B has the rest of the
+number.
+
+A larger number is a lower note. It says how long to wait before the wave moves
+on. For a pulse, 253 is an A with 440 waves a second, and for the triangle the A
+an octave below.
+
+A pulse with a number under 8 is silent.
+
+Storing only here changes the pitch without starting the note again. That is how
+a note wavers.
+
+If a pulse slides, the chip changes this number itself.
+
+Bits 0-7: Pitch. The lower eight bits of a number from 0 to 2047.
+
+See also: nes/4003, nes/pulse, nes/triangle
+
+Right now: 4002 was set to 1C, which is 28 in decimal.
+Bits 0-7, Pitch: 28
+> explain 4009
+A register that isn't there
+
+Nothing. The triangle and the noise need only three of their four addresses.
+
+A pulse has its slide at this place, and the other two can't slide.
+
+Some programs store 0 here anyway, as they clear everything from 4000 on in one
+go.
+
+See also: nes/triangle, nes/noise, idea/nothing
+
+Right now: reading 4009 gives 08.
+> explain 400f
+The noise's length, and start
+
+Storing here starts the noise.
+
+It is the same table as in 4003.
+
+The noise has to be switched on in 4015.
+
+Bits 3-7: Length. One of 32 lengths, from a 60th of a second to two seconds. It
+doesn't count for a noise that holds.
+
+See also: nes/noise, nes/400c, nes/4003, nes/4015
+
+Right now: 400F was set to 08.
+Bits 3-7, Length: 1
+> explain 2001
+What to show
+
+Switches the background and the sprites on and off, and can tint the whole
+picture.
+
+1E shows everything. Games that scroll sideways often hide the first 8 dots, as
+a shape that is half in view there can have the wrong colors.
+
+With both off, the chip doesn't read its memory, and a program can fill it at
+any time. That's why games go dark for a moment before a new place.
+
+On a European NES, red and green are the other way round.
+
+Bit 7: Blue. 1 darkens the other colors, so that blue stands out.
+Bit 6: Green. The same for green.
+Bit 5: Red. The same for red.
+Bit 4: Sprites. 1 shows them.
+Bit 3: Background. 1 shows it.
+Bit 2: Sprites at the left. 0 hides them in the first 8 dots of each line.
+Bit 1: Background at the left. The same for the background.
+Bit 0: Gray. 1 leaves only shades of gray.
+
+See also: nes/2000, nes/pause, nes/colors
+
+Right now: 2001 was set to 00.
+Bit 7, Blue: 0
+Bit 6, Green: 0
+Bit 5, Red: 0
+Bit 4, Sprites: 0
+Bit 3, Background: 0
+Bit 2, Sprites at the left: 0
+Bit 1, Background at the left: 0
+Bit 0, Gray: 0
+> explain 2005
+Scrolling
+
+Where in the background the picture starts. It takes two bytes: how far across,
+then how far down.
+
+Past the edge of one screen comes the next. A game that scrolls fills in that
+one bit by bit, just outside the view.
+
+The chip takes over "across" at the start of each line, but "down" only at the
+start of a picture. So a program can have the lower part of the picture scroll
+and the upper part stand still.
+
+2006 uses the same place in the chip. So this has to come last, or the picture
+jumps.
+
+Bits 0-7: Dots. The first store is how many dots across, from 0 to 255. The
+second is how many down, from 0 to 239.
+
+See also: nes/2002, nes/2006, nes/2000, nes/screens
+
+Right now: 2005 was set to 00.
+Bits 0-7, Dots: 0
+The next picture starts 0 dots across and 0 down.
+> explain nes/2006
+An address in the video chip's memory
+
+Where 2007 stores and reads. It takes two bytes: the upper half first, then the
+lower.
+
+That is the other way round from how the processor keeps addresses.
+
+The shapes are from 0000 to 1FFF, the screens from 2000, and the colors at 3F00.
+None of that has anything to do with what the processor has at those addresses.
+
+A program that isn't sure which half is next reads 2002 first.
+
+Bits 0-7: Half an address. The first store is the upper half, from 0 to 3F. The
+second is the lower half.
+
+See also: nes/2007, nes/2002, nes/pause, idea/low-byte-first
+
+Right now: it holds 00.
+Bits 0-7, Half an address: 0
+The video chip's address is 0000.
+> explain 4014
+Copy the sprites
+
+Storing a number here copies that page of memory, 256 bytes, to the video chip's
+sprites.
+
+So a game keeps all its sprites in ordinary memory and changes them whenever it
+likes. Once in each picture, in the pause, it copies them in one go.
+
+The processor waits while that is done, for 513 cycles or 514. A loop of
+instructions would take several times as long.
+
+People call this "OAM DMA".
+
+Bits 0-7: Page. The upper half of the address. 02 copies 0200 to 02FF.
+
+See also: nes/sprite, nes/2003, nes/pause, idea/page
+
+Right now: 4014 was set to 00.
+Bits 0-7, Page: 0
+> explain 4015
+Which voices are on
+
+Storing switches the voices on and off. Reading says which of them have
+something left to play.
+
+0F is what most programs store at the start: all but the recording.
+
+Switching a voice on doesn't start a note. That takes a store in its last
+register.
+
+Reading clears bit 6, and storing clears bit 7.
+
+Bit 7: Recording's interrupt. Reading gives 1 if one is waiting.
+Bit 6: Beat's interrupt. The same for the one in 4017.
+Bit 4: Recording. Storing 1 starts it, unless it is playing, and 0 stops it.
+Bit 3: Noise. Storing 1 lets it play, and 0 ends its note.
+Bit 2: Triangle. The same for the triangle.
+Bit 1: Pulse 2. The same for pulse 2.
+Bit 0: Pulse 1. The same for pulse 1.
+
+See also: nes/pulse, nes/triangle, nes/noise, nes/recording, nes/4017
+
+Right now: reading 4015 gives 05.
+Bit 7, Recording's interrupt: 0
+Bit 6, Beat's interrupt: 0
+Bit 4, Recording: 0
+Bit 3, Noise: 0
+Bit 2, Triangle: 1
+Bit 1, Pulse 2: 0
+Bit 0, Pulse 1: 1
+It was set to 0F, which is 15 in decimal.
+> explain 4017
+How the sound chip keeps time, and the second controller
+
+Two things that share an address. Storing is for the sound chip, and reading is
+for controller 2.
+
+The chip has a beat of its own, which fades notes, slides them and ends them.
+
+When an NES is switched on, it wants to interrupt. The processor refuses at
+first, but a program that allows interrupts without storing 40 here gets some
+that it didn't expect.
+
+Bit 7: Longer beat. 1 has the chip count in fives instead of fours, and never
+interrupt.
+Bit 6: No interrupt. 1 stops it from interrupting 60 times a second.
+Bit 0: Button. Reading gives 1 if the next button of controller 2 is held.
+
+See also: nes/controller, nes/4016, nes/4015, idea/irq
+
+Right now: reading 4017 gives 00.
+Bit 7, Longer beat: 0
+Bit 6, No interrupt: 0
+Bit 0, Button: 0
+It was set to 00.
+> poke 4001 81
+4001  08                                               .
+> step 9000
+A=08 X=00 Y=00 SP=FD ---I--
+C037  4C 37 C0  JMP $C037
+> explain 4002
+Pitch, lower part
+
+How high a note is, in fine steps. 4003, 4007 or 400B has the rest of the
+number.
+
+A larger number is a lower note. It says how long to wait before the wave moves
+on. For a pulse, 253 is an A with 440 waves a second, and for the triangle the A
+an octave below.
+
+A pulse with a number under 8 is silent.
+
+Storing only here changes the pitch without starting the note again. That is how
+a note wavers.
+
+If a pulse slides, the chip changes this number itself.
+
+Bits 0-7: Pitch. The lower eight bits of a number from 0 to 2047.
+
+See also: nes/4003, nes/pulse, nes/triangle
+
+Right now: 4002 was set to 1C, which is 28 in decimal.
+Bits 0-7, Pitch: 28
+A slide has changed that to AA.
+> explain nes/4002
+Pitch, lower part
+
+How high a note is, in fine steps. 4003, 4007 or 400B has the rest of the
+number.
+
+A larger number is a lower note. It says how long to wait before the wave moves
+on. For a pulse, 253 is an A with 440 waves a second, and for the triangle the A
+an octave below.
+
+A pulse with a number under 8 is silent.
+
+Storing only here changes the pitch without starting the note again. That is how
+a note wavers.
+
+If a pulse slides, the chip changes this number itself.
+
+Bits 0-7: Pitch. The lower eight bits of a number from 0 to 2047.
+
+See also: nes/4003, nes/pulse, nes/triangle
+
+Right now: 4002 holds 1C, which is 28 in decimal.
+4006 holds 00.
+400A holds 39, which is 57 in decimal.

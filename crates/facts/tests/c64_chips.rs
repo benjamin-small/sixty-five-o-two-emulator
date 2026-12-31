@@ -1,11 +1,13 @@
 //! What the entries about the C64's chips say, tried on the chips.
 
+mod common;
+
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
-use std::thread;
 
+use common::{check, registers, scatter, Chip};
 use emu6502_c64::{Key, Machine, Roms, Time, C64};
-use emu6502_facts::{Entry, Facts, Place};
+use emu6502_facts::Facts;
 use emu6502_roms::open_roms;
 
 /// What each chip's area is called, and where it is.
@@ -32,6 +34,14 @@ const QUIET: [(&str, u8, &str); 12] = [
     ("c64/dd00", 0xC0, "they can only be read"),
     ("c64/0001", 0x28, "there is no tape recorder"),
 ];
+
+fn chip(area: &str) -> Chip<'_> {
+    Chip {
+        computer: "c64",
+        area,
+        quiet: &QUIET,
+    }
+}
 
 /// A C64 whose processor goes round in a circle, with its chips in view.
 fn waiting(roms: Roms) -> C64 {
@@ -65,20 +75,12 @@ fn every_register_of_the_c64s_chips_has_an_entry_of_its_own() {
     assert!(missing.is_empty(), "nothing about {}", missing.join(", "));
 }
 
-/// The entries with bits that are about a chip, and each place where they are.
-fn registers<'a>(facts: &'a Facts, chip: &str) -> Vec<(&'a Entry, &'a Place)> {
-    let entries = facts.entries.iter().filter(|it| !it.bits.is_empty());
-    let places = entries.flat_map(|entry| entry.places.iter().map(move |place| (entry, place)));
-    let on_it = |(_, place): &(&Entry, &Place)| place.computer == "c64" && place.area == chip;
-    places.filter(on_it).collect()
-}
-
 #[test]
 fn each_place_of_a_c64s_chip_is_one_register() {
     let facts = Facts::ours();
     let mut c64 = waiting(Roms::default());
     for (area, ..) in CHIPS {
-        for (entry, place) in registers(&facts, area) {
+        for (entry, place) in registers(&facts, "c64", area) {
             tell(&mut c64, &[(place.first, 0x55)]);
             let held = c64.register_at(place.first);
             for address in (place.first..=place.last).filter(|&it| place.contains(it)) {
@@ -90,75 +92,6 @@ fn each_place_of_a_c64s_chip_is_one_register() {
                 );
             }
         }
-    }
-}
-
-/// Which bits of a value change what comes of storing it, starting from any of some scenes.
-/// `outcome` stores a value, and says what came of it.
-fn bits_that_matter(scenes: &[C64], values: &[u8], outcome: impl Fn(C64, u8) -> u64) -> u8 {
-    let mut matter = 0;
-    for scene in scenes {
-        for &value in values {
-            let plain = outcome(scene.clone(), value);
-            for bit in (0..8).map(|it| 1 << it) {
-                if matter & bit == 0 && outcome(scene.clone(), value ^ bit) != plain {
-                    matter |= bit;
-                }
-            }
-        }
-    }
-    matter
-}
-
-/// Each bit in the tables about a chip has to do something, and no other may.
-fn check(chip: &str, scenes: &[C64], values: &[u8], outcome: impl Fn(C64, u16) -> u64 + Sync) {
-    let facts = Facts::ours();
-    let registers = registers(&facts, chip);
-    assert!(!registers.is_empty());
-    let threads = thread::available_parallelism().map_or(4, |it| it.get());
-    let wrong: Vec<String> = thread::scope(|scope| {
-        let work = |part: usize| {
-            let mine = registers.iter().skip(part).step_by(threads);
-            let outcome = &outcome;
-            let check_one = move |(entry, place): &(&Entry, &Place)| {
-                let listed = entry
-                    .bits
-                    .iter()
-                    .flat_map(|it| it.low..=it.high)
-                    .fold(0, |bits, bit| bits | 1 << bit);
-                let quiet = QUIET.iter().filter(|(id, ..)| *id == entry.id);
-                let quiet = quiet.fold(0, |bits, it| bits | it.1);
-                assert_eq!(quiet & !listed, 0, "{} doesn't list those", entry.id);
-                let matter = bits_that_matter(scenes, values, |mut c64, value| {
-                    c64.bus_write(place.first, value);
-                    outcome(c64, place.first)
-                });
-                let (is, should_be) = (matter & !quiet, listed & !quiet);
-                let says = format!(
-                    "{} at {:04X}: bits {is:08b} do something, and the table has {should_be:08b}",
-                    entry.id, place.first
-                );
-                (is != should_be || matter & quiet != 0).then_some(says)
-            };
-            scope.spawn(move || mine.filter_map(check_one).collect::<Vec<_>>())
-        };
-        let working: Vec<_> = (0..threads).map(work).collect();
-        working
-            .into_iter()
-            .flat_map(|it| it.join().unwrap())
-            .collect()
-    });
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-}
-
-/// Bytes that look like nothing in particular, the same every time.
-fn scatter(bytes: &mut [u8]) {
-    let mut state = 0x2F6E_2B1Du32;
-    for byte in bytes {
-        state ^= state << 13;
-        state ^= state >> 17;
-        state ^= state << 5;
-        *byte = state as u8;
     }
 }
 
@@ -220,29 +153,34 @@ fn pictures() -> Vec<C64> {
 
 #[test]
 fn the_bits_of_the_video_chip_do_something_and_no_other_does() {
-    check("Video chip", &pictures(), &[0x00, 0x1B], |mut c64, _| {
-        let mut hash = DefaultHasher::new();
-        c64.vic.interrupts.hash(&mut hash);
-        for _ in 0..2 {
-            // How often the processor has to wait, and where
-            let mut waits = 0;
-            c64.run_frame(|c64| {
-                waits += u32::from(!c64.cpu.rdy) * (1000 + u32::from(c64.vic.line));
-                false
-            });
-            // Clear what has happened, to see when it does again.
+    check(
+        &chip("Video chip"),
+        &pictures(),
+        &[0x00, 0x1B],
+        |mut c64, _| {
+            let mut hash = DefaultHasher::new();
             c64.vic.interrupts.hash(&mut hash);
-            c64.cpu.irq.hash(&mut hash);
-            c64.vic.interrupts = 0;
-            c64.tick();
-            while !c64.cpu.irq && c64.vic.line < 311 {
+            for _ in 0..2 {
+                // How often the processor has to wait, and where
+                let mut waits = 0;
+                c64.run_frame(|c64| {
+                    waits += u32::from(!c64.cpu.rdy) * (1000 + u32::from(c64.vic.line));
+                    false
+                });
+                // Clear what has happened, to see when it does again.
+                c64.vic.interrupts.hash(&mut hash);
+                c64.cpu.irq.hash(&mut hash);
+                c64.vic.interrupts = 0;
                 c64.tick();
+                while !c64.cpu.irq && c64.vic.line < 311 {
+                    c64.tick();
+                }
+                (waits, c64.vic.line, c64.vic.cycle).hash(&mut hash);
             }
-            (waits, c64.vic.line, c64.vic.cycle).hash(&mut hash);
-        }
-        c64.vic.picture.hash(&mut hash);
-        hash.finish()
-    });
+            c64.vic.picture.hash(&mut hash);
+            hash.finish()
+        },
+    );
 }
 
 /// All three voices, one of them filtered, with each kind of wave.
@@ -287,24 +225,29 @@ fn sounds() -> Vec<C64> {
 #[test]
 fn the_bits_of_the_sound_chip_do_something_and_no_other_does() {
     let values = [0x00, 0x11, 0x41, 0x40];
-    check("Sound chip", &sounds(), &values, |mut c64, address| {
-        let mut hash = DefaultHasher::new();
-        c64.sid.filter_edge().hash(&mut hash);
-        // Notes start again with whatever was stored, and are let go of later.
-        for held in [0x01, 0x00] {
-            for voice in (0..3).filter(|voice| address != 0xD404 + voice * 7) {
-                let control = 0xD404 + voice * 7;
-                let was = c64.sid.registers[usize::from(control & 0x1F)] & 0xFE;
-                tell(&mut c64, &[(control, was), (control, was | held)]);
+    check(
+        &chip("Sound chip"),
+        &sounds(),
+        &values,
+        |mut c64, address| {
+            let mut hash = DefaultHasher::new();
+            c64.sid.filter_edge().hash(&mut hash);
+            // Notes start again with whatever was stored, and are let go of later.
+            for held in [0x01, 0x00] {
+                for voice in (0..3).filter(|voice| address != 0xD404 + voice * 7) {
+                    let control = 0xD404 + voice * 7;
+                    let was = c64.sid.registers[usize::from(control & 0x1F)] & 0xFE;
+                    tell(&mut c64, &[(control, was), (control, was | held)]);
+                }
+                for _ in 0..200 {
+                    c64.run_cycles(100);
+                    c64.sid.levels().hash(&mut hash);
+                }
             }
-            for _ in 0..200 {
-                c64.run_cycles(100);
-                c64.sid.levels().hash(&mut hash);
-            }
-        }
-        c64.sound.samples.hash(&mut hash);
-        hash.finish()
-    });
+            c64.sound.samples.hash(&mut hash);
+            hash.finish()
+        },
+    );
 }
 
 /// Timers that run and timers that stand still, with a key down in every column.
@@ -398,8 +341,8 @@ fn follow(mut c64: C64, address: u16) -> u64 {
 #[test]
 fn the_bits_of_the_timer_chips_do_something_and_no_other_does() {
     let values = [0x00, 0x01, 0x87, 0xFF];
-    check("Timer chip 1", &times(), &values, follow);
-    check("Timer chip 2", &times(), &values, follow);
+    check(&chip("Timer chip 1"), &times(), &values, follow);
+    check(&chip("Timer chip 2"), &times(), &values, follow);
 }
 
 #[test]
@@ -411,7 +354,7 @@ fn the_bits_of_the_processor_port_do_something_and_no_other_does() {
     };
     let scenes = [port(0xFF, 0x37), port(0xFF, 0x00), port(0xFF, 0xFF)];
     check(
-        "Processor port",
+        &chip("Processor port"),
         &scenes,
         &[0x37, 0x00],
         |mut c64, address| {

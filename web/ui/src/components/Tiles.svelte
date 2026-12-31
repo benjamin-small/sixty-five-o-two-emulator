@@ -4,6 +4,7 @@
   import { hex2, hex4 } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
+  import Named from "./Named.svelte";
 
   let { machine, page }: { machine: Machine; page: Page } = $props();
 
@@ -72,6 +73,15 @@
     pointed = Math.floor(column / ACROSS) * 256 + row * ACROSS + (column % ACROSS);
   }
 
+  /** Which set of shapes the background is made of, and which the sprites. */
+  const uses = $derived.by(() => {
+    machine.steady;
+    const { control } = nes.ppu;
+    const set = (bit: number) => hex4(control & bit ? SET : 0);
+    // A tall sprite chooses by itself.
+    return { background: set(0x10), sprites: control & 0x20 ? "both" : set(0x08) };
+  });
+
   const caption = $derived.by(() => {
     if (pointed !== null) {
       const place = `Shape ${hex2(pointed % 256)}`;
@@ -97,6 +107,13 @@
       onpointerleave={() => (pointed = null)}
     ></canvas>
   </div>
+  {#if !bank}
+    <p class="uses">
+      <Named name="Background" about={{ id: "nes/background" }} /> from <Named name={uses.background} about={{ id: "nes/2000" }} />,
+      <Named name="sprites" about={{ id: "nes/sprite" }} /> from <Named name={uses.sprites} about={{ id: "nes/2000" }} />,
+      in the <Named name="colors" about={{ id: "nes/colors" }} /> they have now
+    </p>
+  {/if}
 </section>
 
 <style>
@@ -115,6 +132,12 @@
     min-height: 9rem;
     place-items: start center;
     container-type: size;
+  }
+
+  .uses {
+    margin-top: 0.375rem;
+    font-size: var(--small);
+    color: var(--muted);
   }
 
   canvas {

@@ -2,7 +2,7 @@
 
 use emu6502_c64::machine::cpu::{BusCycle, Cpu};
 use emu6502_c64::machine::{
-    Activity, Levels, LoadError, Machine, Region, Screen, Sound, SoundVoice,
+    Activity, Levels, LoadError, Machine, Region, Register, Screen, Sound, SoundVoice,
 };
 use emu6502_c64::C64;
 use emu6502_nes::Nes;
@@ -186,6 +186,9 @@ impl<M: Console> Machine for Filmed<M> {
     }
     fn activity_mut(&mut self) -> &mut Activity {
         self.machine.activity_mut()
+    }
+    fn register_at(&self, address: u16) -> Option<Register> {
+        self.machine.register_at(address)
     }
     fn screen(&self) -> Option<Screen<'_>> {
         self.machine.screen()

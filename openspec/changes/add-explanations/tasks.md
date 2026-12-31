@@ -44,9 +44,9 @@ sample what held up.
 
 ## 4. The NES's chips
 
-- [ ] 4.1 The 26 entries, with bits. Registers that can't be read say what was last stored in them
-- [ ] 4.2 Tiles and Sound explain what they show. The words in `apu.ts` go
-- [ ] 4.3 The validation commands in `AGENTS.md`
+- [x] 4.1 The 35 entries, with bits. Registers that can't be read say what was last stored in them
+- [x] 4.2 Chips, Tiles and Sound explain what they show. `chips.ts` and `apu.ts` only say how things are now
+- [x] 4.3 The validation commands in `AGENTS.md`
 
 **Try it:** point at 2001 in Night Train's code.
 

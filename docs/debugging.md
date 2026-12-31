@@ -193,11 +193,11 @@ the whole file [in the project](../roms/turnip-patrol/patch.s) too.
 ## What does that mean?
 
 Rest the pointer on an instruction, what it works on, a flag, a register, a byte of memory, a bank of a
-cartridge or a name in the C64's **Chips**, **Sound**, **Sprites** and **Line**, and a card says what it is for. While the game is paused, it also says what is so right now. **More** opens the rest and keeps it
+cartridge or a name in **Chips**, **Sound**, **Tiles**, **Sprites** and **Line**, and a card says what it is for. While the game is paused, it also says what is so right now. **More** opens the rest and keeps it
 open while you step, so you can watch what it describes happen.
 
 Many of a chip's registers can't be read back, or say something else than they were told. The card for one
-says both. Try it: find a line that stores in `$D418`, and point at the address.
+says both. Try it: find a line that stores in `$D418`, or in `$2001` in a game for the NES, and point at the address.
 
 By keyboard, press **?** on the chosen line, a flag or a register, and Escape to go back. On a phone or
 tablet, hold a finger on something, or press **Explain** and then tap things.

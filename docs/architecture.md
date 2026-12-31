@@ -173,7 +173,7 @@ machine's size, and collect no sound. The oldest go once there are 120, or howev
 ## The explanations
 
 `crates/facts` has what there is to say about each instruction, flag and register, each region of
-memory, each register of the C64's chips and each cartridge's board, in Markdown files with one entry for each thing. The page, its console and `emu6502 explain` all read the
+memory, each register of both computers' chips and each cartridge's board, in Markdown files with one entry for each thing. The page, its console and `emu6502 explain` all read the
 same entries. [Writing an explanation](explanations.md) shows what one looks like.
 
 Bytes, cycles and flags aren't in them. `measure` runs the instruction on a small machine of
@@ -185,8 +185,11 @@ region, which every machine already has, and `Facts::at` finds it from such a na
 which region answers now, so memory that a program has switched away is never explained by mistake.
 Tests in the crate go through both computers and every board, and fail if something in them has no entry.
 `Board::register_at` says what a cartridge's board was last told, for showing beside its entry.
-`C64::register_at` does so for the C64's chips, and also what reading gives. Those can be different things:
-reading D012 gives the line being drawn, and storing there sets the one to interrupt at.
+`Machine::register_at` does so for the chips of both computers, and also what reading gives. Those can be different
+things: reading D012 on a C64 gives the line being drawn, and storing there sets the one to interrupt at. Some of an
+NES's registers have nothing to read, and the chip doesn't keep the byte either. `Nes::last_stores` has the last one
+for each. And where a chip answers with only some bits, `Register::bits` takes the others from what was stored, not
+from what happens to be on the wires.
 
 The command line carries the text with it. The WebAssembly doesn't: the page fetches it as files of
 their own once it has started, and hands it to `Facts`. An app can add entries of its own the

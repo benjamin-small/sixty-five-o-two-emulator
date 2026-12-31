@@ -6,7 +6,7 @@ import { describeFilter } from "./sid";
 import { describeVoices } from "./sound-chip";
 import { spritesNow, summarize } from "./video";
 
-/** What explains something: an entry, and which address it is about if there are several like it. */
+/** What explains something: an entry, or `board` for the cartridge's, and which address it is about if there are several like it. */
 export interface About {
   id: string;
   at?: number;
@@ -40,10 +40,10 @@ const CYCLES = 63;
 export function describeChips(computer: Computer): Chip[] {
   if (computer instanceof Nes) {
     return [
-      { name: "Video chip", facts: describePpu(computer.ppu, describeScreens(computer)) },
-      { name: "Sound chip", facts: describeSound(computer) },
-      { name: "Cartridge", facts: describeBoard(computer) },
-      { name: "Controller", facts: describeController(computer.controller1) },
+      { name: "Video chip", about: { id: "nes/video-chip" }, facts: describePpu(computer.ppu, describeScreens(computer)) },
+      { name: "Sound chip", about: { id: "nes/sound-and-controllers" }, facts: describeSound(computer) },
+      { name: "Cartridge", about: { id: "nes/cartridge" }, facts: describeBoard(computer) },
+      { name: "Controller", about: { id: "nes/controller" }, facts: describeController(computer.controller1) },
     ];
   }
   return [
@@ -151,15 +151,15 @@ function describePpu(ppu: PpuState, screens: string): Fact[] {
   const tall = (control & 0x20) !== 0;
   const inUse = countSprites(ppu.sprites);
   const facts: Fact[] = [
-    { name: "Drawing", text: line >= 240 ? `Nothing. The picture is done, at line ${line} of 262` : `Line ${line} of 262, dot ${dot} of 341` },
-    { name: "Shows", text: background || sprites ? shows : "Nothing, it is switched off" },
-    { name: "Shapes", text: `Background from ${shapes(0x10)}, sprites from ${tall ? "both" : shapes(0x08)}` },
-    { name: "Sprites", text: `${inUse} of 64 on the screen, each 8 by ${tall ? 16 : 8} dots` },
-    { name: "Screens", text: screens },
-    { name: "Backdrop", text: `Color ${hex2(palette[0] & 0x3f)}`, color: palette[0] & 0x3f },
-    { name: "Interrupts", text: control & 0x80 ? "After each picture" : "Not allowed" },
+    { name: "Drawing", about: { id: "nes/pause" }, text: line >= 240 ? `Nothing. The picture is done, at line ${line} of 262` : `Line ${line} of 262, dot ${dot} of 341` },
+    { name: "Shows", about: { id: "nes/2001" }, text: background || sprites ? shows : "Nothing, it is switched off" },
+    { name: "Shapes", about: { id: "nes/2000" }, text: `Background from ${shapes(0x10)}, sprites from ${tall ? "both" : shapes(0x08)}` },
+    { name: "Sprites", about: { id: "nes/sprite" }, text: `${inUse} of 64 on the screen, each 8 by ${tall ? 16 : 8} dots` },
+    { name: "Screens", about: { id: "nes/screens" }, text: screens },
+    { name: "Backdrop", about: { id: "nes/colors" }, text: `Color ${hex2(palette[0] & 0x3f)}`, color: palette[0] & 0x3f },
+    { name: "Interrupts", about: { id: "nes/2000" }, text: control & 0x80 ? "After each picture" : "Not allowed" },
   ];
-  if (ppu.sprite_zero_hit) facts.push({ name: "Noticed", text: "The first sprite touched the background" });
+  if (ppu.sprite_zero_hit) facts.push({ name: "Noticed", about: { id: "nes/2002" }, text: "The first sprite touched the background" });
   return facts;
 }
 
@@ -169,6 +169,9 @@ function countSprites(sprites: Uint8Array): number {
   for (let at = 0; at < sprites.length; at += 4) if (sprites[at] < 0xef) count++;
   return count;
 }
+
+/** What explains each voice of an NES, in the order of `nes.voices`. */
+export const NES_VOICES = ["nes/pulse", "nes/pulse", "nes/triangle", "nes/noise", "nes/recording"];
 
 /** What each voice plays, as in the Sound panel. */
 function voicesAsFacts(computer: Computer): Fact[] {
@@ -186,9 +189,9 @@ const describeSid = (c64: C64): Fact[] => [
 /** What each voice plays, as in the Sound panel, and what else programs use this chip for: keeping time. */
 function describeSound(nes: Nes): Fact[] {
   const { recording, frame_control, interrupting } = nes.apu;
-  const facts = voicesAsFacts(nes);
-  facts.push({ name: "Interrupts", text: frame_control & 0xc0 ? "Not allowed" : "60 times a second" });
-  if (interrupting || recording.interrupting) facts.push({ name: "Waiting", text: "An interrupt" });
+  const facts: Fact[] = voicesAsFacts(nes).map((fact, index) => ({ ...fact, about: { id: NES_VOICES[index] } }));
+  facts.push({ name: "Interrupts", about: { id: "nes/4017" }, text: frame_control & 0xc0 ? "Not allowed" : "60 times a second" });
+  if (interrupting || recording.interrupting) facts.push({ name: "Waiting", about: { id: "nes/4015" }, text: "An interrupt" });
   return facts;
 }
 
@@ -200,5 +203,5 @@ const BUTTONS = [
 
 function describeController({ buttons }: ControllerState): Fact[] {
   const held = BUTTONS.filter(([button]) => buttons[button]).map(([, name]) => name);
-  return [{ name: "Held", text: held.join(", ") || "Nothing" }];
+  return [{ name: "Held", about: { id: "nes/4016" }, text: held.join(", ") || "Nothing" }];
 }

@@ -97,6 +97,8 @@ interface Held extends Register {
 interface Register {
   /** What reading it gives, or what it was last told if a program can't read it. */
   value: number;
+  /** The same, but with what it was told in those bits that no chip answers for. */
+  bits: number;
   /** What it was last told, if it is known and isn't what reading gives. */
   told: number | null;
   canRead: boolean;
@@ -104,12 +106,15 @@ interface Register {
 
 /** The register at an address, or any other byte. The bits that do nothing don't matter. */
 export function registerAt(machine: Machine, address: number, bits: Entry["bits"]): Register {
-  const register = machine.is("c64") ? machine.c64.registerAt(address) : undefined;
-  if (register && register.reads === null) return { value: register.stored!, told: null, canRead: false };
+  const register = machine.computer.registerAt(address);
+  if (register && register.reads === null) return { value: register.stored!, bits: register.stored!, told: null, canRead: false };
   const value = machine.computer.peek(address);
   const stored = register?.stored ?? value;
+  const answers = register?.answers ?? 0xff;
   const counts = bits.reduce((all, { high, low }) => all | ((2 << high) - (1 << low)), 0);
-  return { value, told: ((stored ^ value) & counts) === 0 ? null : stored, canRead: true };
+  // What is left on the wires can be the same by chance.
+  const says = (((stored ^ value) | ~answers) & counts) === 0;
+  return { value, bits: (value & answers) | (stored & ~answers), told: says || register?.stored == null ? null : stored, canRead: true };
 }
 
 /** What a register says, for the card: on one line if it is one of several. */
@@ -117,6 +122,26 @@ function saysOf(address: number, { value, told, canRead }: Register, isOneOfSeve
   const says = `${hex4(address)} ${canRead ? "reads" : "was set to"} ${decimal(value)}`;
   if (told === null) return [says];
   return isOneOfSeveral ? [`${says}, and was set to ${decimal(told)}`] : [says, `It was set to ${decimal(told)}`];
+}
+
+/**
+ * What a register has led to, if that takes more than the byte that was last stored there. Two of an NES's
+ * video chip take a pair of bytes, and a slide changes a pulse's pitch.
+ */
+export function ledTo({ nes }: Machine, address: number): string[] {
+  if (!nes) return [];
+  if ([0x4002, 0x4003, 0x4006, 0x4007].includes(address)) {
+    const now = nes.apu.voices[(address - 0x4000) >> 2].registers[address & 3];
+    return now === nes.registerAt(address)!.stored ? [] : [`A slide has changed that to ${hex2(now)}`];
+  }
+  if (address < 0x2000 || address > 0x3fff) return [];
+  const { next_address: place, fine_x, address: aim } = nes.ppu;
+  if ((address & 7) === 5) {
+    const across = (place & 0x1f) * 8 + fine_x + (place & 0x400 ? 256 : 0);
+    const down = ((place >> 5) & 0x1f) * 8 + ((place >> 12) & 7) + (place & 0x800 ? 240 : 0);
+    return [`The next picture starts ${across} dots across and ${down} down`];
+  }
+  return (address & 7) > 5 ? [`The video chip's address is ${hex4(aim & 0x3fff)}`] : [];
 }
 
 /** The name of a color, for a register that holds one. */
@@ -135,7 +160,7 @@ export function heldBy(machine: Machine, { bits, places }: Entry, at?: number): 
     if (at !== undefined && (at < first || at > last || (at - first) % by !== 0)) return [];
     if (nes?.boardName === area) {
       const value = nes.boardRegister(first);
-      return value === undefined ? [] : [{ address: first, value, told: null, canRead: false, isBoard: true }];
+      return value === undefined ? [] : [{ address: first, value, bits: value, told: null, canRead: false, isBoard: true }];
     }
     // The chips repeat their registers, and someone may mean any of those.
     const address = at ?? first;
@@ -172,9 +197,9 @@ export function explain(machine: Machine, subject: Subject): Explanation | null 
   const [only] = held.length === 1 ? held : [];
   says.unshift(...held.flatMap((it) =>
     it.isBoard ? `${isOneOfSeveral ? hex4(it.address) : "It"} holds ${decimal(it.value)}` : saysOf(it.address, it, !only)));
-  if (only) says.push(...colorOf(entry, only.value));
+  if (only) says.push(...colorOf(entry, only.value), ...ledTo(machine, only.address));
   // The table of bits has room for one.
-  return from(subject.id, nowOf(machine, says), only?.value ?? null);
+  return from(subject.id, nowOf(machine, says), only?.bits ?? null);
 }
 
 function from(id: string, now: Explanation["now"] = null, value: number | null = null): Explanation | null {
@@ -319,11 +344,11 @@ function explainByte(machine: Machine, address: number): Explanation | null {
   const heard = heardAt(machine, address);
   const register = entry.bits.length > 0 ? registerAt(machine, address, entry.bits) : null;
   const says = [
-    ...(register ? [...saysOf(address, register), ...colorOf(entry, register.value)] : [holds(machine, address)]),
+    ...(register ? [...saysOf(address, register), ...colorOf(entry, register.value), ...ledTo(machine, address)] : [holds(machine, address)]),
     ...bankOf(machine, address),
     ...(entry.id === "memory/stack" || entry.id === "c64/0001" ? entryNow(machine, entry) : []),
   ];
-  const about = from(entry.id, nowOf(machine, says), register?.value ?? null);
+  const about = from(entry.id, nowOf(machine, says), register?.bits ?? null);
   return about && { ...about, links: nearer([heard], about.links, address) };
 }
 

@@ -60,7 +60,7 @@ test("a write made by hand is listed as that, and leads to no code", async ({ pa
   const chosen = page.getByRole("region", { name: "Code" }).locator('[aria-selected="true"]');
   const before = await chosen.allTextContents();
   await latest.getByRole("button").click();
-  await expect(page.locator("[data-explanation]").getByRole("heading").first()).toContainText("Sound, sprites and controllers");
+  await expect(page.locator("[data-explanation]").getByRole("heading").first()).toContainText("Which voices are on");
   expect(await chosen.allTextContents()).toEqual(before);
 });
 
@@ -74,8 +74,11 @@ test("one voice can be muted or heard alone by keyboard, and every wave is still
   // From the tab, into the panel, and past the first voices' buttons
   await page.keyboard.press("Tab");
   await expect(panel(page).getByRole("group", { name: "What each voice plays" })).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Mute Pulse 1" })).toBeFocused();
+  // What the voice is, its wave and its volume explain themselves.
+  for (const name of ["Pulse 1", "About its wave", "About its volume", "Mute Pulse 1"]) {
+    await page.keyboard.press("Tab");
+    await expect(voice(page, "Pulse 1").getByRole("button", { name, exact: true })).toBeFocused();
+  }
   await page.getByRole("button", { name: "Only this, Pulse 1" }).focus();
   await page.keyboard.press("Enter");
   expect(await muted(page)).toEqual([false, true, true, true, true]);

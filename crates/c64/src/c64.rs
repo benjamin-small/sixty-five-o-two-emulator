@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 
 use emu6502_machine::cpu::{Bus, BusCycle, Cpu};
 use emu6502_machine::{
-    Activity, Filter, Levels, Machine, Region, RegisterWrite, Screen, Sound, SoundVoice,
+    Activity, Filter, Levels, Machine, Region, Register, RegisterWrite, Screen, Sound, SoundVoice,
 };
 
 use crate::cia::Cia;
@@ -441,6 +441,23 @@ impl Machine for C64 {
             }
         }
         ahead
+    }
+
+    /// The register of a chip, or of the processor's own port. A timer was last told what to start
+    /// again from, and a timer chip's interrupts which of them are allowed. A clock keeps the alarm,
+    /// which storing there sets if the program asked for that.
+    ///
+    /// ```
+    /// use emu6502_c64::{Machine, Roms, C64};
+    ///
+    /// let mut c64 = C64::new(Roms::default());
+    /// // Full volume. A program can't read that back, but you can.
+    /// c64.bus_write(0xD418, 0x0F);
+    /// let volume = c64.register_at(0xD418).unwrap();
+    /// assert_eq!((volume.reads, volume.stored), (None, Some(0x0F)));
+    /// ```
+    fn register_at(&self, address: u16) -> Option<Register> {
+        self.find_register(address)
     }
 
     fn screen(&self) -> Option<Screen<'_>> {

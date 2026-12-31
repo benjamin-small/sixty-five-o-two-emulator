@@ -23,6 +23,7 @@ parts!(Nes, "NES", {
     cartridge: CartridgeState,
     bus: plain,
     instruction: plain,
+    last_stores: serde_bytes,
     sound: SoundState,
     activity: ActivityState,
 }

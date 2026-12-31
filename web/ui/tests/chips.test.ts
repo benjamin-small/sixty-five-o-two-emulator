@@ -55,14 +55,26 @@ test("other settings", () => {
   expect(facts(machine)[2]["Timer A"]).toMatch(/^At [\d,]+, counting down once$/);
 });
 
-test("everything about a C64's chips can be explained, and says how it is now", async () => {
+/** Everything the Chips panel can say about each computer. */
+const EVERYTHING = {
+  c64: (machine: Machine) => machine.startAtPrompt(),
+  "NES with a counter for lines": (machine: Machine) => {
+    machine.start(bundled("night-train"));
+    const nes = machine.nes!;
+    nes.runFrame();
+    nes.change({ ppu: { sprite_zero_hit: true }, apu: { interrupting: true } });
+  },
+  "NES with a switch that hears single bits": (machine: Machine) => machine.start(bundled("deep-roots")),
+};
+
+test.each(Object.entries(EVERYTHING))("everything about the chips can be explained, and says how it is now: %s", async (_, start) => {
   await loadLibrary();
   const machine = new Machine();
-  machine.startAtPrompt();
+  start(machine);
   machine.pause();
-  for (const { name, about, facts } of describeChips(machine.c64)) {
+  for (const { name, about, facts } of describeChips(machine.computer)) {
     for (const it of [{ name, about }, ...facts]) {
-      const found = it.about && explain(machine, { kind: "entry", ...it.about });
+      const found = it.about && explain(machine, it.about.id === "board" ? { kind: "board" } : { kind: "entry", ...it.about });
       expect(found, `${name}: ${it.name}`).toBeTruthy();
       // One register's bits, not those of both timer chips.
       if (found!.entry.bits.length > 0) expect(found!.value, `${name}: ${it.name}`).not.toBeNull();

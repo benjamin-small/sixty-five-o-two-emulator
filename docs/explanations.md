@@ -6,7 +6,7 @@ and so does `explain z` in the page's console. The words come from one place:
 add one, edit a file there. There is no code to write.
 
 So far the entries are about the processor, what is at each address of both computers, every register of
-the C64's chips, and the boards in NES cartridges. The registers of the NES's own chips will follow.
+their chips, and the boards in NES cartridges. The debugger's own words will follow.
 
 ## One entry
 
@@ -99,5 +99,5 @@ cargo run -p emu6502-cli -- explain z
 ```
 
 The tests run every `check:`, follow every link, and measure the first paragraphs. They also fail if an
-instruction, a flag, a register, a way to name an address, a region of a computer, a register of the C64's chips or
+instruction, a flag, a register, a way to name an address, a region of a computer, a register of one of its chips or
 a cartridge's board has no entry, or if a table of bits leaves out one that does something or lists one that doesn't.

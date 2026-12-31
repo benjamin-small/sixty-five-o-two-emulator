@@ -1,5 +1,6 @@
 <script lang="ts">
   import { describeMaker } from "../lib/breakpoints";
+  import { type About, NES_VOICES } from "../lib/chips";
   import { hex2, hex4 } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
@@ -23,6 +24,9 @@
   /** How many writes to list while they fly by. */
   const FEW = 12;
   const LOUDEST = 15;
+  /** What gives an NES's voices their waves and their volumes. The triangle's is always the same. */
+  const WAVES: About[] = [{ id: "nes/4000", at: 0x4000 }, { id: "nes/4000", at: 0x4004 }, { id: "nes/triangle" }, { id: "nes/400e" }, { id: "nes/4010" }];
+  const VOLUMES: About[] = [{ id: "nes/4000", at: 0x4000 }, { id: "nes/4000", at: 0x4004 }, { id: "nes/4008" }, { id: "nes/400c" }, { id: "nes/4011" }];
 
   const length = $derived(Math.round(computer.cyclesPerSecond / PART / APART));
   const showsNow = $derived(!machine.running || machine.speed <= FOLLOWED);
@@ -71,7 +75,7 @@
     <ul>
       {#each voices as { name, note, pitch, volume, level, words, highest, path, now, isMuted, isAlone, isSilent }, index (name)}
         <li class={["voice", { muted: isMuted, silent: isSilent, curved: isC64 }]} aria-label={name}>
-          <h3><Named {name} about={isC64 ? { id: "c64/voice" } : undefined} /></h3>
+          <h3><Named {name} about={{ id: isC64 ? "c64/voice" : NES_VOICES[index] }} /></h3>
           <p class="note">
             <b>{note}</b> <span class={{ pitch: note }}>{pitch}</span>
             {#if volume}<span class="volume-text">volume {volume}</span>{/if}
@@ -83,16 +87,13 @@
               {#if showsNow && now !== null}<line x1={now} x2={now} y1={-highest * 0.08} y2={highest * 1.08} />{/if}
             </svg>
           {/snippet}
+          <button class="picture" aria-label="About its wave" data-explain={isC64 ? "c64/wave" : WAVES[index].id} data-at={isC64 ? undefined : WAVES[index].at} data-opens>{@render wave()}</button>
           {#if isC64}
-            <button class="picture" aria-label="About its wave" data-explain="c64/wave" data-opens>{@render wave()}</button>
             <NoteCurve {machine} voice={index} />
-          {:else}
-            {@render wave()}
-            <span class="volume" aria-hidden="true">
-              {#if volume !== null}
-                {#each { length: LOUDEST }, step}<i class={{ on: step < volume }}></i>{/each}
-              {/if}
-            </span>
+          {:else if volume !== null}
+            <button class="volume" aria-label="About its volume" data-explain={VOLUMES[index].id} data-at={VOLUMES[index].at} data-opens>
+              {#each { length: LOUDEST }, step}<i class={{ on: step < volume }}></i>{/each}
+            </button>
           {/if}
           <span class="buttons">
             <button class="small" aria-pressed={isMuted} aria-label="Mute {name}" title="Mute" onclick={() => machine.mute(index, !isMuted)}>
@@ -180,14 +181,11 @@
     white-space: nowrap;
   }
 
-  .voice > :is(.wave, .picture) {
+  .picture {
+    display: block;
     grid-area: wave;
     width: 100%;
     height: 1.75rem;
-  }
-
-  .picture {
-    display: block;
     min-height: 0;
     padding: 0;
     border: 0;
@@ -227,8 +225,14 @@
   .volume {
     display: none;
     grid-area: volume;
+    align-items: stretch;
     gap: 1px;
-    height: 0.75rem;
+    height: 1.5rem;
+    min-height: 0;
+    padding: 0.375rem 0;
+    border: 0;
+    border-radius: 1px;
+    background: none;
   }
 
   .volume i {
@@ -336,7 +340,7 @@
       grid-template: "name wave curve note buttons" / 3.75rem 1fr 4rem minmax(1.75rem, auto) auto;
     }
 
-    :global(.wide) .brief .voice > :is(.wave, .picture) {
+    :global(.wide) .brief .picture {
       height: 1.5rem;
     }
 
@@ -362,7 +366,7 @@
       grid-template: "name wave curve note buttons" ". words words words words" / 4.5rem 1fr 6.5rem 5.75rem auto;
     }
 
-    .voice > :is(.wave, .picture) {
+    .picture {
       height: 1.5rem;
     }
 
