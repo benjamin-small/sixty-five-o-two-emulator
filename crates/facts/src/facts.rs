@@ -9,18 +9,22 @@ use core::fmt;
 use emu6502_cpu::{Mnemonic, Mode, Opcode};
 
 use crate::text::{self, plain};
-use crate::{forms, Entry, Measured, TextError};
+use crate::{forms, Entry, Measured, Place, TextError};
 
 /// Our own text: the name of each file in the `text` folder, and what is in it. The order is
 /// the one to show them in.
-pub const TEXTS: [(&str, &str); 7] = [
+pub const TEXTS: [(&str, &str); 11] = [
     ("ideas.md", include_str!("../text/ideas.md")),
     ("registers.md", include_str!("../text/registers.md")),
     ("flags.md", include_str!("../text/flags.md")),
     ("instructions.md", include_str!("../text/instructions.md")),
     ("modes.md", include_str!("../text/modes.md")),
     ("undocumented.md", include_str!("../text/undocumented.md")),
-    ("computers.md", include_str!("../text/computers.md")),
+    ("memory.md", include_str!("../text/memory.md")),
+    ("c64-memory.md", include_str!("../text/c64-memory.md")),
+    ("c64-video.md", include_str!("../text/c64-video.md")),
+    ("nes-memory.md", include_str!("../text/nes-memory.md")),
+    ("boards.md", include_str!("../text/boards.md")),
 ];
 
 /// A set of entries.
@@ -118,6 +122,48 @@ impl Facts {
         self.entry(mnemonic.name())
     }
 
+    /// The entry for what answers at an address, given the name of what is there now: a region of
+    /// the computer, or a cartridge's board for what a program stores. A register of a chip comes
+    /// before the region that it is in.
+    ///
+    /// ```
+    /// use emu6502_c64::{Machine, C64};
+    /// use emu6502_facts::Facts;
+    ///
+    /// let facts = Facts::ours();
+    /// let c64 = C64::new(emu6502_roms::open_roms());
+    /// let what_is_at = |address| {
+    ///     let region = c64.region_at(address)?;
+    ///     Some(&*facts.at("c64", region.name, address)?.id)
+    /// };
+    /// assert_eq!(what_is_at(0xE000), Some("c64/kernal-rom"));
+    /// // The registers of the video chip come round again every 64 bytes.
+    /// assert_eq!(what_is_at(0xD051), Some("c64/d011"));
+    /// ```
+    pub fn at(&self, computer: &str, area: &str, address: u16) -> Option<&Entry> {
+        self.nearest(address, |it| it.computer == computer && it.area == area)
+    }
+
+    /// The same, but only if there is more to say about an address than about the whole area, as
+    /// for a chip's register.
+    pub fn part(&self, computer: &str, area: &str, address: u16) -> Option<&Entry> {
+        self.nearest(address, |it| {
+            it.computer == computer && it.area == area && !it.is_whole()
+        })
+    }
+
+    /// The entry with the fewest addresses around this one, among some of the places.
+    fn nearest(&self, address: u16, counts: impl Fn(&Place) -> bool) -> Option<&Entry> {
+        let places = self.entries.iter().flat_map(|entry| {
+            let places = entry.places.iter();
+            places.map(move |place| (place, entry))
+        });
+        places
+            .filter(|(place, _)| place.contains(address) && counts(place))
+            .min_by_key(|(place, _)| place.count())
+            .map(|(_, entry)| entry)
+    }
+
     /// The entry for how an instruction finds what it works on.
     pub fn mode(&self, mode: Mode) -> Option<&Entry> {
         self.entry(mode_id(mode))
@@ -139,11 +185,7 @@ impl Facts {
             lines.push(String::new());
         }
         for bits in &entry.bits {
-            let which = match (bits.high, bits.low) {
-                (high, low) if high == low => format!("Bit {high}"),
-                (high, low) => format!("Bits {low}-{high}"),
-            };
-            lines.push(format!("{which}: {}. {}.", bits.name, bits.does));
+            lines.push(format!("{}: {}. {}.", bits.which(), bits.name, bits.does));
         }
 
         let is_it = |opcode: &Opcode| entry.id.eq_ignore_ascii_case(opcode.mnemonic.name());

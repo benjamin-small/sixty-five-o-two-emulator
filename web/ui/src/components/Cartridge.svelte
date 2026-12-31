@@ -50,6 +50,8 @@
     ProgramRom: "Program ROM", ProgramRam: "Program RAM", PictureRom: "Picture ROM", PictureRam: "Picture RAM",
   } as const;
 
+  const EXPLAINED = { ProgramRom: "nes/cartridge-program", ProgramRam: "nes/cartridge-memory", PictureRom: "nes/picture-rom", PictureRam: "nes/picture-ram" } as const;
+
   /** The space each window looks through, from corner to corner, in percent. */
   function beam({ banks, bankSize }: ChipMap, windows: number, index: number, { offset }: Window) {
     const bank = offset / bankSize;
@@ -81,7 +83,7 @@
       {#each chips as { map, oneRow, chip, bankSize, banks, windows } (chip)}
         <div class="top">
           <h3>{who} sees</h3>
-          {#if side === 0}<span class="address" data-explain={nes.boardName === "MMC1" ? "board/mmc1" : undefined}>{nes.boardName} board</span>{/if}
+          {#if side === 0}<button class="explains address" data-explain="board" data-opens>{nes.boardName} board</button>{/if}
         </div>
         <div class="map" bind:clientWidth={width}>
           <div class="windows">
@@ -121,11 +123,11 @@
             {/each}
           </div>
           <p class="about">
-            {NAMES[chip]}, {sizeInWords(banks.length * bankSize)}{banks.length > 1 ? ` in ${banks.length} banks of ${sizeInWords(bankSize)}` : ""}
+            <button class="explains" data-explain={EXPLAINED[chip]} data-opens>{NAMES[chip]}, {sizeInWords(banks.length * bankSize)}{banks.length > 1 ? ` in ${banks.length} banks of ${sizeInWords(bankSize)}` : ""}</button>
           </p>
         </div>
         {#if side === 1 && choices.length > 0}
-          <h3 id="choices">The picture picks</h3>
+          <h3 id="choices"><button class="explains" data-explain="mmc2/shapes" data-opens>The picture picks</button></h3>
           <ul class="choices" aria-labelledby="choices">
             {#each choices as { start, banks, picked } (start)}
               <li>
@@ -134,7 +136,10 @@
                   <button
                     class={{ now: which === picked }}
                     aria-label="Bank {bank}{which === picked ? ', showing' : ''}"
-                    title="Show it"
+                    data-explain="bank"
+                    data-chip={chip}
+                    data-number={bank}
+                    data-does="Click to show it"
                     onclick={() => goToBank(map, bank)}>bank {bank}</button>
                   <span class="address">after shape {["FD", "FE"][which]}</span>
                 {/each}
@@ -145,7 +150,7 @@
       {/each}
     {/each}
     {#if extra > 0}
-      <p class="about">
+      <p class="about" data-explain={machine.keepsMemory === null ? "nes/cartridge-memory" : "nes/saved-memory"}>
         <button class="link" onclick={() => page.showByte(0x6000)}>Memory at 6000</button>, {sizeInWords(extra)}{#if machine.keepsMemory}. Its battery is your browser, which keeps it for next time{:else if machine.keepsMemory === false}. Its battery would keep it, but this browser won't{/if}
       </p>
     {/if}
@@ -182,7 +187,7 @@
     gap: 2px;
   }
 
-  .map button {
+  .map button:not(.explains) {
     min-width: 0;
     min-height: 0;
     overflow: hidden;

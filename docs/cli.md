@@ -174,7 +174,9 @@ says how many to keep, 120 unless you say, at up to 0.2 MB each. With `--copies 
 there is no going back.
 
 `explain` says what the next instruction does, and `explain z` what a flag or anything else is
-for, with what it is right now. It is the command below, inside a machine.
+for, with what it is right now. It is the command below, inside a machine. So `explain d011` says what
+is there at this moment and what each of its bits says, and in a cartridge's ROM, which of the board's registers
+hears a store.
 
 It also reads commands from a pipe. The web page has the same commands and a few
 more in its [console](console.md).
@@ -196,14 +198,21 @@ does](sound-c64.md) explain what it says.
 
 ## explain
 
-Says what an instruction, a flag, a register or a word about them means. It needs no program.
+Says what an instruction, a flag, a register or a word about them means, or what is at an address.
+It needs no program.
 
 ```
 $ emu6502 explain beq
 $ emu6502 explain the stack
 $ emu6502 explain carry
 error: Nothing is called "carry". Try flag/c, adc, sbc, bcs, bcc or clc.
+$ emu6502 explain mmc3
+$ emu6502 explain '$D011'
+$ emu6502 explain 2000 --machine nes
 ```
+
+An address is `$` and up to four digits, or exactly four digits without it. Most shells need the quotes
+around a `$`. It is about a C64 unless you say `--machine nes` or `--machine flat`, just after it is switched on.
 
 For an instruction it lists the ways to write it, with the bytes and cycles that each takes.
 Those come from running it. With `--json`, you get one object with the same facts.

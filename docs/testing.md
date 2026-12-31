@@ -21,8 +21,9 @@ cargo llvm-cov --workspace --summary-only
   tests are written by hand from published descriptions of the chip.
 - **Open state.** Registers, flags, memory and the instruction in progress are
   changed between cycles, and the program carries on from the change.
-- **The explanations.** Every instruction, addressing mode, flag and register has one, each example in
-  them is run, and each link leads somewhere. The bytes, cycles and flags they are shown with are
+- **The explanations.** Every instruction, addressing mode, flag, register, region of memory and board
+  has one, each example in them is run, and each link leads somewhere. For each board, a store with each
+  bit the other way shows that the bits said to do something do, and that no others do. The bytes, cycles and flags they are shown with are
   compared with the same sampled cases.
 - **The machine library.** Limits, activity counts, and replaying from a saved
   machine.
@@ -130,7 +131,8 @@ tools in [`web/ui`](../web/ui/README.md):
   `debug-session-nes.txt` and `debug-session-c64-sound.txt` in `crates/cli/tests`, are run through both `emu6502 debug` and
   the console, and both must give the answers in them.
 - **The explanations on the page**, in the browsers below: by mouse, keyboard and touch, with large
-  text and high contrast, after a pane has moved, and without the entries.
+  text and high contrast, after a pane has moved, and without the entries. The list of all of them is
+  searched and gone through by keyboard.
 - **The page itself**, in Chromium, Firefox and Safari's engine, WebKit, and on
   simulated Android and iPhone screens. It opens on a moving game, starts one
   with Space or a touch, steps, takes your own files, and asks no other site

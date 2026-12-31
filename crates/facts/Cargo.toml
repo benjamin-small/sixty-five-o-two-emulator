@@ -1,6 +1,6 @@
 [package]
 name = "emu6502-facts"
-description = "What every instruction, flag and register of the 6502 is for, in plain words"
+description = "What the parts of a 6502 and the computers around it are for, in plain words"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

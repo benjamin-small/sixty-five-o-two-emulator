@@ -186,7 +186,7 @@ test("names have lines of their own, and jumps have arrows", async ({ page }) =>
 });
 
 test("every panel is still there, on both computers", async ({ page }) => {
-  const BOTH = ["Memory", "Map", "Sound", "Bus", "Chips", "Stack", "Calls", "Used here", "Uses", "Breakpoints", "Routines", "Variables"];
+  const BOTH = ["Memory", "Map", "Sound", "Bus", "Chips", "Look up", "Stack", "Calls", "Used here", "Uses", "Breakpoints", "Routines", "Variables"];
   for (const [program, own] of [["turnip-patrol", ["Sprites", "Line"]], ["night-train", ["Cartridge", "Tiles"]]] as const) {
     await open(page, "inside", program);
     await page.reload();

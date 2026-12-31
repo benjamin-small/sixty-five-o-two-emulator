@@ -79,7 +79,8 @@
     }
     if (!asked || !explain(machine, asked.subject)) return;
     leave();
-    if (!kept) origin = from;
+    // From within a card, the way back stays what it was.
+    if (!kept || (from && !cardAt(from))) origin = from;
     // A new card each time, so that none has another's way back.
     kept = { ...asked };
   }
@@ -180,11 +181,17 @@
     const isOver = pressed;
     pressed = false;
     if (cardAt(event.target)) return;
-    const thing = setting.onTapping ? thingAt(event.target) : null;
+    const found = thingAt(event.target);
+    // In the list of everything, a click has nothing else to do.
+    const thing = setting.onTapping || found?.dataset.opens !== undefined ? found : null;
     if (!isOver && !thing) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!isOver && thing) keep(askAbout(thing), null);
+    if (isOver || !thing) return;
+    // Enter in a box can click something else, and then the box is what to go back to.
+    const { activeElement } = document;
+    const isByKey = event.detail === 0 && activeElement instanceof HTMLElement;
+    keep(askAbout(thing), isByKey ? activeElement : thing.matches(":focus") ? thing : null);
   }
 
   // What can be explained shows itself.

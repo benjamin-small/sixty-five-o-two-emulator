@@ -158,9 +158,9 @@ test("a tab can go into another card, to a place among its tabs", () => {
 
 test("tabs can be put in another order", () => {
   const next = move(usual(), { panel: "chips" }, { into: idOf(usual(), "bytes"), at: 0 });
-  expect(cardWith(shown(next), "bytes").panels).toEqual(["chips", "bytes", "map", "sprites", "line", "sound", "bus"]);
+  expect(cardWith(shown(next), "bytes").panels).toEqual(["chips", "bytes", "map", "sprites", "line", "sound", "bus", "lookup"]);
   const onward = move(next, { panel: "chips" }, { into: idOf(usual(), "bytes"), at: 3 });
-  expect(cardWith(shown(onward), "bytes").panels).toEqual(["bytes", "map", "chips", "sprites", "line", "sound", "bus"]);
+  expect(cardWith(shown(onward), "bytes").panels).toEqual(["bytes", "map", "chips", "sprites", "line", "sound", "bus", "lookup"]);
   isSound(onward);
 });
 
@@ -177,7 +177,7 @@ test("an order chosen on an NES leaves the C64's alone, and the other way round 
 test("a panel can have a pane of its own on any side of another", () => {
   const next = move(usual(), { panel: "map" }, { beside: idOf(usual(), "ran"), side: "above" });
   expect(drawn(next)).toBe(
-    "[routines+variables {code+source next [bytes+sprites+line+sound+bus+chips+cartridge+tiles here+uses+breakpoints]} {screen registers stack+calls map ran}]",
+    "[routines+variables {code+source next [bytes+sprites+line+sound+bus+chips+cartridge+tiles+lookup here+uses+breakpoints]} {screen registers stack+calls map ran}]",
   );
   expect([cardWith(next, "map").grow, cardWith(next, "ran").grow]).toEqual([1, 1]);
   isSound(next);
@@ -200,7 +200,7 @@ test("a whole card can move, with what the other computer has in it, and keeps i
   expect(cardWith(next, "cartridge")).toBe(cardWith(next, "bytes"));
   expect(idOf(next, "bytes")).toBe(card);
   const joined = move(usual(), { card }, { into: idOf(usual(), "stack"), at: 1 });
-  expect(cardWith(shown(joined), "stack").panels).toEqual(["stack", "bytes", "map", "sprites", "line", "sound", "bus", "chips", "calls"]);
+  expect(cardWith(shown(joined), "stack").panels).toEqual(["stack", "bytes", "map", "sprites", "line", "sound", "bus", "chips", "lookup", "calls"]);
   expect(cardWith(joined, "cartridge").id).toBe(idOf(usual(), "stack"));
   isSound(next);
   isSound(joined);

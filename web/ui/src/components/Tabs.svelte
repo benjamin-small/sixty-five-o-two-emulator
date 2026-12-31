@@ -102,8 +102,8 @@
     min-height: 1.5rem;
   }
 
-  /* Seven of them fit on one line even in a small window. */
-  @media (max-width: 75rem) {
+  /* Eight of them fit on one line in most windows. */
+  @media (max-width: 88rem) {
     :global(.window) button {
       padding: 0 0.25rem;
     }

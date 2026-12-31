@@ -454,3 +454,51 @@ fn a_reset_takes_three_off_the_stack_pointer_and_writes_nothing() {
     assert_eq!((cpu.sp, cpu.pc), (0xFC, 0x5555));
     assert!(memory.iter().all(|&byte| byte == 0x55));
 }
+
+/// A place that is misspelled would never be found.
+#[test]
+fn every_place_is_in_a_computer_and_a_register_is_found_before_its_area() {
+    let facts = Facts::ours();
+    for entry in &facts.entries {
+        for place in &entry.places {
+            assert!(
+                ["c64", "nes", "flat"].contains(&&*place.computer),
+                "{}: {}",
+                entry.id,
+                place.computer
+            );
+            let found = facts.at(&place.computer, &place.area, place.first);
+            let found = found.map(|it| &*it.id);
+            assert!(
+                place.is_whole() || found == Some(&entry.id),
+                "{}: {found:?}",
+                entry.id
+            );
+        }
+    }
+    assert_eq!(facts.at("nes", "MMC3", 0x9F01).unwrap().id, "mmc3/bank");
+    assert_eq!(facts.at("nes", "MMC3", 0).unwrap().id, "board/mmc3");
+    assert_eq!(facts.at("c64", "MMC3", 0), None);
+    let part = |area, address| facts.part("nes", area, address).map(|it| &*it.id);
+    assert_eq!(part("MMC3", 0x9F01), Some("mmc3/bank"));
+    assert_eq!(part("MMC3", 0x7000), None);
+    assert_eq!(part("Stack", 0x0100), None);
+}
+
+#[test]
+fn a_register_says_what_it_holds_bit_by_bit() {
+    let facts = Facts::ours();
+    let says = facts.entry("c64/d011").unwrap().describe_value(0x1B);
+    assert_eq!(says.len(), 6);
+    assert_eq!(says[3], "Bit 4, Screen on: 1");
+    assert_eq!(says[5], "Bits 0-2, Down: 3");
+    assert!(facts.entry("lda").unwrap().describe_value(0x1B).is_empty());
+}
+
+#[test]
+fn bits_are_listed_from_the_highest_down() {
+    for entry in &Facts::ours().entries {
+        let falls = entry.bits.windows(2).all(|it| it[0].low > it[1].high);
+        assert!(falls, "{}", entry.id);
+    }
+}

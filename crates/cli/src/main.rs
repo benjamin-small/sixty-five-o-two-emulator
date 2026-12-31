@@ -76,11 +76,14 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Explain an instruction, a flag, a register or a word about them
+    /// Explain an instruction, a flag, a register, an address, or a word about them
     Explain {
-        /// What to explain, such as lda, z, "zero page" or interrupt
+        /// What to explain, such as lda, z, "zero page", interrupt or $D011
         #[arg(required = true, value_name = "NAME")]
         name: Vec<String>,
+        /// The computer that an address is in
+        #[arg(long, value_enum, default_value = "c64")]
+        machine: MachineKind,
         /// Print the same facts as one JSON object
         #[arg(long)]
         json: bool,
@@ -254,8 +257,12 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
         Command::Cartridge { file, json } => {
             cartridge::describe(&program::cartridge(&file)?, json, &mut out)?;
         }
-        Command::Explain { name, json } => {
-            explain::explain(&name.join(" "), json, &mut out)?;
+        Command::Explain {
+            name,
+            machine,
+            json,
+        } => {
+            explain::explain(&name.join(" "), machine, json, &mut out)?;
         }
         Command::Debug {
             program,

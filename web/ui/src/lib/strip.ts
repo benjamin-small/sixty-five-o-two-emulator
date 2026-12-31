@@ -14,6 +14,12 @@ export const TITLES: Record<Holds, string> = {
   used: "Used", chips: "Chips", rom: "ROM", nothing: "Nothing",
 };
 
+/** The entry about each. */
+export const EXPLAINED: Partial<Record<Holds, string>> = {
+  code: "idea/code", data: "idea/code", variables: "idea/variable", stack: "memory/stack", screen: "c64/screen-memory",
+  used: "memory/plain", chips: "idea/chip-register", rom: "idea/rom",
+};
+
 /** How many parts the strip has, and how many bytes are in each. */
 export const PARTS = 1024;
 export const PART = 0x10000 / PARTS;
@@ -22,9 +28,12 @@ export const PART = 0x10000 / PARTS;
 const AREAS: [RegExp, Holds][] = [
   [/ROM$/, "rom"],
   [/^Stack$/, "stack"],
-  [/chip|^Color memory$|^Sound and controllers$|^Processor port$|^Expansion$/, "chips"],
-  [/^(Nothing|The same memory again)$/, "nothing"],
+  [/chip|^Color memory$|^Sound, sprites and controllers$|^Processor port$|^Expansion$/, "chips"],
+  [/^(Nothing in this cartridge|Cartridge memory switched off|The same memory again)$/, "nothing"],
 ];
+
+/** What an area is for, going by its name alone. Undefined for memory that a program can use as it likes. */
+export const usuallyHolds = (area: string): Holds | undefined => AREAS.find(([pattern]) => pattern.test(area))?.[1];
 
 /** Where two things share a part, the one that is harder to find elsewhere shows. */
 const RANK: Holds[] = ["nothing", "used", "rom", "chips", "stack", "data", "variables", "screen", "code"];
@@ -78,7 +87,7 @@ export function whatIsWhere(
   const rank = (holds: Holds) => RANK.indexOf(holds);
   const [used, code, data, variable] = (["used", "code", "data", "variables"] as const).map(rank);
   for (const { name, start, end } of computer.regions()) {
-    const area = AREAS.find(([pattern]) => pattern.test(name))?.[1];
+    const area = usuallyHolds(name);
     for (let address = start; address <= end; address++) {
       if (area) add(address, rank(area));
       else if (kinds[address] !== DATA) add(address, code);

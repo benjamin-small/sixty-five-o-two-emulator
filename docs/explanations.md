@@ -5,8 +5,8 @@ and so does `explain z` in the page's console. The words come from one place:
 [`crates/facts/text`](../crates/facts/text), Markdown files with one entry for each thing. To fix or
 add one, edit a file there. There is no code to write.
 
-So far the entries are about the processor: its instructions, flags and registers, the ways to name
-an address, and the ideas behind them. A few about the computers are there too, and the rest will follow.
+So far the entries are about the processor, what is at each address of both computers, and the boards in
+NES cartridges. The registers of the video, sound and timer chips will follow.
 
 ## One entry
 
@@ -38,8 +38,26 @@ These lines go in the block:
 | `check:` | An instruction to run, and what has to come of it |
 | `quicker:` | Two instructions, such as `LDA $10 than LDA $1000`. The first has to take one cycle less |
 | `guide:` | A part of a guide in this folder: `debugging.md#who-called-it` |
+| `at:` | Where in a computer it is, if it is somewhere. There can be several |
 
-A register of a chip can also have a table of what its bits do, after the first paragraph:
+`at:` has a computer, `c64`, `nes` or `flat`, and then the name of one of its regions, as `regions()` in the
+library and the page's Memory panel have it. For part of a region, addresses follow:
+
+```
+at: c64 KERNAL ROM
+at: c64 Video chip, D011-D3FF by 40
+at: nes MMC3, 8000-9FFE by 2
+```
+
+The second is one register that shows up again every 40 bytes, in hexadecimal. In the third,
+the name of a board stands for what a program tells it, by storing there. Where several
+entries fit an address, the one about the fewest addresses is shown.
+
+If an entry is about several registers that do the same, give each a line of its own, as `mmc2/shapes` does. Then
+each says what it holds.
+
+A register of a chip can also have a table of what its bits do, after the first paragraph, with the highest
+bits first:
 
 ```
 | Bits | Name | What they do |
@@ -81,4 +99,5 @@ cargo run -p emu6502-cli -- explain z
 ```
 
 The tests run every `check:`, follow every link, and measure the first paragraphs. They also fail if an
-instruction, a flag, a register or a way to name an address has no entry.
+instruction, a flag, a register, a way to name an address, a region of a computer or a cartridge's board has no
+entry, or if a table of bits leaves out one that does something.

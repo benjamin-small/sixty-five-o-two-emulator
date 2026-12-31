@@ -135,13 +135,13 @@ test("every tab of a narrow folded pane can still be reached", async ({ page }) 
   await boundary(page, "Routines, Memory", "Code, Source and 2 more").focus();
   await page.keyboard.press("Home");
   await arrange(page, "Memory", "Fold");
-  const last = page.getByRole("button", { name: "Bus", exact: true });
+  const last = page.getByRole("button", { name: "Look up", exact: true });
   await expect(last).not.toBeInViewport();
   await page.getByRole("button", { name: "Memory", exact: true }).hover();
   await page.mouse.wheel(0, 600);
   await expect(last).toBeInViewport({ ratio: 1 });
   await last.click();
-  await expect(tab(page, "Bus")).toHaveAttribute("aria-selected", "true");
+  await expect(tab(page, "Look up")).toHaveAttribute("aria-selected", "true");
 });
 
 test("Escape in the list of uses goes back to code that is a tab of the same pane", async ({ page }) => {
@@ -197,7 +197,7 @@ test("a tab can be dragged into other tabs, to another place among them, and to 
 
   const { x, y, height: tall } = (await tab(page, "Memory").boundingBox())!;
   await drag(page, tab(page, "Chips"), [x + 3, y + tall / 2]);
-  expect(await tabsBeside(page, "Memory")).toEqual(["Chips", "Memory", "Sprites", "Line", "Sound", "Bus"]);
+  expect(await tabsBeside(page, "Memory")).toEqual(["Chips", "Memory", "Sprites", "Line", "Sound", "Bus", "Look up"]);
 
   const code = (await region(page, "Code").boundingBox())!;
   await drag(page, tab(page, "Calls"), [code.x + code.width / 2, code.y + code.height - 12]);
@@ -249,7 +249,7 @@ test("panes stay as they were left, on both computers, until they are put back",
   await page.reload();
   await page.getByRole("application").waitFor();
   expect(await tabsBeside(page, "Map")).toContain("Calls");
-  expect(await tabsBeside(page, "Memory")).toEqual(["Cartridge", "Tiles", "Sound", "Memory", "Bus", "Chips"]);
+  expect(await tabsBeside(page, "Memory")).toEqual(["Cartridge", "Tiles", "Sound", "Memory", "Bus", "Chips", "Look up"]);
   await expect(region(page, "Routines")).toBeHidden();
 
   // By keyboard, as Safari's buttons don't take it from the mouse.
@@ -406,7 +406,7 @@ test("a finger can resize and move panes", async ({ browser, browserName, baseUR
   await page.getByRole("button", { name: "Arrange Memory", exact: true }).tap();
   await page.getByRole("dialog").getByRole("button", { name: "Fold" }).tap();
   await page.setViewportSize({ width: 1280, height: 660 });
-  const last = page.getByRole("button", { name: "Chips", exact: true });
+  const last = page.getByRole("button", { name: "Look up", exact: true });
   await expect(last).not.toBeInViewport({ ratio: 1 });
   const strip = last.locator("..");
   const [left, top] = await middle(strip);
@@ -418,6 +418,6 @@ test("a finger can resize and move panes", async ({ browser, browserName, baseUR
   await expect(page.getByRole("button", { name: "Map", exact: true })).toBeVisible();
   const { x: from, y: above, width: wide } = (await region(page, "Used here").boundingBox())!;
   await swipe(last, [from + wide / 2, above + 60]);
-  await expect(page.getByTestId("panes")).toHaveText(/^Chips is now /);
+  await expect(page.getByTestId("panes")).toHaveText(/^Look up is now /);
   await context.close();
 });

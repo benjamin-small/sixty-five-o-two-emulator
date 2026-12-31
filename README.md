@@ -119,7 +119,7 @@ The page also has [a console of its own](docs/console.md), where you can type
 | `crates/machine` | The interface apps use to run, inspect and edit a machine |
 | `crates/c64` | The Commodore 64: video chip, timers, keyboard, joysticks |
 | `crates/nes` | The NES: video chip, controllers, and the hardware in cartridges |
-| `crates/facts` | What each instruction, flag and register is for, in plain words |
+| `crates/facts` | What each instruction, flag, register, address and cartridge board is for, in plain words |
 | `crates/roms` | The free system ROMs the C64 starts with, our games, and BASIC |
 | `roms` | The source of the games and BASIC, in 6502 assembly |
 | `crates/cli` | `emu6502`, the command line tool |

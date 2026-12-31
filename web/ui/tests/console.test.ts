@@ -47,6 +47,9 @@ test("has the commands agreed on", () => {
   ]);
 });
 
+/** What was explained, as words, because the command line tool cuts it into lines. */
+const words = (lines: string[]) => lines.join(" ").trim().split(/\s+/);
+
 test("answers as `emu6502 debug` does", async () => {
   await machine.openFile(new File([readFileSync("../../examples/fibonacci.prg")], "fibonacci.prg"));
   machine.pause();
@@ -69,14 +72,12 @@ test("answers as `emu6502 debug` does", async () => {
     }
     if (reply[0].startsWith("Went back")) expect(said.at(-1), command).toBe(reply.shift());
     if (command.startsWith("explain")) {
-      // There it is cut into lines.
-      const words = (lines: string[]) => lines.join(" ").split(/\s+/);
       expect(words(said.splice(0)), command).toEqual(words(reply));
       continue;
     }
     if (command === "next") {
-      const words = (result as Row[]).map(({ what, does }) => `${String(what).padEnd(4)}  ${does}`);
-      expect([...said.splice(0), ...words], command).toEqual(reply);
+      const parts = (result as Row[]).map(({ what, does }) => `${String(what).padEnd(4)}  ${does}`);
+      expect([...said.splice(0), ...parts], command).toEqual(reply);
       continue;
     }
     if (!Array.isArray(result)) {
@@ -119,7 +120,9 @@ test("answers about sound as `emu6502 debug` does", async () => {
   const session = readFileSync("../../crates/cli/tests/debug-session-nes.txt", "utf8").replaceAll("\r", "");
   for (const part of session.split(/^> /m).slice(1)) {
     const [command, ...reply] = part.trimEnd().split("\n");
+    said = [];
     const result = await type(command);
+    if (command.startsWith("explain")) expect(words(said), command).toEqual(words(reply));
     if (command === "continue") untilPaused(1);
     if (command !== "voices") continue;
     const voices = reply.slice(0, 5);
@@ -145,7 +148,9 @@ test("answers about a C64's sound as `emu6502 debug` does", async () => {
   const session = readFileSync("../../crates/cli/tests/debug-session-c64-sound.txt", "utf8").replaceAll("\r", "");
   for (const part of session.split(/^> /m).slice(1)) {
     const [command, ...reply] = part.trimEnd().split("\n");
+    said = [];
     const result = await type(command);
+    if (command.startsWith("explain")) expect(words(said), command).toEqual(words(reply));
     if (command === "continue") untilPaused(1);
     if (command !== "voices") continue;
     const line = (name: string) => reply.find((it) => it.startsWith(name))!.slice(11);

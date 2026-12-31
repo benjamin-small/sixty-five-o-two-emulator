@@ -96,3 +96,49 @@ The latest writes, by clock cycle:
           79  D40F = 20, by C03F
           85  D413 = 08, by C044
           91  D412 = 81, by C049
+> explain d011
+Screen control
+
+Switches the picture on, and says what kind it is and how far down it starts.
+
+1B is what a C64 starts with: on, characters, 25 rows, and 3 lines down.
+
+With the screen off, the chip doesn't have to fetch any characters, so the
+processor never waits for them. Programs that load something slow, or work out
+something long, often switch it off for a while.
+
+Bit 7: Line, ninth bit. D012 has the other eight. Reading gives the line being
+drawn, and writing sets the one to interrupt at.
+Bit 6: Four backgrounds. Each character picks one of four background colors, and
+only 64 shapes are left.
+Bit 5: Bitmap. 1 for a picture made dot by dot, 0 for characters.
+Bit 4: Screen on. 0 leaves only the border.
+Bit 3: 25 rows. 0 makes it 24, and the border covers the rest.
+Bits 0-2: Down. Moves the picture down by 0 to 7 lines, to scroll smoothly. 3 is
+usual.
+
+See also: c64/video-chip, c64/screen-memory, sta
+
+Right now: reading D011 gives 1B, which is 27 in decimal.
+Bit 7, Line, ninth bit: 0
+Bit 6, Four backgrounds: 0
+Bit 5, Bitmap: 0
+Bit 4, Screen on: 1
+Bit 3, 25 rows: 1
+Bits 0-2, Down: 3
+> explain d418
+SID: the C64's sound chip
+
+Plays three voices at once. Its registers are at D400.
+
+Each voice has a pitch, one of four kinds of wave, and a way to fade in and out.
+A filter can make them duller or thinner. Nothing else in a home computer
+sounded like it, and people still write music for it.
+
+It has 29 registers, which come round again every 32 addresses. Nearly all of
+them can only be written. A program can't ask it what it is playing, so games
+keep a copy of what they stored.
+
+See also: idea/chip-register, idea/mirror, c64/timer-1
+
+Right now: reading D418 gives 81, which is 129 in decimal.

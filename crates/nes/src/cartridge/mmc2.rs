@@ -50,6 +50,19 @@ impl Mmc2 {
         }
     }
 
+    /// What a program last told it at an address, as far as it keeps that.
+    pub(super) fn register_at(&self, address: u16) -> Option<u8> {
+        match address >> 12 {
+            0xA => Some(self.program_bank),
+            register @ 0xB..=0xE => {
+                let register = register as usize - 0xB;
+                Some(self.picture_banks[register / 2][register % 2])
+            }
+            0xF => Some((self.mirroring? == Mirroring::Horizontal).into()),
+            _ => None,
+        }
+    }
+
     pub(super) fn picture_bank(&self, half: usize) -> usize {
         self.picture_banks[half][self.second[half] as usize] as usize
     }

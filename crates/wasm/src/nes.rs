@@ -138,6 +138,13 @@ impl JsNes {
         self.it.machine.cartridge.board.name().into()
     }
 
+    /// What the board's register holds that hears a store to an address, of what a program last told it. A
+    /// program can't read these. `undefined` if nothing there keeps any.
+    #[wasm_bindgen(js_name = boardRegister)]
+    pub fn board_register(&self, address: u16) -> Option<u8> {
+        self.it.machine.cartridge.board.register_at(address)
+    }
+
     /// The number files use for that board.
     #[wasm_bindgen(getter)]
     pub fn mapper(&self) -> u16 {

@@ -1,9 +1,10 @@
 import { beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { FLAG_LETTERS } from "../src/lib/ahead";
-import { explain, type Subject } from "../src/lib/explain";
+import { explain, lookUp, type Subject } from "../src/lib/explain";
 import { type Library, loadLibrary } from "../src/lib/library.svelte";
 import { Machine } from "../src/lib/machine.svelte";
 import { placeBy } from "../src/lib/place";
+import { EXPLAINED } from "../src/lib/strip";
 import { bundled } from "./bundled";
 
 let library: Library;
@@ -81,11 +82,19 @@ describe("On a running machine", () => {
     start("turnip-patrol");
     machine.pause();
     const name = (at: number) => explain(machine, { kind: "byte", at })?.name;
-    expect([0x0049, 0x01f8, 0xd011, 0xd051, 0xe123, 0x0801].map(name)).toEqual([
-      "The zero page", "The stack", "Screen control", "Screen control", "The KERNAL ROM", undefined,
+    // The game has switched the ROMs off.
+    expect([0x0001, 0x0049, 0x01f8, 0x0801, 0xd011, 0xd051, 0xd020, 0xe123].map(name)).toEqual([
+      "The processor port", "The zero page", "The stack", "Program memory", "Screen control", "Screen control",
+      "VIC-II", "Free memory",
     ]);
+    expect(says({ kind: "entry", id: "c64/processor-port" })).toEqual(["A000 leads to RAM, D000 to the video chip and E000 to RAM"]);
+    expect(says({ kind: "entry", id: "c64/kernal-rom" })).toEqual(["The program has switched it off, so the processor sees memory here"]);
+    machine.setByte(0x01, 0x37);
+    expect(name(0xe123)).toBe("The KERNAL ROM");
+    expect(says({ kind: "entry", id: "c64/kernal-rom" })).toEqual(["The processor sees it here"]);
+    expect(says({ kind: "entry", id: "memory/vectors" })![0]).toMatch(/^An NMI goes to [0-9A-F]{4}, a reset to [0-9A-F]{4}, and an IRQ to [0-9A-F]{4}$/);
     machine.setByte(0x01, 0x34);
-    expect(name(0xd011)).toBeUndefined();
+    expect(name(0xd011)).toBe("Free memory");
     // What is there now isn't what the entry is about.
     const screen = explain(machine, { kind: "entry", id: "c64/d011" })!;
     expect([screen.value, screen.now!.says]).toEqual([null, ["The program has switched the chips off here, so D011 is something else"]]);
@@ -106,8 +115,9 @@ describe("On a running machine", () => {
   test("an NES has no D011, and its banks say where they are", () => {
     start("deep-roots");
     machine.pause();
-    expect(explain(machine, { kind: "byte", at: 0x2011 })).toBeNull();
-    expect(explain(machine, { kind: "byte", at: 0xd011 })).toBeNull();
+    expect(explain(machine, { kind: "byte", at: 0x2011 })!.entry.id).toBe("nes/video-chip");
+    expect(explain(machine, { kind: "byte", at: 0xd011 })!.entry.id).toBe("nes/cartridge-program");
+    expect(says({ kind: "entry", id: "c64/d011" })).toBeNull();
     const chip = "ProgramRom" as const;
     expect(says({ kind: "bank", chip, start: 0xc000 })).toEqual(["The processor sees bank 7 of 0 to 7 at C000, which always stays"]);
     const hidden = [0, 1, 2, 3, 4, 5, 6].find((bank) => bank !== machine.nes!.bankAt(0x8000))!;
@@ -115,6 +125,180 @@ describe("On a running machine", () => {
     expect(says({ kind: "entry", id: "board/mmc1" })![0]).toMatch(/^Has heard \d of the 5 bits it needs$/);
     // A card that stays can be about a chip that only the last cartridge had.
     expect(says({ kind: "bank", chip: "PictureRom", number: 3 })).toBeNull();
+  });
+});
+
+describe("Looking something up", () => {
+  let machine: Machine;
+  const ids = (text: string) => lookUp(machine, text).map(({ entry }) => entry.id);
+  beforeEach(async () => {
+    library = await loadLibrary();
+    machine = new Machine(() => 0);
+    machine.start(bundled("turnip-patrol"));
+    machine.pause();
+  });
+
+  test("a name comes first, and then what mentions it", () => {
+    expect(ids("carry")[0]).toBe("flag/c");
+    expect(ids("carry")).toContain("adc");
+    expect(ids("lda")[0]).toBe("lda");
+    expect(ids("pointer")[0]).toBe("idea/pointer");
+    expect(new Set(ids("pointer")).size).toBe(ids("pointer").length);
+    expect([ids(" "), ids("zebra")]).toEqual([[], []]);
+  });
+
+  test("an address leads to what is there on this computer", () => {
+    expect([ids("$0400")[0], ids("0400")[0], ids("d011")[0], ids("$d020")[0]]).toEqual(["c64/screen-memory", "c64/screen-memory", "c64/d011", "c64/video-chip"]);
+    // Without the sign, this could be the start of a name.
+    expect(ids("40")).not.toContain("memory/zero-page");
+    // What is there now comes before the register that has that name.
+    machine.setByte(0x01, 0x34);
+    expect(ids("d011").slice(0, 2)).toEqual(["c64/ram", "c64/d011"]);
+    machine.start(bundled("deep-roots"));
+    expect(ids("$2000")[0]).toBe("nes/video-chip");
+    expect(ids("$d011")[0]).toBe("nes/cartridge-program");
+  });
+
+  test("only what was found by its address is about that byte", () => {
+    const found = lookUp(machine, "$0400");
+    expect(found.map(({ at }) => at)).toEqual([0x0400, ...found.slice(1).map(() => null)]);
+    expect(lookUp(machine, "carry").every(({ at }) => at === null)).toBe(true);
+  });
+
+  test("the list has everything once, under what it is about", () => {
+    const all = library.subjects.flatMap(({ entries }) => entries);
+    expect(all).toHaveLength(library.entries.length);
+    expect(library.subjects[0].title).toBe("Ideas");
+    expect(library.subjects.map(({ title }) => title)).toEqual([...new Set(library.subjects.map(({ title }) => title))]);
+  });
+
+  test("every entry that the page asks for by its id is there", () => {
+    const sources = Object.values(import.meta.glob<string>("../src/components/*.svelte", { query: "?raw", import: "default", eager: true })).join("\n");
+    const kinds = new Set(library.entries.map(({ id }) => id.split("/")[0]));
+    const ids = [...sources.matchAll(/"([a-z0-9]+\/[a-z0-9-]+)"/g)].map(([, id]) => id).filter((id) => kinds.has(id.split("/")[0]));
+    expect(ids.length).toBeGreaterThan(4);
+    for (const id of ids) expect(library.entry(id), id).not.toBeNull();
+    // Any other has to be put together from names that are tested elsewhere.
+    const made = [...sources.matchAll(/data-explain="([^"]*\{[^"]*)"/g)].map(([, id]) => id);
+    expect(made).toEqual(["flag/{letter.toLowerCase()}", "register/{id}"]);
+  });
+
+  test("the key to the strip of memory leads to entries", () => {
+    for (const id of Object.values(EXPLAINED)) expect(library.entry(id), id).not.toBeNull();
+  });
+});
+
+describe("What an instruction works on", () => {
+  let machine: Machine;
+  const AT = 0x0300;
+  /** Put an instruction somewhere, and explain what it names. */
+  function operand(...bytes: number[]) {
+    bytes.forEach((byte, index) => machine.setByte(AT + index, byte));
+    return explain(machine, { kind: "operand", at: AT })!;
+  }
+  const linked = ({ links }: { links: { name: string }[] }) => links.map(({ name }) => name);
+  beforeEach(async () => {
+    library = await loadLibrary();
+    machine = new Machine(() => 0);
+  });
+
+  test("a chip comes first, and memory after how it is named", () => {
+    machine.start(bundled("turnip-patrol"));
+    machine.pause();
+    // STA $D020 is about the video chip, and STA $D011 about its register.
+    const chip = operand(0x8d, 0x20, 0xd0);
+    expect(chip.entry.id).toBe("c64/video-chip");
+    expect(linked(chip)[0]).toBe("A whole address");
+    expect(operand(0x8d, 0x11, 0xd0).value).toBe(machine.computer.peek(0xd011));
+    const memory = operand(0xad, 0x00, 0x04);
+    expect(memory.entry.id).toBe("mode/absolute");
+    expect(linked(memory)[0]).toBe("Screen memory");
+    // A jump goes there, and doesn't use what is there.
+    expect(linked(operand(0x4c, 0x00, 0x04))).not.toContain("Screen memory");
+    // Which byte it is depends on X.
+    expect(operand(0x9d, 0x20, 0xd0).entry.id).toBe("mode/absolute-x");
+  });
+
+  test("a store in a cartridge is for its board, and a load is not", () => {
+    machine.start(bundled("deep-roots"));
+    machine.pause();
+    const store = operand(0x8d, 0x00, 0xe0);
+    expect(store.entry.id).toBe("mmc1/program");
+    expect(store.value).toBe(machine.nes!.boardRegister(0xe000));
+    expect(store.now!.says[0]).toMatch(/^It holds [0-9A-F]{2}/);
+    expect(operand(0xad, 0x00, 0xe0).entry.id).toBe("mode/absolute");
+    // INC loads, and then stores.
+    expect(operand(0xee, 0x00, 0xe0).entry.id).toBe("mmc1/program");
+    const byte = explain(machine, { kind: "byte", at: 0xe000 })!;
+    expect(byte.entry.id).toBe("nes/cartridge-program");
+    expect(byte.now!.says[1]).toBe("It is in bank 7 of 0 to 7");
+    expect(linked(byte)[0]).toBe("MMC1: which program");
+  });
+
+  test("the board that is in there says what it is up to, and others don't", () => {
+    machine.start(bundled("deep-roots"));
+    machine.pause();
+    expect(explain(machine, { kind: "board" })!.entry.id).toBe("board/mmc1");
+    expect(explain(machine, { kind: "entry", id: "mmc1/control" })!.value).toBe(machine.nes!.boardRegister(0x8000));
+    for (const id of ["board/mmc3", "mmc3/select", "board/uxrom"]) expect(explain(machine, { kind: "entry", id })!.now, id).toBeNull();
+    expect(explain(machine, { kind: "entry", id: "nes/screens" })!.now!.says[0]).toMatch(/^(Two|Only)/);
+    machine.start(bundled("turnip-patrol"));
+    machine.pause();
+    expect(explain(machine, { kind: "board" })).toBeNull();
+    expect(explain(machine, { kind: "entry", id: "mmc1/control" })!.now).toBeNull();
+  });
+
+  test("registers that share an entry each say what they hold", async () => {
+    const bytes = new Uint8Array(16 + 0x20000 + 0x20000);
+    bytes.set([0x4e, 0x45, 0x53, 0x1a, 8, 16, 0x90, 0]);
+    await machine.openFile(new File([bytes], "mine.nes"));
+    machine.pause();
+    machine.nes!.busWrite(0xb000, 3);
+    machine.nes!.busWrite(0xc000, 5);
+    const first = operand(0x8d, 0x00, 0xb0);
+    const second = operand(0x8d, 0x23, 0xc1);
+    expect([first.entry.id, second.entry.id]).toEqual(["mmc2/shapes", "mmc2/shapes"]);
+    expect([first.value, second.value]).toEqual([3, 5]);
+    expect([first.now!.says[0], second.now!.says[0]]).toEqual(["B000 holds 03", "C000 holds 05"]);
+    // The entry by itself is about all four.
+    const all = explain(machine, { kind: "entry", id: "mmc2/shapes" })!;
+    expect([all.value, all.now!.says]).toEqual([null, ["B000 holds 03", "C000 holds 05", "D000 holds 00", "E000 holds 00"]]);
+    // From a byte, the way leads to the one that is there.
+    const { links } = explain(machine, { kind: "byte", at: 0xc000 })!;
+    expect(explain(machine, links[0].subject)!.value).toBe(5);
+  });
+
+  test("memory that a cartridge switched off says so, and has nothing to change", async () => {
+    const bytes = new Uint8Array(16 + 0x8000 + 0x2000);
+    bytes.set([0x4e, 0x45, 0x53, 0x1a, 2, 1, 0x42, 0]);
+    await machine.openFile(new File([bytes], "mine.nes"));
+    machine.pause();
+    const id = () => explain(machine, { kind: "byte", at: 0x6000 })!.entry.id;
+    expect(id()).toBe("nes/saved-memory");
+    machine.nes!.busWrite(0xa001, 0);
+    expect(id()).toBe("nes/memory-off");
+    machine.setByte(0x6000, machine.computer.peek(0x6000) ^ 0xff);
+    expect(machine.problem).toBe("The program has switched the memory at 6000 off, so there is nothing to change.");
+  });
+
+  test("the character ROM says what is there in its place", () => {
+    machine.start(bundled("turnip-patrol"));
+    machine.pause();
+    const says = () => explain(machine, { kind: "entry", id: "c64/character-rom" })!.now!.says;
+    machine.setByte(0x01, 0x37);
+    expect(says()).toEqual(["The chips are in front of it, so the processor sees their registers here"]);
+    machine.setByte(0x01, 0x33);
+    expect(says()).toEqual(["The processor sees it here"]);
+    machine.setByte(0x01, 0x34);
+    expect(says()).toEqual(["The program has switched it off, so the processor sees memory here"]);
+  });
+
+  test("every byte that either computer has is explained", () => {
+    for (const game of ["turnip-patrol", "deep-roots"] as const) {
+      machine.start(bundled(game));
+      machine.pause();
+      for (let at = 0; at < 0x10000; at += 0x55) expect(explain(machine, { kind: "byte", at }), `${game} ${at}`).not.toBeNull();
+    }
   });
 });
 

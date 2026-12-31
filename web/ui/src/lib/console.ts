@@ -7,7 +7,8 @@ import {
 } from "./breakpoints";
 import { describeScreens, sizeInWords } from "./cartridge";
 import { describe } from "./computers";
-import { hex2, hex4, parseHex } from "./hex";
+import { entryAt, heardAt, heldBy, parseAddress } from "./explain";
+import { decimal, hex2, hex4, parseHex } from "./hex";
 import { loadLibrary, theLibrary } from "./library.svelte";
 import { named } from "./listing";
 import type { Machine, RegisterName } from "./machine.svelte";
@@ -193,8 +194,8 @@ export function commands(machine: Machine): Command[] {
       }),
     },
     {
-      name: "explain", summary: "What an instruction, flag, register or word means, or the next instruction",
-      rest: { name: "name", shape: "str", desc: "Such as lda, z, d011 or the stack. Tab finishes it" }, completes: "entry",
+      name: "explain", summary: "What an instruction, flag, register or word means, what is at an address, or the next instruction",
+      rest: { name: "name", shape: "str", desc: "Such as lda, z, the stack, d011 or $0400. Tab finishes it" }, completes: "entry",
       run: (words, { say }) => explain(machine, words.join(" ") || undefined, say),
     },
     {
@@ -652,12 +653,37 @@ async function explain(machine: Machine, name: string | undefined, say: Context[
   const { computer } = machine;
   // Even while someone looks at another bank.
   const opcode = machine.asItRuns(() => computer.peek(computer.currentInstruction()));
-  const id = name ?? facts.forOpcode(opcode).instruction!.id;
-  const lines = facts.describe(id);
-  const now = describeNow(facts.entry(id)!.id, computer.cpu);
-  if (now !== null) lines.push("", `Right now: ${now}.`);
+  const now: string[] = [];
+  let entry = name === undefined ? facts.forOpcode(opcode).instruction : facts.entry(name);
+  const at = name === undefined ? null : addressOf(machine, name, entry !== null);
+  machine.asItRuns(() => {
+    if (at !== null) {
+      const value = computer.peek(at);
+      entry = entryAt(machine, at);
+      now.push(`reading ${hex4(at)} gives ${decimal(value)}.`, ...facts.describeValue(entry!.id, value));
+      const heard = heardAt(machine, at);
+      if (heard) now.push(`A store there is for the ${machine.nes!.boardName}: explain ${heard.id}.`);
+    } else if (name !== undefined && entry) {
+      const says = describeNow(entry.id, computer.cpu);
+      if (says !== null) now.push(`${says}.`);
+      const held = heldBy(machine, entry);
+      if (held.length === 1) now.push(`it holds ${decimal(held[0].value)}.`, ...facts.describeValue(entry.id, held[0].value));
+      else now.push(...held.map(({ address, value }) => `${hex4(address)} holds ${decimal(value)}.`));
+    }
+  });
+  // This says what is close to a name that nothing has.
+  const lines = facts.describe(entry?.id ?? name!);
+  if (now.length > 0) lines.push("", `Right now: ${now[0]}`, ...now.slice(1));
   lines.forEach(say);
   return [];
+}
+
+/**
+ * The address that someone means, if they do: `$D011`, or four digits. A name in the program counts too, unless it
+ * is one in the entries.
+ */
+function addressOf({ names }: Machine, text: string, isEntry: boolean): number | null {
+  return parseAddress(text) ?? (isEntry ? null : names.find(text));
 }
 
 /** Lines of source around the one that made what is at an address, with a mark at that one. */

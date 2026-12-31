@@ -4,7 +4,7 @@ use std::io::{self, Write};
 
 use emu6502_c64::C64;
 use emu6502_machine::FlatMachine;
-use emu6502_nes::cartridge::{Cartridge, Chip, Mirroring, Window};
+use emu6502_nes::cartridge::{Board, Cartridge, Chip, Mirroring, Window};
 use emu6502_nes::Nes;
 use serde_json::{json, Value};
 
@@ -12,6 +12,14 @@ use crate::format;
 
 /// A machine that may have a cartridge with banks to switch.
 pub trait Banks {
+    /// What the explanations call this computer.
+    const COMPUTER: &'static str;
+
+    /// The cartridge's board, which hears what a program stores in the cartridge.
+    fn board(&self) -> Option<&Board> {
+        None
+    }
+
     /// What is showing where, and what changed lately.
     fn banks(&self) -> Option<String> {
         None
@@ -26,9 +34,19 @@ pub trait Banks {
     }
 }
 
-impl Banks for FlatMachine {}
-impl Banks for C64 {}
+impl Banks for FlatMachine {
+    const COMPUTER: &'static str = "flat";
+}
+impl Banks for C64 {
+    const COMPUTER: &'static str = "c64";
+}
 impl Banks for Nes {
+    const COMPUTER: &'static str = "nes";
+
+    fn board(&self) -> Option<&Board> {
+        Some(&self.cartridge.board)
+    }
+
     /// A `.nes` has 16 bytes that describe it, then its banks.
     fn offset_in(&self, _file: &[u8], address: u16) -> Option<usize> {
         let windows = self.cartridge.program_windows();

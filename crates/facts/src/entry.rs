@@ -1,5 +1,6 @@
 //! One thing, explained.
 
+use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -23,6 +24,8 @@ pub struct Entry {
     pub more: Vec<String>,
     /// What each bit does, for a register of a chip.
     pub bits: Vec<Bits>,
+    /// Where it answers, for something that has addresses. Empty for anything else.
+    pub places: Vec<Place>,
     /// The entries to read next, by their [`id`](Self::id).
     pub see: Vec<String>,
     /// A part of a guide in this project's `docs` folder, such as
@@ -32,6 +35,15 @@ pub struct Entry {
     pub checks: Vec<String>,
     /// Pairs of instructions. The first takes one cycle less than the second.
     pub quicker: Vec<(String, String)>,
+}
+
+impl Entry {
+    /// What each part of a register says when it holds this, such as `Bits 0-2, Down: 3`. Empty if this
+    /// isn't about a register.
+    pub fn describe_value(&self, value: u8) -> Vec<String> {
+        let describe = |it: &Bits| format!("{}, {}: {}", it.which(), it.name, it.of(value));
+        self.bits.iter().map(describe).collect()
+    }
 }
 
 /// Some neighboring bits of a register.
@@ -48,9 +60,53 @@ pub struct Bits {
 }
 
 impl Bits {
+    /// Which they are, in words: `Bit 7` or `Bits 0-2`.
+    pub fn which(&self) -> String {
+        if self.high == self.low {
+            format!("Bit {}", self.high)
+        } else {
+            format!("Bits {}-{}", self.low, self.high)
+        }
+    }
+
     /// What these bits are in a value, as a number of their own.
     pub fn of(&self, value: u8) -> u8 {
         let count = self.high - self.low + 1;
         (value >> self.low) & (0xFF >> (8 - count))
+    }
+}
+
+/// Some addresses of a computer, and what has to be there for an entry to be about them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    /// `c64`, `nes`, or `flat` for a processor with nothing but memory.
+    pub computer: String,
+    /// The name of a region, such as `KERNAL ROM`, as the computer has it. For what listens to
+    /// a program's stores in a cartridge, it is the name of the board, such as `MMC1`.
+    pub area: String,
+    /// The first address in that area. 0 for all of it.
+    pub first: u16,
+    /// The last address. FFFF for all of it.
+    pub last: u16,
+    /// How far each address is from the next: 1 for all of them, 2 for every other one, and 40
+    /// in hexadecimal for a register that comes round again that often.
+    pub by: u16,
+}
+
+impl Place {
+    /// Whether an address in that area is one of these.
+    pub fn contains(&self, address: u16) -> bool {
+        (self.first..=self.last).contains(&address)
+            && (address - self.first).is_multiple_of(self.by)
+    }
+
+    /// Whether this is all of an area, however large that is.
+    pub fn is_whole(&self) -> bool {
+        self.count() == 0x10000
+    }
+
+    /// How many addresses these are.
+    pub fn count(&self) -> usize {
+        usize::from((self.last - self.first) / self.by) + 1
     }
 }
