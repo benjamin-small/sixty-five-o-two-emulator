@@ -64,7 +64,7 @@ cargo llvm-cov --workspace --summary-only
   of them in every octave. See [Notes from VICE](#notes-from-vice).
 - **Collecting sound**, with made-up waves: any rate, limits, muting and filters. A high note must
   add nothing people could hear that wasn't played: all of that is at least 60 dB quieter.
-- **Every kind of cartridge**: which bank each write puts where, on all six boards,
+- **Every kind of cartridge**: which bank each write puts where, on all sixteen boards,
   files that can't work, and a breakpoint that waits for one bank.
 - **The bundled ROMs** are unmodified, by checksum.
 - **Pellet Eater's rules**, by playing it with a joystick: moving, scoring,
@@ -236,7 +236,8 @@ cargo test --release -p emu6502-nes --test suites -- --ignored
   taken away, each must be within 2 dB, and the furthest is 1.6. That program has the zlib license, but the recording may not, so only
   measurements of it are here.
 - **[Holy Mapperel](https://github.com/pinobatch/holy-mapperel)** (zlib license), which was
-  written to check newly made cartridges, on 24 combinations of board and size.
+  written to check newly made cartridges, on 33 combinations of board and size. It has none for
+  NINA-001, Camerica, DxROM or TQROM. Those are only tested against descriptions of them.
 
 On Windows, run the script from Git Bash.
 

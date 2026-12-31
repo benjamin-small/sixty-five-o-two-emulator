@@ -159,14 +159,15 @@ impl Nes {
             0x4018..=0x5FFF => {}
             0x6000..=0xFFFF => {
                 let (instruction, instruction_bank) = self.instruction;
-                for (from, window) in self.cartridge.write(address, value, cycle) {
+                for (was, window) in self.cartridge.write(address, value, cycle) {
                     self.cartridge.remember(Switch {
                         cycle,
                         instruction,
                         instruction_bank,
                         address,
                         value,
-                        from,
+                        from: was.bank,
+                        from_chip: was.chip,
                         window,
                     });
                 }
