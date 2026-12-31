@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Run Microsoft's DOS tools and our own DOS program in DOSBox, and keep what they print and
+# Run Microsoft's DOS tools and our own DOS programs in DOSBox, and keep what they print and
 # write in crates/pc/tests/tools/expected. A test in crates/pc runs the same in our own PC.
 # DEBUG isn't among them: what it prints in DOSBox 0.74-3 are only zeros, and it never ends.
 #
-# Run this after changing crates/pc/tests/tools/cases.txt or roms/dos. Needs Docker.
+# Run this after changing crates/pc/tests/tools/cases.txt, roms/dos or roms/keepers-light.
+# Needs Docker.
 #
 # Don't run it to make a failing test pass.
 set -euo pipefail
@@ -14,7 +15,10 @@ work="$(mktemp -d "$PWD/target/dosbox.XXXXXX")" # where Docker may read it
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/c"
 cp crates/roms/ms-dos/*.COM crates/roms/ms-dos/*.EXE "$tests"/files/* "$work/c/"
-awk '{ sub(/\r$/, ""); printf "%s\r\n", $0 }' roms/dos/count.asm >"$work/c/COUNT.ASM"
+for file in roms/dos/*.asm roms/keepers-light/*.asm roms/keepers-light/*.inc; do
+  awk '{ sub(/\r$/, ""); printf "%s\r\n", $0 }' "$file" \
+    >"$work/c/$(basename "$file" | tr '[:lower:]' '[:upper:]')"
+done
 before="$(ls "$work/c")"
 
 # A batch file that runs each case, and then notes how it ended. DOS can only say whether a

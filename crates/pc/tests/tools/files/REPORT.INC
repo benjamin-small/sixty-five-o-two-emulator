@@ -2,7 +2,7 @@
 
 line_end        DW OFFSET line_text
 line_text       DB 512 DUP (?)
-random          DW 1234h
+report_random   DW 1234h
 
         .CODE
 
@@ -86,9 +86,9 @@ end_line ENDP
 next_random PROC NEAR
         push    dx
         mov     ax, 25173
-        mul     random
+        mul     report_random
         add     ax, 13849
-        mov     random, ax
+        mov     report_random, ax
         pop     dx
         xchg    al, ah          ; the lower half repeats sooner
         ret

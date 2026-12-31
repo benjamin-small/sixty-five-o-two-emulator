@@ -52,7 +52,7 @@ retake pictures to make a failing test pass.
 If you changed a game or BASIC in `roms`, run `./scripts/build-games.sh`, then the tests,
 then retake its picture the same way if play changed on purpose.
 
-If you changed `roms/dos`, run `./scripts/build-dos.sh`, then
+If you changed `roms/dos` or `roms/keepers-light`, run `./scripts/build-dos.sh`, then
 `./scripts/dosbox/make-references.sh`, which needs Docker. Run that one too after changing
 `crates/pc/tests/tools/cases.txt`, but never to make a failing test pass.
 

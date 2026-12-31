@@ -58,6 +58,7 @@ fn in_project(path: &str) -> String {
 fn tool(name: &str) -> String {
     match name {
         "COUNT.EXE" => in_project("crates/roms/dos/COUNT.EXE"),
+        "KEEPER.EXE" => in_project("crates/roms/keepers-light/KEEPER.EXE"),
         _ => in_project(&format!("crates/roms/ms-dos/{name}")),
     }
 }
@@ -289,6 +290,31 @@ fn trace_can_print_only_what_a_program_asks_for() {
         (&last["number"], &last["worked"]),
         (&0x4C.into(), &true.into())
     );
+}
+
+/// The guide to our game shows this, and an address from its map.
+#[test]
+fn the_guide_to_keepers_light_is_true() {
+    let guide = fs::read_to_string(in_project("roms/keepers-light/README.md")).unwrap();
+    let guide = guide.replace("\r\n", "\n");
+    let program = tool("KEEPER.EXE");
+    let arguments = ["trace", &program, "--requests", "--max-cycles", "3000000"];
+    let output = emu6502(&arguments, "");
+    let listed = String::from_utf8(output.stdout).unwrap();
+    let listed = listed.replace("\r\n", "\n");
+    assert_eq!(listed.lines().count(), 11);
+    assert!(guide.contains(&listed), "{listed}");
+
+    let game = &emu6502_roms::dos::KEEPERS_LIGHT;
+    let (segment, offset) = game.address_of("move_boat").unwrap();
+    assert!(guide.contains(&format!("`{segment:04X}:{offset:04X}`")));
+    assert!(guide.contains(&format!("> break {offset:04X}\n")));
+    let commands = format!("break {offset:04X}\ncontinue\nmem ds:si 16\n");
+    let output = emu6502(&["debug", &program], &commands);
+    let printed = String::from_utf8(output.stdout).unwrap();
+    // Its first word says that it is afloat.
+    assert!(printed.contains("Breakpoint."), "{printed}");
+    assert!(printed.contains("  01 00 "), "{printed}");
 }
 
 #[test]

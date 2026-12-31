@@ -8,8 +8,8 @@ with graphics, a keyboard and a timer. Sound and the larger games are [still to 
 
 ## Try one
 
-Five of Microsoft's own tools [come with this project](../crates/roms/ms-dos), and a
-[small program of ours](../roms/dos) that is written to be read.
+Five of Microsoft's own tools [come with this project](../crates/roms/ms-dos). So do two programs of ours that are
+written to be read: a [small tool](../roms/dos), and [Keeper's Light](../roms/keepers-light), a game.
 
 ```
 $ emu6502 run crates/roms/ms-dos/SORT.EXE --input names.txt
@@ -26,6 +26,7 @@ $ emu6502 run crates/roms/dos/COUNT.EXE --folder . -- README.md
 
 | Program | What it does |
 |---|---|
+| `KEEPER.EXE` | Ours. A game: light the way home for boats at night |
 | `COUNT.EXE` | Ours. Counts the lines, words and bytes of a file |
 | `SORT.EXE` | Sorts lines. `/R` turns the order around, and `/+3` starts at the third letter |
 | `FIND.EXE` | Prints the lines with some text in them, as in `FIND "apple" FRUIT.TXT` |
@@ -91,10 +92,11 @@ A game draws, and `run` only shows what a program prints. `screen` runs one for 
 seconds of its own time, presses keys on the way, and saves the picture:
 
 ```sh
-emu6502 screen game.exe --folder game --seconds 3 --keys "1:enter,2:left+space" --png title.png
+emu6502 screen crates/roms/keepers-light/KEEPER.EXE --seconds 6 --keys "1:space,3:right" --png night.png
 ```
 
-That presses Enter after one second, and two keys at once after two. A key stays down for a tenth of a second. Without
+That presses the space bar after one second, which starts the game, and the right arrow after three. `2:left+space` would press two
+keys at once. A key stays down for a tenth of a second. For a game with files of its own, add `--folder`. Without
 `--png` it prints the text on the screen, if there is any. An unknown name for a key gets you a list of
 all of them.
 

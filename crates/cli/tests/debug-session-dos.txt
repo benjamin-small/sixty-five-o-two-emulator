@@ -69,7 +69,8 @@ BAD.ASM       218 bytes
 BIOS.ASM      12416 bytes
 CARD.ASM      8356 bytes
 FRUIT.TXT     57 bytes
-REPORT.INC    2131 bytes
+LAMP.ASM      2340 bytes
+REPORT.INC    2145 bytes
 COUNT.EXE     1539 bytes
 > delete dos 3d
 Will no longer stop for DOS 3D (open a file).

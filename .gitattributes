@@ -7,5 +7,6 @@ crates/roms/open-roms/** -text
 *.EXE binary
 *.gz binary
 # DOS ends lines its own way, and tests count the bytes.
+*.MAP -text
 crates/pc/tests/tools/files/** -text
 crates/pc/tests/tools/expected/** -text

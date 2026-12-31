@@ -30,13 +30,15 @@ Each step starts with a failing test, and brings its own docs. Each group from 1
 
 ## 2. Keeper's Light
 
-- [ ] 2.1 The busiest night first: sea, beam, boats and rocks, at 35 pictures a second or more on a PC of 5 million
-  instructions a second. Measured before any rules are written
-- [ ] 2.2 The rules, with tests that press keys and look at the game's memory: light, drift, oil, harbor, rocks and dawn
-- [ ] 2.3 A title, a score, levels, and a demo until a key is pressed
-- [ ] 2.4 Escape puts everything back. Tested by looking at the timer, both entries and the mode
-- [ ] 2.5 `scripts/build-dos.sh` builds it, and a test builds it again and compares the bytes
-- [ ] 2.6 It runs the same in DOSBox. `roms/keepers-light/README.md` is a guide to reading it, with a picture
+- [x] 2.1 The busiest night first: sea, beam, boats and rocks, at 35 pictures a second or more on a PC of 5 million
+  instructions a second. Measured before any rules are written: 350 pictures in ten seconds. A test keeps it so
+- [x] 2.2 The rules, with tests that press keys and look at the game's memory: light, drift, oil, harbor, rocks and dawn
+- [x] 2.3 A title, a score, levels, and a demo until a key is pressed
+- [x] 2.4 Escape puts everything back. Tested by looking at the timer, both entries and the mode
+- [x] 2.5 `scripts/build-dos.sh` builds it, and a test builds it again and compares the bytes
+- [x] 2.6 It runs the same in DOSBox. `roms/keepers-light/README.md` is a guide to reading it, with a picture. The rules and
+  pictures are compared by a program made from its files, `LAMP`. The game itself was run there once by hand, up to a night and
+  back to DOS. DOSBox had no keyboard, so its keyboard routine was only tested in our PC
 
 ## 3. The page plays
 

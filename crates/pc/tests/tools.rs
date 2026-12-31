@@ -1,4 +1,4 @@
-//! Microsoft's own DOS tools, and our own DOS program, do the same here as in DOSBox.
+//! Microsoft's own DOS tools, and our own DOS programs, do the same here as in DOSBox.
 //!
 //! `scripts/dosbox/make-references.sh` ran the same cases there. DOSBox can't run `DEBUG`
 //! properly, so what its session should print was checked by hand.
@@ -131,8 +131,15 @@ fn compare(case: &str, ours: &str, theirs: &str) -> Vec<String> {
 #[test]
 fn the_tools_do_the_same_as_in_dosbox() {
     let mut drive = Drive::default();
-    let source = include_str!("../../../roms/dos/count.asm").replace("\r\n", "\n");
-    drive.add(name("COUNT.ASM"), source.replace('\n', "\r\n").as_bytes());
+    let ours = files("../../roms/dos")
+        .into_iter()
+        .chain(files("../../roms/keepers-light"));
+    for (file, contents) in ours {
+        if file.ends_with(".asm") || file.ends_with(".inc") {
+            let source = String::from_utf8(contents).unwrap().replace("\r\n", "\n");
+            drive.add(name(&file), source.replace('\n', "\r\n").as_bytes());
+        }
+    }
     for (file, contents) in files("../roms/ms-dos")
         .into_iter()
         .chain(files("tests/tools/files"))
@@ -172,9 +179,11 @@ fn the_tools_do_the_same_as_in_dosbox() {
     }
     assert!(differences.is_empty(), "{}", differences.join("\n"));
     assert!(count > 20);
-    // Ours is what its source makes.
-    let count = include_bytes!("../../roms/dos/COUNT.EXE");
-    assert!(expected["COUNT.EXE"] == count, "run scripts/build-dos.sh");
+    // Ours are what their source makes, in DOSBox too.
+    for (file, folder) in [("COUNT.EXE", "dos"), ("KEEPER.EXE", "keepers-light")] {
+        let kept = &files(&format!("../roms/{folder}"))[file];
+        assert!(&expected[file] == kept, "{file}: run scripts/build-dos.sh");
+    }
     // Then the files that they made.
     let made: Vec<String> = drive
         .changed()

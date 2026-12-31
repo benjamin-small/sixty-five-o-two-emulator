@@ -37,7 +37,7 @@ can use all of it on the web page, from the command line, or from Rust or JavaSc
 the [roadmap](docs/ROADMAP.md).
 
 **New: programs for MS-DOS.** `emu6502` also runs and debugs DOS programs, on a 386 checked against a real one. Small
-games run, without sound. It isn't on the web page yet. See [Programs for DOS](docs/dos.md).
+games run, without sound, and one of them is [ours](roms/keepers-light). It isn't on the web page yet. See [Programs for DOS](docs/dos.md).
 
 ## Getting started
 
@@ -126,7 +126,7 @@ The page also has [a console of its own](docs/console.md), where you can type
 | `crates/x86` | A 386, the processor of a PC, and a disassembler |
 | `crates/pc` | A PC that runs DOS programs: memory, a screen, keys, a timer, DOS, files, and a debugger |
 | `crates/roms` | The free system ROMs the C64 starts with, our games, BASIC, and some DOS programs |
-| `roms` | The source of the games and BASIC, in 6502 assembly, and of a DOS program |
+| `roms` | The source of the games and BASIC, in 6502 assembly, and of two DOS programs |
 | `crates/cli` | `emu6502`, the command line tool |
 | `crates/wasm` | The C64 and the NES for JavaScript, compiled to WebAssembly |
 | `web/ui` | The web page |

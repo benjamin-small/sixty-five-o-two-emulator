@@ -123,6 +123,10 @@ cargo llvm-cov --workspace --summary-only
   PC or with DOSBox, which only confirms the card's memory, registers and colors.
 - **Microsoft's DOS tools, against DOSBox.** 18 runs of `SORT`, `FIND`, `MASM`, `LINK` and our own `COUNT` must
   print the same, end with the same code and make the same files. See [DOS programs in DOSBox](#dos-programs-in-dosbox).
+- **Keeper's Light**, our DOS game. Tests press its keys, read its variables by name, and check its rules, that it is as fast
+  on a slow PC, and that Escape puts everything back. [`LAMP`](../crates/pc/tests/tools/files/LAMP.ASM) is made from the game's
+  own files. It plays 4,000 turns and writes down how they go, with checksums of 40 pictures, and must write the same in DOSBox. That
+  leaves out words, whose letters each PC has its own shapes for.
 - **The command line tool**, by running the real program. That includes writing, assembling, linking and
   running a DOS program, and a [recorded session](../crates/cli/tests/debug-session-dos.txt) of debugging one.
 
@@ -199,8 +203,8 @@ VICE. Its code is under the GPL, and we don't read or copy it.
 
 `./scripts/dosbox/make-references.sh` runs the cases in
 [`cases.txt`](../crates/pc/tests/tools/cases.txt) in DOSBox 0.74-3 and keeps what came out. It takes a few
-seconds, and needs Docker. Run it after adding a case or changing `roms/dos`, never to make a test
-pass. We only run DOSBox. Its code is under the GPL, and we don't read or copy it.
+seconds, and needs Docker. Run it after adding a case or changing `roms/dos` or `roms/keepers-light`, never to
+make a test pass. We only run DOSBox. Its code is under the GPL, and we don't read or copy it.
 
 One thing is left out of the comparison: how much memory MASM says is free, as that depends on what
 else is loaded. `DEBUG` isn't compared at all. In this version of DOSBox it prints only zeros and never ends.
