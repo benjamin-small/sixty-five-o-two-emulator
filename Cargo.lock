@@ -213,6 +213,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "emu6502-facts"
+version = "0.3.0"
+dependencies = [
+ "emu6502-c64",
+ "emu6502-cpu",
+ "emu6502-nes",
+ "emu6502-roms",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "emu6502-machine"
 version = "0.3.0"
 dependencies = [
