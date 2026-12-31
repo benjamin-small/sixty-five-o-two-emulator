@@ -117,6 +117,46 @@ test("the game still runs with its screen folded, and the page can start another
   await expect(page.getByRole("application")).toBeVisible();
 });
 
+test("a pane or tab dragged to the top edge goes above them all", async ({ page }) => {
+  await open(page, "inside");
+  const { x, y, width: wide } = (await region(page, "Code").boundingBox())!;
+  await drag(page, tab(page, "Stack"), [x + wide / 2, y + 1]);
+  await expect(page.getByTestId("panes")).toHaveText("Stack is now above everything.");
+  const top = (await region(page, "Stack").boundingBox())!;
+  expect(top.width).toBeGreaterThan(1200);
+  expect((await region(page, "Code").boundingBox())!.y).toBeGreaterThan(top.y + top.height);
+});
+
+test("every tab of a narrow folded pane can still be reached", async ({ page }) => {
+  await open(page, "inside");
+  // Below something it folds to a row, and this column can be narrow.
+  const { x, y, width: wide, height: tall } = (await region(page, "Routines").boundingBox())!;
+  await drag(page, page.getByRole("button", { name: "Arrange Memory", exact: true }), [x + wide / 2, y + tall - 12]);
+  await boundary(page, "Routines, Memory", "Code, Source and 2 more").focus();
+  await page.keyboard.press("Home");
+  await arrange(page, "Memory", "Fold");
+  const last = page.getByRole("button", { name: "Bus", exact: true });
+  await expect(last).not.toBeInViewport();
+  await page.getByRole("button", { name: "Memory", exact: true }).hover();
+  await page.mouse.wheel(0, 600);
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await last.click();
+  await expect(tab(page, "Bus")).toHaveAttribute("aria-selected", "true");
+});
+
+test("Escape in the list of uses goes back to code that is a tab of the same pane", async ({ page }) => {
+  await open(page, "inside");
+  await press(page, "Pause");
+  await drag(page, tab(page, "Uses"), await middle(region(page, "Code")));
+  await tab(page, "Code").click();
+  await region(page, "Code").getByRole("option").first().locator(".address").click();
+  await page.keyboard.press("Shift+X");
+  await expect(tab(page, "Uses")).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Escape");
+  await expect(tab(page, "Code")).toHaveAttribute("aria-selected", "true");
+  await expect(region(page, "Code").getByRole("listbox")).toBeFocused();
+});
+
 test("one pane can fill the window, and a jump to another ends that", async ({ page }) => {
   await open(page, "inside");
   await press(page, "Pause");
@@ -320,5 +360,20 @@ test("a finger can resize and move panes", async ({ browser, browserName, baseUR
   await page.getByRole("button", { name: "Arrange Routines" }).tap();
   await page.getByRole("dialog").getByRole("button", { name: "Fold" }).tap();
   await expect(region(page, "Routines")).toBeHidden();
+
+  // A finger scrolls along what is left of a folded pane, and still drags a tab out of it.
+  await page.getByRole("button", { name: "Put panes back" }).tap();
+  await page.getByRole("button", { name: "Arrange Memory", exact: true }).tap();
+  await page.getByRole("dialog").getByRole("button", { name: "Fold" }).tap();
+  await page.setViewportSize({ width: 1280, height: 660 });
+  const last = page.getByRole("button", { name: "Chips", exact: true });
+  await expect(last).not.toBeInViewport({ ratio: 1 });
+  const [left, top] = await middle(page.getByRole("button", { name: "Map", exact: true }));
+  await swipe(page.getByRole("button", { name: "Map", exact: true }), [left, top - 250]);
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Map", exact: true })).toBeVisible();
+  const { x: from, y: above, width: wide } = (await region(page, "Used here").boundingBox())!;
+  await swipe(last, [from + wide / 2, above + 60]);
+  await expect(page.getByTestId("panes")).toHaveText(/^Chips is now /);
   await context.close();
 });

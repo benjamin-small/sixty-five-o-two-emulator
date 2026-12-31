@@ -268,6 +268,27 @@ test("showing another panel ends one filling the window, but not showing that on
   expect(page.isArranged).toBe(false);
 });
 
+test("going to another view ends a pane filling the window", () => {
+  page.view = "inside";
+  page.fill(cardOf("bytes"));
+  page.view = "split";
+  page.view = "inside";
+  expect(page.filling).toBe(null);
+});
+
+test("a boundary that goes back to where it was leaves Undo as it was", () => {
+  page.view = "inside";
+  page.fold(cardOf("routines"), true);
+  page.putBack();
+  const before = page.arrangement;
+  const root = page.layout.body;
+  page.resize(root.id!, { [root.parts[0].id!]: { grow: 7 } }, false);
+  page.restore(before);
+  expect([page.isArranged, page.canUndo]).toEqual([false, true]);
+  page.undoPutBack();
+  expect(cardOf("routines").folded).toBe(true);
+});
+
 test("an arrangement is kept once a boundary is let go, for that view only", () => {
   const kept = new Map<string, string>();
   const store = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) };

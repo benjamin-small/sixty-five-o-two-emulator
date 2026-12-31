@@ -51,7 +51,7 @@ const START: Place = { line: null, following: true, first: 0, above: 0 };
  * from the panels, so that it stays put when the view changes.
  */
 export class Page {
-  view: ViewId = $state("play");
+  #view: ViewId = $state("play");
   /** The chosen byte of memory. */
   selected = $state(0x0400);
   /** The first byte in the byte panel. */
@@ -142,6 +142,15 @@ export class Page {
     this.takeKept(null);
     this.#names = machine.names;
     this.#computer = nameOf(machine.computer);
+  }
+
+  get view(): ViewId {
+    return this.#view;
+  }
+
+  set view(view: ViewId) {
+    if (view !== this.#view) this.#filling = null;
+    this.#view = view;
   }
 
   /** The view, with the panels that what runs has, as someone has arranged them. */
@@ -317,6 +326,13 @@ export class Page {
     this.wantsFocus = "uses";
   }
 
+  /** Take the keyboard from the uses back to the code, also if that is under them. */
+  leaveUses(): void {
+    const isUnder = cardsOf(this.layout.body).some(({ panels }) => panels.includes("uses") && panels.includes("code"));
+    if (isUnder || (!this.#isShowing("code") && !this.#isShowing("source"))) this.show("code");
+    this.wantsFocus = "code";
+  }
+
   get canGoBack(): boolean {
     return this.#back.length > 0;
   }
@@ -433,10 +449,9 @@ export class Page {
     const { view } = this;
     const next = { ...this.#mine, [view]: body };
     if (this.usualPanes) this.#forNow = next;
-    else {
-      this.#own = next;
-      if (keep) this.#arrangements?.keep(view, body);
-    }
+    else this.#own = next;
+    if (!keep) return;
+    if (!this.usualPanes) this.#arrangements?.keep(view, body);
     this.#before = { ...this.#before, [view]: undefined };
   }
 
@@ -502,7 +517,8 @@ export class Page {
   }
 
   restore(arrangement: Group | null): void {
-    this.#arrange(arrangement);
+    // Nothing on the way there was kept, so what can be undone is still the same.
+    this.#arrange(arrangement, false);
   }
 
   fold(card: Card, fold: boolean): void {

@@ -43,6 +43,15 @@
     return () => observer.disconnect();
   };
 
+  /** Mark what is left of a folded pane while its tabs don't all fit, for fingers. */
+  const markLong = (strip: HTMLElement) => {
+    const observer = new ResizeObserver(() => {
+      strip.toggleAttribute("data-long", strip.scrollWidth > strip.clientWidth + 1 || strip.scrollHeight > strip.clientHeight + 1);
+    });
+    observer.observe(strip);
+    return () => observer.disconnect();
+  };
+
   /** Take the keyboard to a panel's tab, or else to its pane's button or title. */
   async function goTo(name: PanelName) {
     await tick();
@@ -64,6 +73,8 @@
   const FAR = 5;
   /** How near to the edge of them all means beside them all. */
   const RIM = 12;
+  /** The same at the top, where the tabs begin. So a little above it counts too. */
+  const TOP = 4;
 
   interface Drag {
     place: Place | null;
@@ -131,7 +142,7 @@
     const all = area.getBoundingClientRect();
     const boxOf = ({ left, top, width, height }: DOMRect) => ({ left, top, width, height });
     const nowhere = { place: null, left: 0, top: 0, width: 0, height: 0 };
-    if (x < all.left || x > all.right || y < all.top || y > all.bottom) return nowhere;
+    if (x < all.left || x > all.right || y < all.top - RIM || y > all.bottom) return nowhere;
     const half = ({ left, top, width, height }: DOMRect, side: "left" | "right" | "above" | "below", share: number) => ({
       left: side === "right" ? left + width * (1 - share) : left,
       top: side === "below" ? top + height * (1 - share) : top,
@@ -140,8 +151,8 @@
     });
     const can = (place: Place, where: Omit<Drag, "place">) => (page.canMove(what, place) ? { place, ...where } : nowhere);
 
-    const rim = [["left", x - all.left], ["right", all.right - x], ["below", all.bottom - y]] as const;
-    const side = rim.find(([, distance]) => distance < RIM)?.[0];
+    const rim = [["above", y - all.top, TOP], ["left", x - all.left, RIM], ["right", all.right - x, RIM], ["below", all.bottom - y, RIM]] as const;
+    const side = rim.find(([, distance, near]) => distance < near)?.[0];
     if (side) return can({ beside: null, side }, half(all, side, 0.2));
 
     const box = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-card]");
@@ -199,7 +210,11 @@
   {#if isGroup(part)}
     <div class={["group", part.way, { shut: as }]} data-part style={size(part, way)}>{@render inside(part, as)}</div>
   {:else if as}
-    <div class={["pane", "folded", as]} data-part data-card={part.id} style={size(part, way)} style:--folded="{FOLDED}rem">
+    <div class={["pane", "folded", as]} data-part data-card={part.id} style={size(part, way)} style:--folded="{FOLDED}rem" {@attach markLong}
+      onwheel={(event) => {
+        // A mouse's wheel only turns up and down.
+        if (as === "flat") event.currentTarget.scrollLeft += event.deltaY;
+      }}>
       {#each part.panels as name (name)}
         <button data-tab={name} aria-expanded="false" title="Open {namesOf([name])}" onclick={() => open(part, name)}>
           {#if name === page.tab(part)}
@@ -382,6 +397,8 @@
   .flat {
     height: var(--folded);
     padding: 0 0.375rem;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
 
   .upright {
@@ -404,6 +421,15 @@
     font-size: var(--small);
     white-space: nowrap;
     touch-action: none;
+  }
+
+  /* Where they don't all fit, a finger scrolls along them, and drags one out sideways. */
+  .flat:global([data-long]) button {
+    touch-action: pan-x;
+  }
+
+  .upright:global([data-long]) button {
+    touch-action: pan-y;
   }
 
   .folded button:hover {

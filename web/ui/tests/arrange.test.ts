@@ -102,6 +102,12 @@ test("a boundary goes back to the shares it usually has, or to the middle betwee
   const next = resized(usual(), root, { [left]: { grow: 8 }, [middle]: { grow: 10 }, [right]: { grow: 6 } });
   const back = evened(next, shown(next), shown(usual()), root, 0);
   expect(back.parts.map(({ grow }) => grow)).toEqual([4, 14, 6]);
+  // One that took room from both of the others gives it back to both.
+  const far = resized(usual(), root, { [left]: { grow: 18 }, [middle]: { grow: 4 }, [right]: { grow: 2 } });
+  expect(evened(far, shown(far), shown(usual()), root, 0).parts.map(({ grow }) => grow)).toEqual([4, 14, 6]);
+  // The other boundary stays where someone put it, if this one can go back without it.
+  const other = resized(usual(), root, { [left]: { grow: 6 }, [middle]: { grow: 8 }, [right]: { grow: 10 } });
+  expect(evened(other, shown(other), shown(usual()), root, 0).parts.map(({ grow }) => grow)).toEqual([4, 10, 10]);
 
   const apart = move(usual(), { panel: "stack" }, { beside: idOf(usual(), "ran"), side: "left" });
   const row = shown(apart).parts[2] as Group;

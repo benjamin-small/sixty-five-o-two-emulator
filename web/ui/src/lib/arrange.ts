@@ -148,8 +148,9 @@ export function resized(body: Group, group: string, sizes: Record<string, { grow
 }
 
 /**
- * Put one boundary back: the two panes beside it share their room as they do in the view's
- * usual arrangement, or evenly if they aren't neighbors there. `shown` and `usual` are as `viewOn` gives them.
+ * Put one boundary back: each side of it gets the share of the room that it has in the view's usual
+ * arrangement, or an even one if the panes beside it aren't neighbors there. `shown` and `usual` are as `viewOn`
+ * gives them. Panes that are already as they usually are stay so, and other boundaries move only if they must.
  */
 export function evened(body: Group, shown: Group, usual: Group, group: string, boundary: number): Group {
   const holder = shown.id === group ? shown : find(shown, group)?.part;
@@ -163,16 +164,29 @@ export function evened(body: Group, shown: Group, usual: Group, group: string, b
     for (const { part } of walk(next)) if (fits.includes(part.id)) delete (part as Card).height;
     return next;
   }
-  const were = parts.map(({ id }) => find(usual, id!));
-  const wereTogether = were[0] && were[0].parent.id === were[1]?.parent.id;
-  const [one, other] = wereTogether ? were.map((it) => it!.part.grow ?? 1) : [1, 1];
-  const room = parts[0].grow! + parts[1].grow!;
-  const all = Object.fromEntries(holder.parts.flatMap(({ id, grow }) => (grow === undefined ? [] : [[id!, { grow }]])));
-  return resized(body, group, {
-    ...all,
-    [parts[0].id!]: { grow: (room * one) / (one + other) },
-    [parts[1].id!]: { grow: (room * other) / (one + other) },
-  });
+  const were = holder.parts.map(({ id }) => find(usual, id!));
+  const [one, other] = pair.map((index) => were[index]?.parent.id);
+  const wereTogether = one !== undefined && one === other;
+  const sum = (sizes: number[]) => sizes.reduce((sum, size) => sum + size, 0);
+  // The nearest first.
+  const both = sides(holder.parts.map((part) => ({ gives: givesOf(part) })), boundary);
+  const grows = holder.parts.map(({ grow }) => grow);
+  const isUsual = (index: number) => wereTogether && were[index]?.parent.id === one;
+  // One that isn't there usually would have as much as the others do.
+  const others = mean(both.flat().filter(isUsual).map((index) => were[index]!.part));
+  const share = (index: number) => (isUsual(index) ? (were[index]!.part.grow ?? 1) : others);
+  const scale = sum(both.flat().map((index) => grows[index]!)) / sum(both.flat().map(share));
+  for (const side of both) {
+    let gains = sum(side.map((index) => share(index) * scale - grows[index]!));
+    for (const index of side) {
+      const lacks = share(index) * scale - grows[index]!;
+      if (lacks * gains <= 0) continue;
+      const by = Math.abs(lacks) < Math.abs(gains) ? lacks : gains;
+      grows[index]! += by;
+      gains -= by;
+    }
+  }
+  return resized(body, group, Object.fromEntries(holder.parts.flatMap(({ id }, index) => (grows[index] === undefined ? [] : [[id!, { grow: grows[index] }]]))));
 }
 
 // Folding and moving
