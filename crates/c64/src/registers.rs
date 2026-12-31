@@ -14,6 +14,7 @@ pub struct Register {
     pub reads: Option<u8>,
     /// What the chip was last told there, by a program or an app, as far as it keeps that. For a timer
     /// this is what it starts again from, and for a timer chip's interrupts which of them are allowed.
+    /// For a clock it is the alarm, while storing there sets that.
     /// `None` if it keeps nothing, as when storing only clears something.
     pub stored: Option<u8>,
 }

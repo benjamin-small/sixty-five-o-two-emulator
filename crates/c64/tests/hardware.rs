@@ -590,6 +590,26 @@ fn what_is_stored_in_some_registers_is_not_kept() {
 }
 
 #[test]
+fn a_clock_keeps_the_alarm_that_was_stored() {
+    let mut c64 = with_banking();
+    for (address, now, alarm) in [
+        (0xDC0B, 0x03, 0x84),
+        (0xDC0A, 0x10, 0x20),
+        (0xDC09, 0x15, 0x30),
+        (0xDC08, 0x02, 0x05),
+    ] {
+        // What is stored there sets the time, or the alarm if timer B's control register says so.
+        c64.bus_write(0xDC0F, 0x00);
+        c64.bus_write(address, now);
+        assert_eq!(c64.register_at(address).unwrap().stored, None);
+        c64.bus_write(0xDC0F, 0x80);
+        c64.bus_write(address, alarm);
+        assert_eq!(register(&c64, address), (Some(now), Some(alarm)));
+    }
+    assert_eq!(c64.register_at(0xDD09).unwrap().stored, None);
+}
+
+#[test]
 fn only_a_chip_that_is_in_view_has_registers() {
     let mut c64 = with_banking();
     for address in [0x0002, 0x0400, 0xA000, 0xD800, 0xDE00, 0xE000] {

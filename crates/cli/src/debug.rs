@@ -724,11 +724,13 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
                 now.extend(entry.describe_value(value));
                 now.extend(set_to(entry, value, self.held_at(address).1));
             }
-            ref several => now.extend(
-                several
-                    .iter()
-                    .map(|&(address, value)| format!("{address:04X} holds {}.", decimal(value))),
-            ),
+            ref several => now.extend(several.iter().map(|&(address, value)| {
+                let holds = format!("{address:04X} holds {}", decimal(value));
+                match told(entry, value, self.held_at(address).1) {
+                    Some(it) => format!("{holds}, and was set to {}.", decimal(it)),
+                    None => format!("{holds}."),
+                }
+            })),
         }
         Ok(explain::page(&facts, entry, &now))
     }
@@ -792,9 +794,12 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
 }
 
 /// What a register was last told, if that isn't what it says.
+fn told(entry: &Entry, value: u8, stored: Option<u8>) -> Option<u8> {
+    stored.filter(|&it| !entry.is_same(it, value))
+}
+
 fn set_to(entry: &Entry, value: u8, stored: Option<u8>) -> Option<String> {
-    let stored = stored.filter(|&it| !entry.is_same(it, value))?;
-    Some(format!("It was set to {}.", decimal(stored)))
+    told(entry, value, stored).map(|it| format!("It was set to {}.", decimal(it)))
 }
 
 /// Whether a cycle does what its instruction is for, and not something on the way

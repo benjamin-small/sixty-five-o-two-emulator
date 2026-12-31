@@ -247,3 +247,28 @@ Bit 3, Tape data: 0
 Bit 2, Chips: 1
 Bit 1, KERNAL: 1
 Bit 0, BASIC: 1
+> explain c64/dc04
+Timer A
+
+Reading gives timer A's count at this moment. Storing sets the number that it
+starts again from.
+
+The first chip's is at DC04 and DC05, and the second's at DD04 and DD05.
+
+A number that is stored counts from the next time that the timer runs out. If it
+stands still, storing the upper half puts the number in at once.
+
+From one 0 to the next it takes one cycle more than the number says. The KERNAL
+uses chip 1's to interrupt 60 times a second.
+
+Bits 0-7: Count. Half of a number from 0 to 65,535. The first address has the
+lower half.
+
+See also: c64/timer, c64/dc0e, c64/dc0d, idea/low-byte-first
+
+Right now: DC04 holds 3E, which is 62 in decimal, and was set to 25, which is 37
+in decimal.
+DC05 holds 16, which is 22 in decimal, and was set to 40, which is 64 in
+decimal.
+DD04 holds FF, which is 255 in decimal.
+DD05 holds FF, which is 255 in decimal.

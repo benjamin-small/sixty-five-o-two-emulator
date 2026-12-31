@@ -17,6 +17,8 @@ export type Subject =
   | { kind: "instruction" | "operand"; at: number }
   /** A byte of memory. */
   | { kind: "byte"; at: number }
+  /** A register of the sound chip, even while a program has something else at its address. */
+  | { kind: "sound"; at: number }
   /** The board in the cartridge. */
   | { kind: "board" }
   /** A bank of one of a cartridge's chips: where it shows, or its number. */
@@ -110,11 +112,12 @@ export function registerAt(machine: Machine, address: number, bits: Entry["bits"
   return { value, told: ((stored ^ value) & counts) === 0 ? null : stored, canRead: true };
 }
 
-/** What a register says, for the card. */
-const saysOf = (address: number, { value, told, canRead }: Register): string[] => [
-  `${hex4(address)} ${canRead ? "reads" : "was set to"} ${decimal(value)}`,
-  ...(told === null ? [] : [`It was set to ${decimal(told)}`]),
-];
+/** What a register says, for the card: on one line if it is one of several. */
+function saysOf(address: number, { value, told, canRead }: Register, isOneOfSeveral = false): string[] {
+  const says = `${hex4(address)} ${canRead ? "reads" : "was set to"} ${decimal(value)}`;
+  if (told === null) return [says];
+  return isOneOfSeveral ? [`${says}, and was set to ${decimal(told)}`] : [says, `It was set to ${decimal(told)}`];
+}
 
 /** The name of a color, for a register that holds one. */
 const colorOf = ({ bits, id }: Entry, value: number): string[] =>
@@ -134,7 +137,9 @@ export function heldBy(machine: Machine, { bits, places }: Entry, at?: number): 
       const value = nes.boardRegister(first);
       return value === undefined ? [] : [{ address: first, value, told: null, canRead: false, isBoard: true }];
     }
-    return areaAt(machine, first) === area ? [{ address: first, ...registerAt(machine, first, bits), isBoard: false }] : [];
+    // The chips repeat their registers, and someone may mean any of those.
+    const address = at ?? first;
+    return areaAt(machine, address) === area ? [{ address, ...registerAt(machine, address, bits), isBoard: false }] : [];
   });
 }
 
@@ -147,6 +152,11 @@ export function explain(machine: Machine, subject: Subject): Explanation | null 
       return explainOperand(machine, subject.at);
     case "byte":
       return explainByte(machine, subject.at);
+    case "sound": {
+      if (!machine.is("c64")) return explainByte(machine, subject.at);
+      const register = theLibrary()?.facts.at("c64", "Sound chip", subject.at);
+      return register ? explain(machine, { kind: "entry", id: register.id, at: subject.at }) : null;
+    }
     case "board": {
       const board = machine.nes && theLibrary()?.facts.at("nes", machine.nes.boardName, 0);
       return board ? explain(machine, { kind: "entry", id: board.id }) : null;
@@ -156,12 +166,12 @@ export function explain(machine: Machine, subject: Subject): Explanation | null 
   }
   const entry = entryOf(subject.id);
   if (!entry) return null;
-  const says = entryNow(machine, entry);
+  const says = entryNow(machine, entry, subject.at);
   const isOneOfSeveral = heldBy(machine, entry).length > 1;
   const held = heldBy(machine, entry, subject.at);
   const [only] = held.length === 1 ? held : [];
   says.unshift(...held.flatMap((it) =>
-    it.isBoard ? `${isOneOfSeveral ? hex4(it.address) : "It"} holds ${decimal(it.value)}` : saysOf(it.address, only ? it : { ...it, told: null })));
+    it.isBoard ? `${isOneOfSeveral ? hex4(it.address) : "It"} holds ${decimal(it.value)}` : saysOf(it.address, it, !only)));
   if (only) says.push(...colorOf(entry, only.value));
   // The table of bits has room for one.
   return from(subject.id, nowOf(machine, says), only?.value ?? null);
@@ -326,7 +336,7 @@ function bankOf({ nes }: Machine, address: number): string[] {
 }
 
 /** What an entry's subject is up to, besides what it holds. */
-function entryNow(machine: Machine, { id, places, bits }: Entry): string[] {
+function entryNow(machine: Machine, { id, places, bits }: Entry, at = places[0]?.first): string[] {
   const { computer, nes } = machine;
   // As the registers and the flags on the page are.
   const says = describeNow(id, machine.look.cpu);
@@ -353,7 +363,7 @@ function entryNow(machine: Machine, { id, places, bits }: Entry): string[] {
   }
   // These are what a program can switch off.
   if (area.endsWith("ROM")) return [isThere ? "The processor sees it here" : "The program has switched it off, so the processor sees memory here"];
-  return isThere || bits.length === 0 ? [] : [`The program has switched the chips off here, so ${hex4(places[0].first)} is something else`];
+  return isThere || bits.length === 0 ? [] : [`The program has switched the chips off here, so ${hex4(at)} is something else`];
 }
 
 /** Which bank is where. */

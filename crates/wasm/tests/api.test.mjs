@@ -711,6 +711,10 @@ test("says what a C64's registers read, and what they were told", () => {
   c64.change({ vic: { line: 0x8f } });
   assert.deepEqual(c64.registerAt(0xd012), { reads: 0x8f, stored: 0xfa });
   assert.equal(c64.registerAt(0xd01e).stored, null);
+  // The clock runs on, and the alarm stays.
+  c64.busWrite(0xdc0f, 0x80);
+  c64.busWrite(0xdc09, 0x30);
+  assert.equal(c64.registerAt(0xdc09).stored, 0x30);
   assert.equal(c64.registerAt(0xd800), undefined);
   // With the chips switched away, there is only memory.
   c64.busWrite(0x00, 0x2f);

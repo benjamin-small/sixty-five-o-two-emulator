@@ -251,6 +251,44 @@ describe("What an instruction works on", () => {
     expect([second.value, second.now!.says]).toEqual([2, ["D407 was set to 02"]]);
   });
 
+  test("registers that share an entry say what each was told, if that is something else", () => {
+    machine.start(bundled("turnip-patrol"));
+    machine.pause();
+    machine.c64.busWrite(0xdc04, 0x25);
+    machine.c64.busWrite(0xdc05, 0x40);
+    machine.c64.change({ cia1: { timer_a: { counter: 0x4034 } } });
+    const { value, now } = explain(machine, { kind: "entry", id: "c64/dc04" })!;
+    expect([value, now!.says.length]).toEqual([null, 4]);
+    expect(now!.says.slice(0, 2)).toEqual([
+      "DC04 reads 34, which is 52 in decimal, and was set to 25, which is 37 in decimal",
+      "DC05 reads 40, which is 64 in decimal",
+    ]);
+  });
+
+  test("a register is named by the address that was used, wherever it is repeated", () => {
+    machine.start(bundled("turnip-patrol"));
+    machine.pause();
+    machine.c64.busWrite(0xd438, 0x1f);
+    expect(operand(0x8d, 0x38, 0xd4).now!.says).toEqual(["D438 was set to 1F, which is 31 in decimal"]);
+  });
+
+  test("a write to the sound chip is about that chip, even once memory is there instead", () => {
+    machine.start(bundled("turnip-patrol"));
+    machine.pause();
+    machine.setByte(0x01, 0x35);
+    machine.c64.busWrite(0xd438, 0x1f);
+    const write = () => explain(machine, { kind: "sound", at: 0xd438 })!;
+    expect([write().entry.id, write().value, write().now!.says]).toEqual(["c64/d418", 0x1f, ["D438 was set to 1F, which is 31 in decimal"]]);
+    machine.setByte(0x01, 0x34);
+    expect(explain(machine, { kind: "byte", at: 0xd438 })!.entry.id).not.toBe("c64/d418");
+    expect([write().entry.id, write().value]).toEqual(["c64/d418", null]);
+    expect(write().now!.says).toEqual(["The program has switched the chips off here, so D438 is something else"]);
+    // An NES's is always there.
+    machine.start(bundled("deep-roots"));
+    machine.pause();
+    expect(explain(machine, { kind: "sound", at: 0x4015 })!.entry.id).toBe(explain(machine, { kind: "byte", at: 0x4015 })!.entry.id);
+  });
+
   test("a store in a cartridge is for its board, and a load is not", () => {
     machine.start(bundled("deep-roots"));
     machine.pause();

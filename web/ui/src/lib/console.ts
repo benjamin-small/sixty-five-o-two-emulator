@@ -669,7 +669,7 @@ async function explain(machine: Machine, name: string | undefined, say: Context[
       if (says !== null) now.push(`${says}.`);
       const held = heldBy(machine, entry);
       if (held.length === 1) now.push(`it holds ${decimal(held[0].value)}.`, ...facts.describeValue(entry.id, held[0].value), ...setTo(held[0].told));
-      else now.push(...held.map(({ address, value }) => `${hex4(address)} holds ${decimal(value)}.`));
+      else now.push(...held.map(({ address, value, told }) => `${hex4(address)} holds ${decimal(value)}${told === null ? "" : `, and was set to ${decimal(told)}`}.`));
     }
   });
   // This says what is close to a name that nothing has.

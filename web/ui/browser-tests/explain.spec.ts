@@ -420,3 +420,25 @@ test("the panels about a C64's chips explain what they show", async ({ page }) =
   await across.hover();
   await expect(passing(page)).toContainText("D006 reads");
 });
+
+test("everything about a C64's sound can be reached and opened by keyboard", async ({ page }) => {
+  await paused(page);
+  // A write by hand, which no instruction did
+  await page.evaluate(() => window.c64.busWrite(0xd418, 0x1f));
+  await page.getByRole("tab", { name: "Sound", exact: true }).click();
+  const sound = pane(page, "Sound");
+  const ask = async (button: ReturnType<typeof sound.getByRole>, key: string, says: string) => {
+    await button.focus();
+    await page.keyboard.press(key);
+    await expect(kept(page).getByRole("heading").first()).toContainText(says);
+    await page.keyboard.press("Escape");
+    await expect(button).toBeFocused();
+  };
+  const voice = sound.getByRole("listitem", { name: "Voice 2", exact: true });
+  await ask(voice.getByRole("button", { name: "About its wave" }), "?", "The four waves");
+  await ask(voice.getByRole("button", { name: "About how its note rises and fades" }), "Enter", "How a note rises and fades");
+  const byHand = sound.locator("ol button").first();
+  await expect(byHand).toContainText("D418");
+  await ask(byHand, "?", "Volume");
+  await ask(byHand, "Enter", "Volume");
+});
