@@ -103,7 +103,15 @@ cargo llvm-cov --workspace --summary-only
   in [its guide](basic.md). Typing one long session must end on the picture VICE
   shows. When the source was converted, it was also checked to build to the same
   bytes as Microsoft's original.
-- **The command line tool**, by running the real program.
+- **The 386**, with a sample of every instruction in the suite [below](#the-full-suites), and its
+  disassembler over every opcode in it.
+- **The PC and its DOS**, with small programs: loading, typing, files, memory, the date, and stopping for
+  what isn't there. Its debugger must pause for the same reasons as the 6502's, on ten pairs of
+  matching programs.
+- **Microsoft's DOS tools, against DOSBox.** 18 runs of `SORT`, `FIND`, `MASM`, `LINK` and our own `COUNT` must
+  print the same, end with the same code and make the same files. See [DOS programs in DOSBox](#dos-programs-in-dosbox).
+- **The command line tool**, by running the real program. That includes writing, assembling, linking and
+  running a DOS program, and a [recorded session](../crates/cli/tests/debug-session-dos.txt) of debugging one.
 
 The JavaScript API and the web page have tests of their own, which need the
 tools in [`web/ui`](../web/ui/README.md):
@@ -166,10 +174,21 @@ a checksum to make a test pass.
 recordings and listen to them. Run it after adding or changing a note, never to make a test pass. We only run
 VICE. Its code is under the GPL, and we don't read or copy it.
 
+### DOS programs in DOSBox
+
+`./scripts/dosbox/make-references.sh` runs the cases in
+[`cases.txt`](../crates/pc/tests/tools/cases.txt) in DOSBox 0.74-3 and keeps what came out. It takes a few
+seconds, and needs Docker. Run it after adding a case or changing `roms/dos`, never to make a test
+pass. We only run DOSBox. Its code is under the GPL, and we don't read or copy it.
+
+One thing is left out of the comparison: how much memory MASM says is free, as that depends on what
+else is loaded. `DEBUG` isn't compared at all. In this version of DOSBox it prints only zeros and never ends.
+Its session was checked by hand against what each command should do.
+
 ## The full suites
 
 These run in CI on every pull request. To run them yourself, download about
-2 GB of test data once:
+2.6 GB of test data once:
 
 ```sh
 ./scripts/fetch-test-suites.sh
@@ -178,6 +197,7 @@ cargo test --release -p emu6502-c64 --test lorenz -- --ignored
 cargo test --release -p emu6502-c64 --test vice -- --ignored
 cargo test --release -p emu6502-c64 --test vice_sound -- --ignored
 cargo test --release -p emu6502-nes --test suites -- --ignored
+cargo test --release -p emu6502-x86 --test suite every_case -- --ignored
 ```
 
 - **SingleStepTests, NMOS 6502:** all 2,560,000 cases pass. There are no
@@ -239,6 +259,16 @@ cargo test --release -p emu6502-nes --test suites -- --ignored
   written to check newly made cartridges, on 33 combinations of board and size. It has none for
   NINA-001, Camerica, DxROM or TQROM. Those are only tested against descriptions of them.
 
+- **[SingleStepTests, 386](https://github.com/SingleStepTests/80386):** 1,758,671 cases recorded from a real chip in the mode that
+  every PC starts in. Each checks the registers, flags and memory after one instruction. Flags that Intel leaves undefined aren't
+  compared. All pass but 29 that we leave out, which are listed in [the test](../crates/x86/tests/suite.rs):
+  - 6 read ports where the board that held the chip had devices of its own.
+  - 4 are repeated instructions that overwrite themselves. The chip goes on with the copy it had fetched.
+  - 9 are divisions with `IDIV` where the answer doesn't fit in a byte, and the chip misses that.
+  - 10 divide by zero with `AAM`, which leaves flags in memory that Intel doesn't define.
+
+  The suite has nothing about protected mode, which we don't have either.
+
 On Windows, run the script from Git Bash.
 
 ## Speed
@@ -273,6 +303,18 @@ A real NES runs about 1,790,000 cycles a second. Measured on 2026-12-29:
 |---|---|---|---|
 | Native | 11 times a real NES | 10 times | 8.5 times |
 | WebAssembly, in Node.js | 8.7 times | 7.4 times | 6.1 times |
+
+A PC has no fixed speed. Measured on 2026-12-31 on the same Mac, busy with other work, in millions of
+instructions a second. The program draws a map and moves units, as a game would:
+
+| Where | With the debugger, a breakpoint and going back | Without |
+|---|---|---|
+| Native | 92 | not measured |
+| Chromium | 73 | 61 to 86 |
+| Safari's engine, WebKit | 61 to 64 | 88 to 91 |
+| Firefox | 37 to 43 | 54 to 60 |
+
+The goal was 60 in every browser, and Firefox falls short of it. The largest DOS games seem to need about 20.
 
 The WebAssembly figures come from a throwaway harness. For the native ones:
 

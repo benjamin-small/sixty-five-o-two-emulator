@@ -1,6 +1,7 @@
 # Agent instructions
 
-This is a 6502 emulator library in Rust with apps built on top. People use it
+This is a 6502 emulator library in Rust with apps built on top, and the start of a PC
+that runs DOS programs. People use it
 to learn, so clarity matters more than speed.
 
 ## Before changing anything
@@ -18,19 +19,20 @@ to learn, so clarity matters more than speed.
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo build -p emu6502-cpu -p emu6502-machine -p emu6502-c64 -p emu6502-nes -p emu6502-roms --target wasm32-unknown-unknown
+cargo build -p emu6502-cpu -p emu6502-machine -p emu6502-c64 -p emu6502-nes -p emu6502-roms -p emu6502-x86 -p emu6502-pc --target wasm32-unknown-unknown
 OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@2.4.2 validate --all --strict
 ```
 
-If you changed `crates/cpu`, `crates/c64` or `crates/nes`, also run the full suites:
+If you changed `crates/cpu`, `crates/c64`, `crates/nes` or `crates/x86`, also run the full suites:
 
 ```sh
-./scripts/fetch-test-suites.sh   # about 2 GB, once
+./scripts/fetch-test-suites.sh   # about 2.6 GB, once
 cargo test --release -p emu6502-cpu --test full_suites -- --ignored
 cargo test --release -p emu6502-c64 --test lorenz -- --ignored
 cargo test --release -p emu6502-c64 --test vice -- --ignored
 cargo test --release -p emu6502-c64 --test vice_sound -- --ignored
 cargo test --release -p emu6502-nes --test suites -- --ignored
+cargo test --release -p emu6502-x86 --test suite every_case -- --ignored
 ```
 
 If you changed `crates/wasm`, `web/ui`, or a library crate's public fields:
@@ -48,6 +50,10 @@ retake pictures to make a failing test pass.
 If you changed a game or BASIC in `roms`, run `./scripts/build-games.sh`, then the tests,
 then retake its picture the same way if play changed on purpose.
 
+If you changed `roms/dos`, run `./scripts/build-dos.sh`, then
+`./scripts/dosbox/make-references.sh`, which needs Docker. Run that one too after changing
+`crates/pc/tests/tools/cases.txt`, but never to make a failing test pass.
+
 `emu6502 run|trace|disasm --json` is a quick way to check a program's behavior;
 see `docs/cli.md`.
 
@@ -55,9 +61,9 @@ see `docs/cli.md`.
 
 - Library crates stay `no_std` with no runtime dependencies.
 - Keep state public and documented. Don't add access only our own apps can use.
-- One tick is one clock cycle.
+- One tick is one clock cycle. On a PC it is one instruction.
 - Write the failing test first.
-- Never commit Commodore ROMs, commercial games, or GPL test suites.
+- Never commit Commodore ROMs, commercial games, or GPL test suites. That goes for DOS games too.
 - Don't add an MCP server.
 - Tick off tasks in the change's `tasks.md` as they are finished, and keep docs
   and tests in step with behavior.

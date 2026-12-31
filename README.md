@@ -36,6 +36,9 @@ on the page, or save it as a file with `emu6502 sound`. You
 can use all of it on the web page, from the command line, or from Rust or JavaScript. See
 the [roadmap](docs/ROADMAP.md).
 
+**New: programs for MS-DOS.** `emu6502` also runs and debugs DOS programs that print text, on a 386 checked
+against a real one. Games aren't possible yet, and it isn't on the web page. See [Programs for DOS](docs/dos.md).
+
 ## Getting started
 
 Requires Rust 1.87 or newer.
@@ -119,8 +122,10 @@ The page also has [a console of its own](docs/console.md), where you can type
 | `crates/machine` | The interface apps use to run, inspect and edit a machine |
 | `crates/c64` | The Commodore 64: video chip, timers, keyboard, joysticks |
 | `crates/nes` | The NES: video chip, controllers, and the hardware in cartridges |
-| `crates/roms` | The free system ROMs the C64 starts with, our games, and BASIC |
-| `roms` | The source of the games and BASIC, in 6502 assembly |
+| `crates/x86` | A 386, the processor of a PC, and a disassembler |
+| `crates/pc` | A PC that runs DOS programs: memory, DOS, files, and a debugger |
+| `crates/roms` | The free system ROMs the C64 starts with, our games, BASIC, and some DOS programs |
+| `roms` | The source of the games and BASIC, in 6502 assembly, and of a DOS program |
 | `crates/cli` | `emu6502`, the command line tool |
 | `crates/wasm` | The C64 and the NES for JavaScript, compiled to WebAssembly |
 | `web/ui` | The web page |
@@ -144,6 +149,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 - [The hardware inside a cartridge](docs/cartridges.md)
 - [How the NES makes sound](docs/sound.md), and [how the C64 does](docs/sound-c64.md)
 - [Writing programs in BASIC](docs/basic.md)
+- [Programs for DOS](docs/dos.md)
 - [Command line tool](docs/cli.md)
 - [JavaScript API](crates/wasm/README.md)
 - [The web page](web/ui/README.md)
@@ -159,5 +165,6 @@ MIT. See [LICENSE](LICENSE). The files in `crates/roms/open-roms` come from the
 MEGA65 Open ROMs project and are under the LGPL; their license is beside them.
 BASIC, in `roms/basic` and `crates/roms/basic`, is adapted from Microsoft's
 [BASIC-M6502](https://github.com/microsoft/BASIC-M6502), Copyright (c) Microsoft
-Corporation, also under the MIT license. This project isn't connected with
+Corporation, also under the MIT license. So are the DOS tools in `crates/roms/ms-dos`, from Microsoft's
+[MS-DOS](https://github.com/microsoft/MS-DOS) repository. This project isn't connected with
 Commodore, Microsoft or Nintendo.
