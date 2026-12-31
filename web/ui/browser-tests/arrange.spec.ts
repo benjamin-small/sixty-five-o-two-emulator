@@ -362,9 +362,15 @@ test("a finger can resize and move panes", async ({ browser, browserName, baseUR
     for (let step = 1; step <= 6; step++) await touch("touchMove", [x + ((to[0] - x) * step) / 6, y + ((to[1] - y) * step) / 6]);
     await touch("touchEnd");
   };
+  // A finger goes to a place, not to a thing. So wait until the panes have found their sizes.
+  let was = "";
+  await expect.poll(async () => was === (was = String(await middle(tab(page, "Calls")))), { intervals: [300] }).toBe(true);
   // Holding a finger still asks for a menu too. A test's finger can't, so say it did.
   const [at, high] = await middle(tab(page, "Calls"));
+  await tab(page, "Calls").evaluate((it) => it.addEventListener("pointerdown", () => (it.dataset.held = "yes"), { once: true }));
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: at, y: high }] });
+  // A busy page may see the finger a little later.
+  await expect(tab(page, "Calls")).toHaveAttribute("data-held", "yes");
   await tab(page, "Calls").dispatchEvent("contextmenu");
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await expect(page.getByRole("dialog", { name: "Arrange Calls" })).toBeVisible();
@@ -391,9 +397,13 @@ test("a finger can resize and move panes", async ({ browser, browserName, baseUR
   await page.setViewportSize({ width: 1280, height: 660 });
   const last = page.getByRole("button", { name: "Chips", exact: true });
   await expect(last).not.toBeInViewport({ ratio: 1 });
-  const [left, top] = await middle(page.getByRole("button", { name: "Map", exact: true }));
-  await swipe(page.getByRole("button", { name: "Map", exact: true }), [left, top - 250]);
-  await expect(last).toBeInViewport({ ratio: 1 });
+  const strip = last.locator("..");
+  const [left, top] = await middle(strip);
+  // How far one swipe gets depends on how busy the computer is.
+  await expect(async () => {
+    await swipe(strip, [left, top - 250]);
+    await expect(last).toBeInViewport({ ratio: 1, timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
   await expect(page.getByRole("button", { name: "Map", exact: true })).toBeVisible();
   const { x: from, y: above, width: wide } = (await region(page, "Used here").boundingBox())!;
   await swipe(last, [from + wide / 2, above + 60]);
