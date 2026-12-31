@@ -312,6 +312,8 @@ test("on an NES, Uses shows the bank that was asked for", async ({ page }) => {
 });
 
 for (const state of ["paused", "running"]) test(`someone can look around in the source while it is ${state}, and it stays there`, async ({ page }) => {
+  // The mouse rests on code here, and what explains it would be over the source.
+  await page.addInitScript(() => localStorage.setItem("explain-on-pointing", "no"));
   await open(page, "inside");
   await expect(now(page, "Source")).toBeInViewport();
   if (state === "paused") {

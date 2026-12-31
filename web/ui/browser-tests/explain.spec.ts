@@ -43,6 +43,36 @@ test("a card goes away with the pointer, and passing over things shows none", as
   await expect(passing(page)).toHaveCount(0);
 });
 
+test("nothing shows for what comes to a pointer that stands still, until it moves or the wheel turns", async ({ page }) => {
+  await paused(page);
+  const goTo = async (name: string) => {
+    const box = pane(page, "Code").locator("input").first();
+    await box.fill(name);
+    await box.press("Enter");
+    await expect(code(page)).toContainText(name);
+  };
+  await goTo("pull");
+  // Somewhere that has an instruction before and after
+  const word = (await code(page).locator("[aria-selected=true] [data-explain=instruction]").boundingBox())!;
+  await page.mouse.move(word.x + 4, word.y + word.height / 2);
+  await expect(passing(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await goTo("find_cell");
+  await page.waitForTimeout(900);
+  await expect(passing(page)).toHaveCount(0);
+
+  await page.mouse.move(word.x + 7, word.y + word.height / 2);
+  await expect(passing(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(passing(page)).toHaveCount(0);
+  // Not every line it stops at is an instruction.
+  await expect.poll(async () => {
+    await page.mouse.wheel(0, 20);
+    await page.waitForTimeout(800);
+    return passing(page).count();
+  }).toBe(1);
+});
+
 test("everything in the code and the registers explains itself", async ({ page }) => {
   await paused(page);
   const line = code(page).locator("[aria-current]");

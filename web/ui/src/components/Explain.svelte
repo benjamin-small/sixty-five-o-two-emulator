@@ -17,6 +17,8 @@
   const PRESS = 500;
   /** How far a finger may slip, in pixels. */
   const SLIP = 10;
+  /** A list that scrolls this soon after someone turned the wheel or dropped something was scrolled by them. */
+  const RECENT = 1000;
 
   const id = $props.id();
   /** What the mouse or the keyboard rests on, with what it is about. */
@@ -29,6 +31,11 @@
   let at: HTMLElement | null = null;
   let done: HTMLElement | null = null;
   let timer = 0;
+  /** Where the mouse is, and when someone last turned its wheel or dropped something. */
+  let mouse = { x: -1, y: -1 };
+  let turned = -Infinity;
+  /** Whether the timer waits for a list to stand still, and then sees what is under the mouse. */
+  let settling = false;
   /** Where a button went down away from the cards, and whether something is being dragged from there. */
   let held: { x: number; y: number } | null = null;
   let dragging = $state(false);
@@ -43,6 +50,7 @@
 
   function later(wait: number, then: () => void) {
     clearTimeout(timer);
+    settling = false;
     timer = window.setTimeout(then, wait);
   }
 
@@ -96,8 +104,20 @@
     });
   });
 
+  // Some browsers round where it is when they say what came to it.
+  const isAtMouse = (event: PointerEvent) => Math.abs(event.clientX - mouse.x) < 1 && Math.abs(event.clientY - mouse.y) < 1;
+
   function over(event: PointerEvent) {
-    if (event.pointerType === "touch" || event.buttons !== 0) return;
+    if (event.pointerType === "touch") return;
+    const isStill = isAtMouse(event);
+    mouse = { x: event.clientX, y: event.clientY };
+    if (event.buttons !== 0) return;
+    // Something came to it, such as the next line of a program that runs. Nobody pointed at that.
+    if (isStill) {
+      if (!passing && !settling) clearTimeout(timer);
+      at = null;
+      return;
+    }
     if (cardAt(event.target)) return void (clearTimeout(timer), (at = passing?.element ?? null));
     const thing = thingAt(event.target);
     if (thing === at) return;
@@ -135,6 +155,7 @@
   }
 
   function up() {
+    if (dragging) turned = performance.now();
     letGo();
     held = null;
     dragging = false;
@@ -145,6 +166,7 @@
     if (press && isFar(press)) letGo();
     // A card would be in the way of where it is going.
     if (held && isFar(held)) dragging = true;
+    if (!isAtMouse(event)) over(event);
   }
 
   function click(event: MouseEvent) {
@@ -187,11 +209,14 @@
   /** What it is about has moved, unless some other list did, as the code does while a program runs. */
   function scrolled({ target }: Event) {
     const element = passing?.element ?? at;
-    if (!element || !(target instanceof Node) || !target.contains(element)) return;
-    leave();
-    // Once it stands still, the mouse may be resting on it again.
-    const thing = at;
-    if (thing && !done && setting.onPointing) later(REST, () => thing.matches(":hover") && pass(thing));
+    if (element && target instanceof Node && target.contains(element)) leave();
+    if (performance.now() - turned > RECENT || !setting.onPointing) return;
+    // Once it stands still, the mouse rests on something again.
+    later(REST, () => {
+      const thing = thingAt(document.elementFromPoint(mouse.x, mouse.y));
+      if (thing && thing !== done) pass((at = thing));
+    });
+    settling = true;
   }
 
   function keyDown(event: KeyboardEvent) {
@@ -227,6 +252,7 @@
   onfocusoutcapture={blur}
   onkeydowncapture={keyDown}
   onscrollcapture={scrolled}
+  onwheelcapture={() => (turned = performance.now())}
   onblur={leave}
 />
 <svelte:document onpointerleave={() => passing && !passing.byKey && later(LEAVE, leave)} />
