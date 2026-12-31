@@ -155,6 +155,17 @@ test("Escape in the list of uses goes back to code that is a tab of the same pan
   await page.keyboard.press("Escape");
   await expect(tab(page, "Code")).toHaveAttribute("aria-selected", "true");
   await expect(region(page, "Code").getByRole("listbox")).toBeFocused();
+
+  // Also when nothing uses it, which leaves the keyboard in the box for another name.
+  await tab(page, "Uses").click();
+  const box = region(page, "Uses").getByRole("combobox");
+  await box.fill("fff0");
+  await box.press("Enter");
+  await expect(region(page, "Uses").getByText("Nothing that was found names")).toBeVisible();
+  await expect(box).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(tab(page, "Code")).toHaveAttribute("aria-selected", "true");
+  await expect(region(page, "Code").getByRole("listbox")).toBeFocused();
 });
 
 test("one pane can fill the window, and a jump to another ends that", async ({ page }) => {

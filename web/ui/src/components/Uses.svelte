@@ -70,7 +70,8 @@
       {#if about === null}What uses something
       {:else}<span class="mono">{name}</span>: {rows.length === 1 ? "1 use" : `${rows.length} uses`}{/if}
     </p>
-    <GoTo bind:this={goTo} {machine} label="See what uses a name or address" onplace={(address, bank) => page.askUses(address, bank)} />
+    <GoTo bind:this={goTo} {machine} label="See what uses a name or address" onplace={(address, bank) => page.askUses(address, bank)}
+      onleave={() => page.leaveUses()} />
   </div>
   <ul class="scrolls" bind:this={list}>
     {#each rows as { by, does, isWrite, place, text }, index (index)}
