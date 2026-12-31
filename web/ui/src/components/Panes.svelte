@@ -88,9 +88,20 @@
   let drag: Drag | null = $state(null);
   /** Letting go after a drag can count as a click, which this is for ignoring. */
   let justDragged = false;
+  /** Whether a button or a finger is down, and what to do once it isn't. */
+  let isDown = false;
+  let onceUp: (() => void) | null = null;
+
+  function lifted() {
+    // Someone who dragged after all wanted that, not a menu.
+    if (onceUp && !drag) setTimeout(onceUp);
+    onceUp = null;
+    isDown = false;
+  }
 
   function pressed(event: PointerEvent) {
     justDragged = false;
+    isDown = true;
     if (event.button !== 0 || page.filling) return;
     const at = event.target as Element;
     const box = at.closest<HTMLElement>("[data-card]");
@@ -184,7 +195,10 @@
     event.preventDefault();
     const tab = at.closest<HTMLElement>("[data-tab]");
     if (tab) page.openTab(card, tab.dataset.tab as PanelName);
-    menu.open(card, tab ?? box!.querySelector<HTMLElement>("[data-grip]")!);
+    const open = () => menu.open(card, tab ?? box!.querySelector<HTMLElement>("[data-grip]")!);
+    // Some computers ask on the way down, and letting go outside a menu closes it.
+    if (isDown) onceUp = open;
+    else open();
   }
 
   function doubleClicked(event: MouseEvent) {
@@ -264,6 +278,8 @@
     {@render draw(part, group.way, foldedAs)}
   {/each}
 {/snippet}
+
+<svelte:window onpointerupcapture={lifted} onpointercancelcapture={lifted} />
 
 <!-- The buttons and tabs in it do the same by keyboard. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->

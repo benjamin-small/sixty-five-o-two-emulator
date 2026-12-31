@@ -336,8 +336,22 @@ test("letting go where nothing can go leaves the keyboard working", async ({ pag
   await expect(page.getByRole("button", { name: "Put panes back" })).toBeHidden();
 });
 
+test("a right click on a tab opens its pane's menu, and letting go leaves it open", async ({ page }) => {
+  await open(page, "inside");
+  await tab(page, "Calls").click({ button: "right", delay: 100 });
+  const menu = page.getByRole("dialog", { name: "Arrange Calls" });
+  await expect(menu.getByRole("button", { name: "Fold" })).toBeFocused();
+  // Longer than letting go could take to close it.
+  await page.waitForTimeout(200);
+  await expect(menu).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(menu).toBeHidden();
+});
+
 test("a finger can resize and move panes", async ({ browser, browserName, baseURL }) => {
   test.skip(browserName !== "chromium", "Only here can a test drag a finger");
+  // It does a lot, and each move of a finger waits for the page.
+  test.slow();
   const context = await browser.newContext({ hasTouch: true, viewport: { width: 1280, height: 800 }, baseURL });
   const page = await context.newPage();
   await open(page, "inside");
@@ -350,6 +364,16 @@ test("a finger can resize and move panes", async ({ browser, browserName, baseUR
     for (let step = 1; step <= 6; step++) await touch("touchMove", [x + ((to[0] - x) * step) / 6, y + ((to[1] - y) * step) / 6]);
     await touch("touchEnd");
   };
+  // Holding a finger still asks for a menu too. A test's finger can't, so say it did.
+  const [at, high] = await middle(tab(page, "Calls"));
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: at, y: high }] });
+  await tab(page, "Calls").dispatchEvent("contextmenu");
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(page.getByRole("dialog", { name: "Arrange Calls" })).toBeVisible();
+  await page.waitForTimeout(200);
+  await page.getByRole("dialog", { name: "Arrange Calls" }).press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
   const before = await width(page, "Routines");
   const line = boundary(page, "Routines", "Code, Source and 3 more");
   const [x, y] = await middle(line);
