@@ -1,9 +1,15 @@
 <script lang="ts">
   import { programs } from "emu6502-wasm";
-  import type { Machine, RomName } from "../lib/machine.svelte";
+  import type { Desk } from "../lib/desk.svelte";
+  import { DOS_PROGRAMS, type Listed } from "../lib/dos-programs";
+  import type { RomName } from "../lib/machine.svelte";
   import Dialog from "./Dialog.svelte";
 
-  let { machine, onstart }: { machine: Machine; onstart: () => void } = $props();
+  let { desk, onstart }: { desk: Desk; onstart: () => void } = $props();
+
+  /** Desks keep theirs for good. */
+  // svelte-ignore state_referenced_locally
+  const { machine } = desk;
 
   let dialog: Dialog;
 
@@ -20,7 +26,7 @@
   ] as const;
 
   export function open() {
-    machine.problem = "";
+    machine.problem = desk.problem = "";
     dialog.open();
   }
 
@@ -33,6 +39,28 @@
     onstart();
   }
 
+  /** Start something on the C64 or NES, in place of a PC if one is on. */
+  async function start(run: () => void) {
+    if (!(await desk.mayLeave())) return;
+    run();
+    desk.showMachine();
+    started();
+  }
+
+  async function startListed(listed: Listed) {
+    if (await desk.startListed(listed)) started();
+  }
+
+  // Some browsers on phones can't choose a folder.
+  const canChooseFolders = "webkitdirectory" in HTMLInputElement.prototype;
+
+  async function openDos(event: Event & { currentTarget: HTMLInputElement }) {
+    const input = event.currentTarget;
+    const chosen = Array.from(input.files ?? [], (file) => ({ path: file.webkitRelativePath || file.name, file }));
+    input.value = "";
+    if (chosen.length > 0 && (await desk.openFiles(chosen))) started();
+  }
+
   /** The file someone chose. Forgets it, so the same one can be chosen again. */
   function takeFile(event: Event & { currentTarget: HTMLInputElement }): File | undefined {
     const file = event.currentTarget.files?.[0];
@@ -42,7 +70,7 @@
 
   async function openFile(event: Event & { currentTarget: HTMLInputElement }) {
     const file = takeFile(event);
-    if (file && (await machine.openFile(file))) started();
+    if (file && (await desk.openFile(file))) started();
   }
 
   function useRom(name: RomName, event: Event & { currentTarget: HTMLInputElement }) {
@@ -57,7 +85,7 @@
     <ul aria-labelledby="{id}-{computer}">
       {#each programs().filter((it) => it.computer === computer) as program (program.id)}
         <li>
-          <button class="choice" onclick={() => (machine.start(program), started())}>
+          <button class="choice" onclick={() => start(() => machine.start(program))}>
             <strong>{program.name}</strong>
             <span>{program.description}</span>
           </button>
@@ -65,7 +93,7 @@
       {/each}
       {#if computer === "c64"}
         <li>
-          <button class="choice" onclick={() => (machine.startAtPrompt(), started())}>
+          <button class="choice" onclick={() => start(() => machine.startAtPrompt())}>
             <strong>C64 prompt</strong>
             <span>The C64 as it starts up, for use with your own ROMs. To write programs, choose BASIC.</span>
           </button>
@@ -73,6 +101,18 @@
       {/if}
     </ul>
   {/each}
+
+  <h3 id="{id}-pc">PC with DOS</h3>
+  <ul aria-labelledby="{id}-pc">
+    {#each DOS_PROGRAMS as listed (listed.id)}
+      <li>
+        <button class="choice" onclick={() => startListed(listed)}>
+          <strong>{listed.title}</strong>
+          <span>{listed.description}</span>
+        </button>
+      </li>
+    {/each}
+  </ul>
 
   <div class="own">
     <label class="button">
@@ -82,9 +122,26 @@
     <p>Or drop one anywhere on the page. Files stay on your computer. C64 programs that load more from a disk, or were made for American C64s, may not work.</p>
   </div>
 
-  {#if machine.problem}<p class="problem" role="alert">{machine.problem}</p>{/if}
+  <div class="own">
+    <div class="ways">
+      <label class="button">
+        Open a DOS program
+        <input class="unseen" type="file" multiple onchange={openDos} />
+      </label>
+      {#if canChooseFolders}
+        <label class="button">
+          Open its folder
+          <input class="unseen" type="file" webkitdirectory onchange={openDos} />
+        </label>
+      {/if}
+    </div>
+    <p>Choose a .COM or .EXE along with every file it needs, or the folder they are in. Programs for Windows or a 32-bit PC don't run here yet, and there is no sound.</p>
+  </div>
 
-  {#if machine.is("c64")}
+  {#if desk.opening}<p role="status">Getting {desk.opening} ready…</p>{/if}
+  {#if desk.problem || machine.problem}<p class="problem" role="alert">{desk.problem || machine.problem}</p>{/if}
+
+  {#if machine.is("c64") && !desk.pc}
   <details>
     <summary>Use your own C64 ROMs</summary>
     <p>The page comes with free replacements for Commodore's system software. If you have the originals, you can use them instead. Changing one restarts the C64.</p>
@@ -150,6 +207,11 @@
     grid-template-columns: auto 1fr;
     align-items: center;
     gap: 0.5rem 1rem;
+  }
+
+  .ways {
+    display: grid;
+    gap: 0.375rem;
   }
 
   .button {

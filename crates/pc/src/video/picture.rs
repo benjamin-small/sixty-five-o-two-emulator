@@ -105,28 +105,41 @@ impl Video {
         color & self.color_mask
     }
 
+    /// How many lines go by before the card draws something else. Lines that are the same as the
+    /// one before, by how the card works, are left out of the picture.
+    fn lines_alike(&self) -> usize {
+        let is_doubled = self.controller[9] & 0x80 != 0;
+        let repeats = if self.shows_text() || self.controller[23] & 3 != 3 {
+            1
+        } else {
+            self.row_height()
+        };
+        repeats * (1 + is_doubled as usize)
+    }
+
+    /// How many dots wide a column is.
+    fn column_width(&self) -> usize {
+        match self.look() {
+            Look::Bytes => 4,
+            Look::Text if self.sequencer[1] & 1 == 0 => 9,
+            _ => 8,
+        }
+    }
+
+    /// How many dots wide and high the picture is now.
+    pub fn size(&self) -> (usize, usize) {
+        let height = self.seen_lines().div_ceil(self.lines_alike());
+        (self.columns() * self.column_width(), height)
+    }
+
     /// What the screen shows, after this many pictures. That only decides what blinks.
     pub fn picture(&self, pictures: u64) -> Picture {
         let look = self.look();
-        let is_text = look == Look::Text;
         let is_doubled = self.controller[9] & 0x80 != 0;
         let row_height = self.row_height();
-        // Lines that are the same as the one before, by how the card works, are left out.
-        let repeats = if is_text || self.controller[23] & 3 != 3 {
-            1
-        } else {
-            row_height
-        };
-        let step = repeats * (1 + is_doubled as usize);
-        let letter_width = if is_text && self.sequencer[1] & 1 == 0 {
-            9
-        } else {
-            8
-        };
-        let dots_wide = if look == Look::Bytes { 4 } else { letter_width };
-        let width = self.columns() * dots_wide;
+        let step = self.lines_alike();
+        let (width, height) = self.size();
         let lines = self.seen_lines();
-        let height = lines.div_ceil(step);
 
         let mut picture = Picture {
             width,

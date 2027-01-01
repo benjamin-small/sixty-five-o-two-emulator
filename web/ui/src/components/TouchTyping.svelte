@@ -1,15 +1,35 @@
+<script lang="ts" module>
+  /** What typing by touch needs of a computer. */
+  export interface Typist {
+    /** What people call it, as in "Type on the C64". */
+    name: string;
+    hasKey: (character: string) => boolean;
+    type: (text: string) => void;
+    keyDown: (event: KeyboardEvent) => boolean;
+    keyUp: (event: KeyboardEvent) => void;
+    leave: () => void;
+    /** Buttons for keys that phones don't have, for beside the one for typing. */
+    keys: TouchKey[];
+    arrows: (TouchKey & { turn: number })[];
+  }
+
+  export interface TouchKey {
+    name: string;
+    push: () => void;
+    letGo: () => void;
+  }
+</script>
+
 <script lang="ts">
-  import type { KeyName } from "emu6502-wasm";
-  import type { Machine } from "../lib/machine.svelte";
   import { TouchTyping } from "../lib/touch-typing";
 
-  let { machine, onopen }: { machine: Machine; /** The device's keyboard is about to cover part of the page, or has. */ onopen: () => void } = $props();
+  let { typist, onopen }: { typist: Typist; /** The device's keyboard is about to cover part of the page, or has. */ onopen: () => void } = $props();
 
-  const typing = new TouchTyping();
+  // Each computer makes its own, so this never changes.
+  // svelte-ignore state_referenced_locally
+  const typing = new TouchTyping(typist.hasKey);
   let box: HTMLTextAreaElement;
   let open = $state(false);
-
-  const cycles = () => machine.c64.cpu.cycles;
 
   export function show() {
     box.focus({ preventScroll: true });
@@ -21,14 +41,14 @@
   }
 
   function typed() {
-    machine.input.type(typing.changed(box.value), cycles());
+    typist.type(typing.changed(box.value));
     if (typing.finished) startLine();
   }
 
   /** Keys that some keyboards have but that don't change the text. */
   function keyDown(event: KeyboardEvent) {
     if (!/^(Escape|Arrow|Home|Page|F\d)/.test(event.code)) return;
-    if (machine.input.keyDown(event, cycles())) event.preventDefault();
+    if (typist.keyDown(event)) event.preventDefault();
     startLine();
   }
 
@@ -42,18 +62,10 @@
 
   let touched = false;
 
-  const ARROWS: { name: string; keys: KeyName[]; turn: number }[] = [
-    { name: "Cursor left", keys: ["LeftShift", "CursorRight"], turn: 270 },
-    { name: "Cursor up", keys: ["LeftShift", "CursorDown"], turn: 0 },
-    { name: "Cursor down", keys: ["CursorDown"], turn: 180 },
-    { name: "Cursor right", keys: ["CursorRight"], turn: 90 },
-  ];
-
   /** Works like a real key: held for as long as it is touched. */
-  function key(keys: KeyName[]) {
-    const letGo = () => machine.input.letGoKeys(keys, cycles());
+  function key({ push: pushIt, letGo }: TouchKey) {
     const push = () => {
-      machine.input.pushKeys(keys, cycles());
+      pushIt();
       // The cursor may have moved, so what is in the box can't be corrected.
       startLine();
     };
@@ -82,15 +94,15 @@
 
 <!-- Touching the buttons leaves the box focused, so that the keyboard stays. -->
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
-<div class="typing" role="group" aria-label="C64 keyboard" onmousedown={(event) => event.target !== box && event.preventDefault()}>
+<div class="typing" role="group" aria-label="{typist.name} keyboard" onmousedown={(event) => event.target !== box && event.preventDefault()}>
   <div class="main">
     <button class="keyboard" aria-pressed={open} onclick={() => (open ? box.blur() : show())}>
       Keyboard
     </button>
-    <!-- Only there to be typed in. What is typed shows on the C64's screen. -->
+    <!-- Only there to be typed in. What is typed shows on the computer's screen. -->
     <textarea
       bind:this={box}
-      aria-label="Type on the C64"
+      aria-label="Type on the {typist.name}"
       tabindex="-1"
       rows="1"
       autocomplete="off"
@@ -99,22 +111,24 @@
       spellcheck="false"
       oninput={typed}
       onkeydown={keyDown}
-      onkeyup={(event) => machine.input.keyUp(event, cycles())}
+      onkeyup={typist.keyUp}
       onfocus={() => {
         startLine();
         open = true;
       }}
       onblur={() => {
         open = false;
-        machine.input.releaseKeys();
+        typist.leave();
       }}
     ></textarea>
-    <button {...key(["RunStop"])}>Run/Stop</button>
+    {#each typist.keys as it (it.name)}
+      <button {...key(it)}>{it.name}</button>
+    {/each}
   </div>
   <div class="arrows">
-    {#each ARROWS as { name, keys, turn } (name)}
-      <button aria-label={name} {...key(keys)}>
-        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" style:rotate="{turn}deg">
+    {#each typist.arrows as it (it.name)}
+      <button aria-label={it.name} {...key(it)}>
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" style:rotate="{it.turn}deg">
           <path d="m6 14 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </button>
@@ -192,7 +206,7 @@
     pointer-events: none;
   }
 
-  /* A phone on its side: see Screen.svelte, which places these. */
+  /* A phone on its side: see Display.svelte, which places these. */
   @media (any-pointer: coarse) and (max-height: 30rem) and (orientation: landscape) {
     .typing {
       display: contents;

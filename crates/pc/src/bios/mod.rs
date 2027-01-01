@@ -9,6 +9,8 @@ mod screen;
 
 use alloc::collections::BTreeMap;
 
+pub(crate) use keys::key_for;
+
 use crate::dos::{Answer, Otherwise};
 use crate::{Pc, Request, COUNTS_PER_SECOND};
 

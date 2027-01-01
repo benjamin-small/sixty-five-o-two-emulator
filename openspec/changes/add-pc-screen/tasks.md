@@ -42,18 +42,18 @@ Each step starts with a failing test, and brings its own docs. Each group from 1
 
 ## 3. The page plays
 
-- [ ] 3.1 Split `Machine`, with no other change. Every existing unit and browser test passes without being edited
-- [ ] 3.2 `crates/wasm-pc` with `Pc`: run, step, go back, breakpoints, registers, memory, picture, keys, files and requests.
+- [x] 3.1 Split `Machine`, with no other change. Every existing unit and browser test passes without being edited
+- [x] 3.2 `crates/wasm-pc` with `Pc`: run, step, go back, breakpoints, registers, memory, picture, keys, files and requests.
   Tests in Node, among them one loop that runs all three machines
-- [ ] 3.3 The page fetches it when a DOS program is picked. A browser test finds no request for it before that
-- [ ] 3.4 The screen in every size a mode has, with dots as wide as they were on a real screen
-- [ ] 3.5 Keys, releasing them when the focus goes, touch controls for Keeper's Light, and touch typing. Browser tests for each
-- [ ] 3.6 Speeds with names, remembered for each program
-- [ ] 3.7 Choosing files, a folder and dropping, which program to start, and what was left out. Browser tests for each
-- [ ] 3.8 What the page says at the end of a program, at a request that isn't there, and for Windows and 32-bit programs
-- [ ] 3.9 The list of files with downloads
-- [ ] 3.10 A speed test in three browsers, for the spec's real time. By hand on a phone, if there is one
-- [ ] 3.11 CI builds both WebAssembly files, and so does the page's workflow. `README.md` and the roadmap
+- [x] 3.3 The page fetches it when a DOS program is picked. A browser test finds no request for it before that
+- [x] 3.4 The screen in every size a mode has, with dots as wide as they were on a real screen
+- [x] 3.5 Keys, releasing them when the focus goes, touch controls for Keeper's Light, and touch typing. Browser tests for each
+- [x] 3.6 Speeds with names, remembered for each program
+- [x] 3.7 Choosing files, a folder and dropping, which program to start, and what was left out. Browser tests for each
+- [x] 3.8 What the page says at the end of a program, at a request that isn't there, and for Windows and 32-bit programs
+- [x] 3.9 The list of files with downloads
+- [x] 3.10 A speed test in three browsers, for the spec's real time. By hand on a phone, if there is one (there wasn't: 4.13 has a person try it)
+- [x] 3.11 CI builds both WebAssembly files, and so does the page's workflow. `README.md` and the roadmap
 
 ## 4. The page debugs
 
@@ -69,4 +69,4 @@ Each step starts with a failing test, and brings its own docs. Each group from 1
 - [ ] 4.10 The page's heading names the processor that runs
 - [ ] 4.11 The speed test again with Inside showing. Screenshots reviewed at three sizes
 - [ ] 4.12 `docs/dos.md` has a guide: stop Keeper's Light at the moment a boat turns, and find out why
-- [ ] 4.13 A person plays Keeper's Light and a game of their own, and debugs one
+- [ ] 4.13 A person plays Keeper's Light and a game of their own, on a phone too, and debugs one

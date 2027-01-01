@@ -35,6 +35,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/ui/pnpm-lock.yaml
       - run: wasm-pack build crates/wasm --target web
+      - run: wasm-pack build crates/wasm-pc --target web
       - run: pnpm install --frozen-lockfile
         working-directory: web/ui
       - run: pnpm build

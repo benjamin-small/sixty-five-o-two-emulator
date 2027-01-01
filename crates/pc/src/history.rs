@@ -3,7 +3,7 @@
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 
-use crate::{Call, Debugger, Pause, Pc};
+use crate::{Asked, Call, Debugger, Pause, Pc};
 
 /// Copies of a PC as it ran, for going back.
 ///
@@ -38,6 +38,16 @@ pub struct Moment {
     pub pc: Pc,
     /// The calls and interrupts that hadn't returned, latest last.
     pub calls: Vec<Call>,
+    /// What the program had asked for lately.
+    pub asked: VecDeque<Asked>,
+}
+
+impl Moment {
+    /// The first step that running on from here comes to the start of. Partway through an
+    /// instruction that repeats, its own start is over, so that is the next one.
+    fn first_step(&self) -> u64 {
+        self.pc.steps + self.pc.repeats as u64
+    }
 }
 
 impl Default for History {
@@ -108,25 +118,25 @@ impl History {
         }
         let target = pc.steps + pc.repeats as u64 - count;
         let mut copies = self.copies.iter();
-        let Some(index) = copies.rposition(|it| it.pc.steps <= target && !it.pc.repeats) else {
+        let Some(index) = copies.rposition(|it| it.first_step() <= target) else {
             return 0;
         };
         self.copies.truncate(index + 1);
         self.is_changed = false;
         let mut there = self.copies[index].clone();
         let mut runner = Debugger::default();
-        runner.follow(there.calls, &there.pc);
+        runner.most_asked = debugger.most_asked;
+        runner.follow(there.calls, there.asked, &there.pc);
         runner.run_to_step(&mut there.pc, target);
-        debugger.follow(runner.calls, &there.pc);
+        debugger.follow(runner.calls, runner.asked, &there.pc);
         *pc = there.pc;
         count
     }
 
     /// How many steps back the copies reach.
     fn reaches(&self, pc: &Pc) -> u64 {
-        let mut whole = self.copies.iter().filter(|copy| !copy.pc.repeats);
-        whole.next().map_or(0, |first| {
-            (pc.steps + pc.repeats as u64).saturating_sub(first.pc.steps)
+        self.copies.front().map_or(0, |first| {
+            (pc.steps + pc.repeats as u64).saturating_sub(first.first_step())
         })
     }
 
@@ -149,6 +159,7 @@ impl History {
         self.copies.push_back(Moment {
             pc: copy,
             calls: debugger.calls.clone(),
+            asked: debugger.asked.clone(),
         });
         self.is_changed = false;
     }

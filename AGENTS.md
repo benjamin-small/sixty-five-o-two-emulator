@@ -37,11 +37,12 @@ cargo test --release -p emu6502-x86 --test suite every_case -- --ignored
 cargo test --release -p emu6502-pc --test games -- --ignored
 ```
 
-If you changed `crates/wasm`, `crates/facts`, `web/ui`, or a library crate's public fields:
+If you changed `crates/wasm`, `crates/wasm-pc`, `crates/js`, `crates/facts`, `web/ui`, or a library crate's public fields:
 
 ```sh
 wasm-pack build crates/wasm --target web
-node --test crates/wasm/tests/api.test.mjs crates/wasm/tests/nes.test.mjs crates/wasm/tests/facts.test.mjs
+wasm-pack build crates/wasm-pc --target web
+node --test crates/wasm/tests/api.test.mjs crates/wasm/tests/nes.test.mjs crates/wasm/tests/facts.test.mjs crates/wasm-pc/tests/pc.test.mjs
 cd web/ui && pnpm install && pnpm check && pnpm test && pnpm test:browser
 ```
 

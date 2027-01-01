@@ -1,33 +1,23 @@
-import { untrack } from "svelte";
 import type {
-  BoardState, Breakpoint, BusCycle, CpuState, FlagsState, Goal, Hit, NewBreakpoint, Program, RomFiles, RunResult,
-  SoundVoice,
+  BoardState, Breakpoint, BusCycle, CpuState, FlagsState, Hit, NewBreakpoint, Program, RomFiles, RunResult,
 } from "emu6502-wasm";
 import { type Ahead, C64, Nes, programs } from "emu6502-wasm";
 import { isSame, type Range, type When } from "./breakpoints";
-import { Clock } from "./clock";
 import { cyclesLeft, describe, nameOf, type Computer, type ComputerName } from "./computers";
 import { Glow } from "./glow";
 import { hex4 } from "./hex";
 import { Input, type Mode } from "./input";
 import { Names } from "./names";
 import { Profile } from "./profile";
+import { Runner } from "./runner.svelte";
 import { Saves, type Store } from "./saves";
 import { Sound } from "./sound.svelte";
 
-/** How much of each refresh the machine may use before the page would stall. */
-const LONGEST_WORK_MS = 50;
-/** Refreshes that take longer than this update the panels less often. */
-const BUSY_MS = 12;
 /**
  * How often to look at which routine is running. The odd number keeps it out
  * of step with the lines of the screen, or it would favor some routines.
  */
 const SAMPLE = 487;
-/** Panels with a lot to read change no more often than this. */
-const STEADY_MS = 250;
-/** Slower than this many cycles a second, single cycles can be read. */
-const READABLE = 10;
 /** Slower than this, the glow fades by what has run and not by the time. */
 const SLOW = 1000;
 /**
@@ -37,15 +27,6 @@ const SLOW = 1000;
 const HEAD_START_SECONDS = 1.9;
 /** How much a step dims what earlier ones touched. */
 const STEP_FADE_MS = 80;
-/** With less motion asked for, how often the panels change. */
-const CALM_UPDATE_MS = 500;
-/**
- * How much of a step over or out to run at once, in pictures. That finishes most
- * routines. The rest runs at real speed.
- */
-const STEP_AT_ONCE = 2;
-/** Slower than this share of real speed there is no sound, as it would be too low to hear. */
-const SLOWEST_HEARD = 0.1;
 /** How often to look whether a cartridge has something new to keep. */
 const KEEP_MS = 1000;
 
@@ -56,7 +37,6 @@ const NOT_PROGRAMS: Record<string, string> = {
 };
 
 export type RomName = keyof RomFiles;
-export type Step = "cycle" | "instruction" | "frame";
 export type RegisterName = "a" | "x" | "y" | "sp" | "pc";
 
 /** What the panels show, as of the last time they looked. */
@@ -88,35 +68,11 @@ interface Launch {
   file: Uint8Array | null;
 }
 
-/**
- * The C64 or NES on the page, and everything about how it is being run.
- * Components read this and never keep machine state of their own.
- */
-export class Machine {
-  computer: Computer = $state.raw(null!);
+/** The C64 or NES on the page, and everything about how it is being run. */
+export class Machine extends Runner<Computer, Stop> {
   program: Program | null = $state.raw(null);
-  title = $state("");
-  running = $state(true);
-  /** Clock cycles a second. */
-  speed = $state(0);
   mode: Mode = $state("joystick");
   look: Look = $state.raw(null!);
-  /**
-   * Goes up when panels with a lot to read should look again: a few times a
-   * second, or at once when paused or slow enough to follow.
-   */
-  steady = $state(0);
-
-  /** What went wrong with the last file, or nothing. */
-  problem = $state("");
-  /** The program ran an instruction that stops the processor for good. */
-  lockedUp = $state(false);
-  /** Why it paused by itself, until it moves on. */
-  stop: Stop | null = $state.raw(null);
-  /** Where a step that is taking a while will end. It runs until then. */
-  goal: Goal | null = $state.raw(null);
-  /** The share of the chosen speed this computer is managing. */
-  actualSpeed = $state(1);
   /** The names of the ROM files people have supplied. */
   romNames: Partial<Record<RomName, string>> = $state.raw({});
   /** The C64 can't start with some of those yet, so it isn't using them. */
@@ -128,16 +84,8 @@ export class Machine {
   lookingAt: number | null = $state(null);
   /** Whether the browser keeps this cartridge's saved memory. Null if it has none. */
   keepsMemory: boolean | null = $state(null);
-  /** Whether there is an earlier moment to step back to. */
-  canGoBack = $state(true);
-  /** Update panels gently, for people who ask for less motion. */
-  calm = $state(false);
-
-  /** What this computer plays with. None if its sound isn't emulated. */
-  voices: SoundVoice[] = $state.raw([]);
 
   readonly input: Input;
-  readonly sound: Sound;
   readonly glow = new Glow();
   /** The same for every single byte. */
   readonly heat = new Glow(0x10000);
@@ -148,18 +96,6 @@ export class Machine {
   #launch!: Launch;
   #roms: Partial<RomFiles> = {};
   #waiting: Partial<RomFiles> = {};
-  #clock = new Clock();
-  #time: () => number;
-  #painters = new Set<(panels: boolean) => void>();
-  #lookedAt = 0;
-  #steadyAt = 0;
-  #refreshes = 0;
-  #busy = false;
-  #ran = 0;
-  #lost = 0;
-  /** Cycles already run that aren't due yet. */
-  #ahead = 0;
-  #measuredAt = 0;
   /** It went back, so the keys that are down are the ones from then. */
   #hasOldKeys = false;
   /** How the program had set up its cartridge, while someone looks at another bank. */
@@ -168,8 +104,6 @@ export class Machine {
   /** What the browser keeps of the cartridge's memory. */
   #saved: Uint8Array | null = null;
   #keptAt = 0;
-  /** How many samples a second it is making for the page, or 0. */
-  #soundRate = 0;
   /** The banks that showed when code was last marked by name. */
   #markedFor = "";
   /** The processor each of the last two times it stopped, latest first. */
@@ -178,8 +112,7 @@ export class Machine {
   #knownCode: Uint16Array | number[] = [];
 
   constructor(time: () => number = () => performance.now(), store: Store | null = null, sound = new Sound()) {
-    this.sound = sound;
-    this.#time = time;
+    super(time, sound);
     this.#saves = new Saves(store);
     this.input = new Input({
       joystick: (joystick2) => this.c64.change({ joystick2 }),
@@ -205,25 +138,6 @@ export class Machine {
   /** Which computer is running. */
   is(name: ComputerName): boolean {
     return nameOf(this.computer) === name;
-  }
-
-  get realTime(): number {
-    return this.computer.cyclesPerSecond;
-  }
-
-  /** Clock cycles a second just now. A step doesn't dawdle, whatever is chosen. */
-  get #pace(): number {
-    return this.goal ? Math.max(this.speed, this.realTime) : this.speed;
-  }
-
-  /** Whether it is running as fast as a real one. */
-  get atRealSpeed(): boolean {
-    return this.running && this.#pace >= this.realTime;
-  }
-
-  /** Whether people can follow single clock cycles. */
-  get readable(): boolean {
-    return !this.running || this.#pace <= READABLE;
   }
 
   // What runs
@@ -348,7 +262,7 @@ export class Machine {
     this.profile.halfLife = computer.cyclesPerSecond;
     computer.clearCounts();
     this.resume();
-    this.#lookNow();
+    this.lookNow();
   }
 
   #switchOn({ file }: Launch, roms: Partial<RomFiles>) {
@@ -393,78 +307,19 @@ export class Machine {
    */
   pressReset(): void {
     this.input.releaseAll();
-    this.#putBack();
-    this.#hush();
+    this.beforeRunning();
+    this.hush();
     this.computer.reset();
     if (this.is("c64")) this.setMode("keyboard");
     this.lockedUp = false;
     this.stop = null;
     this.goal = null;
-    this.#lookNow();
+    this.lookNow();
   }
 
   setMode(mode: Mode): void {
     this.input.setMode(mode);
     this.mode = mode;
-  }
-
-  // Running
-
-  pause(): void {
-    this.#halt();
-    this.#lookNow();
-  }
-
-  /** Stop running, and give up on a step that isn't finished. */
-  #halt(): void {
-    this.running = false;
-    this.goal = null;
-    this.computer.forgetGoal();
-    this.#hush();
-  }
-
-  // Sound
-
-  /** Which voices nobody hears, in the order of `voices`. */
-  get muted(): boolean[] {
-    this.steady;
-    return this.computer.muted;
-  }
-
-  /** Stop hearing a voice, or hear it again. The program can't tell. */
-  mute(voice: number, muted: boolean): void {
-    this.computer.mute(voice, muted);
-    this.steady++;
-  }
-
-  /** Whether this voice is the only one that isn't muted. */
-  hearsOnly(voice: number): boolean {
-    return this.muted.every((muted, other) => muted === (other !== voice));
-  }
-
-  /** Mute every voice but one. If they are already, hear them all again. */
-  hearOnly(voice: number): void {
-    const isAlone = this.hearsOnly(voice);
-    this.voices.forEach((_, other) => this.computer.mute(other, !isAlone && other !== voice));
-    this.steady++;
-  }
-
-  /** Before it runs: have it make as many samples as the speakers will need, if anyone listens. */
-  #listen(now: number): void {
-    const share = this.#pace / this.realTime;
-    const heard = this.running && !this.goal && this.voices.length > 0 && share >= SLOWEST_HEARD;
-    const rate = heard ? this.sound.rate(share, now) : 0;
-    if (rate === 0) this.#hush();
-    else if (rate !== this.#soundRate) this.computer.soundRate = this.#soundRate = rate;
-  }
-
-  /** Fade out, and drop what isn't played yet. */
-  #hush(): void {
-    this.sound.hush();
-    // Someone may be collecting samples from the browser's own console. Leave those.
-    if (this.#soundRate === 0) return;
-    this.computer.soundRate = this.#soundRate = 0;
-    this.computer.takeSamples();
   }
 
   // Cartridges
@@ -483,22 +338,22 @@ export class Machine {
   lookAtBank(bank: number): number | null {
     const { nes } = this;
     if (!nes) return null;
-    this.#putBack();
+    this.beforeRunning();
     const shown = nes.programWindows().find((it) => it.chip === "ProgramRom" && it.bank === bank);
     if (shown) return shown.start;
-    this.#halt();
+    this.halt();
     const before = nes.board;
     const at = nes.showBank(bank) ?? null;
     if (at !== null) {
       this.#boardBefore = before;
       this.lookingAt = bank;
     }
-    this.#lookNow();
+    this.lookNow();
     return at;
   }
 
   /** Give the program back the bank it chose, before it goes on or anyone looks away. */
-  #putBack(): void {
+  protected beforeRunning(): void {
     if (!this.#boardBefore) return;
     this.nes?.change({ cartridge: { board: this.#boardBefore } });
     this.#boardBefore = null;
@@ -527,8 +382,8 @@ export class Machine {
 
   /** Stop looking at another bank. */
   lookAway(): void {
-    this.#putBack();
-    this.#lookNow();
+    this.beforeRunning();
+    this.lookNow();
   }
 
   /** Have the browser keep what the cartridge's battery would, if that is new. */
@@ -539,19 +394,8 @@ export class Machine {
     if (this.keepsMemory) this.#saved = memory;
   }
 
-  resume(): void {
-    this.#halt();
-    this.#clock.restart();
-    this.#ahead = 0;
-    this.running = !this.lockedUp;
-    if (!this.running) return;
-    this.#putBack();
-    this.stop = null;
-    this.#dropOldKeys();
-  }
-
   /** Before running on for long, swap keys from the past for those held now. */
-  #dropOldKeys(): void {
+  protected beforeRunningOn(): void {
     if (!this.#hasOldKeys) return;
     const ways = { up: false, down: false, left: false, right: false };
     if (this.computer instanceof Nes) {
@@ -564,47 +408,6 @@ export class Machine {
     this.#hasOldKeys = false;
   }
 
-  /**
-   * Pause, then run some cycles, instructions or frames. A breakpoint on the
-   * way ends it early.
-   */
-  step(step: Step, count = 1): void {
-    this.#halt();
-    this.#putBack();
-    this.stop = null;
-    for (let done = 0; done < count && !this.lockedUp && !this.stop; done++) {
-      if (step === "frame") {
-        this.#stepFrame();
-        continue;
-      }
-      const doing = this.#routine();
-      const result = step === "cycle" ? this.computer.run(1) : this.computer.stepInstruction();
-      this.#credit(doing, result.cycles);
-      this.#checkStop(result);
-    }
-    this.#showStep();
-  }
-
-  /**
-   * Pause, then go back an instruction or several, to exactly how things were.
-   * Returns how many, which is 0 if there is nothing further back.
-   */
-  back(count = 1): number {
-    this.#halt();
-    this.#putBack();
-    const went = this.computer.back(count);
-    if (went > 0) {
-      this.stop = null;
-      this.lockedUp = false;
-      this.input.goBack(this.computer.cpu.cycles);
-      this.#hasOldKeys = true;
-      this.#afterRunning();
-      this.#glowAgain();
-    }
-    this.#lookNow();
-    return went;
-  }
-
   /** Light what ran just before now, the last instruction brightest. */
   #glowAgain(): void {
     const recent = this.computer.recentCycles(256);
@@ -615,60 +418,6 @@ export class Machine {
       glow.fade(STEP_FADE_MS);
       glow.light(countsOf(recent.slice(last)));
     }
-  }
-
-  /** Pause, then run one instruction, or a whole routine if it calls one. */
-  stepOver(): void {
-    this.#travel((cycles) => this.computer.stepOver(cycles));
-  }
-
-  /**
-   * Pause, then run until the current routine returns. If nothing called it,
-   * returns false and only pauses.
-   */
-  stepOut(): boolean {
-    return this.#travel((cycles) => this.computer.stepOut(cycles));
-  }
-
-  /** Pause, then run until the instruction at an address is next. */
-  runTo(address: number): void {
-    this.#travel((cycles) => this.computer.runTo(address, cycles));
-  }
-
-  /** Set off, and if it takes long, leave the rest to `refresh`. */
-  #travel(start: (cycles: number) => RunResult | undefined): boolean {
-    this.#halt();
-    if (this.lockedUp) return true;
-    this.#putBack();
-    let doing = this.#routine();
-    let result = start(SAMPLE);
-    if (result) this.stop = null;
-    for (let left = STEP_AT_ONCE * describe(this.computer).pictureCycles; result; result = this.computer.run(SAMPLE)) {
-      this.#credit(doing, result.cycles);
-      doing = this.#routine();
-      left -= result.cycles;
-      if (result.stop !== "cycles") {
-        this.#checkStop(result);
-        break;
-      }
-      if (left <= 0) {
-        this.goal = this.computer.goal;
-        this.#clock.restart();
-        this.#ahead = 0;
-        this.running = true;
-        this.#dropOldKeys();
-        break;
-      }
-    }
-    this.#showStep();
-    return result !== undefined;
-  }
-
-  #showStep(): void {
-    this.#afterRunning();
-    // Dim what came before, so that what this step touched stands out.
-    for (const glow of [this.glow, this.heat]) glow.fade(STEP_FADE_MS);
-    this.#lookNow();
   }
 
   // Reasons to pause
@@ -745,7 +494,7 @@ export class Machine {
 
   /** While running, the next refresh shows it. */
   #showChange(): void {
-    if (!this.running) this.#lookNow();
+    if (!this.running) this.lookNow();
   }
 
   // The same from the panels, which pause so that you can see what you did.
@@ -777,51 +526,8 @@ export class Machine {
     this.pause();
   }
 
-  /** Run for the time since the last call, then update what is shown. */
-  refresh(now: number): void {
-    const started = this.#time();
-    const wasRunning = this.running;
-    this.#listen(now);
-    if (wasRunning) {
-      let owed = this.#clock.advance(now, this.#pace) - this.#ahead;
-      while (owed > 0) {
-        const most = Math.min(owed, SAMPLE);
-        const result = this.computer.run(most);
-        const { cycles } = result;
-        owed -= cycles;
-        this.#ran += cycles;
-        this.#credit(this.#routine(), cycles);
-        this.input.settle(this.computer.cpu.cycles);
-        this.#checkStop(result);
-        if (!this.running) break;
-        if (owed > 0 && this.#time() - started > LONGEST_WORK_MS) {
-          this.#lost += owed;
-          owed = 0;
-        }
-      }
-      this.#ahead = Math.max(0, -owed);
-      if (!this.running) this.#hush();
-      else if (this.#soundRate > 0) this.sound.play(this.computer.takeSamples());
-      this.#afterRunning();
-    }
-    this.#measure(now);
-    if (now - this.#keptAt >= KEEP_MS) {
-      this.#keptAt = now;
-      this.keepMemory();
-    }
-    this.#refreshes++;
-    const wait = this.calm ? CALM_UPDATE_MS : 0;
-    const due = now - this.#lookedAt >= wait && (!this.#busy || this.#refreshes % 4 === 0);
-    const stopped = wasRunning && !this.running;
-    // Someone may change the paused machine from the browser's own console.
-    const idle = !this.running && now - this.#lookedAt >= STEADY_MS;
-    if (stopped || idle || (due && this.running)) this.#lookNow(now);
-    else this.#paint(false);
-    this.#busy = this.#time() - started > BUSY_MS;
-  }
-
   /** Pause if there was a reason to, and remember it. */
-  #checkStop({ stop, hit }: RunResult): void {
+  protected checkStop({ stop, hit }: RunResult): void {
     const address = this.computer.currentInstruction();
     if (stop === "jammed") {
       this.lockedUp = true;
@@ -835,24 +541,62 @@ export class Machine {
     this.goal = null;
   }
 
-  #afterRunning(): void {
+  protected get chunk(): number {
+    return SAMPLE;
+  }
+
+  protected get pictureCycles(): number {
+    return describe(this.computer).pictureCycles;
+  }
+
+  protected during<T extends { cycles: number } | undefined>(run: () => T): T {
+    const doing = this.#routine();
+    const result = run();
+    if (result) this.#credit(doing, result.cycles);
+    return result;
+  }
+
+  protected ranOn(cycles: number): void {
+    this.#credit(this.#routine(), cycles);
+    this.afterRunning();
+  }
+
+  protected afterRunning(): void {
     this.input.settle(this.computer.cpu.cycles);
   }
 
+  protected wentBack(): void {
+    this.input.goBack(this.computer.cpu.cycles);
+    this.#hasOldKeys = true;
+    this.afterRunning();
+    this.#glowAgain();
+  }
+
+  /** Dim what came before, so that what this step touched stands out. */
+  protected beforeShowingStep(): void {
+    for (const glow of [this.glow, this.heat]) glow.fade(STEP_FADE_MS);
+  }
+
+  protected everyRefresh(now: number): void {
+    if (now - this.#keptAt < KEEP_MS) return;
+    this.#keptAt = now;
+    this.keepMemory();
+  }
+
   /** Finish the picture, looking now and then at which routine is running. */
-  #stepFrame(): void {
+  protected stepFrame(): void {
     let left = cyclesLeft(this.computer);
     while (left > SAMPLE) {
       const result = this.computer.run(SAMPLE);
       this.#credit(this.#routine(), result.cycles);
-      this.#checkStop(result);
+      this.checkStop(result);
       if (this.stop) return;
       left -= result.cycles;
     }
     const doing = this.#routine();
     const result = this.computer.runFrame();
     this.#credit(doing, result.cycles);
-    this.#checkStop(result);
+    this.checkStop(result);
   }
 
   /** The name of what is running now. */
@@ -866,26 +610,9 @@ export class Machine {
     this.profile.pass(cycles);
   }
 
-  /** Once a second, work out how much of the wanted speed we managed. */
-  #measure(now: number): void {
-    if (now - this.#measuredAt < 1000) return;
-    this.#measuredAt = now;
-    const wanted = this.#ran + this.#lost;
-    this.actualSpeed = wanted > 0 ? this.#ran / wanted : 1;
-    this.#ran = this.#lost = 0;
-  }
-
   // Showing
 
-  /** Call something on every refresh, and say if the panels are due too. */
-  onPaint(painter: (panels: boolean) => void): () => void {
-    this.#painters.add(painter);
-    // Untracked, so that painting doesn't tie the caller to what it reads.
-    untrack(() => painter(true));
-    return () => this.#painters.delete(painter);
-  }
-
-  #lookNow(now = this.#lookedAt): void {
+  protected takeLook(passed: number): void {
     const { computer } = this;
     const at = computer.currentInstruction();
     this.names.update();
@@ -904,29 +631,18 @@ export class Machine {
       last: computer.recentCycles(1)[0],
       before: this.running ? null : this.#stops[1],
     };
-    this.canGoBack = this.running || computer.canGoBack;
-    if (this.running) this.#fade(now - this.#lookedAt);
+    if (this.running) this.#fade(passed);
     const counts = { fetches: computer.fetches(), reads: computer.reads(), writes: computer.writes() };
     for (const glow of [this.glow, this.heat]) glow.light(counts);
     computer.clearCounts();
-    if (this.readable || now - this.#steadyAt >= STEADY_MS) {
-      this.steady++;
-      this.#steadyAt = now;
-    }
-    this.#lookedAt = now;
-    this.#paint(true);
   }
 
   #fade(passed: number): void {
     for (const glow of [this.glow, this.heat]) {
       // With less motion asked for, show what was used since last time.
       if (this.calm) glow.clear();
-      else glow.fade(passed * Math.min(1, this.#pace / SLOW));
+      else glow.fade(passed * Math.min(1, this.pace / SLOW));
     }
-  }
-
-  #paint(panels: boolean): void {
-    for (const painter of this.#painters) painter(panels);
   }
 }
 

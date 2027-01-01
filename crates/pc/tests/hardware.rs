@@ -482,3 +482,99 @@ fn asking_dos_still_works_beside_a_timer() {
     ask(&mut pc, 0x0200).unwrap();
     assert_eq!(pc.video.text().unwrap()[0].trim_end(), "x");
 }
+
+#[test]
+fn a_change_of_speed_keeps_the_time() {
+    // JMP to itself
+    let mut pc = slow_pc(&[0xEB, 0xFE]);
+    let before = time(&pc);
+    pc.press(Key::A);
+    pc.run(3 * RATE);
+    let now = pc.now();
+    pc.set_speed(RATE / 4);
+    assert_eq!(pc.now(), now);
+    assert_eq!(pc.ticks_per_second, RATE / 4);
+    pc.run(3 * RATE / 4);
+    pc.set_speed(20 * RATE);
+    pc.run(4 * 20 * RATE);
+    // Ten seconds in all.
+    assert_eq!(time(&pc) - before, 182);
+    let passed = |from: emu6502_pc::DateTime| from.minute as u64 * 60 + from.second as u64;
+    assert_eq!(passed(pc.now()) - passed(now), 7);
+    assert_eq!(waiting(&pc), [0x1E61]);
+}
+
+#[test]
+fn a_change_of_speed_keeps_a_delay() {
+    // Wait for a second: MOV AH,86; MOV CX,F; MOV DX,4240; INT 15; JMP to itself
+    let wait = [
+        0xB4, 0x86, 0xB9, 0x0F, 0x00, 0xBA, 0x40, 0x42, 0xCD, 0x15, 0xEB, 0xFE,
+    ];
+    let mut pc = slow_pc(&wait);
+    pc.run(RATE / 2);
+    pc.set_speed(RATE * 2);
+    pc.run(RATE * 9 / 10);
+    assert!(pc.arrived().is_some());
+    pc.run(RATE / 5);
+    assert_eq!(pc.next_address(), at(0x10A));
+    // No speed at all would divide by zero.
+    pc.set_speed(0);
+    assert_eq!(pc.ticks_per_second, 1);
+}
+
+#[test]
+fn a_character_finds_its_key() {
+    // JMP to itself
+    let mut pc = slow_pc(&[0xEB, 0xFE]);
+    for character in ('\x20'..='\x7E').chain(['\r', '\t', '\x08', '\x1B']) {
+        let (key, needs_shift) = Key::for_char(character).unwrap();
+        let keys = [Key::LeftShift, key];
+        hold(&mut pc, if needs_shift { &keys } else { &keys[1..] });
+        let typed = waiting(&pc).pop().unwrap() as u8 as char;
+        assert_eq!(typed, character, "{key:?}");
+        // Forget what waits, so that there is room.
+        let first = pc.peek_word(0x41A);
+        pc.poke_word(0x41C, first);
+    }
+    assert_eq!(Key::for_char('\n'), Some((Key::Enter, false)));
+    assert_eq!(Key::for_char('é'), None);
+}
+
+#[test]
+fn hardware_that_isnt_there_has_a_name() {
+    let mut pc = slow_pc(&[0xEB, 0xFE]);
+    assert!(pc.missing_hardware().is_empty());
+    pc.output(0x388, 1);
+    pc.input(0x389);
+    pc.input(0x201);
+    pc.input(0x5A0);
+    assert_eq!(
+        pc.missing_hardware(),
+        [
+            "joystick (port 201)",
+            "AdLib sound card (ports 388, 389)",
+            "something unknown (port 5A0)",
+        ]
+    );
+    // A program that tries everything doesn't get an endless list.
+    for port in 0x600..0x700 {
+        pc.input(port);
+    }
+    let last = pc.missing_hardware().pop().unwrap();
+    assert_eq!(
+        last,
+        "something unknown (ports 5A0, 600, 601, 602 and 253 more)"
+    );
+}
+
+#[test]
+fn a_timer_that_an_app_sets_to_count_from_0_doesnt_crash() {
+    // A program can't do this, as 0 stands for 65,536 there.
+    let mut pc = slow_pc(&[0xEB, 0xFE]);
+    for channel in &mut pc.timer.channels {
+        channel.from = 0;
+    }
+    pc.run(1000);
+    pc.input(0x40);
+    pc.input(0x61);
+}

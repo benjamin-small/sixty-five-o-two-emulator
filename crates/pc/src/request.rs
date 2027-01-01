@@ -643,6 +643,11 @@ impl Request {
         matches!(self.interrupt, 0x08 | 0x09 | 0x1C)
     }
 
+    /// Whether [`describe`](Self::describe) says more about it than its name.
+    pub fn has_details(self) -> bool {
+        self.row().is_some_and(|row| row.2 != About::Nothing)
+    }
+
     /// What it does, in a few words. `None` if it isn't one that we have a name for.
     pub fn name(self) -> Option<&'static str> {
         self.row().map(|row| row.1)

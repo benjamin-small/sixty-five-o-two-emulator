@@ -1,11 +1,12 @@
 <script lang="ts">
   import { setting } from "../lib/explaining.svelte";
   import type { Machine } from "../lib/machine.svelte";
+  import type { PcMachine } from "../lib/pc.svelte";
   import { act, ariaKey, keyFor, NOTHING_BACK, type Command } from "../lib/shortcuts";
   import { describeSpeed, positionOf, SLIDER_MAX, speedAt } from "../lib/speed";
 
   interface Props {
-    machine: Machine;
+    machine: Machine | PcMachine;
     /** Whether to offer the steps that go by routines. */
     routines: boolean;
     /** Whether they are in the bar of a window, with other buttons. */
@@ -24,6 +25,11 @@
     { name: "Frame", command: "frame" },
   ];
 
+  const id = $props.id();
+  const shown = $derived(
+    STEPS.filter(({ command, byRoutine }) => (byRoutine ? routines : (machine.steps as Command[]).includes(command))),
+  );
+
   const { sound } = $derived(machine);
   const speed = $derived(describeSpeed(machine.speed, machine.realTime));
 </script>
@@ -33,7 +39,7 @@
     <button
       class="run"
       data-explain="debugger/run"
-      data-does={machine.lockedUp ? "The processor has locked up. Go back or restart" : `Its key is ${keyFor("run")}`}
+      data-does={machine.lockedUp ? "It can't go on from here. Go back or restart" : `Its key is ${keyFor("run")}`}
       aria-keyshortcuts={ariaKey("run")}
       onclick={() => act(machine, "run")}
       aria-disabled={machine.lockedUp}>
@@ -64,24 +70,33 @@
         aria-disabled={!machine.canGoBack}
         onclick={() => act(machine, "back")}>Back</button>
     {/if}
-    {#each STEPS.filter(({ byRoutine }) => routines || !byRoutine) as { name, command } (name)}
+    {#each shown as { name, command } (name)}
       <button data-explain="debugger/{command}" data-does="Its key is {keyFor(command)}" aria-keyshortcuts={ariaKey(command)} onclick={() => act(machine, command)}>{name}</button>
     {/each}
   </div>
 
-  <div class="speed" data-explain="debugger/speed">
-    <label for="speed">Speed</label>
-    <output for="speed">{speed}</output>
-    <input
-      id="speed"
-      type="range"
-      min="0"
-      max={SLIDER_MAX}
-      value={positionOf(machine.speed, machine.realTime)}
-      oninput={(event) => (machine.speed = speedAt(event.currentTarget.valueAsNumber, machine.realTime))}
-      aria-valuetext={speed}
-    />
-  </div>
+  {#if "speeds" in machine}
+    <div class="named">
+      <label for="{id}-speed">Speed</label>
+      <select id="{id}-speed" value={machine.speed} onchange={(event) => machine.setSpeed(Number(event.currentTarget.value))}>
+        {#each machine.speeds as { name, cycles } (cycles)}<option value={cycles}>{name}</option>{/each}
+      </select>
+    </div>
+  {:else}
+    <div class="speed" data-explain="debugger/speed">
+      <label for="speed">Speed</label>
+      <output for="speed">{speed}</output>
+      <input
+        id="speed"
+        type="range"
+        min="0"
+        max={SLIDER_MAX}
+        value={positionOf(machine.speed, machine.realTime)}
+        oninput={(event) => (machine.speed = speedAt(event.currentTarget.valueAsNumber, machine.realTime))}
+        aria-valuetext={speed}
+      />
+    </div>
+  {/if}
 
   <!-- For fingers, which can't point without pressing. -->
   <!-- While it is on, a tap here has to turn it off, and not explain it. -->
@@ -111,6 +126,7 @@
   }
 
   .group span,
+  .named label,
   .speed label,
   output {
     color: var(--muted);
@@ -161,6 +177,23 @@
   output {
     font-variant-numeric: tabular-nums;
     text-align: right;
+  }
+
+  .named {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  select {
+    min-height: 2.5rem;
+    padding: 0 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: var(--button-radius);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
   }
 
   .inBar {

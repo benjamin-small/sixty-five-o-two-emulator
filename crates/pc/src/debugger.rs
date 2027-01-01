@@ -2,6 +2,8 @@
 //!
 //! It works like the debugger of the 6502 machines, with the same words.
 
+use alloc::collections::VecDeque;
+use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use emu6502_x86::{Instruction, Mnemonic, Operand};
@@ -117,6 +119,21 @@ pub struct Call {
     pub kind: CallKind,
 }
 
+/// Something that the program asked of DOS or the BIOS, and how that went.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asked {
+    /// The instruction that asked.
+    pub from: Address,
+    /// What it asked for.
+    pub request: Request,
+    /// That in words, as [`Request::describe`] had it then.
+    pub description: String,
+    /// How it went in words, or `None` while the program still waits for it.
+    pub result: Option<String>,
+    /// How often it asked for the same in a row, as programs do that wait for a key.
+    pub times: u32,
+}
+
 /// Where a step ends. [`Debugger::run`] pauses there and forgets it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Goal {
@@ -210,7 +227,7 @@ const MOST_CALLS: usize = 1000;
 ///
 /// Everything here can be changed whenever the PC isn't running. The record of calls only knows
 /// what ran through this debugger.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Debugger {
     /// The reasons to pause.
     pub breakpoints: Vec<Breakpoint>,
@@ -218,6 +235,11 @@ pub struct Debugger {
     pub calls: Vec<Call>,
     /// Where a step in progress ends. Set it to `None` to give up on one.
     pub goal: Option<Goal>,
+    /// What the program asked for lately, latest last. What the timer and the keyboard lead to
+    /// isn't here.
+    pub asked: VecDeque<Asked>,
+    /// The most of those to keep: 100, unless you change it. With 0 it keeps none.
+    pub most_asked: usize,
 
     /// Where the instruction in progress is.
     at: Address,
@@ -228,6 +250,22 @@ pub struct Debugger {
     is_asking: bool,
     /// Where the stack was when it last stopped running.
     left_at: Address,
+}
+
+impl Default for Debugger {
+    fn default() -> Self {
+        Self {
+            breakpoints: Vec::new(),
+            calls: Vec::new(),
+            goal: None,
+            asked: VecDeque::new(),
+            most_asked: 100,
+            at: Address::default(),
+            touches: Vec::new(),
+            is_asking: false,
+            left_at: Address::default(),
+        }
+    }
 }
 
 /// Which kinds of breakpoints there are, to skip what nobody waits for.
@@ -296,6 +334,7 @@ impl Debugger {
             let stack = stack_of(pc);
             self.at = pc.next_address();
             let (event, flow) = pc.tick_by_kind(u64::MAX);
+            self.note_asked(pc, event);
             match event {
                 Event::Stopped(_) | Event::Waiting(_) => break,
                 Event::Repeats | Event::Idle => {}
@@ -312,6 +351,7 @@ impl Debugger {
             let stack = stack_of(pc);
             self.at = pc.next_address();
             let (event, flow) = pc.tick_by_kind(end);
+            self.note_asked(pc, event);
             let ran = pc.cpu.ticks - start;
             match event {
                 Event::Stopped(stop) => {
@@ -397,11 +437,74 @@ impl Debugger {
     }
 
     /// Carry on from another moment, giving up on any step.
-    pub(crate) fn follow(&mut self, calls: Vec<Call>, pc: &Pc) {
+    pub(crate) fn follow(&mut self, calls: Vec<Call>, asked: VecDeque<Asked>, pc: &Pc) {
         self.calls = calls;
+        self.asked = asked;
         self.left_at = stack_of(pc);
         self.touches.clear();
         self.goal = None;
+    }
+
+    /// Note what the program asked for, and how it went.
+    #[inline(always)]
+    fn note_asked(&mut self, pc: &Pc, event: Event) {
+        let ended = matches!(event, Event::Answered(..) | Event::Stopped(_));
+        if ended {
+            self.note_answer(pc, event);
+        }
+        if let Some(request) = pc.arrived() {
+            self.note_request(pc, request);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn note_answer(&mut self, pc: &Pc, event: Event) {
+        let Some(last) = self.asked.back_mut() else {
+            return;
+        };
+        if last.result.is_some() {
+            return;
+        }
+        last.result = match event {
+            Event::Answered(request, how) if request == last.request => {
+                Some(request.result(pc, how))
+            }
+            Event::Stopped(stop) => Some(stop.to_string()),
+            _ => return,
+        };
+    }
+
+    #[inline(never)]
+    fn note_request(&mut self, pc: &Pc, request: Request) {
+        if request.is_from_chip() || pc.stopped.is_some() || self.most_asked == 0 {
+            return;
+        }
+        let from = pc.asked_from();
+        let last = self.asked.back_mut();
+        let last = last.filter(|last| (last.from, last.request) == (from, request));
+        if let Some(last) = last {
+            if last.result.is_none() {
+                return; // The program still waits for it.
+            }
+            // Programs ask some things many thousands of times a second, and have nothing more to
+            // say about them.
+            if !request.has_details() || request.describe(pc) == last.description {
+                last.times = last.times.saturating_add(1);
+                last.result = None;
+                return;
+            }
+        }
+        while self.asked.len() >= self.most_asked {
+            self.asked.pop_front();
+        }
+        self.asked.push_back(Asked {
+            from,
+            request,
+            description: request.describe(pc),
+            result: None,
+            times: 1,
+        });
     }
 
     /// Note what one tick did to the bytes that somebody is watching.

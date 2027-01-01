@@ -7,6 +7,10 @@
 /// A DOS program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DosProgram {
+    /// A short name with no spaces, for links.
+    pub id: &'static str,
+    /// What to call it.
+    pub title: &'static str,
     /// Its file's name.
     pub name: &'static str,
     /// What it does, in a sentence.
@@ -39,6 +43,8 @@ impl DosProgram {
 /// Our own: a game for a VGA card, in which you keep a lighthouse. Its source is in
 /// `roms/keepers-light`.
 pub static KEEPERS_LIGHT: DosProgram = DosProgram {
+    id: "keepers-light",
+    title: "Keeper's Light",
     name: "KEEPER.EXE",
     description: "Light the way home for boats at night.",
     arguments: "",
@@ -48,6 +54,8 @@ pub static KEEPERS_LIGHT: DosProgram = DosProgram {
 
 /// Our own: counts the lines, words and bytes of a file. Its source is in `roms/dos`.
 pub static COUNT: DosProgram = DosProgram {
+    id: "count",
+    title: "Count",
     name: "COUNT.EXE",
     description: "Counts the lines, words and bytes of a file.",
     arguments: "<file>",
@@ -57,6 +65,8 @@ pub static COUNT: DosProgram = DosProgram {
 
 /// Microsoft's `SORT`, from MS-DOS 2.0.
 pub static SORT: DosProgram = DosProgram {
+    id: "sort",
+    title: "Sort",
     name: "SORT.EXE",
     description: "Prints the lines that it reads in order.",
     arguments: "[/R] [/+column]",
@@ -66,6 +76,8 @@ pub static SORT: DosProgram = DosProgram {
 
 /// Microsoft's `FIND`, from MS-DOS 2.0.
 pub static FIND: DosProgram = DosProgram {
+    id: "find",
+    title: "Find",
     name: "FIND.EXE",
     description: "Prints the lines that have some text in them.",
     arguments: "[/V] [/C] [/N] \"text\" [file...]",
@@ -75,6 +87,8 @@ pub static FIND: DosProgram = DosProgram {
 
 /// Microsoft's `DEBUG`, from MS-DOS 2.0: a debugger from 1983, to run in this one.
 pub static DEBUG: DosProgram = DosProgram {
+    id: "debug",
+    title: "Debug",
     name: "DEBUG.COM",
     description: "Looks at memory, and assembles and runs small programs.",
     arguments: "",
@@ -84,6 +98,8 @@ pub static DEBUG: DosProgram = DosProgram {
 
 /// Microsoft's Macro Assembler 5.10, which came with the source of MS-DOS 4.0.
 pub static MASM: DosProgram = DosProgram {
+    id: "masm",
+    title: "Macro Assembler",
     name: "MASM.EXE",
     description: "Turns assembly into an object file.",
     arguments: "<file>;",
@@ -93,6 +109,8 @@ pub static MASM: DosProgram = DosProgram {
 
 /// Microsoft's linker 3.65, which came with the source of MS-DOS 4.0.
 pub static LINK: DosProgram = DosProgram {
+    id: "link",
+    title: "Linker",
     name: "LINK.EXE",
     description: "Turns object files into a program.",
     arguments: "<file>;",
