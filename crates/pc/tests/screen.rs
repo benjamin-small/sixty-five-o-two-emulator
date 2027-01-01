@@ -448,3 +448,31 @@ fn going_back_brings_the_picture_back() {
     assert!(pc == moments[5]);
     assert_ne!(pc.keyboard, later.keyboard);
 }
+
+#[test]
+fn a_picture_has_its_size_before_it_is_drawn() {
+    for mode in [0, 1, 2, 3, 4, 5, 6, 0xD, 0xE, 0x10, 0x11, 0x12, 0x13] {
+        let pc = pc_in(mode);
+        let picture = pc.picture();
+        let size = (picture.width, picture.height);
+        assert_eq!(pc.video.size(), size, "{mode:02X}");
+    }
+}
+
+#[test]
+fn a_picture_begins_70_times_a_second() {
+    let pc = pc_in(0x13);
+    let rate = pc.ticks_per_second;
+    let (mut now, mut count) = (0, 0);
+    while now < 10 * rate {
+        let next = pc.video.next_picture(now, rate);
+        // The very tick at which it begins.
+        let pictures = pc.video.pictures(now, rate);
+        assert_eq!(pc.video.pictures(next - 1, rate), pictures);
+        assert_eq!(pc.video.pictures(next, rate), pictures + 1);
+        (now, count) = (next, count + 1);
+    }
+    assert!((700..=702).contains(&count), "{count}");
+    // On a PC so slow that several begin in one tick, time still moves on.
+    assert!(pc.video.next_picture(5, 1) > 5);
+}

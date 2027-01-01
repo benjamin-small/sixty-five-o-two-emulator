@@ -10,6 +10,7 @@ use crate::bios::Bios;
 use crate::board::{board, is_video};
 use crate::dos::Otherwise;
 use crate::remembered::Remembered;
+use crate::timer::rescale;
 use crate::{
     Address, Dos, DosError, Drive, Interrupts, Key, Keyboard, Memory, Pages, Picture, Request,
     Timer, Video, MEMORY,
@@ -54,7 +55,8 @@ pub struct Pc {
     /// All that was printed through DOS or the BIOS, as a PC's letters. See
     /// [`text`](crate::text).
     pub printed: Pages,
-    /// How fast the PC's clock goes.
+    /// How fast the PC's clock goes. Once a program runs, change it with
+    /// [`set_speed`](Self::set_speed).
     pub ticks_per_second: u64,
     /// Why it can't go on, once it can't. Clear it to try all the same.
     pub stopped: Option<Stop>,
@@ -405,6 +407,23 @@ impl Pc {
     /// Let go of a key.
     pub fn release(&mut self, key: Key) {
         self.keyboard.release(key);
+    }
+
+    /// Have the PC run this many ticks in a second from now on. The time in it goes on from where
+    /// it is, and so does everything that waits for some moment.
+    ///
+    /// That needs new numbers for all of those, and for [`Cpu::ticks`] too. If you keep a
+    /// [`History`](crate::History), call its [`changed`](crate::History::changed).
+    pub fn set_speed(&mut self, ticks_per_second: u64) {
+        let (old, new) = (self.ticks_per_second.max(1), ticks_per_second.max(1));
+        self.ticks_per_second = new;
+        self.timer.rescale(old, new);
+        let waits = self.bios.waits_until.values_mut();
+        let set = self.dos.set.iter_mut().map(|(_, tick)| tick);
+        let ticks = [&mut self.cpu.ticks, &mut self.keyboard.next];
+        for tick in ticks.into_iter().chain(waits).chain(set) {
+            *tick = rescale(*tick, old, new);
+        }
     }
 
     /// What the screen shows now.

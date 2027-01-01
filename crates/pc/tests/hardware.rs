@@ -482,3 +482,42 @@ fn asking_dos_still_works_beside_a_timer() {
     ask(&mut pc, 0x0200).unwrap();
     assert_eq!(pc.video.text().unwrap()[0].trim_end(), "x");
 }
+
+#[test]
+fn a_change_of_speed_keeps_the_time() {
+    // JMP to itself
+    let mut pc = slow_pc(&[0xEB, 0xFE]);
+    let before = time(&pc);
+    pc.press(Key::A);
+    pc.run(3 * RATE);
+    let now = pc.now();
+    pc.set_speed(RATE / 4);
+    assert_eq!(pc.now(), now);
+    assert_eq!(pc.ticks_per_second, RATE / 4);
+    pc.run(3 * RATE / 4);
+    pc.set_speed(20 * RATE);
+    pc.run(4 * 20 * RATE);
+    // Ten seconds in all.
+    assert_eq!(time(&pc) - before, 182);
+    let passed = |from: emu6502_pc::DateTime| from.minute as u64 * 60 + from.second as u64;
+    assert_eq!(passed(pc.now()) - passed(now), 7);
+    assert_eq!(waiting(&pc), [0x1E61]);
+}
+
+#[test]
+fn a_change_of_speed_keeps_a_delay() {
+    // Wait for a second: MOV AH,86; MOV CX,F; MOV DX,4240; INT 15; JMP to itself
+    let wait = [
+        0xB4, 0x86, 0xB9, 0x0F, 0x00, 0xBA, 0x40, 0x42, 0xCD, 0x15, 0xEB, 0xFE,
+    ];
+    let mut pc = slow_pc(&wait);
+    pc.run(RATE / 2);
+    pc.set_speed(RATE * 2);
+    pc.run(RATE * 9 / 10);
+    assert!(pc.arrived().is_some());
+    pc.run(RATE / 5);
+    assert_eq!(pc.next_address(), at(0x10A));
+    // No speed at all would divide by zero.
+    pc.set_speed(0);
+    assert_eq!(pc.ticks_per_second, 1);
+}

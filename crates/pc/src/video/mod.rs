@@ -269,6 +269,14 @@ impl Video {
         self.line(now, ticks_per_second).0
     }
 
+    /// The tick at which the card begins another picture, if it goes on as it is at this one.
+    pub fn next_picture(&self, now: u64, ticks_per_second: u64) -> u64 {
+        let begun = self.pictures(now, ticks_per_second) as u128 + 1;
+        let parts = begun * self.lines() as u128 * 100 * ticks_per_second.max(1) as u128;
+        let tick = parts.div_ceil(LINES_PER_SECOND as u128 * 100) as u64;
+        tick.max(now + 1)
+    }
+
     /// How many pictures were drawn, the line it is drawing now, and how far it is along that
     /// line, in parts of 100.
     fn line(&self, now: u64, ticks_per_second: u64) -> (u64, u64, u64) {

@@ -4,8 +4,8 @@ mod common;
 
 use common::{at, get, name, pc_with, put};
 use emu6502_pc::{
-    Address, Breakpoint, CallKind, Cause, Condition, Debugger, Event, Goal, History, Pause, Pc,
-    Request, Stop, Touch, When,
+    Address, Asked, Breakpoint, CallKind, Cause, Condition, Debugger, Event, Goal, History, Pause,
+    Pc, Request, Stop, Touch, When,
 };
 
 const PLENTY: u64 = 10_000;
@@ -478,4 +478,87 @@ fn going_back_from_the_end() {
     assert!(pc.stopped.is_some());
     history.back(&mut debugger, &mut pc, 1);
     assert_eq!((pc.stopped, pc.next_address()), (None, at(0x112)));
+}
+
+/// Prints "Hi", looks for a key five times, opens a file that isn't there and ends.
+#[rustfmt::skip]
+const ASKER: &[u8] = &[
+    0xB4, 0x09, 0xBA, 0x20, 0x01, 0xCD, 0x21, // 100: MOV AH,9; MOV DX,120; INT 21
+    0xB9, 0x05, 0x00,                         // 107: MOV CX,5
+    0xB4, 0x0B, 0xCD, 0x21, 0xE2, 0xFA,       // 10A: MOV AH,B; INT 21; LOOP 10A
+    0xB8, 0x00, 0x3D, 0xBA, 0x23, 0x01,       // 110: MOV AX,3D00; MOV DX,123
+    0xCD, 0x21, 0xCD, 0x20,                   // 116: INT 21; INT 20
+    0, 0, 0, 0, 0, 0,
+    b'H', b'i', b'$',                         // 120
+    b'L', b'E', b'V', b'E', b'L', b'1', 0,    // 123
+];
+
+fn in_words(asked: &Asked) -> String {
+    let result = asked.result.as_deref().unwrap_or("?");
+    format!(
+        "{} {}x{}: {} -> {result}",
+        asked.from, asked.request, asked.times, asked.description
+    )
+}
+
+#[test]
+fn it_keeps_what_the_program_asked_for() {
+    let mut pc = pc_with(ASKER, "");
+    let mut debugger = Debugger::default();
+    debugger.run(&mut pc, PLENTY);
+    let asked: Vec<_> = debugger.asked.iter().map(in_words).collect();
+    assert_eq!(
+        asked,
+        [
+            "0742:0105 DOS 09x1: print text: \"Hi\" -> done",
+            // One that it asks again and again is there once.
+            "0742:010C DOS 0Bx5: is there a key? -> done",
+            "0742:0116 DOS 3Dx1: open a file: LEVEL1, to read -> failed: there is no such file",
+            "0742:0118 INT 20x1: end the program -> the program ended with code 0",
+        ]
+    );
+
+    let mut pc = pc_with(ASKER, "");
+    debugger = Debugger::default();
+    debugger.most_asked = 2;
+    debugger.run(&mut pc, PLENTY);
+    let numbers: Vec<_> = debugger.asked.iter().map(|it| it.request.number).collect();
+    assert_eq!(numbers, [0x3D, 0]);
+}
+
+#[test]
+fn what_it_waits_for_is_there_once() {
+    // MOV AH,7; INT 21
+    let mut pc = pc_with(&[0xB4, 0x07, 0xCD, 0x21, 0x90], "");
+    pc.keyboard.is_live = true;
+    let mut debugger = Debugger::default();
+    for _ in 0..10 {
+        debugger.run(&mut pc, 1_000_000);
+    }
+    let asked: Vec<_> = debugger.asked.iter().map(in_words).collect();
+    assert_eq!(asked, ["0742:0102 DOS 07x1: wait for a key -> ?"]);
+    pc.press(emu6502_pc::Key::A);
+    debugger.run_to(&mut pc, linear(0x104), 1_000_000);
+    assert_eq!(debugger.asked[0].result.as_deref(), Some("\"a\""));
+}
+
+#[test]
+fn going_back_forgets_what_it_asked_since() {
+    let mut pc = pc_with(ASKER, "");
+    let (mut debugger, mut history) = (Debugger::default(), History::default());
+    history.every = 7;
+    let mut moments = Vec::new();
+    while pc.stopped.is_none() {
+        moments.push((pc.steps, debugger.asked.clone()));
+        debugger.goal = Some(Goal::Instruction);
+        history.run(&mut debugger, &mut pc, PLENTY);
+    }
+    for (steps, asked) in moments.iter().rev() {
+        let back = pc.steps - steps;
+        if back == 0 {
+            continue; // Ending isn't a step.
+        }
+        history.back(&mut debugger, &mut pc, back);
+        assert_eq!(&debugger.asked, asked, "at step {steps}");
+    }
 }
