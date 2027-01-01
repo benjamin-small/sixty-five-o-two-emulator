@@ -5,6 +5,8 @@
     label: string;
     /** Its width as a share of its height. */
     shape: number;
+    /** Leave room around the picture, for one that uses its corners. */
+    bezel?: boolean;
     /** Fill the space given, instead of the window. */
     fit?: boolean;
     onkeydown: (event: KeyboardEvent) => void;
@@ -17,11 +19,16 @@
     children?: Snippet;
   }
 
-  let { label, shape, fit = false, onkeydown, onkeyup, onleave, ontouch, focused = $bindable(false), children }: Props = $props();
+  let { label, shape, bezel = false, fit = false, onkeydown, onkeyup, onleave, ontouch, focused = $bindable(false), children }: Props = $props();
+
+  /** More dots across than this are more than some windows have room for. */
+  const FINE = 400;
 
   let frame: HTMLDivElement;
   let canvas: HTMLCanvasElement;
   let context: CanvasRenderingContext2D | undefined;
+  /** Whether the picture has so many dots that it may have to shrink. Without smoothing, letters would lose some. */
+  let fine = $state(false);
 
   /** What last pressed on the screen. Safari doesn't say so with the click. */
   let pressedWith = "";
@@ -40,6 +47,7 @@
     // Setting either clears the canvas, so only when that changed.
     if (canvas.width !== image.width) canvas.width = image.width;
     if (canvas.height !== image.height) canvas.height = image.height;
+    fine = image.width > FINE;
     context ??= canvas.getContext("2d")!;
     context.putImageData(image, 0, 0);
   }
@@ -48,7 +56,7 @@
 <div class={["space", { fit }]} style:--shape={shape}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <div
-    class="frame"
+    class={["frame", { bezel }]}
     bind:this={frame}
     tabindex="0"
     role="application"
@@ -64,7 +72,7 @@
       onleave();
     }}
   >
-    <canvas bind:this={canvas}></canvas>
+    <canvas class={{ fine }} bind:this={canvas}></canvas>
     {@render children?.()}
   </div>
 </div>
@@ -81,6 +89,10 @@
     border-radius: var(--panel-radius);
     background: var(--bezel);
     line-height: 0;
+  }
+
+  .bezel {
+    padding: 0.5rem;
   }
 
   .frame:focus {
@@ -112,6 +124,10 @@
     /* A PC's dots aren't square, so its shape isn't that of the picture. */
     aspect-ratio: var(--shape);
     image-rendering: pixelated;
+  }
+
+  .fine {
+    image-rendering: auto;
   }
 
   /* A phone on its side: the controls go either side of the screen. */

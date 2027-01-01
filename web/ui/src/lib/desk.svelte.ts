@@ -48,7 +48,7 @@ export class Desk {
     return this.pc ?? this.machine;
   }
 
-  /** Put the PC away, and go on with the C64 or NES if it was running. Call it when something else has started. */
+  /** Put the PC away, and go on with the C64 or NES. */
   showMachine(): void {
     this.#picks++;
     this.opening = "";

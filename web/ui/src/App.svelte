@@ -297,7 +297,7 @@
 <Picker bind:this={picker} {desk} onstart={started} />
 <Questions {desk} onstart={started} />
 <About bind:this={about} />
-<Keys bind:this={keys} />
+<Keys bind:this={keys} code={!desk.pc} />
 
 {#if dropping}
   <div class="drop">Drop a .prg or .nes file, or a DOS program with its files</div>

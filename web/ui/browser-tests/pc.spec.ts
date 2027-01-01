@@ -91,6 +91,19 @@ test("nothing moves while the game runs, in any letters", async ({ page }) => {
   }
 });
 
+test("nothing in the corner of a PC's screen is cut off", async ({ page }) => {
+  await openPc(page, "debug");
+  // Its prompt is the first letter of the first row.
+  await expect.poll(() => pcText(page)).toBe("-");
+  const [frame, picture] = [(await page.getByRole("application").boundingBox())!, (await page.locator("canvas").boundingBox())!];
+  const radius = await page.getByRole("application").evaluate((it) => parseFloat(getComputedStyle(it).borderTopLeftRadius));
+  // A corner this round reaches this far into a square.
+  const reach = radius * (1 - Math.SQRT1_2);
+  for (const room of [picture.x - frame.x, picture.y - frame.y, frame.x + frame.width - picture.x - picture.width]) {
+    expect(room).toBeGreaterThanOrEqual(reach);
+  }
+});
+
 // Keys
 
 test("Keeper's Light can be played with the keyboard", async ({ page }) => {
@@ -169,6 +182,34 @@ test("can be paused and stepped, by instruction and by picture", async ({ page }
   await page.getByRole("button", { name: "Resume" }).click();
   const later = await ticks();
   await expect.poll(ticks).toBeGreaterThan(later + 100_000);
+});
+
+test("the page's own keys work in the middle of a game, and the list has only those", async ({ page }) => {
+  await openPc(page);
+  await gameBegins(page);
+  await page.keyboard.press("Control+Backslash");
+  await expect(page.getByRole("button", { name: "Resume" })).toBeVisible();
+  const ticks = await page.evaluate(() => window.pc.ticks);
+  await page.keyboard.press("Control+Comma");
+  await expect.poll(() => page.evaluate(() => window.pc.ticks)).toBeLessThan(ticks);
+  await page.getByRole("button", { name: "Keys" }).click();
+  const keys = page.getByRole("dialog", { name: "Debugger keys" });
+  await expect(keys.getByRole("columnheader")).toHaveText(["What it does", "Anywhere"]);
+});
+
+test("sound that was on goes on after a PC", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Sound off" }).click();
+  await page.getByRole("button", { name: picker }).click();
+  await page.getByRole("button", { name: /Keeper's Light/ }).click();
+  await page.getByRole("application", { name: /^PC screen/ }).waitFor();
+  // It has none yet.
+  await expect(page.getByRole("button", { name: /^Sound/ })).toBeHidden();
+  const before = await page.evaluate(() => window.pc.ticks);
+  await expect.poll(() => page.evaluate(() => window.pc.ticks)).toBeGreaterThan(before);
+  await page.getByRole("button", { name: picker }).click();
+  await page.getByRole("button", { name: /Turnip Patrol/ }).click();
+  await expect(page.getByRole("button", { name: "Sound on" })).toBeVisible();
 });
 
 // Someone's own files

@@ -18,7 +18,8 @@
   <p>
     The 6502 is the processor that ran the Commodore 64, the Nintendo Entertainment System, the
     Apple II and many others. This page runs a whole C64 or NES in your browser, one clock cycle
-    at a time, so you can play a game on it and see how it works while you do.
+    at a time, so you can play a game on it and see how it works while you do. It also has a PC
+    that runs small <a href="{REPOSITORY}/blob/main/docs/dos.md">programs for MS-DOS</a>, yours included.
   </p>
   <p>
     It is free to use, change and learn from, under the MIT license.
@@ -27,14 +28,16 @@
     <a href="{REPOSITORY}/tree/main/roms/turnip-patrol">Turnip Patrol</a> and
     <a href="{REPOSITORY}/tree/main/roms/koi-pond">Koi Pond</a> were written for the
     C64, and <a href="{REPOSITORY}/tree/main/roms/deep-roots">Deep Roots</a> and
-    <a href="{REPOSITORY}/tree/main/roms/night-train">Night Train</a> for the NES. There are also
+    <a href="{REPOSITORY}/tree/main/roms/night-train">Night Train</a> for the NES, and
+    <a href="{REPOSITORY}/tree/main/roms/keepers-light">Keeper's Light</a> for a PC. There are also
     guides to <a href="{REPOSITORY}/blob/main/docs/cartridges.md">the hardware inside cartridges</a>,
     to <a href="{REPOSITORY}/blob/main/docs/sound.md">how the NES makes sound</a> and
     <a href="{REPOSITORY}/blob/main/docs/sound-c64.md">how the C64 does</a>, and to <a href="{REPOSITORY}/blob/main/docs/basic.md">writing your own programs in BASIC</a>.
   </p>
   <p>
     You can reach the running machine from your browser's developer console: it is called
-    <code>c64</code> or <code>nes</code>. <a href="{REPOSITORY}/tree/main/crates/wasm">What it can do</a>.
+    <code>c64</code>, <code>nes</code> or <code>pc</code>. <a href="{REPOSITORY}/tree/main/crates/wasm">What the first two can do</a>,
+    and <a href="{REPOSITORY}/tree/main/crates/wasm-pc">the PC</a>.
   </p>
 
   <h3>Made with</h3>
@@ -54,6 +57,12 @@
       <a href="https://github.com/wasm-bindgen/wasm-bindgen">wasm-bindgen</a> and
       <a href="https://github.com/serde-rs/serde">serde</a>.
     </li>
+    <li>
+      Sort, Find, Debug, the Macro Assembler and the Linker, from
+      <a href="https://github.com/microsoft/MS-DOS">MS-DOS</a>, Copyright (c) Microsoft Corporation, under
+      <a href="{REPOSITORY}/blob/main/crates/roms/ms-dos/LICENSE">the MIT license</a>.
+    </li>
+    <li>The PC's letters are from <a href="http://viznut.fi/unscii/">Unscii</a>, by viznut, in the public domain.</li>
     <li>C64 colors as measured by Philip "Pepto" Timmermann.</li>
   </ul>
 

@@ -67,6 +67,7 @@
     bind:focused
     label="PC screen: {machine.title}"
     shape={SHAPE}
+    bezel
     onkeydown={keyDown}
     onkeyup={(event) => machine.input.keyUp(event, machine.ticks)}
     onleave={() => machine.input.releaseKeys()}
