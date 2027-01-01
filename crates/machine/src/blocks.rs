@@ -8,6 +8,9 @@ use emu6502_cpu::{Instruction, Mnemonic, Mode};
 
 use crate::{ByteKind, CodeMap, Machine, Use, UseKind};
 
+/// How many routines to look through for one that gets to an address.
+const NEAR: usize = 16;
+
 /// Instructions that always run one after the other, from the first to the last.
 /// Get a routine's with [`CodeMap::blocks`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,15 +89,44 @@ impl CodeMap {
     /// Any address gets an answer, even one that holds data. If a routine has more than
     /// `most` blocks, some ways lead to one that isn't in the list.
     pub fn blocks<M: Machine + ?Sized>(&self, machine: &M, start: u16, most: usize) -> Vec<Block> {
-        let mut others: BTreeSet<u16> = self.routines(machine).into_iter().collect();
-        others.remove(&start);
+        self.divide(machine, start, most, &self.routines(machine))
+    }
+
+    /// Where the routine that an address is in starts, which is the one to ask
+    /// [`blocks`](Self::blocks) about.
+    ///
+    /// It is the nearest one before it that gets there without leaving. If none does, it is
+    /// the address itself.
+    pub fn routine_at<M: Machine + ?Sized>(&self, machine: &M, address: u16) -> u16 {
+        let routines = self.routines(machine);
+        let before = routines.iter().rev().filter(|&&start| start <= address);
+        let gets_there = |&&start: &&u16| {
+            let blocks = self.divide(machine, start, usize::MAX, &routines);
+            let mut all = blocks.iter().flat_map(|block| &block.instructions);
+            all.any(|it| it.address == address)
+        };
+        before
+            .take(NEAR)
+            .find(gets_there)
+            .copied()
+            .unwrap_or(address)
+    }
+
+    fn divide<M: Machine + ?Sized>(
+        &self,
+        machine: &M,
+        start: u16,
+        most: usize,
+        routines: &[u16],
+    ) -> Vec<Block> {
+        let leaves = |to: u16| to != start && routines.binary_search(&to).is_ok();
         let data: BTreeSet<u16> = self.known_data.iter().copied().collect();
         let is_data = |at: u16| data.contains(&at) && self.bytes[at as usize] != ByteKind::Start;
         let ways = |instruction: &Instruction| {
             let mut ways = ways_from(instruction);
             ways.retain(|way| !is_data(way.to));
             for way in &mut ways {
-                way.leaves = others.contains(&way.to);
+                way.leaves = leaves(way.to);
             }
             ways
         };

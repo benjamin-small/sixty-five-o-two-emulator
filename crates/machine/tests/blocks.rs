@@ -131,6 +131,27 @@ fn what_something_calls_is_a_routine() {
 }
 
 #[test]
+fn an_address_belongs_to_the_routine_that_gets_there() {
+    // JSR $0605, RTS, a byte of data, then DEX, BNE back to it, RTS, then INX
+    let program = [
+        0x20, 0x05, 0x06, 0x60, 0x12, 0xCA, 0xD0, 0xFD, 0x60, 0xE8, 0x60,
+    ];
+    let (machine, code) = load(&program, &[]);
+    for (address, start) in [
+        (0x0600, 0x0600),
+        (0x0603, 0x0600),
+        (0x0605, 0x0605),
+        (0x0608, 0x0605),
+    ] {
+        assert_eq!(code.routine_at(&machine, address), start, "{address:04X}");
+    }
+    // Nothing gets to these, so each is where it starts.
+    assert_eq!(code.routine_at(&machine, 0x0609), 0x0609);
+    assert_eq!(code.routine_at(&machine, 0xC000), 0xC000);
+    assert_eq!(code.routine_at(&machine, 0x0002), 0x0002);
+}
+
+#[test]
 fn nothing_follows_where_it_cannot_be_known_or_it_stops() {
     for end in [0x60, 0x40, 0x00, 0x02] {
         // RTS, RTI, BRK, JAM

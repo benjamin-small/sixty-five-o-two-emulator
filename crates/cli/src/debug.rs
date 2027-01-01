@@ -5,7 +5,7 @@ use std::io::{self, BufRead, Write};
 use emu6502_facts::{now, Entry, Facts};
 use emu6502_machine::cpu::{disassemble, BusCycle, Instruction, Stage};
 use emu6502_machine::{
-    Breakpoint, CallKind, Cause, Condition, Goal, History, Pause, Touch, UseKind, When,
+    Breakpoint, CallKind, Cause, Condition, Goal, History, Pause, Touch, UseKind, Way, When,
     LONGEST_STEP,
 };
 
@@ -38,6 +38,7 @@ Looking:
   source [address] [count]
                         the source, for programs that come with this project
   uses <address>        the instructions that name an address
+  blocks [address]      how the routine there branches, a block at a time
   stack                 what is on the stack
   calls                 the calls that led here, latest first
   banks                 what a cartridge shows, and its latest switches
@@ -62,6 +63,9 @@ For one bank of a cartridge, write its number first: 3:8123.
   help, quit
 
 Numbers are hexadecimal, except counts. Enter repeats the last command.";
+
+/// How many blocks of a routine to print.
+const MOST_BLOCKS: usize = 100;
 
 const NOT_A_C64: &str = "This is about the C64's video chip. Add --machine c64.";
 
@@ -241,6 +245,14 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
                 }
                 Ok(self.uses(place))
             }
+            ("blocks", [] | [_]) => {
+                let machine = self.target.machine.as_ref();
+                let address = match arguments.first() {
+                    Some(address) => parse_address(address)?,
+                    None => machine.current_instruction(),
+                };
+                Ok(self.blocks(address))
+            }
             ("stack", _) => {
                 let used = 0xFF - self.target.machine.cpu().sp as usize;
                 if used == 0 {
@@ -346,8 +358,8 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
             }
 
             (
-                "until" | "u" | "jump" | "j" | "mem" | "m" | "uses" | "set" | "poke" | "watch"
-                | "on" | "off" | "delete",
+                "until" | "u" | "jump" | "j" | "mem" | "m" | "uses" | "blocks" | "set" | "poke"
+                | "watch" | "on" | "off" | "delete",
                 _,
             ) => Err(format!(
                 "That is not how {command} works. Type help to see."
@@ -474,6 +486,47 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
             format!("{does:<8}  {}", self.instruction(it.by))
         });
         lines.collect::<Vec<_>>().join("\n")
+    }
+
+    /// The routine that an address is in, with where the processor can go after each block.
+    fn blocks(&mut self, address: u16) -> String {
+        let machine = self.target.machine.as_ref();
+        self.debugger.code.find(machine);
+        let start = self.debugger.code.routine_at(machine, address);
+        let blocks = self.debugger.code.blocks(machine, start, MOST_BLOCKS);
+        let place = |way: &Way| {
+            let place = format::place(machine.bank_at(way.to), way.to);
+            let other = if way.leaves {
+                ", which is another routine"
+            } else {
+                ""
+            };
+            (place, other)
+        };
+        let texts = blocks.iter().map(|block| {
+            let lines = block.instructions.iter().map(|it| self.show(it));
+            let then = match &block.ways[..] {
+                [] => None,
+                [way] => {
+                    let (place, other) = place(way);
+                    Some(format!("        then {place}{other}"))
+                }
+                [taken, not_taken, ..] => {
+                    let ((to, other), (next, last)) = (place(taken), place(not_taken));
+                    Some(format!(
+                        "        {to} if it jumps{other}, or else {next}{last}"
+                    ))
+                }
+            };
+            lines.chain(then).collect::<Vec<_>>().join("\n")
+        });
+        let mut text = texts.collect::<Vec<_>>().join("\n\n");
+        if blocks.len() == MOST_BLOCKS {
+            text += &format!(
+                "\n\nThere may be more. These are the {MOST_BLOCKS} nearest to its start."
+            );
+        }
+        text
     }
 
     /// Lines of source around the one that made what is at an address.

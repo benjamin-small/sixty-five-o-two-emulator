@@ -171,6 +171,12 @@ it, and whether each calls, jumps, reads or writes. It goes by what an instructi
 one that adds X counts for the address before that, and one that goes through a pointer
 isn't there. A breakpoint finds those.
 
+It also says how a routine branches. `CodeMap::blocks` divides one into instructions that
+always run one after the other, with where the processor can go after each and why. A
+routine starts at a name, or wherever something calls, and going to another one is told
+apart from staying in this one. Tests run all six of our programs and hold every step the
+processor takes against these blocks. How to draw them is up to an app.
+
 `crates/roms` also has the source of our programs, and which line made which bytes. The build
 script gets that from the assembler, and tests check that every instruction has a line. The
 page fetches the same files by itself when someone looks, so they aren't in the WebAssembly.

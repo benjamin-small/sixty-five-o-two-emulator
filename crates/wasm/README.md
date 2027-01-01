@@ -170,6 +170,15 @@ there through a pointer isn't among them. A breakpoint catches those.
 c64.uses(0xd020);   // [{ by: 0x14f6, address: 0xd020, kind: "write" }, …]
 ```
 
+`blocks(start)` divides the routine that starts somewhere into instructions that always run
+one after the other, and says where the processor can go after each. That is what the page
+draws its graphs from. `routineAt(address)` says where the routine that an address is in starts.
+
+```js
+c64.blocks(c64.routineAt(0x10f8))[0].ways;
+// [{ to: 0x10fc, kind: "taken", leaves: false }, { to: 0x10f7, kind: "notTaken", leaves: false }]
+```
+
 ## What it all means
 
 `Facts` has what there is to say about each instruction, flag and register, what is at each address, and

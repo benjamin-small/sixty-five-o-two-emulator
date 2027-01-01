@@ -265,6 +265,30 @@ macro_rules! shared_methods {
                 debug::uses_to_js(&self.debugger.code.uses(&self.it, first..=last))
             }
 
+            /// Divide the routine that starts at an address into blocks of instructions, and
+            /// say how they join: the one it starts with, then the rest, lowest first. At
+            /// most `most` of them, or 1000. This goes by what `findCode` found last.
+            ///
+            /// Any address gets an answer. Use `routineAt` for where a routine starts.
+            #[wasm_bindgen(unchecked_return_type = "Block[]")]
+            pub fn blocks(&self, start: u16, most: Option<u32>) -> JsValue {
+                let most = most.unwrap_or(1_000) as usize;
+                debug::blocks_to_js(self.debugger.code.blocks(&self.it, start, most))
+            }
+
+            /// Where routines start, lowest first: every address in `knownCode`, and
+            /// whatever `findCode` found something calling.
+            pub fn routines(&self) -> Vec<u16> {
+                self.debugger.code.routines(&self.it)
+            }
+
+            /// Where the routine that an address is in starts. If no routine gets there,
+            /// it is the address itself.
+            #[wasm_bindgen(js_name = routineAt)]
+            pub fn routine_at(&self, address: u16) -> u16 {
+                self.debugger.code.routine_at(&self.it, address)
+            }
+
             /// Addresses you know to be code, such as a program's routines. Loading a
             /// program sets this to where it starts.
             #[wasm_bindgen(getter, js_name = knownCode)]

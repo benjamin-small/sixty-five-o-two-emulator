@@ -1,14 +1,15 @@
 //! The debugger's parts as plain JavaScript objects, in both directions.
 
 use emu6502_c64::machine::{
-    Breakpoint, Call, CallKind, Cause, Comparison, Condition, Goal, Pause, Subject, Touch, Use,
-    UseKind, When,
+    Block, Breakpoint, Call, CallKind, Cause, Comparison, Condition, Goal, Pause, Subject, Touch,
+    Use, UseKind, Way, WayKind, When,
 };
 use js_sys::Array;
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::JsValue;
 
 use crate::state::{get, is_plain_object, keys, to_js};
+use crate::Line;
 
 // Names. JavaScript has them as text.
 
@@ -54,6 +55,43 @@ pub fn uses_to_js(uses: &[Use]) -> JsValue {
         .iter()
         .map(|&Use { by, address, kind }| UseState { by, address, kind });
     to_js(&uses.collect::<Vec<_>>())
+}
+
+#[derive(Serialize)]
+#[serde(remote = "WayKind", rename_all = "camelCase")]
+enum WayKindName {
+    On,
+    Jump,
+    Taken,
+    NotTaken,
+}
+
+#[derive(Serialize)]
+struct WayState {
+    to: u16,
+    #[serde(with = "WayKindName")]
+    kind: WayKind,
+    leaves: bool,
+}
+
+#[derive(Serialize)]
+struct BlockState {
+    start: u16,
+    lines: Vec<Line>,
+    ways: Vec<WayState>,
+}
+
+pub fn blocks_to_js(blocks: Vec<Block>) -> JsValue {
+    let blocks = blocks.into_iter().map(|block| BlockState {
+        start: block.start,
+        lines: block.instructions.into_iter().map(Line::from).collect(),
+        ways: block
+            .ways
+            .into_iter()
+            .map(|Way { to, kind, leaves }| WayState { to, kind, leaves })
+            .collect(),
+    });
+    to_js(&blocks.collect::<Vec<_>>())
 }
 
 #[derive(Serialize, Deserialize)]
