@@ -11,7 +11,7 @@
   const FEWEST = 3;
   let height = $state(0);
 
-  const ran = $derived.by(() => {
+  const lines = $derived.by(() => {
     machine.steady;
     return lastInstructions(machine, rowsIn(height, FEWEST));
   });
@@ -19,13 +19,13 @@
 
 <section class="panel" aria-label="Just ran">
   <div class="heading">
-    <h2>Just ran</h2>
+    <h2 data-explain="debugger/ran">Just ran</h2>
     <p>Newest last</p>
   </div>
   <ol class="rows" aria-label="Last instructions" style:--rows={FEWEST} bind:clientHeight={height}>
-    {#each ran as { address, text }, index (index)}
+    {#each lines as { address, text, ran }, index (index)}
       <li>
-        <button title="Show it in the code" onclick={() => page.goToCode(address)}>
+        <button data-line={address} data-ran={JSON.stringify(ran)} data-explain="instruction" data-does="Click to show it in the code" onclick={() => page.goToCode(address)}>
           <span class="address">{hex4(address)}</span> <Assembly {text} />
         </button>
       </li>

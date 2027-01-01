@@ -14,7 +14,7 @@
 </script>
 
 <section class={["panel", { noted, close: width < ROOM_TO_SPARE }]} aria-label="Registers" bind:clientWidth={width}>
-  {#if noted}<div class="heading"><h2>Registers</h2></div>{/if}
+  {#if noted}<div class="heading"><h2 data-explain="debugger/registers">Registers</h2></div>{/if}
   <div class="values">
     <RegisterList {machine} {noted} />
     <Flags {machine} numbered />

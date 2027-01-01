@@ -205,7 +205,7 @@ test("Back says when there is nothing further back, and works again after a step
   await expect(back).toHaveAttribute("aria-disabled", "false");
   await page.evaluate(() => { window.c64.back(10_000_000); });
   await expect(back).toHaveAttribute("aria-disabled", "true");
-  await expect(back).toHaveAttribute("title", /nothing further back/);
+  await expect(back).toHaveAttribute("data-does", /nothing further back/);
   const at = await cycles(page);
   await back.click({ force: true }); // Playwright waits for it to be available.
   await expect(page.getByRole("alert")).toContainText("nothing further back");

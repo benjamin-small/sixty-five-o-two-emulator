@@ -123,6 +123,16 @@ export class Names {
     return this.#now.byAddress.get(address)?.name ?? "";
   }
 
+  /**
+   * What is named here. An address can have several names, and then `name` says which, if it is one of them.
+   */
+  label(address: number, bank: number | null = null, name = ""): Label | null {
+    const all = bank === null ? this.#now.labels : this.#all;
+    const here = all.filter((it) => it.address === address && (bank === null || it.bank === undefined || it.bank === bank));
+    const usual = this.at(address, bank);
+    return here.find((it) => it.name === name) ?? here.find((it) => it.name === usual) ?? null;
+  }
+
   /** The routines, tables and variables of the whole program, in all banks, lowest address first. */
   get everything(): readonly Label[] {
     return this.#all;

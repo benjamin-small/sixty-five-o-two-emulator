@@ -84,7 +84,12 @@
     <button
       class={{ marked: shows(routine) && page.isMarked(routine.address) }}
       aria-current={(shows(routine) && routine.address === current) || undefined}
-      title="Show it in the code"
+      data-explain="name"
+      data-at={routine.address}
+      data-bank={routine.bank}
+      data-called={routine.name}
+      data-explain-row
+      data-does="Click to show it in the code"
       onclick={() => show(routine)}
       onkeydown={(event) => event.key.toLowerCase() === "x" && shows(routine) && page.askUses(routine.address)}
       onpointerenter={() => (page.pointed = shows(routine) ? routine.address : null)}
@@ -99,9 +104,9 @@
 
 <section class="panel" aria-label="Routines">
   <div class="heading">
-    <h2>Routines</h2>
-    <p title="Of the last few seconds">Bars show share of time</p>
-    <button class="small" aria-pressed={page.busiestFirst} onclick={() => (page.busiestFirst = !page.busiestFirst)}>Busiest first</button>
+    <h2 data-explain="debugger/routines">Routines</h2>
+    <p data-explain="debugger/time">Bars show share of time</p>
+    <button class="small" data-explain="debugger/time" aria-pressed={page.busiestFirst} onclick={() => (page.busiestFirst = !page.busiestFirst)}>Busiest first</button>
   </div>
   <div class="scrolls" bind:this={list}>
     {#if page.busiestFirst || routines.length === 0}

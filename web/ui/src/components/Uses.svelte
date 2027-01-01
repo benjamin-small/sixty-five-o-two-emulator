@@ -65,7 +65,7 @@
 
 <section class="panel" aria-label="Uses">
   <div class="heading">
-    <h2>Uses</h2>
+    <h2 data-explain="debugger/uses">Uses</h2>
     <p aria-live="polite">
       {#if about === null}What uses something
       {:else}<span class="mono">{name}</span>: {rows.length === 1 ? "1 use" : `${rows.length} uses`}{/if}
@@ -76,7 +76,7 @@
   <ul class="scrolls" bind:this={list}>
     {#each rows as { by, does, isWrite, place, text }, index (index)}
       <li>
-        <button title="Go there" onclick={() => show(by)} onkeydown={keyDown}>
+        <button data-explain="instruction" data-at={by} data-explain-row data-does="Click to go there" onclick={() => show(by)} onkeydown={keyDown}>
           <span class={["does", { isWrite }]}>{does}</span>
           <span class="place">{place}</span>
           <Assembly {text} />
@@ -95,6 +95,7 @@
       {#each PAUSES as when (when)}
         <button
           class="small"
+          data-explain="debugger/watch"
           aria-pressed={isSet(when)}
           aria-label="Pause when {describeRange(machine.names, range!)} is {when}"
           onclick={() => machine.toggleBreakpoint({ ...range!, when })}>{when}</button>

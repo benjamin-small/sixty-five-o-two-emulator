@@ -393,3 +393,8 @@ button.marked:focus-visible {
   outline-offset: -1px;
   cursor: help;
 }
+
+/* A press would already move or open these, before the click that explains them. */
+.explaining [data-explain] :is(input[type="range"], select) {
+  pointer-events: none;
+}

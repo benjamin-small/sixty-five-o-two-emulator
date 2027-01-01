@@ -6,7 +6,7 @@ const TEXTS = import.meta.glob<string>("../../../../crates/facts/text/*.md", { q
 /** Which file's subject the list has first, and so on. One that isn't here comes last. */
 const ORDER = [
   "ideas", "registers", "flags", "instructions", "modes", "memory",
-  "c64-memory", "c64-video", "c64-sound", "c64-timers", "nes-memory", "nes-video", "nes-sound", "boards", "undocumented",
+  "c64-memory", "c64-video", "c64-sound", "c64-timers", "nes-memory", "nes-video", "nes-sound", "boards", "undocumented", "debugger",
 ];
 
 const placeOf = (path: string) => {

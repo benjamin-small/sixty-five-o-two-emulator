@@ -6,7 +6,7 @@
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
   import { rowHeight } from "../lib/rows";
-  import { placeAt, type SourcePlace, wordsIn } from "../lib/source";
+  import { aboutWords, placeAt, type SourcePlace, wordsIn } from "../lib/source";
   import GoTo from "./GoTo.svelte";
   import Stop from "./Stop.svelte";
 
@@ -69,15 +69,18 @@
       const shown = places.find(({ bank }) => bank === null);
       const memory = shown && computer.peekRange(shown.address, shown.size);
       const isChanged = shown && memory!.some((byte, at) => byte !== names.program[shown.first + at]);
+      const words = wordsIn(text).map((word) => {
+        // A name counts only where it is written the same, as constants can look much like one.
+        const address = (word.kind === "name" || word.kind === "label") && word.text.length > 1 ? names.find(word.text) : null;
+        return address !== null && names.has(word.text)
+          ? { ...word, address, kind: names.isRoutine(address) ? ("routine" as const) : ("variable" as const) }
+          : { ...word, address: null };
+      });
+      const made = shown ? computer.disassemble(shown.address, 1)[0].text.replace("*", "").slice(0, 3) : "";
+      const about = aboutWords(words, made);
       return {
         line,
-        words: wordsIn(text).map((word) => {
-          // A name counts only where it is written the same, as constants can look much like one.
-          const address = (word.kind === "name" || word.kind === "label") && word.text.length > 1 ? names.find(word.text) : null;
-          return address !== null && names.has(word.text)
-            ? { ...word, address, kind: names.isRoutine(address) ? "routine" : "variable" }
-            : { ...word, address: null };
-        }),
+        words: words.map((word, index) => ({ ...word, about: about[index], at: word.address ?? shown?.address })),
         stop: stopsOf(here),
         stopsAt: here.find((it) => it.first === it.last)?.first,
         changed: isChanged ? `${Array.from(memory!.subarray(0, MOST_CHANGED), hex2).join(" ")}${memory!.length > MOST_CHANGED ? " …" : ""}` : "",
@@ -216,7 +219,7 @@
 
 <section class="panel" aria-label="Source">
   <div class="heading">
-    <h2>Source</h2>
+    <h2 data-explain="debugger/source">Source</h2>
     {#if source}
       <select
         class="small"
@@ -280,7 +283,7 @@
             <Stop {stop} />
             <span class="number">{line}</span>
             <!-- On one line, as spaces show. -->
-            <span class="text">{#each words as { text, kind, address }, index (index)}{#if address !== null}<span class={[kind, { marked: page.isMarked(address) }]} data-name={address}>{text}</span>{:else}<span class={kind}>{text}</span>{/if}{/each}{#if changed}<span class="changed" title="Memory isn't as this line made it any more">now {changed}</span>{/if}</span>
+            <span class="text">{#each words as { text, kind, address, about, at }, index (index)}{#if address !== null}<span class={[kind, { marked: page.isMarked(address) }]} data-name={address} data-explain={about} data-at={at} data-called={text}>{text}</span>{:else if about}<span class={kind} data-explain={about} data-at={about === "instruction" || about === "operand" ? at : undefined}>{text}</span>{:else}<span class={kind}>{text}</span>{/if}{/each}{#if changed}<span class="changed" data-explain="debugger/changed">now {changed}</span>{/if}</span>
           </div>
         {/each}
       </div>

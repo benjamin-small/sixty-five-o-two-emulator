@@ -196,10 +196,14 @@ Rest the pointer on an instruction, what it works on, a flag, a register, a byte
 cartridge or a name in **Chips**, **Sound**, **Tiles**, **Sprites** and **Line**, and a card says what it is for. While the game is paused, it also says what is so right now. **More** opens the rest and keeps it
 open while you step, so you can watch what it describes happen.
 
+The debugger explains itself too. Every tab, title and button has a card, and so has each word in **Source**. On a
+name, such as `lives`, it says where that is and what it holds.
+
 Many of a chip's registers can't be read back, or say something else than they were told. The card for one
 says both. Try it: find a line that stores in `$D418`, or in `$2001` in a game for the NES, and point at the address.
 
-By keyboard, press **?** on the chosen line, a flag or a register, and Escape to go back. On a phone or
+By keyboard, press **?** on the chosen line, a flag or a register, and Escape to go back. Where nothing has a card,
+**?** says what the pane is for. A line's card leads to everything else on that line, such as the names in it. On a phone or
 tablet, hold a finger on something, or press **Explain** and then tap things.
 
 **Look up**, beside **Memory**, lists everything there is a card for. Type a word, such as `pointer`, or an

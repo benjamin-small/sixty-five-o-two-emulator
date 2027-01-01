@@ -45,6 +45,8 @@
   let pressed = false;
   /** Whether focus is only being given back, which asks for nothing. */
   let returning = false;
+  /** Whether the last key was one that goes from thing to thing. Others can move focus too, as when a dialog closes. */
+  let going = true;
 
   // Not needed for the first picture. If they don't come, asking for one says so.
   onMount(() => void loadLibrary().catch(() => {}));
@@ -110,8 +112,9 @@
     if (!passing?.byKey) return;
     const { element } = passing;
     const target = element.matches(":focus") ? element : (element.querySelector<HTMLElement>(":focus") ?? element);
-    target.setAttribute("aria-describedby", `${id}-short`);
-    return () => target.removeAttribute("aria-describedby");
+    const before = target.getAttribute("aria-describedby");
+    target.setAttribute("aria-describedby", [before, `${id}-short`].filter(Boolean).join(" "));
+    return () => (before === null ? target.removeAttribute("aria-describedby") : target.setAttribute("aria-describedby", before));
   });
 
   // The list under it can move, and then it is about something else.
@@ -214,7 +217,7 @@
     const thing = thingAt(event.target);
     // In a list the arrow keys would show one after another. There, `?` asks.
     const isInList = event.target instanceof Element && event.target.closest("[role=grid], [role=listbox]");
-    if (!thing || returning || isInList || !setting.onPointing || !(event.target as Element).matches(":focus-visible")) return;
+    if (!thing || returning || !going || isInList || !setting.onPointing || !(event.target as Element).matches(":focus-visible")) return;
     later(REST, () => pass(thing, true));
   }
 
@@ -222,18 +225,53 @@
     if (passing?.byKey) leave();
   }
 
-  /** What the keyboard is at: in the code, the chosen line or the one that runs next. */
+  /** In a list of lines, the chosen one or the one that runs next. */
+  function lineOf(element: Element | null): HTMLElement | null {
+    if (!element?.matches("[role=listbox]")) return null;
+    return element.querySelector<HTMLElement>("[aria-selected=true]") ?? element.querySelector<HTMLElement>("[aria-current]");
+  }
+
+  /** What else a line has a card for, each once, as the keyboard can't get to them one by one. */
+  function othersIn(line: HTMLElement, { subject }: Asked): Asked["others"] {
+    const main = explain(machine, subject);
+    const names = new Set([main?.name, ...(main?.links.map(({ name }) => name) ?? [])]);
+    // In the code, its name is a line of its own.
+    const above = line.previousElementSibling?.matches(".name") ? line.previousElementSibling.querySelectorAll<HTMLElement>("[data-explain]") : [];
+    return [...above, ...line.querySelectorAll<HTMLElement>("[data-explain]")].flatMap((element) => {
+      const other = askAbout(element)?.subject;
+      const about = other && explain(machine, other);
+      if (!about) return [];
+      const name = (other.kind === "name" && about.now?.title) || about.name;
+      if (names.has(name)) return [];
+      names.add(name);
+      return [{ subject: other, name }];
+    });
+  }
+
+  /** What the keyboard is at: in the code, the chosen line or the one that runs next. Or else the pane it is in. */
   function focused(): HTMLElement | null {
     const element = document.activeElement;
     if (!(element instanceof HTMLElement) || element === document.body) return null;
-    const line = element.matches("[role=listbox]") && (element.querySelector("[aria-selected=true]") ?? element.querySelector("[aria-current]"));
-    return (line || null)?.querySelector<HTMLElement>("[data-explain=instruction]") ?? element.closest<HTMLElement>("[data-explain]");
+    const line = lineOf(element);
+    // A line of data or of source may have no instruction. The space beside it is about breakpoints.
+    const inLine = line?.querySelector<HTMLElement>("[data-explain=instruction]") ?? line?.querySelector<HTMLElement>("[data-explain]:not(.gutter)");
+    return inLine ?? element.closest<HTMLElement>("[data-explain]") ?? titleOf(element);
+  }
+
+  /** The tab or the title of the pane that something is in. */
+  function titleOf(element: HTMLElement): HTMLElement | null {
+    const tab = element.closest("[role=tabpanel]")?.getAttribute("aria-labelledby");
+    return tab ? document.getElementById(tab) : (element.closest("section")?.querySelector<HTMLElement>("h2[data-explain]") ?? null);
   }
 
   /** What it is about has moved, unless some other list did, as the code does while a program runs. */
   function scrolled({ target }: Event) {
     const element = passing?.element ?? at;
-    if (element && target instanceof Node && target.contains(element)) leave();
+    if (element && target instanceof Node && target.contains(element)) {
+      leave();
+      // Or someone who moves on the same thing would have to leave it first.
+      at = null;
+    }
     if (performance.now() - turned > RECENT || !setting.onPointing) return;
     // Once it stands still, the mouse rests on something again.
     later(REST, () => {
@@ -244,6 +282,7 @@
   }
 
   function keyDown(event: KeyboardEvent) {
+    going = GOES.test(event.key);
     // Someone who goes on by keyboard has left what the mouse is at, and `?` is no longer about that.
     if (passing && !passing.byKey && GOES.test(event.key) && !document.activeElement?.closest("[role=application]")) leave();
     // While something is dragged, Escape is for that.
@@ -259,7 +298,9 @@
       if (activeElement?.closest("input:not([type=checkbox], [type=number]), textarea, [role=application], section[aria-label=Console]")) return;
       const thing = passing?.element ?? focused();
       if (!thing) return;
-      keep(askAbout(thing), activeElement instanceof HTMLElement ? activeElement : null);
+      const asked = askAbout(thing);
+      const line = passing ? null : lineOf(activeElement);
+      keep(asked && line ? { ...asked, others: othersIn(line, asked) } : asked, activeElement instanceof HTMLElement ? activeElement : null);
     } else return;
     event.preventDefault();
     event.stopPropagation();

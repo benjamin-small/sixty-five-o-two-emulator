@@ -12,12 +12,12 @@
 </script>
 
 <section class="panel" aria-label="Calls">
-  <div class="heading"><h2>Calls</h2></div>
+  <div class="heading"><h2 data-explain="debugger/calls">Calls</h2></div>
   <!-- A program can call itself, so the same step can be there twice. -->
   <ol class="calls scrolls" aria-label="Calls, latest first">
     {#each steps as { address, where, what }, index (index)}
       <li>
-        <button class={{ now: index === 0 }} title="Show it in the code" onclick={() => page.goToCode(address)}>
+        <button class={{ now: index === 0 }} data-line={address} data-explain="instruction" data-does="Click to show it in the code" onclick={() => page.goToCode(address)}>
           <span class="where">{where}</span> <span class="what">{what}</span>
         </button>
       </li>

@@ -52,9 +52,9 @@ sample what held up.
 
 ## 5. The debugger's own words
 
-- [ ] 5.1 The 45 entries, for tabs, controls and the words in them
-- [ ] 5.2 The last `title` attributes that explain something go. A test keeps new ones out
-- [ ] 5.3 The Source and Routines panes explain what they show
-- [ ] 5.4 The validation commands in `AGENTS.md`
+- [x] 5.1 The 51 entries, for tabs, controls and the words in them
+- [x] 5.2 The last `title` attributes that explain something go. A test keeps new ones out
+- [x] 5.3 The Source and Routines panes explain what they show
+- [x] 5.4 The validation commands in `AGENTS.md`
 
 **Try it:** open the page as if you had never seen it, and find something that doesn't explain itself.

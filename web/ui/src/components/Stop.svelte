@@ -6,7 +6,7 @@
   let { stop }: { stop: Stops } = $props();
 </script>
 
-<span class="gutter" title={stop ? "Don't pause here" : "Pause here"}>
+<span class="gutter" data-explain="debugger/breakpoint" data-does={stop ? "Click to stop pausing here" : "Click to pause here"}>
   <span class={["dot", stop]}></span>
   {#if stop}<span class="unseen">Breakpoint{stop === "off" ? ", off" : ""}</span>{/if}
 </span>

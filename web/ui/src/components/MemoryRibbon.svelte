@@ -50,7 +50,7 @@
 
 <section aria-label="Memory">
   <div class="top">
-    <h2>Memory in use</h2>
+    <h2 data-explain="debugger/colors">Memory in use</h2>
     <p>{caption || "All 64K, from address 0000 to FFFF"}</p>
   </div>
   <div class="ribbon">

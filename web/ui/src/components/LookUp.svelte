@@ -49,7 +49,7 @@
       if (isSearch) list.querySelector("button")?.click();
     }}
   >
-    <h2>Look up</h2>
+    <h2 data-explain="debugger/look-up">Look up</h2>
     <input
       class="small"
       type="search"

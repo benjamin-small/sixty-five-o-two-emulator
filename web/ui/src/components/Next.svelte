@@ -25,7 +25,7 @@
 </script>
 
 <section aria-label="What happens next" style:--next={lines.next} style:--last={lines.last} bind:clientWidth={width}>
-  <p class="next">
+  <p class="next" data-explain="debugger/next">
     {#if next}
       <span class="what">{next.begun ? "Now" : "Next"}: {#if next.code}<code>{next.code}</code>{/if}</span>
       <!-- The spaces are for screen readers, and for copying. -->
@@ -34,7 +34,7 @@
       <span class="muted">Running. Pause to see what the next instruction will do.</span>
     {/if}
   </p>
-  <p class="last muted" data-testid="cycle">
+  <p class="last muted" data-explain="debugger/cycle" data-testid="cycle">
     {#if last}
       <span>Last cycle: {last.did} <code>{last.value}</code> {last.way} <code>{last.address}</code></span>
       <span>{last.why}</span>

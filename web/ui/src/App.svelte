@@ -194,7 +194,7 @@
 <div class={["shell", { window: wide }]}>
 <header>
   <h1>6502</h1>
-  <button onclick={() => picker.open()} aria-haspopup="dialog">
+  <button data-explain="debugger/program" onclick={() => picker.open()} aria-haspopup="dialog">
     <span class="unseen">Choose what runs. Now:</span>
     <span class="title">{machine.title}</span>
     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -202,14 +202,15 @@
     </svg>
   </button>
   {#if wide && oneRow.current}{@render bar()}{/if}
-  {#if wide && putBack}<button class="put" onclick={putBack.act}>{putBack.name}</button>{/if}
+  {#if wide && putBack}<button class="put" data-explain="debugger/panes" onclick={putBack.act}>{putBack.name}</button>{/if}
   <div class="views" role="group" aria-label="View">
     {#each Object.entries(VIEWS) as [id, { name }] (id)}
-      <button aria-pressed={page.view === id} onclick={() => (page.view = id as ViewId)}>{name}</button>
+      <button data-explain="debugger/views" aria-pressed={page.view === id} onclick={() => (page.view = id as ViewId)}>{name}</button>
     {/each}
   </div>
   <button
     class="toggle"
+    data-explain="debugger/console"
     bind:this={consoleButton}
     aria-expanded={consoleOpen}
     onclick={() => (consoleOpen = !consoleOpen)}>Console</button>

@@ -5,8 +5,8 @@ and so does `explain z` in the page's console. The words come from one place:
 [`crates/facts/text`](../crates/facts/text), Markdown files with one entry for each thing. To fix or
 add one, edit a file there. There is no code to write.
 
-So far the entries are about the processor, what is at each address of both computers, every register of
-their chips, and the boards in NES cartridges. The debugger's own words will follow.
+The entries are about the processor, what is at each address of both computers, every register of
+their chips, the boards in NES cartridges, and the debugger's own words.
 
 ## One entry
 
@@ -101,3 +101,13 @@ cargo run -p emu6502-cli -- explain z
 The tests run every `check:`, follow every link, and measure the first paragraphs. They also fail if an
 instruction, a flag, a register, a way to name an address, a region of a computer, a register of one of its chips or
 a cartridge's board has no entry, or if a table of bits leaves out one that does something or lists one that doesn't.
+
+## On the page
+
+An element with `data-explain` has a card. Its value is an entry's `id`, or a word such as `byte` for what
+depends on where it is: [`explaining.svelte.ts`](../web/ui/src/lib/explaining.svelte.ts) has them all. If a click
+does something, `data-does` says what, at the bottom of the card.
+
+A `title` is only for the name of a button that is a picture, or for words that may be cut off. Nobody can
+get to one by keyboard or by touch, so `pnpm test` in `web/ui` fails if one explains something. It also fails if a tab or
+a step has no entry.

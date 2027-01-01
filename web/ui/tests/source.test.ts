@@ -2,7 +2,7 @@ import { programs } from "emu6502-wasm";
 import { beforeEach, expect, test } from "vitest";
 import { hex4 } from "../src/lib/hex";
 import { Machine } from "../src/lib/machine.svelte";
-import { loadSource, offsetOf, placeAt, Source, wordsIn } from "../src/lib/source";
+import { aboutWords, loadSource, offsetOf, placeAt, Source, wordsIn } from "../src/lib/source";
 import { bundled } from "./bundled";
 
 let machine: Machine;
@@ -69,8 +69,24 @@ test("the parts of a line of source are told apart", () => {
   expect(kinds("@ok:    sta raider_x,x      ; Don't stop")).toEqual(["label @ok", "name sta", "name raider_x", "name x", "comment ; Don't stop"]);
   expect(kinds("        jsr take_turnip")).toEqual(["flow jsr", "name take_turnip"]);
   expect(kinds("  lda #$1F + 10")).toEqual(["name lda", "number $1F", "number 10"]);
-  expect(kinds('  .byte "A; B", \'C\' ; Two')).toEqual(['text "A; B"', "text 'C'", "comment ; Two"]);
+  expect(kinds('  .byte "A; B", \'C\' ; Two')).toEqual(["directive .byte", 'text "A; B"', "text 'C'", "comment ; Two"]);
   for (const line of ["", "  .res 2, 0", ":       tay", "label: .byte %1010"]) {
     expect(wordsIn(line).map(({ text }) => text).join("")).toBe(line);
   }
+});
+
+test("each word of a line knows what it is about", () => {
+  const about = (line: string, mnemonic = "", names: string[] = []) => {
+    const words = wordsIn(line).map((word) => ({ ...word, address: names.includes(word.text) ? 0x1234 : null }));
+    return aboutWords(words, mnemonic).flatMap((it, index) => (it ? [`${words[index].text.trim()} ${it}`] : []));
+  };
+  expect(about("@ok:  sta raider_x,x  ; Don't stop", "STA", ["raider_x"])).toEqual(["@ok debugger/name", "sta instruction", "raider_x name", "x operand"]);
+  expect(about("  lda #SPEED + 1", "LDA")).toEqual(["lda instruction", "SPEED operand", "1 operand"]);
+  expect(about("  lax (spot),y", "LAX", ["spot"])).toEqual(["lax instruction", "spot name", "y operand"]);
+  // In a macro, a line has made nothing yet, or it has made something else.
+  expect(about("  bne loop")).toEqual(["bne bne", "loop debugger/name"]);
+  expect(about("  bne loop", "STA")).toEqual(["bne bne", "loop debugger/name"]);
+  expect(about("  .byte $10, MOST")).toEqual([".byte debugger/directive", "MOST debugger/name"]);
+  expect(about("SPEED = 3")).toEqual(["SPEED debugger/name"]);
+  expect(about("; lda is a word here")).toEqual([]);
 });

@@ -26,7 +26,7 @@
 
 <section class="panel" aria-label="Stack">
   <div class="heading">
-    <h2>Stack</h2>
+    <h2 data-explain="debugger/stack">Stack</h2>
     <p class="size">{size} {size === 1 ? "byte" : "bytes"}<span class="order">, latest first</span></p>
   </div>
   <ol class="scrolls">
@@ -35,12 +35,12 @@
         <span class="address" data-explain="byte" data-at={address} data-explain-row>{hex4(address)}</span>
         <span data-explain="byte" data-at={address} data-explain-row>{values}</span>
         {#if returnsTo}
-          <button title="A call left these two bytes, to go back to {hex4(returnsTo.address)}. Show it in the code"
+          <button data-explain="debugger/return" data-explain-row data-does="Click to show it in the code"
             onclick={() => page.goToCode(returnsTo.address)}>
             <span class="note">back to</span> {machine.names.offset(returnsTo.address) || hex4(returnsTo.address)}
           </button>
         {:else if isFlags}
-          <span class="note">the flags from before the interrupt</span>
+          <span class="note" data-explain="register/p" data-explain-row>the flags from before the interrupt</span>
         {/if}
       </li>
     {:else}

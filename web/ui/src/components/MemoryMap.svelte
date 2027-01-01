@@ -82,10 +82,10 @@
 
 <section class="panel" aria-label="Memory map">
   <div class="heading">
-    <h2>All memory</h2>
+    <h2 data-explain="debugger/map">All memory</h2>
     <ul>
       {#each KINDS as { name, color } (name)}
-        <li><span style:background="var({color})"></span>{name}</li>
+        <li data-explain="debugger/colors"><span style:background="var({color})"></span>{name}</li>
       {/each}
     </ul>
     <p>{caption}</p>
@@ -94,6 +94,8 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
   <div
     class="map"
+    data-explain="debugger/map"
+    data-does="Click to show that byte in Memory"
     bind:clientWidth={boxWidth}
     bind:clientHeight={boxHeight}
     role="img"

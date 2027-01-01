@@ -8,7 +8,7 @@
   import { dragsNotFlicks } from "../lib/finger";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
-  import { cardsOf, isGroup, type Card, type Group, type PanelName, type Part } from "../lib/views";
+  import { ABOUT, cardsOf, isGroup, type Card, type Group, type PanelName, type Part } from "../lib/views";
   import Boundary from "./Boundary.svelte";
   import PaneMenu from "./PaneMenu.svelte";
   import Tabs from "./Tabs.svelte";
@@ -232,7 +232,7 @@
         if (as === "flat") event.currentTarget.scrollLeft += event.deltaY;
       }}>
       {#each part.panels as name (name)}
-        <button data-tab={name} aria-expanded="false" title="Open {namesOf([name])}" onclick={() => open(part, name)}>
+        <button data-tab={name} aria-expanded="false" data-explain={ABOUT[name]} data-does="Click to open it" onclick={() => open(part, name)}>
           {#if name === page.tab(part)}
             <svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M5.5 3 10.5 8 5.5 13" fill="none" stroke="currentColor" stroke-width="2" /></svg>
           {/if}
@@ -256,7 +256,8 @@
           class="grip"
           data-grip
           aria-label="Arrange {namesOf([name])}"
-          title="Move, fold or enlarge"
+          data-explain="debugger/panes"
+          data-does="Click to move, fold or enlarge this one"
           aria-haspopup="dialog"
           onclick={(event) => menu.open(part, event.currentTarget)}
         >

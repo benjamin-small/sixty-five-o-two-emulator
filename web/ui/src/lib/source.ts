@@ -138,7 +138,7 @@ export function placeAt({ nes, names }: Machine, offset: number): Place {
 }
 
 /** What part of a line of source is, for its color. */
-export type Word = "" | "comment" | "text" | "number" | "flow" | "name" | "label";
+export type Word = "" | "comment" | "text" | "number" | "flow" | "name" | "label" | "directive";
 
 /** A comment, something in quotes, a number, a word, or anything else. */
 const PARTS = /(;.*$)|("[^"]*"?|'[^']'?)|(\$[0-9a-f]+|%[01]+|\b\d+\b)|([@.]?[a-z_]\w*)|(\s+|.)/gi;
@@ -152,7 +152,8 @@ export function wordsIn(line: string): { text: string; kind: Word }[] {
     const kind: Word = comment ? "comment"
       : quoted ? "text"
       : number ? "number"
-      : !word || word.startsWith(".") ? ""
+      : !word ? ""
+      : word.startsWith(".") ? "directive"
       : FLOWS.test(word) ? "flow"
       : /^\s*$/.test(line.slice(0, end - text.length)) && line[end] === ":" ? "label"
       : "name";
@@ -161,4 +162,32 @@ export function wordsIn(line: string): { text: string; kind: Word }[] {
     else words.push({ text, kind });
   }
   return words;
+}
+
+/** The instructions of the 6502, which a macro has before any of them is in memory. */
+const MNEMONICS = new Set((
+  "adc and asl bcc bcs beq bit bmi bne bpl brk bvc bvs clc cld cli clv cmp cpx cpy dec dex dey eor inc inx iny jmp " +
+  "jsr lda ldx ldy lsr nop ora pha php pla plp rol ror rti rts sbc sec sed sei sta stx sty tax tay tsx txa txs tya"
+).split(" "));
+
+/**
+ * What each word of a line is about: `name` if it stands for an address, `instruction` or `operand` for parts of the
+ * instruction that the line made, or else an entry's id. `mnemonic` is that of the instruction, if it made one.
+ */
+export function aboutWords(words: { text: string; kind: Word | "routine" | "variable"; address: number | null }[], mnemonic: string): (string | undefined)[] {
+  let isInstruction = false;
+  return words.map(({ text, kind, address }) => {
+    if (kind === "" || kind === "comment") return undefined;
+    if (address !== null) return "name";
+    const word = text.toLowerCase();
+    if (!isInstruction && word === mnemonic.toLowerCase()) {
+      isInstruction = true;
+      return "instruction";
+    }
+    if (isInstruction) return "operand";
+    if (kind === "directive") return "debugger/directive";
+    if (kind === "text" || kind === "number") return undefined;
+    if (MNEMONICS.has(word)) return word;
+    return text.length > 1 ? "debugger/name" : undefined;
+  });
 }

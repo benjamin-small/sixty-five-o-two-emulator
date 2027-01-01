@@ -1,6 +1,7 @@
 import type { Call } from "emu6502-wasm";
 import { hex4 } from "./hex";
 import { named, type ListingLine } from "./listing";
+import type { Ran } from "./explain";
 import type { Machine } from "./machine.svelte";
 
 /** One step on the way to where the processor is. */
@@ -30,7 +31,7 @@ export function howItGotHere({ computer, names }: Machine): Step[] {
   ];
 }
 
-/** The latest instructions that ran, last one last. */
-export function lastInstructions({ computer, names }: Machine, count: number): ListingLine[] {
-  return computer.recentInstructions(count).map((line) => named(line, names));
+/** The latest instructions that ran, last one last, and what each was before its names. */
+export function lastInstructions({ computer, names }: Machine, count: number): (ListingLine & { ran: Ran })[] {
+  return computer.recentInstructions(count).map((line) => ({ ...named(line, names), ran: { text: line.text, bytes: [...line.bytes] } }));
 }

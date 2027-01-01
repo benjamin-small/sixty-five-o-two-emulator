@@ -60,7 +60,7 @@
 
 <section class="panel" aria-label="Line">
   <div class="heading">
-    <h2>Line</h2>
+    <h2 data-explain="debugger/line">Line</h2>
     <p class="where"><Named name="Line {now.line}, cycle {now.cycle} of {CYCLES}" about={{ id: "c64/line" }} /></p>
     <div class="steps">
       <button class="small" aria-label="The cycle before" disabled={now.cycle === 1} onclick={() => (chosen = now.cycle - 1)}>‹</button>
