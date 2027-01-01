@@ -267,7 +267,11 @@
   /** What it is about has moved, unless some other list did, as the code does while a program runs. */
   function scrolled({ target }: Event) {
     const element = passing?.element ?? at;
-    if (element && target instanceof Node && target.contains(element)) leave();
+    if (element && target instanceof Node && target.contains(element)) {
+      leave();
+      // Or someone who moves on the same thing would have to leave it first.
+      at = null;
+    }
     if (performance.now() - turned > RECENT || !setting.onPointing) return;
     // Once it stands still, the mouse rests on something again.
     later(REST, () => {

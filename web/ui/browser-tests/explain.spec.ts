@@ -215,6 +215,18 @@ test("a card gets out of the way while something is dragged, and a pane that mov
   await expect(passing(page)).toContainText("the carry flag");
 });
 
+test("after something scrolled by itself, moving on the same thing explains it", async ({ page }) => {
+  await paused(page);
+  const { x, y, width, height } = (await flag(page, "Zero").boundingBox())!;
+  await page.mouse.move(x + width / 3, y + height / 2);
+  // As when a pane finds its size, or a program goes on. It may be about something else now, so the wait is over.
+  await page.evaluate(() => document.dispatchEvent(new Event("scroll")));
+  await page.waitForTimeout(900);
+  await expect(passing(page)).toHaveCount(0);
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await expect(passing(page)).toContainText("was it zero?");
+});
+
 test("cards stay in the window with text twice as large, and in high contrast", async ({ page }) => {
   await page.emulateMedia({ forcedColors: "active" });
   await paused(page);
