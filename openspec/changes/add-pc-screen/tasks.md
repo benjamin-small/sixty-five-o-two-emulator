@@ -42,8 +42,8 @@ Each step starts with a failing test, and brings its own docs. Each group from 1
 
 ## 3. The page plays
 
-- [ ] 3.1 Split `Machine`, with no other change. Every existing unit and browser test passes without being edited
-- [ ] 3.2 `crates/wasm-pc` with `Pc`: run, step, go back, breakpoints, registers, memory, picture, keys, files and requests.
+- [x] 3.1 Split `Machine`, with no other change. Every existing unit and browser test passes without being edited
+- [x] 3.2 `crates/wasm-pc` with `Pc`: run, step, go back, breakpoints, registers, memory, picture, keys, files and requests.
   Tests in Node, among them one loop that runs all three machines
 - [ ] 3.3 The page fetches it when a DOS program is picked. A browser test finds no request for it before that
 - [ ] 3.4 The screen in every size a mode has, with dots as wide as they were on a real screen
