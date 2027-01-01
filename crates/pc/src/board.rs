@@ -1,11 +1,14 @@
 //! What the processor is wired to: memory, and the other chips.
 
 use alloc::collections::BTreeSet;
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
 
 use emu6502_x86::Bus;
 
 use crate::video::{WINDOW, WINDOW_SIZE};
-use crate::{Access, Interrupts, Keyboard, Memory, Timer, Video};
+use crate::{Access, Interrupts, Keyboard, Memory, Pc, Timer, Video};
 
 /// Everything that a program's reads and writes can reach, at one moment.
 pub(crate) struct Board<'a> {
@@ -35,6 +38,48 @@ macro_rules! board {
     };
 }
 pub(crate) use board;
+
+/// What a PC often has at a port, of the hardware that isn't here.
+fn usual_hardware(port: u16) -> &'static str {
+    match port {
+        0x00..=0x1F | 0x80..=0x8F | 0xC0..=0xDF => "chip that copies memory (DMA)",
+        0x70 | 0x71 => "clock that runs on a battery",
+        0x1F0..=0x1F7 | 0x3F6 => "hard disk",
+        0x200..=0x207 => "joystick",
+        0x220..=0x22F | 0x240..=0x24F => "Sound Blaster sound card",
+        0x278..=0x27A | 0x378..=0x37A | 0x3BC..=0x3BE => "printer",
+        0x2E8..=0x2EF | 0x2F8..=0x2FF | 0x3E8..=0x3EF | 0x3F8..=0x3FF => "serial port",
+        0x330 | 0x331 => "MIDI port",
+        0x388..=0x38B => "AdLib sound card",
+        0x3F0..=0x3F5 | 0x3F7 => "floppy disk drive",
+        _ => "something unknown",
+    }
+}
+
+impl Pc {
+    /// The hardware that the program has tried to use and that isn't here, by what a PC often has
+    /// at those ports: `AdLib sound card (port 388)`.
+    pub fn missing_hardware(&self) -> Vec<String> {
+        let mut found: Vec<(&str, Vec<u16>)> = Vec::new();
+        for &port in &self.tried_ports {
+            let name = usual_hardware(port);
+            match found.iter_mut().find(|(known, _)| *known == name) {
+                Some((_, ports)) => ports.push(port),
+                None => found.push((name, Vec::from([port]))),
+            }
+        }
+        let describe = |(name, ports): (&str, Vec<u16>)| {
+            let first = ports.iter().take(4).map(|port| format!("{port:X}"));
+            let list = first.collect::<Vec<_>>().join(", ");
+            let word = if ports.len() == 1 { "port" } else { "ports" };
+            match ports.len() {
+                0..=4 => format!("{name} ({word} {list})"),
+                all => format!("{name} ({word} {list} and {} more)", all - 4),
+            }
+        };
+        found.into_iter().map(describe).collect()
+    }
+}
 
 /// Whether the card may answer for any of a few bytes from an address on.
 #[inline(always)]

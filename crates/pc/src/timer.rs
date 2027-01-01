@@ -66,7 +66,7 @@ impl Channel {
     pub fn count(&self, now: u64, ticks_per_second: u64) -> u16 {
         let ticks = now.saturating_sub(self.started) as u128;
         let counted = ticks * COUNTS_PER_SECOND as u128 / ticks_per_second.max(1) as u128;
-        let from = self.from as u128;
+        let from = self.from.max(1) as u128;
         let left = match self.mode {
             2 => from - counted % from,
             // It goes down by two, and around twice for each interrupt.
@@ -80,7 +80,7 @@ impl Channel {
     pub fn is_on(&self, now: u64, ticks_per_second: u64) -> bool {
         let ticks = now.saturating_sub(self.started) as u128;
         let counted = ticks * COUNTS_PER_SECOND as u128 / ticks_per_second.max(1) as u128;
-        let from = self.from as u128;
+        let from = self.from.max(1) as u128;
         match self.mode {
             3 => counted % from < from.div_ceil(2),
             2 => counted % from != from - 1,

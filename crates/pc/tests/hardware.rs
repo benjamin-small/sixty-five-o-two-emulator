@@ -539,3 +539,42 @@ fn a_character_finds_its_key() {
     assert_eq!(Key::for_char('\n'), Some((Key::Enter, false)));
     assert_eq!(Key::for_char('é'), None);
 }
+
+#[test]
+fn hardware_that_isnt_there_has_a_name() {
+    let mut pc = slow_pc(&[0xEB, 0xFE]);
+    assert!(pc.missing_hardware().is_empty());
+    pc.output(0x388, 1);
+    pc.input(0x389);
+    pc.input(0x201);
+    pc.input(0x5A0);
+    assert_eq!(
+        pc.missing_hardware(),
+        [
+            "joystick (port 201)",
+            "AdLib sound card (ports 388, 389)",
+            "something unknown (port 5A0)",
+        ]
+    );
+    // A program that tries everything doesn't get an endless list.
+    for port in 0x600..0x700 {
+        pc.input(port);
+    }
+    let last = pc.missing_hardware().pop().unwrap();
+    assert_eq!(
+        last,
+        "something unknown (ports 5A0, 600, 601, 602 and 253 more)"
+    );
+}
+
+#[test]
+fn a_timer_that_an_app_sets_to_count_from_0_doesnt_crash() {
+    // A program can't do this, as 0 stands for 65,536 there.
+    let mut pc = slow_pc(&[0xEB, 0xFE]);
+    for channel in &mut pc.timer.channels {
+        channel.from = 0;
+    }
+    pc.run(1000);
+    pc.input(0x40);
+    pc.input(0x61);
+}
