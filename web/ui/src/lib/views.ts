@@ -44,6 +44,32 @@ export const TABS: Partial<Record<PanelName, string>> = {
   ran: "Just ran",
 };
 
+/** The entry that says what each of those panels is for. */
+export const ABOUT: Partial<Record<PanelName, string>> = {
+  code: "debugger/code",
+  source: "debugger/source",
+  here: "debugger/used-here",
+  uses: "debugger/uses",
+  breakpoints: "debugger/breakpoint",
+  variables: "debugger/variables",
+  routines: "debugger/routines",
+  bytes: "debugger/bytes",
+  map: "debugger/map",
+  bus: "debugger/bus",
+  stack: "debugger/stack",
+  calls: "debugger/calls",
+  chips: "debugger/chips",
+  cartridge: "debugger/cartridge",
+  tiles: "debugger/tiles",
+  sound: "debugger/sound",
+  sprites: "debugger/sprites",
+  line: "debugger/line",
+  lookup: "debugger/look-up",
+  registers: "debugger/registers",
+  next: "debugger/next",
+  ran: "debugger/ran",
+};
+
 /** One box on the page, holding one or more panels. */
 export interface Card {
   /** What the page knows it by, however it is moved. Each in a view's body has its own. */

@@ -93,7 +93,7 @@
 
 <section class="panel" aria-label="Sprites">
   <div class="heading">
-    <h2>Sprites</h2>
+    <h2 data-explain="debugger/sprites">Sprites</h2>
     <p>{now.summary}</p>
   </div>
   <div class="sides">

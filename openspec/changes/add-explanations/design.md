@@ -216,7 +216,7 @@ What a test can't check is whether it is well said. That takes a person who read
 | **Memory:** 24 regions, 14 boards with their 30 registers, and 16 ideas such as banks and mirrors | 84 |
 | **C64 chips:** video 26 (47 addresses), sound 15 (29), timers 18 (32), the processor's port 2 | 61 |
 | **NES chips:** picture 9, sound and controllers 17 | 26 |
-| **The debugger's words** | 45 |
+| **The debugger's words** | 51 |
 | **All** | **334** |
 
 These are estimates. Registers that do the same for each sprite or voice share an entry, and so do those that

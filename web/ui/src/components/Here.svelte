@@ -37,7 +37,7 @@
 
 <section class="panel" aria-label="Used here">
   <div class="heading">
-    <h2>Used here</h2>
+    <h2 data-explain="debugger/used-here">Used here</h2>
     <p>{#if routine}In <span class="mono">{routine}</span>{:else}What a routine uses{/if}</p>
   </div>
   <ul class="scrolls">
@@ -45,7 +45,10 @@
       <li>
         <button
           class={["name", { marked: page.isMarked(address) }]}
-          title="{name}, at {hex4(address)}. Show it in memory"
+          data-explain="name"
+          data-at={address}
+          data-explain-row
+          data-does="Click to show it in memory"
           onclick={() => {
             page.about = address;
             page.showByte(address);
@@ -57,7 +60,7 @@
         <span class="values">
           {#if from > 0}<span class="address">…</span>{/if}
           {#each bytes as { item, value, isPointedAt } (item)}
-            {#if isPointedAt}<mark title="{name}+{item.toString(16).toUpperCase()}, where X or Y points now">{value}</mark>
+            {#if isPointedAt}<mark data-explain="debugger/used-here" data-explain-row>{value}</mark>
             {:else}<span>{value}</span>{/if}
           {/each}
           {#if hasMore}<span class="address">…</span>{/if}

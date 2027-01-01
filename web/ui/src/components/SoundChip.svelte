@@ -67,7 +67,7 @@
 
 <section class={["panel", { brief: page.view === "inside" }]} aria-label="Sound">
   <div class="heading">
-    <h2>Sound</h2>
+    <h2 data-explain="debugger/sound">Sound</h2>
     <p>Each wave: 1/{PART} second{marks ? `. ${marks} now` : ""}</p>
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

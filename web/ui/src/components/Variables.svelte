@@ -105,7 +105,7 @@
       add();
     }}
   >
-    <h2>Variables</h2>
+    <h2 data-explain="debugger/variables">Variables</h2>
     <input
       class="small"
       type="search"
@@ -126,7 +126,10 @@
       <li>
         <button
           class={["name", { marked: page.isMarked(address) }]}
-          title="{name}, at {hex4(address)}. Show it in memory"
+          data-explain="name"
+          data-at={address}
+          data-explain-row
+          data-does="Click to show it in memory"
           onclick={() => {
             page.about = address;
             page.showByte(address);
@@ -153,7 +156,7 @@
                 onclick={() => edit(id)}>{value}</button>
             {/if}
           {/each}
-          {#if size > bytes.length}<span class="address" title="{size} bytes in all">…</span>{/if}
+          {#if size > bytes.length}<span class="address" data-explain="name" data-at={address} data-explain-row>…</span>{/if}
         </span>
         {#if own}
           <button class="icon" aria-label="Remove {name}" title="Remove" onclick={() => remove(address)}>
@@ -165,7 +168,9 @@
         <button
           class="icon pause"
           aria-label="Pause when {name} changes"
-          title="Pause when it changes"
+          data-explain="debugger/watch"
+          data-explain-row
+          data-does={stop ? "Click to stop pausing for it" : "Click to pause when it changes"}
           aria-pressed={stop !== ""}
           onclick={() => machine.toggleBreakpoint(change(address, size))}
         ><span class={["dot", stop]}></span></button>

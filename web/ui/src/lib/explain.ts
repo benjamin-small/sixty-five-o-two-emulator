@@ -17,6 +17,8 @@ export type Subject =
   | { kind: "instruction" | "operand"; at: number }
   /** A byte of memory. */
   | { kind: "byte"; at: number }
+  /** What the name of an address stands for. Without a bank, the one that shows. */
+  | { kind: "name"; at: number; bank?: number }
   /** A register of the sound chip, even while a program has something else at its address. */
   | { kind: "sound"; at: number }
   /** The board in the cartridge. */
@@ -177,6 +179,8 @@ export function explain(machine: Machine, subject: Subject): Explanation | null 
       return explainOperand(machine, subject.at);
     case "byte":
       return explainByte(machine, subject.at);
+    case "name":
+      return explainName(machine, subject.at, subject.bank);
     case "sound": {
       if (!machine.is("c64")) return explainByte(machine, subject.at);
       const register = theLibrary()?.facts.at("c64", "Sound chip", subject.at);
@@ -350,6 +354,29 @@ function explainByte(machine: Machine, address: number): Explanation | null {
   ];
   const about = from(entry.id, nowOf(machine, says), register?.bits ?? null);
   return about && { ...about, links: nearer([heard], about.links, address) };
+}
+
+/** How many of a variable's bytes there is room to say. */
+const MOST_BYTES = 8;
+
+/** What a name stands for: a routine, a variable, or a table in the program. */
+function explainName(machine: Machine, address: number, bank: number | null = null): Explanation | null {
+  const { names, computer } = machine;
+  const name = names.at(address, bank);
+  if (!name) return explainByte(machine, address);
+  if (!names.isShowing({ address, bank })) {
+    const label = names.everything.find((it) => it.address === address && it.bank === bank);
+    return from(label?.code ? "idea/routine" : "idea/code", { title: name, says: [`It is at ${hex4(address)}, in bank ${bank}`] });
+  }
+  const isRoutine = names.isRoutine(address);
+  const size = isRoutine ? names.routineAt(address)!.last + 1 - address : names.sizeOf(address);
+  const says = [size === 1 ? `It is at ${hex4(address)}` : `It is ${size.toLocaleString("en")} bytes from ${hex4(address)}`];
+  if (!isRoutine && machine.readable) {
+    const bytes = computer.peekRange(address, Math.min(size, MOST_BYTES, 0x10000 - address));
+    says.push(`It holds ${bytes.length === 1 ? decimal(bytes[0]) : Array.from(bytes, hex2).join(" ")}${size > bytes.length ? " and more" : ""}`);
+  }
+  const about = from(isRoutine ? "idea/routine" : names.inProgram(address) ? "idea/code" : "idea/variable", { title: name, says });
+  return about && { ...about, links: nearer([isRoutine ? null : entryAt(machine, address)], about.links) };
 }
 
 /** Which bank an address is in, if there are several. */

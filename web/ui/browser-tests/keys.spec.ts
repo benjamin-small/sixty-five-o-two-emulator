@@ -152,7 +152,7 @@ test("the keys work from the console, and not behind a dialog", async ({ page })
 
 test("the buttons say which key does the same", async ({ page }) => {
   await open(page, "split");
-  await expect(page.getByRole("button", { name: "Over", exact: true })).toHaveAttribute("title", /\(Ctrl\+'\)/);
+  await expect(page.getByRole("button", { name: "Over", exact: true })).toHaveAttribute("data-does", /Ctrl\+'$/);
   await expect(page.getByRole("button", { name: "Out", exact: true })).toHaveAttribute("aria-keyshortcuts", "Control+Shift+;");
-  await expect(page.getByRole("button", { name: "Cycle", exact: true })).toHaveAttribute("title", /\(T in the code\)/);
+  await expect(page.getByRole("button", { name: "Cycle", exact: true })).toHaveAttribute("data-does", /T in the code$/);
 });

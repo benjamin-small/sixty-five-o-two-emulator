@@ -40,7 +40,7 @@ requests, and each is useful without the next:
 | 2 | **Memory, banks and boards** of both computers, and the searchable list | 84 |
 | 3 | **The C64's chips:** video, sound, timers, controllers | 61 |
 | 4 | **The NES's chips:** picture, sound, controllers | 26 |
-| 5 | **The debugger's own words,** such as *breakpoint* and *step over*, and the last of the old tooltips | 45 |
+| 5 | **The debugger's own words,** such as *breakpoint* and *step over*, and the last of the old tooltips | 51 |
 
 ### Out of scope
 

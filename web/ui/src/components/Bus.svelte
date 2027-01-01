@@ -27,7 +27,7 @@
 
 <section class="panel" aria-label="Bus">
   <div class="heading">
-    <h2>Bus</h2>
+    <h2 data-explain="debugger/bus">Bus</h2>
     <p>One row for each clock cycle</p>
   </div>
   <div class="rows" style:--rows={FEWEST} bind:clientHeight={height}>

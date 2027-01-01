@@ -96,7 +96,7 @@
 
 <section class="panel" aria-label="Bytes">
   <div class="heading">
-    <h2>Bytes</h2>
+    <h2 data-explain="debugger/bytes">Memory</h2>
     <p class="about" data-explain="byte" data-at={page.selected}><span class="mono">{hex4(page.selected)}</span> {about}</p>
     <GoTo {machine} label="Go to a byte, by name or address" onplace={(address, bank) => page.goTo(address, bank)} />
   </div>

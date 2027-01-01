@@ -158,7 +158,7 @@
     <ol aria-labelledby="switches">
       {#each switches as it, index (index)}
         <li>
-          <button title="Show the instruction that did it" onclick={() => page.goToCode(it.instruction, it.instruction_bank)}>
+          <button data-explain="nes/bank" data-explain-row data-does="Click to show the instruction that did it" onclick={() => page.goToCode(it.instruction, it.instruction_bank)}>
             <span class="address">{hex4(it.window.start)}</span>
             <span>{it.from_chip === it.window.chip ? "" : `${NAMES[it.from_chip]} `}{it.from} to {it.from_chip === it.window.chip ? "" : `${NAMES[it.window.chip]} `}{it.window.bank}</span>
             <span class="address">by {describeMaker(machine, it)}</span>

@@ -250,7 +250,7 @@
 
 <section class="panel" aria-label="Code">
   <div class="heading">
-    <h2>Code</h2>
+    <h2 data-explain="debugger/code">Code</h2>
     <GoTo bind:this={goTo} {machine} label="Go to a line, by name or address" onplace={goToPlace} />
     <button class="small arrow" aria-label="Back to where you were" title="Back to where you were"
       disabled={!page.canGoBack} onclick={() => page.goBack()}>
@@ -263,21 +263,23 @@
     <span class="break"></span>
     <button
       class="small"
-      title="Keep the instruction that is running in view"
+      data-explain="debugger/follow"
       aria-pressed={page.code.following}
       onclick={() => (page.code.following ? page.choose(null) : page.follow())}>Follow</button>
     <span class="space"></span>
     <button
       class="small"
-      title="Pause whenever the chosen line is about to run"
+      data-explain="debugger/breakpoint"
+      data-does={subject === null ? "Choose a line first" : pausesHere ? "Click to stop pausing at the chosen line" : "Click to pause at the chosen line"}
       aria-pressed={pausesHere}
-      disabled={subject === null}
-      onclick={() => (said = toggle(machine, subject!))}>Pause here</button>
+      aria-disabled={subject === null}
+      onclick={() => subject !== null && (said = toggle(machine, subject))}>Pause here</button>
     <button
       class="small"
-      title="Run until the chosen line is next, then pause. From that line, it goes once around to it."
-      disabled={chosen === null || machine.lockedUp}
-      onclick={() => machine.runTo(subject!)}>Run to here</button>
+      data-explain="debugger/run-to"
+      data-does={chosen === null ? "Choose a line first" : undefined}
+      aria-disabled={chosen === null || machine.lockedUp}
+      onclick={() => chosen !== null && !machine.lockedUp && machine.runTo(subject!)}>Run to here</button>
   </div>
   <p class="unseen" role="status">{said}</p>
   <div class="sample" aria-hidden="true" bind:contentRect={sample}></div>
@@ -302,11 +304,11 @@
         {#if isName}
           <!-- The line under it says this too, to those who hear it. -->
           <div class="name" role="presentation" aria-hidden="true" data-line={address}>
-            <span class={["called", { marked: page.isMarked(address) }]} data-name={address}>{label}</span>
+            <span class={["called", { marked: page.isMarked(address) }]} data-name={address} data-explain="name">{label}</span>
             {#if users && users.first.length > 0}
               <span class="users">
-                <span class="first">used by {#each users.first as { by, place }, index (index)}{index === 0 ? "" : users.more > 0 ? ", " : " and "}<span class="link" data-by={by} title="Go there">{place}</span>{/each}</span>
-                {#if users.more > 0}<span class="rest">and <span class="link more" title="List them all">{users.more} more</span></span>{/if}
+                <span class="first">used by {#each users.first as { by, place }, index (index)}{index === 0 ? "" : users.more > 0 ? ", " : " and "}<span class="link" data-by={by} data-explain="debugger/uses" data-does="Click to go there">{place}</span>{/each}</span>
+                {#if users.more > 0}<span class="rest">and <span class="link more" data-explain="debugger/uses" data-does="Click to list them all">{users.more} more</span></span>{/if}
               </span>
             {/if}
           </div>
@@ -325,20 +327,20 @@
           <span class="ran" style:opacity={ran}></span>
           <span class="arrows">{#if label}<span class="label unseen">{label}</span>{/if}</span>
           <span class="address" data-explain="byte">{hex4(address)}</span>
-          <span class="bytes"
-            >{#if within > 0}{hexes(bytes.subarray(0, within))} <b title={hex4(address + within)}
+          <span class="bytes" data-explain="byte"
+            >{#if within > 0}{hexes(bytes.subarray(0, within))} <b data-explain="byte" data-at={address + within}
                 >{hex2(bytes[within])}</b
               > {hexes(bytes.subarray(within + 1))}{:else}{hexes(bytes)}{/if}</span
           >
           {#if !isCode}
-            <span class="text">{text}</span>
+            <span class="text" data-explain="byte">{text}</span>
           {:else}
             <span
               class={["text", { names: goes(row, target), alone: !note && !(now && exactly) }]}
             ><Assembly {text} {target} marked={page.isMarked(target)} does={goes(row, target) ? "Click to go there" : undefined} /></span>
           {/if}
-          {#if now && exactly}<span class="note" title={exactly}><mark><span class="whose">{exactly.slice(0, exactly.lastIndexOf("+"))}</span>{exactly.slice(exactly.lastIndexOf("+"))}</mark></span>
-          {:else if isCode && note}<span class="note">{note}</span>{/if}
+          {#if now && exactly}<span class="note" title={exactly} data-explain="debugger/note"><mark><span class="whose">{exactly.slice(0, exactly.lastIndexOf("+"))}</span>{exactly.slice(exactly.lastIndexOf("+"))}</mark></span>
+          {:else if isCode && note}<span class="note" data-explain="debugger/note">{note}</span>{/if}
         </div>
         {/if}
       {/each}

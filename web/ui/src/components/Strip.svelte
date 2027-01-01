@@ -98,6 +98,8 @@
     tabindex="0"
     aria-label="A place in memory, to show in the code"
     aria-describedby="{id}-about"
+    data-explain="debugger/strip"
+    data-does="Click to show that place in the code"
     aria-valuemin={0}
     aria-valuemax={0xffff}
     aria-valuenow={chosen}

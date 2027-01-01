@@ -1,10 +1,13 @@
 import { beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { FLAG_LETTERS } from "../src/lib/ahead";
 import { explain, lookUp, type Subject } from "../src/lib/explain";
+import { hex4 } from "../src/lib/hex";
 import { type Library, loadLibrary } from "../src/lib/library.svelte";
 import { Machine } from "../src/lib/machine.svelte";
 import { placeBy } from "../src/lib/place";
+import { SHORTCUTS } from "../src/lib/shortcuts";
 import { EXPLAINED } from "../src/lib/strip";
+import { ABOUT, TABS } from "../src/lib/views";
 import { bundled } from "./bundled";
 
 let library: Library;
@@ -147,6 +150,32 @@ describe("Looking something up", () => {
     expect([ids(" "), ids("zebra")]).toEqual([[], []]);
   });
 
+  test("a name says what it stands for", () => {
+    machine.start(bundled("turnip-patrol"));
+    const { names } = machine;
+    const about = (name: string) => explain(machine, { kind: "name", at: names.find(name)! })!;
+    // Where something is stays true at any speed.
+    expect([about("patch").entry.id, about("patch").now]).toEqual(["idea/variable", { title: "patch", says: ["It is 8 bytes from " + hex4(names.find("patch")!)] }]);
+    machine.pause();
+    machine.setByte(names.find("patch")!, 0x2c);
+    expect(about("patch").now!.says[1]).toMatch(/^It holds 2C( [0-9A-F]{2}){7}$/);
+    expect(about("level").now!.says).toEqual([`It is at ${hex4(names.find("level")!)}`, expect.stringMatching(/^It holds 0\d$/)]);
+    expect(about("level").links[0].name).toBe("The zero page");
+    const routine = about("take_turnip");
+    expect([routine.entry.id, routine.now!.title]).toEqual(["idea/routine", "take_turnip"]);
+    expect(routine.now!.says).toEqual([`It is ${names.routineAt(names.find("take_turnip")!)!.last + 1 - names.find("take_turnip")!} bytes from 13DA`]);
+    // Without a name there, it is a byte like any other.
+    expect(explain(machine, { kind: "name", at: 0x0400 })!.entry.id).toBe("c64/screen-memory");
+  });
+
+  test("a name in a bank that is out of view says which", () => {
+    machine.start(bundled("deep-roots"));
+    machine.pause();
+    const hidden = machine.names.everything.find(({ address, bank, code }) => code && bank !== undefined && machine.computer.bankAt(address) !== bank)!;
+    const { entry, now } = explain(machine, { kind: "name", at: hidden.address, bank: hidden.bank })!;
+    expect([entry.id, now]).toEqual(["idea/routine", { title: hidden.name, says: [`It is at ${hex4(hidden.address)}, in bank ${hidden.bank}`] }]);
+  });
+
   test("an address leads to what is there on this computer", () => {
     expect([ids("$0400")[0], ids("0400")[0], ids("d011")[0], ids("$d020")[0]]).toEqual(["c64/screen-memory", "c64/screen-memory", "c64/d011", "c64/d020"]);
     // Without the sign, this could be the start of a name.
@@ -180,7 +209,32 @@ describe("Looking something up", () => {
     for (const id of ids) expect(library.entry(id), id).not.toBeNull();
     // Any other has to be put together from names that are tested elsewhere.
     const made = [...sources.matchAll(/data-explain="([^"]*\{[^"]*)"/g)].map(([, id]) => id);
-    expect(made).toEqual(["flag/{letter.toLowerCase()}", "register/{id}"]);
+    expect(made).toEqual(["debugger/{command}", "flag/{letter.toLowerCase()}", "register/{id}"]);
+  });
+
+  test("every tab says what its pane is for", () => {
+    expect(Object.keys(ABOUT).sort()).toEqual(Object.keys(TABS).sort());
+    const steps = SHORTCUTS.flatMap(({ command }) => (command ? [`debugger/${command}`] : []));
+    expect(steps).toHaveLength(7);
+    for (const id of [...Object.values(ABOUT), ...steps]) expect(library.entry(id), id).not.toBeNull();
+  });
+
+  /**
+   * An explanation is a card, which a keyboard and a finger can get to as well. A `title` is only for
+   * the name of a button that is a picture, or for words that may not fit.
+   */
+  test("no tooltip explains anything", () => {
+    const NAMES = ["Remove", "Mute", "Only this", "Back to where you were", "Forward again"];
+    const CUT_OFF = ["why || undefined", "exactly"];
+    const files = import.meta.glob<string>("../src/**/*.svelte", { query: "?raw", import: "default", eager: true });
+    for (const [file, text] of Object.entries(files)) {
+      // Those of components, such as a dialog's, are something else.
+      for (const [, tag, attributes] of text.matchAll(/<([a-z][a-z0-9]*)\b((?:[^>{"]|"[^"]*"|\{(?:[^{}]|\{[^{}]*\})*\})*)>/g)) {
+        const [, title, made] = /\stitle=(?:"([^"]*)"|\{([^}]*)\})/.exec(attributes) ?? [];
+        if (title !== undefined) expect(NAMES, `${file}: <${tag} title="${title}">`).toContain(title);
+        if (made !== undefined) expect(CUT_OFF, `${file}: <${tag} title={${made}}>`).toContain(made);
+      }
+    }
   });
 
   test("the key to the strip of memory leads to entries", () => {

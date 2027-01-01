@@ -248,7 +248,7 @@ test("resting on something before the entries have arrived explains it once they
 });
 
 test("if the entries can't be fetched, asking for one says so", async ({ page }) => {
-  await page.route(/\/(flags|registers|ideas|modes|instructions|undocumented|memory|c64-memory|c64-video|c64-sound|c64-timers|nes-memory|nes-video|nes-sound|boards)-[^/]*\.js/, (route) => route.abort());
+  await page.route(/\/(flags|registers|ideas|modes|instructions|undocumented|memory|c64-memory|c64-video|c64-sound|c64-timers|nes-memory|nes-video|nes-sound|boards|debugger)-[^/]*\.js/, (route) => route.abort());
   await paused(page);
   await flag(page, "Zero").hover();
   await page.waitForTimeout(700);
@@ -495,4 +495,104 @@ test("everything about a C64's sound can be reached and opened by keyboard", asy
   await expect(byHand).toContainText("D418");
   await ask(byHand, "?", "Volume");
   await ask(byHand, "Enter", "Volume");
+});
+
+/** Rest on something, wherever it has to be scrolled to. */
+async function restOn(page: Page, thing: ReturnType<Page["locator"]>) {
+  await thing.scrollIntoViewIfNeeded();
+  // Browsers say that something scrolled in their next picture, and that ends resting on it.
+  await page.waitForTimeout(300);
+  await thing.hover();
+}
+
+const says = async (page: Page, text: string | RegExp) => {
+  await expect(passing(page)).toContainText(text);
+  await page.mouse.move(5, 5);
+  await expect(passing(page)).toHaveCount(0);
+};
+
+test("every tab, title and button of the debugger says what it is for", async ({ page }) => {
+  await paused(page);
+  const { all, silent } = await page.evaluate(() => {
+    const all = [...document.querySelectorAll<HTMLElement>("[role=tab], .panel h2, [data-grip], section[aria-label='Speed and stepping'] button, .views button")].filter((it) => it.offsetParent);
+    return { all: all.length, silent: all.filter((it) => !it.dataset.explain).map((it) => it.textContent) };
+  });
+  expect(all).toBeGreaterThan(30);
+  expect(silent).toEqual([]);
+
+  await restOn(page, page.getByRole("tab", { name: "Breakpoints" }));
+  await says(page, "it pauses by itself, before the instruction there runs");
+  await restOn(page, page.getByRole("button", { name: "Over", exact: true }));
+  await says(page, "Its key is Ctrl+'");
+  await restOn(page, page.getByRole("button", { name: "Arrange Code" }));
+  await says(page, "Click to move, fold or enlarge this one");
+});
+
+test("the source says what its words are", async ({ page }) => {
+  await paused(page);
+  const box = pane(page, "Source").locator("input").first();
+  await box.fill("take_turnip");
+  await box.press("Enter");
+  const line = pane(page, "Source").locator("[aria-selected=true]");
+  await expect(line).toContainText("lda");
+  await restOn(page, line.locator("[data-explain=instruction]"));
+  await says(page, /LDA #\$00, if it ran now/);
+  // The branch under it goes to a name.
+  const under = pane(page, "Source").getByRole("option").filter({ hasText: /beq\s+set_spot/ });
+  await restOn(page, under.locator("[data-explain=name]"));
+  await says(page, /set_spot\s*It is \d+ bytes from 13EB/);
+  await restOn(page, under.locator(".gutter"));
+  await says(page, "Click to pause here");
+  // By keyboard it is about the instruction too.
+  await pane(page, "Source").getByRole("listbox").focus();
+  await page.keyboard.press("?");
+  await expect(kept(page).getByRole("heading").first()).toContainText("LDA");
+});
+
+test("a routine and a variable say where they are, and what a click does", async ({ page }) => {
+  await paused(page);
+  await restOn(page, pane(page, "Routines").getByRole("button", { name: /^take_turnip/ }));
+  await says(page, /take_turnip\s*It is \d+ bytes from 13DA[\s\S]*Click to show it in the code/);
+  await page.getByRole("tab", { name: "Variables" }).click();
+  await restOn(page, pane(page, "Variables").getByRole("button", { name: "level", exact: true }));
+  await says(page, /It holds 0\d[\s\S]*Click to show it in memory/);
+  await restOn(page, pane(page, "Variables").getByRole("button", { name: "Pause when level changes" }));
+  await says(page, "Click to pause when it changes");
+  // What ran last names instructions.
+  await restOn(page, pane(page, "Just ran").getByRole("button").first());
+  await says(page, "if it ran now");
+});
+
+test("in a pane, ? says what the pane is for, unless something nearer has a card", async ({ page }) => {
+  await paused(page);
+  await page.getByRole("tab", { name: "Breakpoints" }).click();
+  await pane(page, "Breakpoints").getByRole("button", { name: "Add", exact: true }).focus();
+  await page.keyboard.press("?");
+  await expect(kept(page).getByRole("heading").first()).toHaveText("Breakpoint");
+  await page.keyboard.press("Escape");
+  await expect(pane(page, "Breakpoints").getByRole("button", { name: "Add", exact: true })).toBeFocused();
+});
+
+test("closing a dialog explains nothing, and what a thing was described by stays", async ({ page }) => {
+  await paused(page);
+  // Before a dialog, as only a key that goes from thing to thing asks for a card.
+  const strip = page.getByRole("slider", { name: "A place in memory, to show in the code" });
+  await strip.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(strip).toBeFocused();
+  await expect(passing(page)).toContainText("All of memory from left to right");
+  await expect(strip).toHaveAccessibleDescription(/Code: .* All of memory from left to right/);
+  await page.keyboard.press("Escape");
+  await expect(passing(page)).toHaveCount(0);
+  await expect(strip).toHaveAccessibleDescription(/Code: /);
+  await expect(strip).not.toHaveAccessibleDescription(/All of memory from left to right/);
+
+  await page.getByRole("button", { name: "Keys", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Debugger keys" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Keys", exact: true })).toBeFocused();
+  await page.waitForTimeout(900);
+  await expect(passing(page)).toHaveCount(0);
 });

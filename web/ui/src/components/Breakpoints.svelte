@@ -61,7 +61,7 @@
 </script>
 
 <section class="panel" aria-label="Breakpoints">
-  <div class="heading"><h2>Breakpoints</h2></div>
+  <div class="heading"><h2 data-explain="debugger/breakpoint">Breakpoints</h2></div>
   <ul bind:this={list}>
     {#each rows as { it, name }, index (index)}
       <li class={{ off: !it.enabled }}>
@@ -71,8 +71,8 @@
           aria-label="Pause for {name}"
           onchange={(event) => turn(index, event.currentTarget.checked)}
         />
-        <button class="name" title="Show it" onclick={() => show(it)}>{name}</button>
-        <span class="when">{describeWhen(machine.names, it)}</span>
+        <button class="name" data-explain="name" data-at={it.first} data-bank={it.bank} data-explain-row data-does="Click to show it" onclick={() => show(it)}>{name}</button>
+        <span class="when" data-explain={it.when === "run" ? "debugger/breakpoint" : "debugger/watch"} data-explain-row>{describeWhen(machine.names, it)}</span>
         <span class="times">{it.hits} {it.hits === 1 ? "time" : "times"}</span>
         <button class="remove" aria-label="Remove {name}" title="Remove" onclick={() => remove(index)}>
           <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
@@ -108,13 +108,14 @@
     <datalist id="{id}-names">
       {#each machine.names.all() as name (name)}<option value={name}></option>{/each}
     </datalist>
-    <select class="small" bind:value={when} aria-label="When to pause">
+    <select class="small" data-explain="debugger/watch" bind:value={when} aria-label="When to pause">
       {#each Object.entries(WHENS) as [value, words] (value)}
         <option {value}>{words[0].toUpperCase()}{words.slice(1)}</option>
       {/each}
     </select>
     <input
       class="small"
+      data-explain="debugger/condition"
       bind:this={conditionBox}
       bind:value={condition}
       aria-label="Only if, for example x = 5"

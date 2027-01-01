@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { TABS, type PanelName } from "../lib/views";
+  import { ABOUT, TABS, type PanelName } from "../lib/views";
 
   interface Props {
     panels: PanelName[];
@@ -52,6 +52,7 @@
       bind:this={buttons[name]}
       id="{id}-{name}"
       data-tab={name}
+      data-explain={ABOUT[name]}
       role="tab"
       aria-selected={name === open}
       aria-controls="{id}-panel"

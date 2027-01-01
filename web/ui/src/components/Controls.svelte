@@ -16,12 +16,12 @@
 
   let { machine, routines, inBar = false, onkeys }: Props = $props();
 
-  const STEPS: { name: string; meaning: string; command: Command; byRoutine?: true }[] = [
-    { name: "Cycle", meaning: "One tick of the clock: one read or write", command: "cycle" },
-    { name: "Instruction", meaning: "One instruction, 2 to 8 cycles", command: "instruction" },
-    { name: "Over", meaning: "One instruction, or a whole routine if it calls one", command: "over", byRoutine: true },
-    { name: "Out", meaning: "Until this routine returns to what called it", command: "out", byRoutine: true },
-    { name: "Frame", meaning: "Until the picture is finished", command: "frame" },
+  const STEPS: { name: string; command: Command; byRoutine?: true }[] = [
+    { name: "Cycle", command: "cycle" },
+    { name: "Instruction", command: "instruction" },
+    { name: "Over", command: "over", byRoutine: true },
+    { name: "Out", command: "out", byRoutine: true },
+    { name: "Frame", command: "frame" },
   ];
 
   const { sound } = $derived(machine);
@@ -32,18 +32,20 @@
   <div class="group">
     <button
       class="run"
-      title={keyFor("run")}
+      data-explain="debugger/run"
+      data-does={machine.lockedUp ? "The processor has locked up. Go back or restart" : `Its key is ${keyFor("run")}`}
       aria-keyshortcuts={ariaKey("run")}
       onclick={() => act(machine, "run")}
-      disabled={machine.lockedUp}>
+      aria-disabled={machine.lockedUp}>
       {machine.running ? "Pause" : "Resume"}
     </button>
-    <button onclick={() => machine.restart()}>Restart</button>
+    <button data-explain="debugger/restart" onclick={() => machine.restart()}>Restart</button>
     {#if machine.voices.length > 0}
       <!-- Pressing it with a mouse leaves the keys with the game. -->
       <button
         class={["sound", { on: sound.on && !sound.problem }]}
-        title={sound.problem ? "Click to try again" : sound.on ? "Click for silence" : "Click to hear the game"}
+        data-explain="debugger/sound-switch"
+        data-does={sound.problem ? "Click to try again" : sound.on ? "Click for silence" : "Click to hear the game"}
         onmousedown={(event) => event.preventDefault()}
         onclick={() => sound.toggle()}>
         {sound.problem ? "No sound" : sound.on ? "Sound on" : "Sound off"}
@@ -56,17 +58,18 @@
     {#if routines}
       <!-- Not disabled, or nobody could find out why. -->
       <button
-        title={machine.canGoBack ? `To before the last instruction (${keyFor("back")})` : NOTHING_BACK}
+        data-explain="debugger/back"
+        data-does={machine.canGoBack ? `Its key is ${keyFor("back")}` : NOTHING_BACK}
         aria-keyshortcuts={ariaKey("back")}
         aria-disabled={!machine.canGoBack}
         onclick={() => act(machine, "back")}>Back</button>
     {/if}
-    {#each STEPS.filter(({ byRoutine }) => routines || !byRoutine) as { name, meaning, command } (name)}
-      <button title="{meaning} ({keyFor(command)})" aria-keyshortcuts={ariaKey(command)} onclick={() => act(machine, command)}>{name}</button>
+    {#each STEPS.filter(({ byRoutine }) => routines || !byRoutine) as { name, command } (name)}
+      <button data-explain="debugger/{command}" data-does="Its key is {keyFor(command)}" aria-keyshortcuts={ariaKey(command)} onclick={() => act(machine, command)}>{name}</button>
     {/each}
   </div>
 
-  <div class="speed">
+  <div class="speed" data-explain="debugger/speed">
     <label for="speed">Speed</label>
     <output for="speed">{speed}</output>
     <input
@@ -81,13 +84,15 @@
   </div>
 
   <!-- For fingers, which can't point without pressing. -->
+  <!-- While it is on, a tap here has to turn it off, and not explain it. -->
   <button
     class="explain"
+    data-explain={setting.onTapping ? undefined : "debugger/explain"}
     aria-pressed={setting.onTapping}
     aria-describedby="explain-how"
     onclick={() => (setting.onTapping = !setting.onTapping)}>Explain</button>
   <span class="unseen" id="explain-how">Then tap what you want explained</span>
-  <button class="keys" onclick={onkeys} aria-haspopup="dialog">Keys</button>
+  <button class="keys" data-explain="debugger/keys" onclick={onkeys} aria-haspopup="dialog">Keys</button>
 </section>
 
 <style>
@@ -133,7 +138,7 @@
     background: color-mix(in srgb, var(--accent) 88%, var(--text));
   }
 
-  .run:disabled {
+  .run[aria-disabled="true"] {
     opacity: 0.5;
     cursor: default;
   }

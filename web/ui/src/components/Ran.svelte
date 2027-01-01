@@ -19,13 +19,13 @@
 
 <section class="panel" aria-label="Just ran">
   <div class="heading">
-    <h2>Just ran</h2>
+    <h2 data-explain="debugger/ran">Just ran</h2>
     <p>Newest last</p>
   </div>
   <ol class="rows" aria-label="Last instructions" style:--rows={FEWEST} bind:clientHeight={height}>
     {#each ran as { address, text }, index (index)}
       <li>
-        <button title="Show it in the code" onclick={() => page.goToCode(address)}>
+        <button data-line={address} data-explain="instruction" data-does="Click to show it in the code" onclick={() => page.goToCode(address)}>
           <span class="address">{hex4(address)}</span> <Assembly {text} />
         </button>
       </li>

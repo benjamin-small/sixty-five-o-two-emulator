@@ -1,6 +1,5 @@
 <script lang="ts">
   import { describeGoal, describePlace, describeStop } from "../lib/breakpoints";
-  import { COMPUTERS } from "../lib/computers";
   import type { Machine } from "../lib/machine.svelte";
   import { SHORTCUTS, type Command } from "../lib/shortcuts";
 
@@ -37,8 +36,8 @@
 <section aria-label="Status">
   <span class="why" role="status" title={why || undefined}>{why}</span>
   {#if !why}<span class="state">{state}</span>{/if}
-  <span class="drawing" title="Where the {COMPUTERS[machine.nes ? "nes" : "c64"].name} is drawing the picture">{beam}</span>
-  <span>{cycles} cycles</span>
+  <span class="drawing" data-explain="debugger/beam">{beam}</span>
+  <span data-explain="idea/cycle">{cycles} cycles</span>
   <span class="keys">
     {#each hints as { key, does } (key)}<span><kbd>{key}</kbd> {does}</span>{/each}
   </span>
