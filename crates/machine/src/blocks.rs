@@ -1,0 +1,178 @@
+//! How a routine branches.
+
+use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
+use alloc::vec;
+use alloc::vec::Vec;
+
+use emu6502_cpu::{Instruction, Mnemonic, Mode};
+
+use crate::{ByteKind, CodeMap, Machine, Use, UseKind};
+
+/// Instructions that always run one after the other, from the first to the last.
+/// Get a routine's with [`CodeMap::blocks`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Block {
+    /// The address of its first instruction.
+    pub start: u16,
+    /// Its instructions, in the order they run. There is always one.
+    pub instructions: Vec<Instruction>,
+    /// Where the processor can go from the end. After a branch there are two ways, with
+    /// [`Taken`](WayKind::Taken) first. It is empty after `RTS`, and after a jump through
+    /// a pointer, which could go anywhere.
+    pub ways: Vec<Way>,
+}
+
+/// A way on from the end of a [`Block`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Way {
+    /// The address it goes to: the start of another block, or of another routine.
+    pub to: u16,
+    /// Why it goes there.
+    pub kind: WayKind,
+    /// Whether another routine starts there. That one's blocks aren't in the list.
+    pub leaves: bool,
+}
+
+/// Why the processor goes from one block to another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WayKind {
+    /// It is the next instruction, and something else goes there too.
+    On,
+    /// A `JMP` goes there.
+    Jump,
+    /// A branch goes there, if its flag says so.
+    Taken,
+    /// It is after a branch, for when that doesn't jump.
+    NotTaken,
+}
+
+impl CodeMap {
+    /// Where routines start, lowest first: every place in [`known`](Self::known), and
+    /// whatever is called by an instruction that [`find`](Self::find) found.
+    pub fn routines<M: Machine + ?Sized>(&self, machine: &M) -> Vec<u16> {
+        let calls = self.uses(machine, 0..=0xFFFF).into_iter();
+        let called = calls.filter(|it: &Use| it.kind == UseKind::Call);
+        let all = self
+            .known
+            .iter()
+            .copied()
+            .chain(called.map(|it| it.address));
+        all.collect::<BTreeSet<_>>().into_iter().collect()
+    }
+
+    /// Divide the routine that starts at an address into blocks: the one it starts with,
+    /// then the rest, lowest first. At most `most` of them, those nearest to the start.
+    ///
+    /// ```
+    /// # use emu6502_machine::{CodeMap, FlatMachine};
+    /// use emu6502_machine::WayKind;
+    ///
+    /// // DEX, then BNE back to it, then RTS
+    /// let machine = FlatMachine::with_program(0x0600, &[0xCA, 0xD0, 0xFD, 0x60])?;
+    /// let mut code = CodeMap::default();
+    /// code.find(&machine);
+    /// let blocks = code.blocks(&machine, 0x0600, 100);
+    /// assert_eq!(blocks.len(), 2);
+    /// assert_eq!(blocks[0].instructions.len(), 2);
+    /// assert_eq!(blocks[0].ways[0].to, 0x0600);
+    /// assert_eq!(blocks[0].ways[0].kind, WayKind::Taken);
+    /// assert_eq!(blocks[1].ways, []);
+    /// # Ok::<(), emu6502_machine::LoadError>(())
+    /// ```
+    ///
+    /// A call comes back, so it doesn't end a block. Going to where another of the
+    /// [`routines`](Self::routines) starts [leaves](Way::leaves) this one.
+    ///
+    /// Any address gets an answer, even one that holds data. If a routine has more than
+    /// `most` blocks, some ways lead to one that isn't in the list.
+    pub fn blocks<M: Machine + ?Sized>(&self, machine: &M, start: u16, most: usize) -> Vec<Block> {
+        let mut others: BTreeSet<u16> = self.routines(machine).into_iter().collect();
+        others.remove(&start);
+        let data: BTreeSet<u16> = self.known_data.iter().copied().collect();
+        let is_data = |at: u16| data.contains(&at) && self.bytes[at as usize] != ByteKind::Start;
+        let ways = |instruction: &Instruction| {
+            let mut ways = ways_from(instruction);
+            ways.retain(|way| !is_data(way.to));
+            for way in &mut ways {
+                way.leaves = others.contains(&way.to);
+            }
+            ways
+        };
+
+        // Every instruction that it can get to, and those that a block has to start with
+        let mut found = BTreeMap::new();
+        let mut starts = BTreeSet::from([start]);
+        let mut ran_on_into = BTreeSet::new();
+        let mut places = vec![start];
+        while let Some(at) = places.pop() {
+            if found.contains_key(&at) {
+                continue;
+            }
+            let instruction = machine.disassemble(at);
+            let ways = ways(&instruction);
+            for way in ways.iter().filter(|way| !way.leaves) {
+                // Two can run on into the same one, if one of them is inside the other.
+                if way.kind != WayKind::On || !ran_on_into.insert(way.to) {
+                    starts.insert(way.to);
+                }
+                places.push(way.to);
+            }
+            found.insert(at, (instruction, ways));
+        }
+
+        // Nearest first, so that a limit leaves out the far end
+        let mut blocks: Vec<Block> = Vec::new();
+        let mut reached = BTreeSet::from([start]);
+        let mut next = VecDeque::from([start]);
+        while let Some(start) = next.pop_front().filter(|_| blocks.len() < most) {
+            let mut block = Block {
+                start,
+                instructions: Vec::new(),
+                ways: Vec::new(),
+            };
+            let mut at = start;
+            loop {
+                let (instruction, ways) = &found[&at];
+                block.instructions.push(*instruction);
+                match ways[..] {
+                    [way]
+                        if way.kind == WayKind::On && !way.leaves && !starts.contains(&way.to) =>
+                    {
+                        at = way.to;
+                    }
+                    _ => {
+                        block.ways.clone_from(ways);
+                        break;
+                    }
+                }
+            }
+            let inside = block.ways.iter().filter(|way| !way.leaves);
+            next.extend(inside.map(|way| way.to).filter(|&to| reached.insert(to)));
+            blocks.push(block);
+        }
+        if let [_, rest @ ..] = &mut blocks[..] {
+            rest.sort_by_key(|block| block.start);
+        }
+        blocks
+    }
+}
+
+/// Where the processor can go from an instruction, apart from a call, which comes back.
+fn ways_from(instruction: &Instruction) -> Vec<Way> {
+    let way = |to, kind| Way {
+        to,
+        kind,
+        leaves: false,
+    };
+    let next = instruction.next_address();
+    match (instruction.opcode.mnemonic, instruction.opcode.mode) {
+        (Mnemonic::JMP, Mode::Absolute) => vec![way(instruction.operand, WayKind::Jump)],
+        (Mnemonic::JMP | Mnemonic::RTS | Mnemonic::RTI | Mnemonic::BRK | Mnemonic::JAM, _) => {
+            vec![]
+        }
+        _ => match instruction.branch_target() {
+            Some(target) => vec![way(target, WayKind::Taken), way(next, WayKind::NotTaken)],
+            None => vec![way(next, WayKind::On)],
+        },
+    }
+}
