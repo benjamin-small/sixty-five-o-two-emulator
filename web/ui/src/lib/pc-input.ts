@@ -38,6 +38,12 @@ const BETWEEN_REPEATS = 7;
 /** Keys that change what the next one means. */
 const MODIFIERS: KeyName[] = ["shift", "right shift", "ctrl", "right ctrl", "alt", "right alt"];
 
+/** A key to type, and whether with Shift. */
+interface Stroke {
+  key: KeyName;
+  shift: boolean;
+}
+
 interface Hold {
   /** The browser's keys and the touch buttons that hold it. */
   by: Set<string>;
@@ -54,6 +60,10 @@ export class PcInput {
   /** How many ticks a picture takes now. */
   #picture: () => number;
   #holds = new Map<KeyName, Hold>();
+  /** What is still to be typed, in order. */
+  #strokes: Stroke[] = [];
+  /** When the last of that was typed. */
+  #typedAt = -Infinity;
 
   constructor(keyboard: Keyboard, picture: () => number) {
     this.#keyboard = keyboard;
@@ -89,24 +99,34 @@ export class PcInput {
     this.#let(key, "touch", now);
   }
 
-  /** Type some text, with "\b" for Backspace. The keyboard sends one key after the other by itself. */
-  type(text: string, now: number, keyFor: (character: string) => { key: KeyName; shift: boolean } | undefined): void {
-    this.settle(now);
+  /**
+   * Type some text, with "\b" for Backspace. That takes a picture for each key, as a PC only has
+   * room for a few that its program hasn't read yet.
+   */
+  type(text: string, now: number, keyFor: (character: string) => Stroke | undefined): void {
     for (const character of text) {
-      const typed = character === "\b" ? { key: "backspace" as const, shift: false } : keyFor(character);
-      if (!typed) continue;
-      if (typed.shift) this.#keyboard.press("shift");
-      this.#keyboard.press(typed.key);
-      this.#keyboard.release(typed.key);
-      if (typed.shift) this.#keyboard.release("shift");
+      const stroke = character === "\b" ? { key: "backspace" as const, shift: false } : keyFor(character);
+      if (stroke) this.#strokes.push(stroke);
     }
+    this.settle(now);
   }
 
-  /** Let go of what has been held long enough. Call this regularly. */
+  #typeNext(now: number): void {
+    if (this.#strokes.length === 0 || now < this.#typedAt + this.#picture()) return;
+    const { key, shift } = this.#strokes.shift()!;
+    this.#typedAt = now;
+    if (shift) this.#keyboard.press("shift");
+    this.#keyboard.press(key);
+    this.#keyboard.release(key);
+    if (shift) this.#keyboard.release("shift");
+  }
+
+  /** Let go of what has been held long enough, and type what is next. Call this regularly. */
   settle(now: number): void {
     for (const [key, { by, since }] of this.#holds) {
       if (by.size === 0 && now >= since + SHORTEST_PRESS * this.#picture()) this.#lift(key);
     }
+    this.#typeNext(now);
   }
 
   /** Let go of the browser's keys, but not the touch buttons. */
@@ -119,17 +139,33 @@ export class PcInput {
     }
   }
 
-  /** Let go of everything. */
+  /** Let go of everything, and type no more. */
   releaseAll(): void {
     for (const key of this.#holds.keys()) this.#lift(key);
+    this.#forgetTyping();
   }
 
-  /** The PC is at an earlier time now. Nothing waits for what came after that. */
+  #forgetTyping(): void {
+    this.#strokes = [];
+    this.#typedAt = -Infinity;
+  }
+
+  /**
+   * The PC is at an earlier time now, with the keys that were down then. Nothing waits for what
+   * came after that. Call `match` before it runs on.
+   */
   goBack(now: number): void {
     for (const [key, hold] of this.#holds) {
-      if (hold.by.size === 0) this.#lift(key);
+      if (hold.by.size === 0) this.#holds.delete(key);
       else hold.since = now;
     }
+    this.#forgetTyping();
+  }
+
+  /** Make the keys that the PC has down the ones that are down here. */
+  match(held: KeyName[]): void {
+    for (const key of held) if (!this.#holds.has(key)) this.#keyboard.release(key);
+    for (const key of this.#holds.keys()) if (!held.includes(key)) this.#keyboard.press(key);
   }
 
   #hold(key: KeyName, by: string, now: number): void {

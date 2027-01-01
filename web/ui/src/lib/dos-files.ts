@@ -11,6 +11,8 @@ export interface Sorted {
   files: { name: string; file: File }[];
   /** What DOS can't have, as it was called. */
   others: string[];
+  /** Files that would have the same DOS name, and where they were. None of them is in `files`. */
+  clashes: { name: string; paths: string[] }[];
 }
 
 /** What computers put in folders by themselves. */
@@ -24,20 +26,30 @@ export const isDosProgram = (name: string) => PROGRAM.test(name.toUpperCase());
 
 /** Find out what someone's files are. `dosName` gives a file's name as DOS has it, or nothing. */
 export function sortOut(chosen: Chosen[], dosName: (name: string) => string | undefined): Sorted {
-  const sorted: Sorted = { programs: [], files: [], others: [] };
+  const sorted: Sorted = { programs: [], files: [], others: [], clashes: [] };
+  const byName = new Map<string, Chosen[]>();
   for (const { path, file } of chosen) {
     if (CLUTTER.test(file.name)) continue;
     // The first folder is the one that was chosen.
     const inside = path.split("/").slice(1).join("/") || path;
     const name = inside.includes("/") ? undefined : dosName(file.name);
     if (!name) sorted.others.push(inside);
+    else byName.set(name, [...(byName.get(name) ?? []), { path, file }]);
+  }
+  for (const [name, same] of byName) {
+    if (same.length > 1) sorted.clashes.push({ name, paths: same.map(({ path }) => path) });
     else {
-      sorted.files.push({ name, file });
+      sorted.files.push({ name, file: same[0].file });
       if (isDosProgram(name)) sorted.programs.push(name);
     }
   }
   sorted.programs.sort();
   return sorted;
+}
+
+/** Say which files DOS couldn't tell apart, or nothing if it can. */
+export function clashing(clashes: Sorted["clashes"]): string {
+  return clashes.map(({ name, paths }) => `In DOS, ${paths.join(" and ")} would have the same name, ${name}. Choose only one of them.`).join(" ");
 }
 
 /** Say which files were left out, or nothing if none were. */

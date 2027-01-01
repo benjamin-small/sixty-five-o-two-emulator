@@ -1,5 +1,5 @@
 import { readAddress, writeAddress } from "./address";
-import { type Chosen, isDosProgram, leftOut, sortOut } from "./dos-files";
+import { type Chosen, clashing, isDosProgram, leftOut, sortOut } from "./dos-files";
 import { DOS_PROGRAMS, type Listed } from "./dos-programs";
 import type { Machine } from "./machine.svelte";
 import type { Page } from "./page.svelte";
@@ -28,8 +28,8 @@ export class Desk {
   problem = $state("");
   /** What to ask before a program can start. */
   question: Question | null = $state.raw(null);
-  /** What to do once someone agrees to lose files that a program changed. */
-  losing: { files: string[]; then: () => void } | null = $state.raw(null);
+  /** Files that a program changed and that would be lost, until someone says whether that is fine. */
+  losing: { files: string[]; answer: (mayGo: boolean) => void } | null = $state.raw(null);
 
   #store: Store | null;
   #fetch: () => Promise<PcPackage>;
@@ -52,6 +52,7 @@ export class Desk {
   showMachine(): void {
     this.#picks++;
     this.opening = "";
+    this.losing?.answer(false);
     const { pc } = this;
     if (!pc) return;
     this.pc = null;
@@ -59,11 +60,42 @@ export class Desk {
     if (!this.machine.running) this.machine.resume();
   }
 
-  /** Do something that puts the PC away, unless it has files that would be lost. Then ask first. */
-  leave(then: () => void): void {
-    const files = this.pc?.unsaved ?? [];
-    if (files.length > 0) this.losing = { files, then };
-    else then();
+  /**
+   * Whether the PC can be put away. If it has files that would be lost, this asks first, and the
+   * PC waits for the answer so that it can't save anything more. Call it just before the PC goes.
+   */
+  mayLeave(): Promise<boolean> {
+    this.losing?.answer(false);
+    const { pc } = this;
+    const files = pc?.unsaved ?? [];
+    if (!pc || files.length === 0) return Promise.resolve(true);
+    const wasRunning = pc.running;
+    pc.pause();
+    return new Promise((done) => {
+      const answer = (mayGo: boolean) => {
+        this.losing = null;
+        if (!mayGo && wasRunning) pc.resume();
+        done(mayGo);
+      };
+      this.losing = { files, answer };
+    });
+  }
+
+  /** Start a C64 program or an NES cartridge, in place of a PC if one is on. Returns whether it has started. */
+  async openFile(file: File): Promise<boolean> {
+    this.problem = "";
+    const { pc } = this;
+    const wasRunning = pc?.running;
+    if (!(await this.mayLeave())) return false;
+    // It can't save anything while the file is read.
+    pc?.pause();
+    if (await this.machine.openFile(file)) {
+      this.showMachine();
+      return true;
+    }
+    this.problem = this.machine.problem;
+    if (wasRunning && pc === this.pc) pc?.resume();
+    return false;
   }
 
   // Starting a DOS program
@@ -87,7 +119,8 @@ export class Desk {
    */
   async openFiles(chosen: Chosen[]): Promise<boolean> {
     return this.#open(chosen.length === 1 ? chosen[0].file.name : "your files", async (api) => {
-      const { programs, files, others } = sortOut(chosen, api.dosName);
+      const { programs, files, others, clashes } = sortOut(chosen, api.dosName);
+      if (clashes.length > 0) throw new Error(clashing(clashes));
       const note = leftOut(others);
       if (programs.length === 0) {
         const named = others.some(isDosProgram) ? ` ${note}` : "";
@@ -113,7 +146,7 @@ export class Desk {
     return { title: name, program: read.find((it) => it.name === name)!, files: read, note };
   }
 
-  /** Nothing changes until the new program is known to run. */
+  /** Nothing changes until the new program is known to run, and someone agrees to lose what would be lost. */
   async #open(title: string, prepare: (api: PcPackage) => Promise<(PcLaunch & { note?: string }) | null>): Promise<boolean> {
     const pick = ++this.#picks;
     this.problem = "";
@@ -132,6 +165,10 @@ export class Desk {
       }
       pc.note = launch.note ?? "";
       pc.calm = this.machine.calm;
+      if (!(await this.mayLeave()) || pick !== this.#picks) {
+        pc.free();
+        return false;
+      }
       this.question = null;
       this.pc?.free();
       this.machine.pause();
@@ -158,7 +195,10 @@ export class Desk {
       return;
     }
     // An address without a program only chooses a view, and leaves someone's own program alone.
-    if (program) this.showMachine();
+    if (program) {
+      if (this.pc && !(await this.mayLeave())) return;
+      this.showMachine();
+    }
     this.page.open(hash);
   }
 

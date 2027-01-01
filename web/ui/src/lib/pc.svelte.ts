@@ -1,5 +1,5 @@
 import type { DosFile, Hit, Pc, RunResult, Stopped } from "emu6502-wasm-pc";
-import { isDosProgram } from "./dos-files";
+import { type Chosen, clashing, isDosProgram, leftOut, sortOut } from "./dos-files";
 import { PcInput } from "./pc-input";
 import { Runner, type Step } from "./runner.svelte";
 import type { Store } from "./saves";
@@ -66,8 +66,10 @@ export class PcMachine extends Runner<Pc, PcStop> {
   note = $state("");
 
   #store: Store | null;
-  /** When each file that someone downloaded had last been changed. */
-  #taken: Record<string, string> = $state.raw({});
+  /** What was in each file that someone downloaded. */
+  #taken = new Map<string, Uint8Array>();
+  /** Whether it has the keys that were down at an earlier time. */
+  #hasOldKeys = false;
 
   /** Throws an `Error` that says why, if the program can't run here. */
   constructor(api: PcPackage, launch: PcLaunch, time: () => number = () => performance.now(), store: Store | null = null, sound = new Sound()) {
@@ -208,16 +210,36 @@ export class PcMachine extends Runner<Pc, PcStop> {
     this.steady++;
   }
 
-  /** Someone has downloaded a file, so what is in it now won't be lost. */
-  took(name: string): void {
-    const file = this.files.find((it) => it.name === name);
-    if (file) this.#taken = { ...this.#taken, [name]: `${file.modified} ${file.length}` };
+  /** Add files that someone chose, but none that would replace what a program saved. `note` says which. */
+  async addFiles(chosen: Chosen[]): Promise<void> {
+    const { files, others, clashes } = sortOut(chosen, this.api.dosName);
+    const read = await Promise.all(files.map(async ({ name, file }) => ({ name, bytes: new Uint8Array(await file.arrayBuffer()) })));
+    // Only now, as a program may have saved something while they were read.
+    const { unsaved } = this;
+    for (const { name, bytes } of read) if (!unsaved.includes(name)) this.addFile(name, bytes);
+    const kept = unsaved.filter((name) => read.some((it) => it.name === name));
+    const refused = kept.length > 0
+      ? `Not added: ${kept.join(", ")}. A program here saved something new in ${kept.length > 1 ? "them" : "it"}, which yours would replace. Download that first.`
+      : "";
+    this.note = [refused, clashing(clashes), leftOut(others)].filter(Boolean).join(" ");
   }
 
-  /** The files that a program made or changed, and that nobody has downloaded since. */
+  /** Someone has downloaded a file with this in it, so that won't be lost. */
+  took(name: string, bytes: Uint8Array): void {
+    this.#taken.set(name, bytes);
+  }
+
+  /** The files that a program made or changed, and that nobody has downloaded as they are now. */
   get unsaved(): string[] {
-    const changed = this.files.filter((it) => it.is_changed && this.#taken[it.name] !== `${it.modified} ${it.length}`);
+    const changed = this.files.filter((it) => it.is_changed && !this.#hasTaken(it));
     return changed.map(({ name }) => name);
+  }
+
+  #hasTaken({ name, length }: DosFile): boolean {
+    const taken = this.#taken.get(name);
+    if (taken?.length !== length) return false;
+    const bytes = this.computer.readFile(name);
+    return bytes !== undefined && taken.every((byte, index) => byte === bytes[index]);
   }
 
   canRun(file: DosFile): boolean {
@@ -265,6 +287,14 @@ export class PcMachine extends Runner<Pc, PcStop> {
   protected wentBack(): void {
     this.setSpeed(this.speed, false);
     this.input.goBack(this.ticks);
+    this.#hasOldKeys = true;
+  }
+
+  /** Before running on for long, swap keys from the past for those held now. */
+  protected beforeRunningOn(): void {
+    if (!this.#hasOldKeys) return;
+    this.input.match(this.computer.keyboard.held);
+    this.#hasOldKeys = false;
   }
 }
 

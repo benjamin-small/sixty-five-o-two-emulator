@@ -1,6 +1,5 @@
 <script lang="ts">
   import { DOS_PROGRAMS } from "../lib/dos-programs";
-  import { leftOut, sortOut } from "../lib/dos-files";
   import type { PcMachine } from "../lib/pc.svelte";
 
   /** `onstart` is called when a program has started, so that its screen gets the keyboard. */
@@ -24,13 +23,11 @@
     }
   }
 
-  async function add(event: Event & { currentTarget: HTMLInputElement }) {
+  function add(event: Event & { currentTarget: HTMLInputElement }) {
     const input = event.currentTarget;
     const chosen = Array.from(input.files ?? [], (file) => ({ path: file.name, file }));
     input.value = "";
-    const { files, others } = sortOut(chosen, machine.api.dosName);
-    for (const { name, file } of files) machine.addFile(name, new Uint8Array(await file.arrayBuffer()));
-    machine.note = leftOut(others);
+    machine.addFiles(chosen);
   }
 
   function download(name: string) {
@@ -42,7 +39,7 @@
     link.click();
     // Not at once, as some browsers only begin to read it after this.
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-    machine.took(name);
+    machine.took(name, bytes);
   }
 
   const size = (bytes: number) => (bytes < 10_000 ? `${bytes.toLocaleString("en-US")} bytes` : `${Math.round(bytes / 1024).toLocaleString("en-US")} KB`);

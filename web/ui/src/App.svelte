@@ -147,23 +147,15 @@
     event.preventDefault();
     const files = await dropped(event.dataTransfer);
     if (files.length === 0) return;
-    desk.leave(async () => {
-      if (Desk.isForPc(files)) {
-        if (await desk.openFiles(files)) await started();
-        else desk.current.problem = desk.problem;
-      } else if (await machine.openFile(files[0].file)) {
-        desk.showMachine();
-        await started();
-      } else desk.current.problem = machine.problem;
-    });
+    if (await (Desk.isForPc(files) ? desk.openFiles(files) : desk.openFile(files[0].file))) await started();
+    else desk.current.problem = desk.problem;
   }
 
   /** Someone followed a link, or wrote an address. */
-  function goToAddress() {
-    const { hash } = location;
-    desk.leave(() => desk.open(hash));
-    // Until they agree to lose something, this is still where they are.
-    if (desk.losing) history.replaceState(null, "", desk.address);
+  async function goToAddress() {
+    await desk.open(location.hash);
+    // They may have stayed after all, as leaving would lose something.
+    if (location.hash !== desk.address) history.replaceState(null, "", desk.address);
   }
 
   /** Browsers ask before they close a page that says this. */

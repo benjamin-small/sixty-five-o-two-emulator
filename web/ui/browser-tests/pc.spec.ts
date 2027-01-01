@@ -347,6 +347,30 @@ test("asks before a saved file is lost", async ({ page }) => {
   await expect(page.getByRole("dialog")).toBeHidden();
 });
 
+test("an added file doesn't replace one that a program saved", async ({ page }) => {
+  await run(page, SAVER);
+  const files = page.getByRole("region", { name: "Files" });
+  await expect(files.getByRole("listitem").filter({ hasText: "GAME.SAV" })).toContainText("New");
+  await files.getByLabel("Add files").setInputFiles([file("game.sav", Buffer.from("older"))]);
+  await expect(files.getByRole("status")).toContainText("Not added: GAME.SAV.");
+  await Promise.all([page.waitForEvent("download"), files.getByRole("button", { name: "Download GAME.SAV" }).click()]);
+  await files.getByLabel("Add files").setInputFiles([file("game.sav", Buffer.from("older"))]);
+  await expect(files.getByRole("listitem").filter({ hasText: "GAME.SAV" })).toContainText("5 bytes");
+  await expect(files.getByRole("status")).toBeHidden();
+});
+
+test("a link that someone stays instead of following leaves the address as it was", async ({ page }) => {
+  await run(page, SAVER);
+  await expect(page.getByRole("listitem").filter({ hasText: "GAME.SAV" })).toBeVisible();
+  const before = page.url();
+  await page.evaluate(() => void (location.hash = "#view=play&program=keepers-light"));
+  const question = page.getByRole("dialog", { name: "Files you would lose" });
+  await question.getByRole("button", { name: "Go back" }).click();
+  await expect(question).toBeHidden();
+  await expect.poll(() => page.url()).toBe(before);
+  await expect(page.getByRole("application", { name: "PC screen: SAVER.COM" })).toBeVisible();
+});
+
 test("files can be added, and words given to a program", async ({ page }) => {
   await openPc(page, "count");
   const files = page.getByRole("region", { name: "Files" });

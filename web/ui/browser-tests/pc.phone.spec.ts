@@ -37,6 +37,13 @@ test("someone's own program gets a phone's keyboard", async ({ page }) => {
   await box.pressSequentially("Hi, 2*3");
   await expect.poll(() => pcText(page)).toBe("Hi, 2*3");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  // Pasting puts everything in at once.
+  const pasted = " and then a line that is much longer than what a keyboard has room for";
+  await box.evaluate((it: HTMLTextAreaElement, text) => {
+    it.value += text;
+    it.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  }, pasted);
+  await expect.poll(async () => (await pcText(page)).replaceAll("\n", "")).toBe(`Hi, 2*3${pasted}`);
 });
 
 test("the list of files fits a phone", async ({ page }) => {

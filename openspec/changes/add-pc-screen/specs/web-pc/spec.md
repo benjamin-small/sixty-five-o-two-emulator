@@ -23,6 +23,10 @@ drops on it. Files SHALL never leave the browser.
 - **WHEN** some of the files have names that DOS can't use, or are in folders inside the folder
 - **THEN** the page says which ones it left out
 
+#### Scenario: Files that DOS can't tell apart
+- **WHEN** two of the files would have the same name in DOS
+- **THEN** nothing starts, and the page names both
+
 #### Scenario: A program that can't work yet
 - **WHEN** someone opens a program for Windows, or one that needs a 32-bit PC
 - **THEN** the page says what kind it is, and that it can't run it
@@ -39,6 +43,14 @@ touch screen the page SHALL offer keys to touch, and typing.
 #### Scenario: Leaving while a key is down
 - **WHEN** the screen loses the focus while a key is held
 - **THEN** the game is told that the key was released
+
+#### Scenario: Pasting on a phone
+- **WHEN** someone pastes more text than the PC's keyboard has room for, and the program reads it
+- **THEN** the program gets all of it
+
+#### Scenario: Keys after going back
+- **WHEN** someone goes back to when a key was down, and then lets the program run on
+- **THEN** it is told which keys are down now
 
 #### Scenario: Waiting for a key
 - **WHEN** a program waits for a key
@@ -60,10 +72,19 @@ PC's default speed and 70 pictures a second, with panels showing.
 ### Requirement: Changed files
 
 The page SHALL list the program's files, mark those that it made or changed, and download any of them when asked.
+It SHALL NOT throw away what a program saved and nobody has downloaded, unless someone agrees to that.
 
 #### Scenario: A saved game
 - **WHEN** a program writes `GAME.SAV`
 - **THEN** it is in the list, marked as new, and can be downloaded
+
+#### Scenario: Starting something else
+- **WHEN** something else is about to start, and a program's file has anything new in it since it was downloaded
+- **THEN** the page names the file and asks first, and the program waits for the answer
+
+#### Scenario: Adding a file with the same name
+- **WHEN** someone adds a file, and a program has saved something new in one with that name
+- **THEN** the program's stays, and the page says to download it first
 
 ### Requirement: The PC's debugger
 

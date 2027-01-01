@@ -107,20 +107,95 @@ test("what was picked last is what starts", async () => {
   it.showMachine();
   expect(await first).toBe(false);
   expect([it.pc, it.opening, machine.running]).toEqual([null, "", true]);
+  const second = it.startListed(DOS_PROGRAMS[0]);
+  await it.open("#view=play&program=pellet-eater");
+  expect([await second, it.pc, machine.program?.id]).toEqual([false, null, "pellet-eater"]);
 });
+
+/** Makes a file called NEW, and then does nothing for ever. */
+const MAKER = [0xb4, 0x3c, 0x31, 0xc9, 0xba, 0x0b, 0x01, 0xcd, 0x21, 0xeb, 0xfe, 0x4e, 0x45, 0x57, 0];
+/** Let what was asked for get as far as it can by itself. */
+const settle = () => new Promise((done) => setTimeout(done, 20));
 
 test("asks before files that a program made are lost", async () => {
   const { desk: it } = desk();
   await it.startListed(DOS_PROGRAMS[0]);
-  let left = 0;
-  it.leave(() => left++);
-  expect([left, it.losing]).toEqual([1, null]);
-  // A file that a program made, as it makes them.
-  const maker = chosen("make.com", 0xb4, 0x3c, 0x31, 0xc9, 0xba, 0x0a, 0x01, 0xcd, 0x21, 0xf4, 0x4e, 0x45, 0x57, 0);
-  await it.openFiles([maker]);
+  expect(await it.mayLeave()).toBe(true);
+  await it.openFiles([chosen("make.com", ...MAKER)]);
   it.pc!.step("instruction", 10);
-  it.leave(() => left++);
-  expect([left, it.losing?.files]).toEqual([1, ["NEW"]]);
+  it.pc!.resume();
+  const { pc } = it;
+  const stays = it.mayLeave();
+  // It can't save anything more while someone decides.
+  expect([it.losing?.files, pc!.running]).toEqual([["NEW"], false]);
+  it.losing!.answer(false);
+  expect([await stays, it.losing, pc!.running]).toEqual([false, null, true]);
+  const leaves = it.mayLeave();
+  it.losing!.answer(true);
+  expect(await leaves).toBe(true);
+});
+
+test("asks about what was saved while someone chose among several programs", async () => {
+  const { desk: it } = desk();
+  await it.openFiles([chosen("make.com", ...MAKER)]);
+  const { pc } = it;
+  expect(await it.openFiles([chosen("a.com", ...LOOP), chosen("b.com", ...LOOP)])).toBe(false);
+  expect(it.losing).toBe(null);
+  pc!.step("instruction", 10);
+  const first = it.choose("A.COM");
+  await settle();
+  expect([it.pc, it.losing?.files]).toEqual([pc, ["NEW"]]);
+  it.losing!.answer(false);
+  expect([await first, it.pc, it.question?.programs]).toEqual([false, pc, ["A.COM", "B.COM"]]);
+  const second = it.choose("A.COM");
+  await settle();
+  it.losing!.answer(true);
+  expect([await second, it.pc?.name]).toEqual([true, "A.COM"]);
+});
+
+test("doesn't ask about losing files for a program that can't run", async () => {
+  const { desk: it } = desk();
+  await it.openFiles([chosen("make.com", ...MAKER)]);
+  it.pc!.step("instruction", 10);
+  expect(await it.openFiles([chosen("empty.exe")])).toBe(false);
+  expect([it.losing, it.pc?.name, it.problem]).toEqual([null, "MAKE.COM", "EMPTY.EXE can't run here: the file is empty."]);
+});
+
+test("an address that only changes the view loses nothing, so it doesn't ask", async () => {
+  const { desk: it } = desk();
+  await it.openFiles([chosen("make.com", ...MAKER)]);
+  it.pc!.step("instruction", 10);
+  await it.open("#view=inside");
+  expect([it.losing, it.pc?.name]).toEqual([null, "MAKE.COM"]);
+  const left = it.open("#view=play&program=pellet-eater");
+  it.losing!.answer(false);
+  await left;
+  expect(it.pc?.name).toBe("MAKE.COM");
+});
+
+test("a C64 program takes the place of a PC, which waits while that is read", async () => {
+  const { desk: it, machine } = desk();
+  await it.openFiles([chosen("go.com", ...LOOP)]);
+  const { pc } = it;
+  expect([await it.openFile(chosen("notes.txt", 1).file), it.pc, pc!.running]).toEqual([false, pc, true]);
+  expect(it.problem).toContain("notes.txt isn't a C64 program");
+  const { file } = chosen("a.prg", 0x01, 0x08, 0x60);
+  const bytes = await file.arrayBuffer();
+  let read = (_: ArrayBuffer) => {};
+  file.arrayBuffer = () => new Promise((done) => (read = done));
+  const opens = it.openFile(file);
+  await settle();
+  expect([it.pc, pc!.running]).toEqual([pc, false]);
+  read(bytes);
+  expect(await opens).toBe(true);
+  expect([it.pc, machine.title, machine.running, it.problem]).toEqual([null, "a.prg", true, ""]);
+});
+
+test("files that DOS can't tell apart are refused, and named", async () => {
+  const { desk: it } = desk();
+  expect(await it.openFiles([chosen("one/play.com", ...LOOP), chosen("two/PLAY.COM", ...LOOP)])).toBe(false);
+  expect([it.pc, it.question]).toEqual([null, null]);
+  expect(it.problem).toBe("In DOS, one/play.com and two/PLAY.COM would have the same name, PLAY.COM. Choose only one of them.");
 });
 
 test("knows files for a PC by their names", () => {

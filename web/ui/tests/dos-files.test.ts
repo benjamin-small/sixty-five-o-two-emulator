@@ -1,6 +1,6 @@
 import { dosName } from "emu6502-wasm-pc";
 import { expect, test } from "vitest";
-import { leftOut, sortOut } from "../src/lib/dos-files";
+import { clashing, leftOut, sortOut } from "../src/lib/dos-files";
 
 const files = (...paths: string[]) => paths.map((path) => ({ path, file: new File(["x"], path.split("/").at(-1)!) }));
 
@@ -24,6 +24,13 @@ test("leaves out names that DOS can't have, and folders in the folder", () => {
 test("says nothing about what computers put in folders by themselves", () => {
   const { others } = sortOut(files("game/go.com", "game/.DS_Store", "game/Thumbs.db", "game/desktop.ini"), dosName);
   expect(others).toEqual([]);
+});
+
+test("sets files aside that would have the same name", () => {
+  const { programs, files: found, clashes } = sortOut(files("a/Play.com", "a/level.dat", "b/PLAY.COM", "a/go.exe"), dosName);
+  expect([programs, found.map(({ name }) => name)]).toEqual([["GO.EXE"], ["LEVEL.DAT", "GO.EXE"]]);
+  expect(clashes).toEqual([{ name: "PLAY.COM", paths: ["a/Play.com", "b/PLAY.COM"] }]);
+  expect(clashing([])).toBe("");
 });
 
 test("says what was left out, and why", () => {

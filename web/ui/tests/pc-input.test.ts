@@ -136,11 +136,32 @@ test("going back forgets what was only waiting to come up", () => {
   now = 5000;
   down("KeyA");
   up("KeyA");
-  input.goBack(1000);
-  expect(sent).toEqual(["+a", "-a"]);
+  input.type("bc", now, (character) => ({ key: character as "b", shift: false }));
+  sent = [];
+  input.goBack((now = 1000));
+  pass(1000);
+  // The PC has the keys of that time, and nothing here changes them.
+  expect(sent).toEqual([]);
 });
 
-test("text is typed key by key, with shift where it needs that", () => {
+test("running on after going back leaves only the keys that are down now", () => {
+  down("KeyA");
+  input.push("left", now);
+  sent = [];
+  input.goBack(now);
+  input.match(["a", "right"]);
+  expect(sent).toEqual(["-right", "+left"]);
+});
+
+test("text is typed a key a picture, with shift where it needs that", () => {
   input.type("aB\b", now, (character) => ({ key: character.toLowerCase() as "a", shift: character === "B" }));
-  expect(sent).toEqual(["+a", "-a", "+shift", "+b", "-b", "-shift", "+backspace", "-backspace"]);
+  expect(sent).toEqual(["+a", "-a"]);
+  pass(99);
+  expect(sent).toHaveLength(2);
+  pass(1);
+  expect(sent.slice(2)).toEqual(["+shift", "+b", "-b", "-shift"]);
+  pass(100);
+  expect(sent.slice(6)).toEqual(["+backspace", "-backspace"]);
+  pass(1000);
+  expect(sent).toHaveLength(8);
 });

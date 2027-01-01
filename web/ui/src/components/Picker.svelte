@@ -40,31 +40,25 @@
   }
 
   /** Start something on the C64 or NES, in place of a PC if one is on. */
-  function start(run: () => void) {
-    desk.leave(() => {
-      run();
-      desk.showMachine();
-      started();
-    });
+  async function start(run: () => void) {
+    if (!(await desk.mayLeave())) return;
+    run();
+    desk.showMachine();
+    started();
   }
 
-  function startListed(listed: Listed) {
-    desk.leave(async () => {
-      if (await desk.startListed(listed)) started();
-    });
+  async function startListed(listed: Listed) {
+    if (await desk.startListed(listed)) started();
   }
 
   // Some browsers on phones can't choose a folder.
   const canChooseFolders = "webkitdirectory" in HTMLInputElement.prototype;
 
-  function openDos(event: Event & { currentTarget: HTMLInputElement }) {
+  async function openDos(event: Event & { currentTarget: HTMLInputElement }) {
     const input = event.currentTarget;
     const chosen = Array.from(input.files ?? [], (file) => ({ path: file.webkitRelativePath || file.name, file }));
     input.value = "";
-    if (chosen.length === 0) return;
-    desk.leave(async () => {
-      if (await desk.openFiles(chosen)) started();
-    });
+    if (chosen.length > 0 && (await desk.openFiles(chosen))) started();
   }
 
   /** The file someone chose. Forgets it, so the same one can be chosen again. */
@@ -74,14 +68,9 @@
     return file;
   }
 
-  function openFile(event: Event & { currentTarget: HTMLInputElement }) {
+  async function openFile(event: Event & { currentTarget: HTMLInputElement }) {
     const file = takeFile(event);
-    if (!file) return;
-    desk.leave(async () => {
-      if (!(await machine.openFile(file))) return;
-      desk.showMachine();
-      started();
-    });
+    if (file && (await desk.openFile(file))) started();
   }
 
   function useRom(name: RomName, event: Event & { currentTarget: HTMLInputElement }) {

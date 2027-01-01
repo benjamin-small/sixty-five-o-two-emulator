@@ -178,7 +178,7 @@ tools in [`web/ui`](../web/ui/README.md):
   sound, are checked for being downloaded only when asked for, too. So is the PC. DOS programs are opened as single files,
   several, a folder and by dropping them, typed at, ended, and asked for the files they saved. Keeper's Light is played with
   a keyboard and by touch, and has to keep within 2% of the PC's usual speed in all three browsers, on a computer that isn't slowed down. CI skips the slowing down, as its
-  computers are slow enough, and runs the PC at a 386's speed. It also skips listening in Firefox, which plays nothing without a sound card, and the
+  computers are slow enough, and runs the PC at a 386's speed, in the JavaScript tests too. It also skips listening in Firefox, which plays nothing without a sound card, and the
   speed of the Sprites and Line panels and of the PC in WebKit. Without a graphics card, that can't always keep up
   even with both closed. So run those on a computer of your own if you change them.
 

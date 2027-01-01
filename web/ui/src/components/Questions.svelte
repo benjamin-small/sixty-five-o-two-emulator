@@ -20,11 +20,6 @@
     if (await desk.choose(name)) onstart();
   }
 
-  function goOn() {
-    const then = desk.losing?.then;
-    desk.losing = null;
-    then?.();
-  }
 </script>
 
 <Dialog bind:this={which} title="Which program starts?" onclose={() => (desk.question = null)}>
@@ -38,14 +33,14 @@
   {#if desk.question?.note}<p class="note">{desk.question.note}</p>{/if}
 </Dialog>
 
-<Dialog bind:this={losing} title="Files you would lose" onclose={() => (desk.losing = null)}>
+<Dialog bind:this={losing} title="Files you would lose" onclose={() => desk.losing?.answer(false)}>
   <p>
     {desk.pc?.title} saved something in {desk.losing?.files.join(", ")}. That is gone once something else starts. To keep it, go back and
     download it from Files, under the screen.
   </p>
   <div class="answers">
-    <button onclick={() => (desk.losing = null)}>Go back</button>
-    <button onclick={goOn}>Start without keeping</button>
+    <button onclick={() => desk.losing?.answer(false)}>Go back</button>
+    <button onclick={() => desk.losing?.answer(true)}>Start without keeping</button>
   </div>
 </Dialog>
 
