@@ -570,8 +570,8 @@ test("a routine and a variable say where they are, and what a click does", async
   await says(page, /It holds 0\d[\s\S]*Click to show it in memory/);
   await restOn(page, pane(page, "Variables").getByRole("button", { name: "Pause when level changes" }));
   await says(page, "Click to pause when it changes");
-  // What ran last names instructions.
-  await restOn(page, pane(page, "Just ran").getByRole("button").first());
+  // What ran last names instructions. Its middle can be on what one works on, which has a card of its own.
+  await restOn(page, pane(page, "Just ran").getByRole("button").first().locator(".address"));
   await says(page, "if it ran now");
 });
 

@@ -10,6 +10,112 @@ checkout, including the full CPU test suite.
 A release is a tag, such as `v0.1.0`, and its notes on GitHub. The crates are
 not on crates.io, so people install from the tag.
 
+## 0.4.0, a debugger that explains itself, and DOS programs
+
+Split and Inside now look and work like a real debugger, and nearly everything in them says what it is when
+you point at it. Ten more kinds of NES cartridge run. On the command line, so do small programs for MS-DOS.
+
+[Open the page](https://benjamin-small.github.io/sixty-five-o-two-emulator/) and
+a game is already running. There is nothing to install.
+
+### What's new on the page
+
+- **Point at something, and it says what it is.** Instructions, flags, registers, addresses, cartridge
+  boards and the debugger's own words: 359 explanations, with what is true at that moment. Press **?** for
+  all of it, or hold a finger on something on a phone. The **Look up** tab lists them all, and finds
+  addresses such as `$D011` too.
+- **One window that reads like a debugger.** Code, registers, stack, memory and the screen are in view together
+  in Inside. Under the code it says what the next instruction will do, before it does it.
+- **Our programs' own source, beside the machine code.** Choose a line in either, and the other shows the same
+  place. Breakpoints work in both.
+- **What uses this?** Press **X** on a line for the instructions that call, read or change what it names.
+- **Arrange it your way.** Drag the edges between panes, fold them, or move them somewhere else. Your browser
+  remembers. **Put panes back** undoes it all.
+
+[The guide](debugging.md) follows one bug from start to finish with all of this.
+
+### Ten more kinds of NES cartridge
+
+Sixteen kinds now run. New are mappers 9, 10, 11, 66, 71, 118, 119 and 206, and both kinds of
+34. They include the chip in *Punch-Out!!*, which the picture itself switches while it is drawn.
+[The cartridge guide](cartridges.md) explains each.
+
+### Programs for DOS, on the command line
+
+- **`emu6502` runs programs for MS-DOS**, on a 386 with a screen, a keyboard and a timer. Try **Keeper's
+  Light**, a game of ours about a lighthouse, or assemble a program of your own with Microsoft's MASM.
+- **You can debug them too**: breakpoints, stepping backwards, and a list of everything a program asks
+  DOS for.
+- **Your files are safe.** A program only gets a copy of the folder you name.
+
+[Programs for DOS](dos.md) is the guide. They don't run on the web page yet.
+
+### More from the command line and the console
+
+- `emu6502 explain` says what the page's cards say: `emu6502 explain lda`, or `emu6502 explain '$D011'`.
+- In `emu6502 debug`, and in the page's console, `next` says what the next instruction will do, `uses` what
+  names an address, and `source` shows the source of our programs.
+- From code, Rust can do all of this, and JavaScript all but show source and run DOS programs. The explanations
+  are in a new crate, `emu6502-facts`. The PC is in `emu6502-x86` and `emu6502-pc`.
+
+### How closely it copies the real thing
+
+Everything 0.3.0 passed still passes. The 386 matches a real one in 1,758,671 recorded cases, with 29
+others left out. Six of the ten new kinds of cartridge pass a test that was written for real ones. We found
+none for the other four, NINA-001, Camerica, DxROM and TQROM, so those follow published descriptions. What the
+explanations say about bytes, cycles and flags isn't typed in. It comes from running each instruction.
+[Testing](testing.md) has the details.
+
+### What doesn't work yet
+
+- **No light gun on the NES.** *Duck Hunt* starts, but can't be played.
+- **Other kinds of NES cartridge**, such as the MMC5. The page names any that it can't run.
+- **DOS programs have no sound or mouse**, and 32-bit ones, such as most large games from 1993 on, stop.
+- **Only the older of the C64's two sound chips**, the 6581. Music written for the newer one, the
+  8580, can sound different.
+- **No light pen on the C64**, and a program that changes how the picture is drawn partway
+  through a character can be a few dots out.
+- **European timing for the C64, American for the NES.** Programs written for the other may run
+  at the wrong speed.
+- **No disks or tapes**, so a BASIC program is gone when you close the page. What
+  an NES cartridge's battery would keep, your browser keeps.
+- **A joystick in port 1** can act as keys in Pellet Eater, as the two share
+  wires. The page only uses port 2.
+- **Phones are only tested in simulation**, not on a real one. Nor has anyone tried the explanations with a
+  screen reader.
+
+### Upgrading from 0.3.0
+
+If you only use the page, there is nothing to do. For the command line tool, run this again. It
+needs [Rust](https://rustup.rs) 1.87 or newer:
+
+```sh
+cargo install --locked --git https://github.com/benjamin-small/sixty-five-o-two-emulator --tag v0.4.0 emu6502-cli
+```
+
+Two things differ in what it does:
+
+- **`trace`, `disasm` and `debug` say which bank an address is in**, for an NES cartridge that switches them:
+  `3:E000`, where it was `E000`. With `--json`, `address` is as it was, and there is a new `bank`.
+- **A file that ends in `.com` or `.exe` is a DOS program.** If yours holds 6502 code, give it another name.
+
+If you use the library, change the tag in your `Cargo.toml`:
+
+```toml
+emu6502-machine = { git = "https://github.com/benjamin-small/sixty-five-o-two-emulator", tag = "v0.4.0" }
+```
+
+These are all about the NES, and may stop your code from working:
+
+- **`Board` has ten new kinds, and `Mirroring` has `Chosen`.** In Rust, a `match` on either has to handle them. In
+  JavaScript, `kind` and `mirroring` can have these new values.
+- **Some areas of memory have new names**, if you look for them by name. "Sound and controllers" is now "Sound, sprites and
+  controllers", and "Nothing" is "Nothing in this cartridge". There is a new one, "Cartridge memory
+  switched off".
+- **In Rust, `Cartridge::write` returns each window as it was and as it is**, where the first was only
+  the number of its old bank. For that number, use `.0.bank`.
+- **In Rust, code that builds `Nes` or `Switch` by naming every field** has to name the new ones too.
+
 ## 0.3.0, C64 sound
 
 The C64 can be heard too, and you can see how its sound chip does it: three voices, notes that
