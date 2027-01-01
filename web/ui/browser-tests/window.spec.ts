@@ -185,20 +185,20 @@ test("names have lines of their own, and jumps have arrows", async ({ page }) =>
   await expect(code(page).locator(".jumps .pointed")).toHaveCount(1);
 });
 
-test("every panel is still there, on both computers", async ({ page }) => {
-  const BOTH = ["Code", "Graph", "Memory", "Map", "Sound", "Bus", "Chips", "Look up", "Stack", "Calls", "Used here", "Uses", "Breakpoints", "Routines", "Variables"];
-  for (const [program, own] of [["turnip-patrol", ["Sprites", "Line"]], ["night-train", ["Cartridge", "Tiles"]]] as const) {
+for (const [computer, program, own] of [["a C64", "turnip-patrol", ["Sprites", "Line"]], ["an NES", "night-train", ["Cartridge", "Tiles"]]] as const) {
+  test(`every panel is still there, on ${computer}`, async ({ page }) => {
+    const both = ["Code", "Graph", "Memory", "Map", "Sound", "Bus", "Chips", "Look up", "Stack", "Calls", "Used here", "Uses", "Breakpoints", "Routines", "Variables"];
     await open(page, "inside", program);
     await page.reload();
-    for (const name of [...BOTH, ...own]) {
+    for (const name of [...both, ...own]) {
       const tab = page.getByRole("tab", { name, exact: true });
       await tab.click();
       const panel = page.locator(`[id="${await tab.getAttribute("aria-controls")}"]`);
       await expect(panel.getByRole("region")).toBeVisible();
     }
-    await expect(page.getByRole("tab")).toHaveCount(BOTH.length + own.length);
-  }
-});
+    await expect(page.getByRole("tab")).toHaveCount(both.length + own.length);
+  });
+}
 
 // Those with the most to say about them.
 const WORDY: [name: string, ...bytes: number[]][] = [
