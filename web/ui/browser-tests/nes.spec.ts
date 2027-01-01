@@ -48,13 +48,15 @@ test("Enter starts Deep Roots, and the arrows move", async ({ page }) => {
   const PLAYING = await startDeepRoots(page);
   expect(await variable(page, "mode", "deep-roots")).toBe(PLAYING);
   const start = await place(page);
-  // Whichever way isn't blocked
+  // Whichever way isn't blocked. Look after each key, as all four can lead back to the start.
+  const places = [];
   for (const key of ["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"]) {
     await page.keyboard.down(key);
     await page.waitForTimeout(500);
     await page.keyboard.up(key);
+    places.push(await place(page));
   }
-  expect(await place(page)).not.toEqual(start);
+  expect(places).not.toEqual([start, start, start, start]);
 });
 
 const place = async (page: Page) => [await variable(page, "mole_x", "deep-roots"), await variable(page, "mole_y", "deep-roots")];
