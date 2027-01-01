@@ -41,7 +41,7 @@ const address = (name: string) => machine.names.find(name)!;
 test("has the commands agreed on", () => {
   expect(commands(machine).map(({ name }) => name)).toEqual([
     "step", "tick", "over", "out", "until", "back", "continue", "pause", "jump", "reset",
-    "regs", "next", "explain", "mem", "dis", "source", "uses", "stack", "calls", "hot", "names",
+    "regs", "next", "explain", "mem", "dis", "source", "uses", "blocks", "stack", "calls", "hot", "names",
     "banks", "switches", "voices", "writes", "line", "sprites",
     "set", "poke", "break", "watch", "off", "on", "delete",
   ]);
@@ -227,6 +227,21 @@ test("uses takes a name, and says when there are none", async () => {
   machine.start(bundled("deep-roots"));
   const hidden = [0, 1, 2, 3].find((bank) => bank !== machine.nes!.bankAt(0x8000));
   await expect(type(`uses ${hidden}:8000`)).rejects.toThrow("isn't in view");
+});
+
+test("blocks shows how a routine branches, by name", async () => {
+  machine.start(bundled("turnip-patrol"));
+  const found = await rows("blocks move_raider");
+  expect(found[0]).toMatchObject({ block: 1, label: "move_raider", code: "LDY raider_state,X", then: "" });
+  expect(found[1]).toMatchObject({ block: 1, code: "BNE $10FC", then: "move_raider+9 if it jumps, or else move_raider+4" });
+  expect(found.filter(({ then }) => String(then).includes("leaves")).map(({ then }) => then)).toEqual([
+    "leaves for dive if it jumps, or else move_raider+E",
+    "leaves for pull if it jumps, or else move_raider+11",
+    "leaves for climb if it jumps, or else move_raider+14",
+  ]);
+  // From anywhere inside it, the same. And without an address, the routine that is running.
+  expect(await rows(`blocks ${(address("move_raider") + 9).toString(16)}`)).toEqual(found);
+  expect((await rows("blocks")).length).toBeGreaterThan(0);
 });
 
 test("changing something leaves the game running", async () => {
@@ -417,7 +432,7 @@ test("short names do the same", () => {
   const names: string[] = [];
   register({ registerCommand: ({ name }) => names.push(name) }, machine);
   expect(names.filter((name) => name.length === 1).sort()).toEqual(["b", "c", "d", "j", "m", "n", "o", "r", "s", "t", "u"]);
-  expect(names).toHaveLength(34 + 11);
+  expect(names).toHaveLength(35 + 11);
 });
 
 test("Tab offers what fits", () => {

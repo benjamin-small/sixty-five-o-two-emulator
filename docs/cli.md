@@ -195,7 +195,10 @@ run one after the other, and under it is where the processor can go next. Withou
 it is the routine that the processor is in.
 
 ```
-> blocks 0602
+> blocks
+0600  A2 03     LDX #$03
+        then 0602
+
 0602  CA        DEX
 0603  D0 FD     BNE $0602
         0602 if it jumps, or else 0605
