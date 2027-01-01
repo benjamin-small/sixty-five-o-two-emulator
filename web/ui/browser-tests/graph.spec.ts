@@ -54,8 +54,15 @@ test("nothing is over anything else, and all of it can be seen", async ({ page }
       expect(one.right <= other.left || other.right <= one.left || one.bottom <= other.top || other.bottom <= one.top).toBe(true);
     }
   }
+  // Nor is anything over the drawing.
+  const covered = await graph(page).locator(".box").evaluateAll((all) => all.filter((it) => {
+    it.scrollIntoView({ block: "center", inline: "center" });
+    const { left, top, width, height } = it.getBoundingClientRect();
+    return it !== document.elementFromPoint(left + width / 2, top + height / 2)?.closest(".box");
+  }).length);
+  expect(covered).toBe(0);
   // No text is cut off.
-  const cut = await graph(page).locator(".box .text").evaluateAll((all) => all.filter((it) => it.getBoundingClientRect().right > it.closest(".box")!.getBoundingClientRect().right).length);
+  const cut = await graph(page).locator(".box .text, .box .title span").evaluateAll((all) => all.filter((it) => it.getBoundingClientRect().right > it.closest(".box")!.getBoundingClientRect().right).length);
   expect(cut).toBe(0);
 });
 

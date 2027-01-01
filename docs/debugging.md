@@ -178,7 +178,7 @@ It has the same breakpoints as the code, and marks the line that runs next. Choo
 shows it too. Press Space again to see it in the code. While the game runs, the graph stays at one routine, as it
 would change too fast to read.
 
-Drag the background to look around, or use **+**, **−** and **Fit** in the corner.
+Drag the background to look around, or use **−**, **Fit** and **+** above it.
 
 ## What else there is
 

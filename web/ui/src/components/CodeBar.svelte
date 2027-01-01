@@ -1,5 +1,6 @@
 <!-- The top of the code and of its graph: where to go, and what to do at the chosen line. -->
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { isAtLine } from "../lib/breakpoints";
   import { toggle } from "../lib/code-keys";
   import type { Machine } from "../lib/machine.svelte";
@@ -16,9 +17,11 @@
     label: string;
     /** What to tell a screen reader after a click. */
     said: string;
+    /** Buttons that only this panel has. */
+    children?: Snippet;
   }
 
-  let { machine, page, title, about, label, said = $bindable() }: Props = $props();
+  let { machine, page, title, about, label, said = $bindable(), children }: Props = $props();
 
   let box: GoTo;
 
@@ -38,7 +41,7 @@
   }
 </script>
 
-<div class="heading">
+<div class={["heading", { more: children }]}>
   <h2 data-explain={about}>{title}</h2>
   <GoTo bind:this={box} {machine} {label} onplace={goToPlace} />
   <button class="small arrow" aria-label="Back to where you were" title="Back to where you were"
@@ -55,6 +58,7 @@
     data-explain="debugger/follow"
     aria-pressed={page.code.following}
     onclick={() => (page.code.following ? page.choose(null) : page.follow())}>Follow</button>
+  {@render children?.()}
   <span class="space"></span>
   <button
     class="small"
@@ -110,6 +114,22 @@
     }
 
     .break {
+      display: block;
+      flex-basis: 100%;
+    }
+  }
+
+  /* With more in it, that is sooner. */
+  @container (max-width: 46rem) {
+    .more {
+      flex-wrap: wrap;
+    }
+
+    .more > :global(form) {
+      flex: 1;
+    }
+
+    .more > .break {
       display: block;
       flex-basis: 100%;
     }

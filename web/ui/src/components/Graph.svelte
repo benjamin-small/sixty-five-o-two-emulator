@@ -305,7 +305,13 @@
 </script>
 
 <section class="panel" aria-label="Graph">
-  <CodeBar bind:this={bar} {machine} {page} title="Graph" about="debugger/graph" label="Go to a routine, by name or address" bind:said />
+  <CodeBar bind:this={bar} {machine} {page} title="Graph" about="debugger/graph" label="Go to a routine, by name or address" bind:said>
+    <div class="sizes" role="group" aria-label="Size of the graph">
+      <button class="small" aria-label="Smaller" title="Smaller" aria-disabled={scale <= SIZES[0]} onclick={() => resize(-1)}>−</button>
+      <button class="small" aria-pressed={page.graphSize === null} onclick={() => (page.graphSize = null)}>Fit</button>
+      <button class="small" aria-label="Larger" title="Larger" aria-disabled={scale >= SIZES.at(-1)!} onclick={() => resize(1)}>+</button>
+    </div>
+  </CodeBar>
   <p class="unseen" role="status">{said}</p>
   <div class="sample" aria-hidden="true" bind:contentRect={sample}>0123456789</div>
   <div class="around">
@@ -391,11 +397,6 @@
         <p class="none">Nothing that was found gets to {hex4(routine.start)}, so it is probably data. Choose a routine, or press Follow to see the one that runs.</p>
       {/if}
     </div>
-    <div class="sizes" role="group" aria-label="Size of the graph">
-      <button class="small" aria-label="Smaller" title="Smaller" aria-disabled={scale <= SIZES[0]} onclick={() => resize(-1)}>−</button>
-      <button class="small" aria-pressed={page.graphSize === null} onclick={() => (page.graphSize = null)}>Fit</button>
-      <button class="small" aria-label="Larger" title="Larger" aria-disabled={scale >= SIZES.at(-1)!} onclick={() => resize(1)}>+</button>
-    </div>
     {#if routine.blocks.length === MOST_BLOCKS}
       <p class="cut">These are the {MOST_BLOCKS} blocks nearest to its start. It goes on.</p>
     {/if}
@@ -413,6 +414,8 @@
   .sample {
     position: absolute;
     visibility: hidden;
+    /* As titles are. Nothing else is wider. */
+    font-weight: 600;
     height: var(--row);
     font-family: var(--mono);
     font-size: var(--small);
@@ -420,7 +423,6 @@
   }
 
   .around {
-    position: relative;
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -576,14 +578,12 @@
   }
 
   .sizes {
-    position: absolute;
-    right: 0.75rem;
-    bottom: 0.75rem;
     display: flex;
   }
 
   .sizes button {
     min-width: 2rem;
+    padding: 0 0.5rem;
     border-radius: 0;
   }
 
