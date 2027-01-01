@@ -66,7 +66,8 @@
   }
 
   function pass(element: HTMLElement, byKey = false) {
-    if (!element.isConnected) return;
+    // The keyboard can be at it only for a moment, as when a dialog closes and the screen is next.
+    if (!element.isConnected || (byKey && !element.matches(":focus-within"))) return;
     if (!theLibrary()) {
       // Still on its way. Someone who goes on resting there sees it when it comes.
       const since = timer;
