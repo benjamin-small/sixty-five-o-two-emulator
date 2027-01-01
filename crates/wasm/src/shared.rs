@@ -276,8 +276,8 @@ macro_rules! shared_methods {
                 debug::blocks_to_js(self.debugger.code.blocks(&self.it, start, most))
             }
 
-            /// Where routines start, lowest first: every address in `knownCode`, and
-            /// whatever `findCode` found something calling.
+            /// Where routines start, lowest first: every address in `knownCode`, whatever
+            /// `findCode` found something calling, and code that nothing leads to.
             pub fn routines(&self) -> Vec<u16> {
                 self.debugger.code.routines(&self.it)
             }

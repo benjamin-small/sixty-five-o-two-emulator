@@ -151,6 +151,34 @@ fn an_address_belongs_to_the_routine_that_gets_there() {
     assert_eq!(code.routine_at(&machine, 0x0002), 0x0002);
 }
 
+/// Where routines start in a program at 0600 that came without names.
+fn unnamed(program: &[u8]) -> Vec<u16> {
+    let machine = FlatMachine::with_program(0x0600, program).unwrap();
+    let mut code = CodeMap::default();
+    code.find(&machine);
+    code.routines(&machine)
+}
+
+#[test]
+fn code_that_nothing_calls_is_a_routine_too() {
+    // JSR $0608, INX, BNE back to the start, RTS, then the one that it calls
+    let program = [0x20, 0x08, 0x06, 0xE8, 0xD0, 0xFA, 0x60, 0x00, 0x60];
+    assert_eq!(unnamed(&program), [0x0600, 0x0608]);
+}
+
+#[test]
+fn a_routine_starts_where_nothing_leads_to_even_if_some_of_it_is_lower() {
+    // DEX, RTS, then the start: LDX #$03, JMP $0600
+    let program = [0xCA, 0x60, 0xA2, 0x03, 0x4C, 0x00, 0x06];
+    let mut machine = FlatMachine::with_program(0x0600, &program).unwrap();
+    machine.cpu_mut().jump_to(0x0602);
+    let mut code = CodeMap::default();
+    code.find(&machine);
+    assert_eq!(code.routines(&machine), [0x0602]);
+    assert_eq!(code.routine_at(&machine, 0x0601), 0x0602);
+    assert_eq!(code.routine_at(&machine, 0x0602), 0x0602);
+}
+
 #[test]
 fn nothing_follows_where_it_cannot_be_known_or_it_stops() {
     for end in [0x60, 0x40, 0x00, 0x02] {

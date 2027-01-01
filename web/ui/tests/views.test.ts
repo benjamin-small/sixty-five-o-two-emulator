@@ -22,7 +22,7 @@ test("every view has the screen and the controls, and no panel twice", () => {
 });
 
 test("Inside shows everything there is to see", () => {
-  for (const panel of ["registers", "code", "source", "next", "calls", "ran", "here", "uses", "breakpoints", "variables", "routines", "map", "bytes", "bus", "stack", "chips", "sprites", "line", "lookup", "strip", "status"]) {
+  for (const panel of ["registers", "code", "graph", "source", "next", "calls", "ran", "here", "uses", "breakpoints", "variables", "routines", "map", "bytes", "bus", "stack", "chips", "sprites", "line", "lookup", "strip", "status"]) {
     expect(panels("inside")).toContain(panel);
   }
 });
@@ -102,24 +102,27 @@ test("a view is only what it says, so making one for a computer leaves it as it 
   expect(JSON.stringify(VIEWS)).toBe(before);
 });
 
-test("the source has a tab beside the code, or with enough room in Inside, a place of its own", () => {
-  const cards = (id: "split" | "inside", setting: Setting) =>
-    cardsOf(viewOn(id, setting).body).filter(({ panels }) => panels.includes("code") || panels.includes("source"));
-  const inTabs = [{ panels: ["code", "source"], tabs: true }];
-  expect(cards("split", C64)).toMatchObject(inTabs);
-  expect(cards("split", { ...C64, isWide: true })).toMatchObject(inTabs);
-  expect(cards("inside", C64)).toMatchObject(inTabs);
-  const wide = cards("inside", { ...C64, isWide: true });
-  expect(wide.map(({ panels, tabs }) => [panels, tabs])).toEqual([[["code"], undefined], [["source"], undefined]]);
+const codeIn = (id: "split" | "inside", setting: Setting) =>
+  cardsOf(viewOn(id, setting).body)
+    .filter(({ panels }) => panels.includes("code") || panels.includes("source"))
+    .map(({ id, panels, tabs, grow }) => ({ id, panels, tabs, grow }));
+
+test("the graph and the source have tabs beside the code, or with enough room in Inside, the source a place of its own", () => {
+  const inTabs = [{ panels: ["code", "graph", "source"], tabs: true }];
+  expect(codeIn("split", C64)).toMatchObject(inTabs);
+  expect(codeIn("split", { ...C64, isWide: true })).toMatchObject(inTabs);
+  expect(codeIn("inside", C64)).toMatchObject(inTabs);
+  const [{ id }] = codeIn("inside", C64);
+  expect(codeIn("inside", { ...C64, isWide: true })).toEqual([
+    { id: `${id} code`, panels: ["code", "graph"], tabs: true, grow: 8 },
+    { id: `${id} source`, panels: ["source"], tabs: undefined, grow: 7 },
+  ]);
 });
 
-test("without source, the code has all that room", () => {
+test("without source, the code and its graph have all that room", () => {
   for (const id of ["split", "inside"] as const) {
     for (const isWide of [true, false]) {
-      const cards = cardsOf(viewOn(id, { ...C64, hasSource: false, isWide }).body);
-      expect(cards.flatMap(({ panels }) => panels)).not.toContain("source");
-      const code = cards.find(({ panels }) => panels.includes("code"))!;
-      expect([code.panels, code.tabs]).toEqual([["code"], undefined]);
+      expect(codeIn(id, { ...C64, hasSource: false, isWide })).toMatchObject([{ panels: ["code", "graph"], tabs: true }]);
     }
   }
 });

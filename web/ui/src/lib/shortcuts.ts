@@ -35,6 +35,7 @@ export const SHORTCUTS: Shortcut[] = [
   { does: "Go to a name or address", inCode: "G" },
   { does: "Choose a line", inCode: "Arrow keys" },
   { does: "Go where the chosen line points", inCode: "Enter" },
+  { does: "Change between the code and its graph", inCode: "Space" },
   { does: "See what uses what the chosen line names", inCode: "X" },
   { does: "See what uses the chosen line, or its routine", inCode: "Shift+X" },
   { does: "Explain the chosen line, or whatever has focus", inCode: "?" },

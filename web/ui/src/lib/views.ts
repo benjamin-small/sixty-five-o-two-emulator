@@ -3,7 +3,7 @@ import type { ComputerName } from "./computers";
 export type PanelName =
   | "screen" | "processor" | "ribbon" | "controls"
   | "strip" | "status" | "next" | "registers"
-  | "code" | "source" | "calls" | "ran"
+  | "code" | "graph" | "source" | "calls" | "ran"
   | "here" | "uses" | "breakpoints" | "variables" | "routines"
   | "map" | "bytes" | "bus" | "stack" | "chips"
   | "cartridge" | "tiles" | "sound"
@@ -21,6 +21,7 @@ const LEADING: PanelName[] = ["cartridge", "tiles", "sound"];
 /** What a panel's tab says, for those that can be in one. */
 export const TABS: Partial<Record<PanelName, string>> = {
   code: "Code",
+  graph: "Graph",
   source: "Source",
   here: "Used here",
   uses: "Uses",
@@ -47,6 +48,7 @@ export const TABS: Partial<Record<PanelName, string>> = {
 /** The entry that says what each of those panels is for. */
 export const ABOUT: Partial<Record<PanelName, string>> = {
   code: "debugger/code",
+  graph: "debugger/graph",
   source: "debugger/source",
   here: "debugger/used-here",
   uses: "debugger/uses",
@@ -78,8 +80,8 @@ export interface Card {
   /** Show one panel at a time, with a tab for each. The first is open. */
   tabs?: true;
   /**
-   * With enough room, show them all beside each other instead of in tabs, each with this
-   * share of the width.
+   * With enough room, show them beside each other instead of all in tabs, each with this
+   * share of the width. One with 0 stays in tabs with the one before it.
    */
   beside?: number[];
   /** Its share of the spare room in its group. Without one, it fits its contents. */
@@ -145,6 +147,16 @@ export function viewOn(id: ViewId, setting: Setting, body = VIEWS[id].body): Vie
   return { ...VIEWS[id], body: fitted(body, setting) as Group };
 }
 
+/** The cards that one becomes where there is room, with only those of its panels. */
+export function apart({ id, panels, beside = [] }: Card, shown = panels): Card[] {
+  const cards: Card[] = [];
+  for (const [index, panel] of panels.entries()) {
+    if (beside[index] > 0) cards.push({ id: `${id} ${panel}`, panels: [], grow: beside[index] });
+    if (shown.includes(panel)) cards.at(-1)!.panels.push(panel);
+  }
+  return cards.filter(({ panels }) => panels.length > 0).map((card) => (card.panels.length > 1 ? { ...card, tabs: true } : card));
+}
+
 /** Part of a view as it should be, or null if nothing is left of it. */
 function fitted(part: Part, setting: Setting): Part | null {
   const { computer, hasSource, isWide } = setting;
@@ -153,9 +165,9 @@ function fitted(part: Part, setting: Setting): Part | null {
     const panels = part.panels.filter((panel) => (ONLY_ON[panel] ?? computer) === computer && (hasSource || panel !== "source"));
     if (panels.length === 0) return null;
     const { beside, tabs, ...card } = part;
-    if (beside && isWide && panels.length > 1 && !part.folded) {
-      const parts = panels.map((panel) => ({ id: `${part.id} ${panel}`, panels: [panel], grow: beside[part.panels.indexOf(panel)] }));
-      return { id: part.id, way: "across", parts, grow: part.grow };
+    if (beside && isWide && !part.folded) {
+      const parts = apart(part, panels);
+      if (parts.length > 1) return { id: part.id, way: "across", parts, grow: part.grow };
     }
     const own = computer === "nes" && part.onNes;
     const first = (own || LEADING.filter(leads)).filter((panel) => panels.includes(panel));
@@ -229,7 +241,7 @@ export const VIEWS: Record<ViewId, View> = numbered({
           grow: 1,
           parts: [
             { panels: ["registers"] },
-            { panels: ["code", "source"], tabs: true, grow: 6 },
+            { panels: ["code", "graph", "source"], tabs: true, grow: 6 },
             { panels: ["next"] },
             { panels: ["here", "uses", "breakpoints", "variables", "routines"], tabs: true, grow: 3 },
           ],
@@ -248,7 +260,7 @@ export const VIEWS: Record<ViewId, View> = numbered({
           way: "down",
           grow: 14,
           parts: [
-            { panels: ["code", "source"], tabs: true, beside: [8, 7], grow: 7 },
+            { panels: ["code", "graph", "source"], tabs: true, beside: [8, 0, 7], grow: 7 },
             { panels: ["next"] },
             {
               way: "across",

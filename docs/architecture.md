@@ -176,8 +176,8 @@ isn't there. A breakpoint finds those.
 
 It also says how a routine branches. `CodeMap::blocks` divides one into instructions that
 always run one after the other, with where the processor can go after each and why. A
-routine starts at a name, or wherever something calls, and going to another one is told
-apart from staying in this one. Tests run all six of our programs and hold every step the
+routine starts at a name, wherever something calls, or where there is code that nothing
+leads to, and going to another one is told apart from staying in this one. Tests run all six of our programs and hold every step the
 processor takes against these blocks. How to draw them is up to an app.
 
 `crates/roms` also has the source of our programs, and which line made which bytes. The build

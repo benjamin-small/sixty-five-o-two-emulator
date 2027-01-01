@@ -46,8 +46,8 @@ const BETWEEN = 24;
 const BESIDE_LINE = 12;
 /** How much of a row a line that passes takes up. */
 const PASSING = 8;
-/** Above and under the level parts of lines, with room for an arrow's head. */
-const ABOVE = 10;
+/** Above and under the level parts of lines, with room for a word and for an arrow's head. */
+const ABOVE = 18;
 const UNDER = 16;
 /** From one level part to the next. */
 const APART = 8;

@@ -6,7 +6,7 @@
  * It holds every panel of the view exactly once, those of the other computer too.
  * `viewOn` leaves out what isn't there at the moment.
  */
-import { cardsOf, isGroup, TABS, type Card, type Group, type PanelName, type Part, type Setting } from "./views";
+import { apart, cardsOf, isGroup, TABS, type Card, type Group, type PanelName, type Part, type Setting } from "./views";
 
 export type Side = "left" | "right" | "above" | "below";
 
@@ -200,8 +200,8 @@ function settled(body: Group, { isWide, hasSource }: Setting, ids: string[], pan
   if (!isWide || !hasSource) return next;
   for (const { part, parent } of walk(next)) {
     if (isGroup(part) || !part.beside || part.folded) continue;
-    const parts: Card[] = part.panels.map((panel, index) => ({ id: `${part.id} ${panel}`, panels: [panel], grow: part.beside![index] }));
-    if (!parts.some(({ id, panels }) => ids.includes(id!) || panels[0] === panel)) continue;
+    const parts = apart(part);
+    if (!parts.some(({ id, panels }) => ids.includes(id!) || (panel && panels.includes(panel)))) continue;
     parent.parts[parent.parts.indexOf(part)] = { id: part.id, way: "across", parts, grow: part.grow };
   }
   return next;
@@ -285,9 +285,14 @@ function placed(panels: PanelName[], moving: PanelName[], after: PanelName | und
 
 /** Take panels out of a card. */
 function take(card: Card, panels: PanelName[]): void {
-  card.panels = card.panels.filter((panel) => !panels.includes(panel));
-  if (card.onNes) card.onNes = card.onNes.filter((panel) => !panels.includes(panel));
-  delete card.beside;
+  const { beside } = card;
+  const stays = (panel: PanelName) => !panels.includes(panel);
+  // One in tabs with others leaves them their places.
+  if (beside && card.panels.every((panel, index) => stays(panel) || beside[index] === 0)) {
+    card.beside = beside.filter((_, index) => stays(card.panels[index]));
+  } else delete card.beside;
+  card.panels = card.panels.filter(stays);
+  if (card.onNes) card.onNes = card.onNes.filter(stays);
 }
 
 /** Put a card beside another, or with null, beside everything. */
@@ -391,7 +396,7 @@ export function mended(kept: unknown, usual: Group): Group | null {
     if (it.folded === true) card.folded = true;
     if (Array.isArray(it.onNes)) card.onNes = it.onNes.filter((panel, index, all) => panels.includes(panel) && all.indexOf(panel) === index);
     const { beside } = it;
-    if (Array.isArray(beside) && beside.length === it.panels.length && panels.length === beside.length && beside.every(isSize)) card.beside = beside;
+    if (Array.isArray(beside) && beside.length === it.panels.length && panels.length === beside.length && beside.every((share, index) => isSize(share) || (share === 0 && index > 0))) card.beside = beside;
     return [card];
   };
   const [body] = read(kept);
@@ -411,7 +416,9 @@ function bringIn(body: Group, panel: PanelName, usual: Group): void {
     const card = holds(neighbor);
     if (!card) continue;
     card.panels = placed(card.panels, [panel], neighbor);
-    delete card.beside;
+    // In tabs with that one, it needs no room of its own.
+    if (home.beside?.[at] === 0) card.beside?.splice(card.panels.indexOf(panel), 0, 0);
+    else delete card.beside;
     return;
   }
   // It has a place of its own. Look for what is beside that.

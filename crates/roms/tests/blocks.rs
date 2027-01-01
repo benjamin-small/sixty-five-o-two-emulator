@@ -116,7 +116,7 @@ fn check<M: Machine>(program: &Program, machine: M) {
     println!("{}: {} routines, {held} steps", program.name, all.len());
     // BASIC mostly waits for a key, in a part of the C64's system that nothing calls by name.
     assert!(
-        all.len() > 20 && held > STEPS / 5,
+        all.len() > 20 && held > STEPS / 2,
         "{}: {held}",
         program.name
     );

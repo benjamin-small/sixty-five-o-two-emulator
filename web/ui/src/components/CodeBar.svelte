@@ -1,0 +1,117 @@
+<!-- The top of the code and of its graph: where to go, and what to do at the chosen line. -->
+<script lang="ts">
+  import { isAtLine } from "../lib/breakpoints";
+  import { toggle } from "../lib/code-keys";
+  import type { Machine } from "../lib/machine.svelte";
+  import type { Page } from "../lib/page.svelte";
+  import GoTo from "./GoTo.svelte";
+
+  interface Props {
+    machine: Machine;
+    page: Page;
+    title: string;
+    /** The entry that says what the panel is for. */
+    about: string;
+    /** What the box is for, for a screen reader. */
+    label: string;
+    /** What to tell a screen reader after a click. */
+    said: string;
+  }
+
+  let { machine, page, title, about, label, said = $bindable() }: Props = $props();
+
+  let box: GoTo;
+
+  /** Take the keyboard to the box for a name or address. */
+  export function goTo() {
+    box.focus();
+  }
+
+  const subject = $derived(page.subject);
+  const hasChosen = $derived(page.code.line !== null);
+  const pausesHere = $derived(subject !== null && machine.breakpoints.some((it) => isAtLine(it, subject, machine.bankAt(subject))));
+
+  /** Go somewhere, and on with the keys from there. */
+  function goToPlace(address: number, bank: number | null) {
+    page.goToCode(address, bank);
+    page.focusCode();
+  }
+</script>
+
+<div class="heading">
+  <h2 data-explain={about}>{title}</h2>
+  <GoTo bind:this={box} {machine} {label} onplace={goToPlace} />
+  <button class="small arrow" aria-label="Back to where you were" title="Back to where you were"
+    disabled={!page.canGoBack} onclick={() => page.goBack()}>
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M13 8H3m4-4L3 8l4 4" /></svg>
+  </button>
+  <button class="small arrow" aria-label="Forward again" title="Forward again"
+    disabled={!page.canGoForward} onclick={() => page.goForward()}>
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
+  </button>
+  <span class="break"></span>
+  <button
+    class="small"
+    data-explain="debugger/follow"
+    aria-pressed={page.code.following}
+    onclick={() => (page.code.following ? page.choose(null) : page.follow())}>Follow</button>
+  <span class="space"></span>
+  <button
+    class="small"
+    data-explain="debugger/breakpoint"
+    data-does={subject === null ? "Choose a line first" : `Click to ${pausesHere ? "stop pausing" : "pause"} at ${hasChosen ? "the chosen line" : "the line that runs next"}`}
+    aria-pressed={pausesHere}
+    aria-disabled={subject === null}
+    onclick={() => subject !== null && (said = toggle(machine, subject))}>Pause here</button>
+  <button
+    class="small"
+    data-explain="debugger/run-to"
+    data-does={hasChosen ? "Click to run until the chosen line is next" : "Choose a line first"}
+    aria-disabled={!hasChosen || machine.lockedUp}
+    onclick={() => hasChosen && !machine.lockedUp && machine.runTo(subject!)}>Run to here</button>
+</div>
+
+<style>
+  .heading {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0 0.75rem 0 1.125rem;
+  }
+
+  .heading > button {
+    padding: 0 0.5rem;
+  }
+
+  .space {
+    flex: 1;
+  }
+
+  .break {
+    display: none;
+  }
+
+  .arrow path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* Then the header takes two lines. */
+  @container (max-width: 36rem) {
+    .heading {
+      flex-wrap: wrap;
+    }
+
+    .heading > :global(form) {
+      flex: 1;
+    }
+
+    .break {
+      display: block;
+      flex-basis: 100%;
+    }
+  }
+</style>

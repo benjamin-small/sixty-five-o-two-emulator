@@ -24,13 +24,15 @@ export function followJump(machine: Machine, page: Page): string {
   return `Now at ${describePlace(machine, target)}.`;
 }
 
-/** The keys that mean the same in the code and in its source. The arrow keys are up to each. */
-export function pressInCode(machine: Machine, page: Page, event: KeyboardEvent): Done {
+/** The keys that mean the same in the code, its graph and its source. The arrow keys are up to each. */
+export function pressInCode(machine: Machine, page: Page, event: KeyboardEvent, isGraph = false): Done {
   if (event.ctrlKey || event.metaKey || event.altKey) return null;
   const { subject } = page;
   const command = letterFor(event);
   if (command) act(machine, command, event.repeat);
-  else if (event.key === "Enter") return followJump(machine, page);
+  else if (event.key === " ") {
+    if (!event.repeat) page.turnTo(isGraph ? "code" : "graph");
+  } else if (event.key === "Enter") return followJump(machine, page);
   else if (event.key === "Escape") {
     page.leave();
     return `Now at ${describePlace(machine, page.place)}.`;

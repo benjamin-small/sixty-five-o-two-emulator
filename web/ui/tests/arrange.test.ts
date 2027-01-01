@@ -92,8 +92,8 @@ test("chosen sizes are the same on both computers, where usually an NES gives it
 test("the code and its source can have other shares, and still go back to tabs without room", () => {
   const id = idOf(usual(), "code");
   const next = resized(usual(), id, { [`${id} code`]: { grow: 10 }, [`${id} source`]: { grow: 5 } });
-  expect(cardWith(next, "code").beside).toEqual([10, 5]);
-  expect(cardWith(shown(next), "code").panels).toEqual(["code", "source"]);
+  expect(cardWith(next, "code").beside).toEqual([10, 0, 5]);
+  expect(cardWith(shown(next), "code").panels).toEqual(["code", "graph", "source"]);
 });
 
 test("a boundary goes back to the shares it usually has, or to the middle between new neighbors", () => {
@@ -143,7 +143,7 @@ test("folding keeps a pane's share for when it opens again", () => {
 
 test("folding the source beside the code leaves the code where it is", () => {
   const next = folded(usual(), idOf(shown(usual(), WIDE), "source"), true, WIDE);
-  expect(drawn(shown(next, WIDE))).toContain("[code source!]");
+  expect(drawn(shown(next, WIDE))).toContain("[code+graph source!]");
   isSound(next);
 });
 
@@ -177,7 +177,7 @@ test("an order chosen on an NES leaves the C64's alone, and the other way round 
 test("a panel can have a pane of its own on any side of another", () => {
   const next = move(usual(), { panel: "map" }, { beside: idOf(usual(), "ran"), side: "above" });
   expect(drawn(next)).toBe(
-    "[routines+variables {code+source next [bytes+sprites+line+sound+bus+chips+cartridge+tiles+lookup here+uses+breakpoints]} {screen registers stack+calls map ran}]",
+    "[routines+variables {code+graph+source next [bytes+sprites+line+sound+bus+chips+cartridge+tiles+lookup here+uses+breakpoints]} {screen registers stack+calls map ran}]",
   );
   expect([cardWith(next, "map").grow, cardWith(next, "ran").grow]).toEqual([1, 1]);
   isSound(next);
@@ -218,7 +218,7 @@ test("source moved away from the code leaves the code its room", () => {
   const source = idOf(shown(usual(), WIDE), "source");
   const next = move(usual(), { card: source }, { into: idOf(usual(), "routines"), at: 2 }, WIDE);
   expect(cardWith(shown(next, WIDE), "routines").panels).toEqual(["routines", "variables", "source"]);
-  expect(drawn(shown(next, WIDE))).toContain("{code next");
+  expect(drawn(shown(next, WIDE))).toContain("{code+graph next");
   isSound(next);
 });
 
@@ -308,7 +308,7 @@ test("what makes no sense is left out, and what is missing goes where it usually
     [{ way: "across", parts: [{ ...card("routines", "crystal ball", "routines"), grow: -4 }, card("routines", "code")] }, "routines+variables"],
     [{ way: "down", parts: [null, 7, { parts: [] }, card("stack")] }, "stack+calls"],
     // The screen among tabs
-    [{ way: "across", parts: [card("screen", "code"), card("bytes")] }, "code+source"],
+    [{ way: "across", parts: [card("screen", "code"), card("bytes")] }, "code+graph+source"],
   ];
   for (const [kept, expected] of cases) {
     const body = mended(kept, usual())!;
@@ -318,6 +318,43 @@ test("what makes no sense is left out, and what is missing goes where it usually
   for (const nonsense of [null, 3, "x", [], {}, { way: "across", parts: [] }, { way: "sideways", parts: [card("code")] }, card("code")]) {
     expect(mended(nonsense, usual())).toBe(null);
   }
+});
+
+/** An arrangement as the page kept it before it had a graph. */
+function beforeGraphs(body: Group): Group {
+  const old = structuredClone(body);
+  for (const card of cardsOf(old)) {
+    const at = card.panels.indexOf("graph");
+    if (at < 0) continue;
+    card.panels.splice(at, 1);
+    card.beside?.splice(at, 1);
+  }
+  return old;
+}
+
+test("the graph comes to an arrangement from before there was one, and nothing else moves", () => {
+  const old = beforeGraphs(resized(usual(), idOf(usual(), "code"), { [`${idOf(usual(), "code")} code`]: { grow: 10 } }));
+  expect(cardWith(old, "code")).toMatchObject({ panels: ["code", "source"], beside: [10, 7] });
+  const body = mended(JSON.parse(JSON.stringify(old)), usual())!;
+  isSound(body);
+  expect(cardWith(body, "code")).toMatchObject({ panels: ["code", "graph", "source"], beside: [10, 0, 7] });
+  expect(drawn(shown(body, WIDE))).toBe(drawn(shown(usual(), WIDE)));
+});
+
+test("the graph comes to the code, wherever someone moved that", () => {
+  for (const side of ["left", "below"] as const) {
+    const old = beforeGraphs(move(usual(), { panel: "code" }, { beside: null, side }, WIDE));
+    const body = mended(old, usual())!;
+    isSound(body);
+    expect(cardWith(body, "code").panels).toEqual(["code", "graph"]);
+    expect(cardWith(body, "source").panels).toEqual(["source"]);
+  }
+});
+
+test("the graph can have a pane of its own, beside the code and the source", () => {
+  const next = move(usual(), { panel: "graph" }, { beside: `${idOf(usual(), "code")} code`, side: "right" }, WIDE);
+  isSound(next);
+  expect(drawn(shown(next, WIDE))).toContain("[code graph source]");
 });
 
 test("a panel that a later version adds gets a tab beside the ones it belongs with", () => {

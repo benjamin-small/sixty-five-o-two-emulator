@@ -23,7 +23,7 @@ export interface Row extends ListingLine {
 }
 
 /** What `findCode` calls the first byte of an instruction, and data. */
-const START = 1;
+export const START = 1;
 export const DATA = 0;
 
 const ALL = 0x10000;
@@ -163,7 +163,8 @@ export function named({ address, bytes, text }: Line, names: Names): ListingLine
 /** An address in an instruction. Plain numbers, `#$8D`, aren't one. */
 const ADDRESS = /(?<!#)\$([0-9A-F]+)/;
 
-function targetOf({ text }: Line): number | null {
+/** The address that an instruction names, if it does. */
+export function targetOf({ text }: Line): number | null {
   const digits = ADDRESS.exec(text)?.[1];
   return digits === undefined ? null : parseInt(digits, 16);
 }

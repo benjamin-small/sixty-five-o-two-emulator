@@ -8,7 +8,7 @@ use emu6502_cpu::{Instruction, Mnemonic, Mode};
 
 use crate::{ByteKind, CodeMap, Machine, Use, UseKind};
 
-/// How many routines to look through for one that gets to an address.
+/// How many routines to look through on each side of an address for one that gets there.
 const NEAR: usize = 16;
 
 /// Instructions that always run one after the other, from the first to the last.
@@ -52,15 +52,38 @@ pub enum WayKind {
 impl CodeMap {
     /// Where routines start, lowest first: every place in [`known`](Self::known), and
     /// whatever is called by an instruction that [`find`](Self::find) found.
+    ///
+    /// None of those may lead to some of the code, such as the main part of a program
+    /// that came without names, or what an interrupt runs. That has routines of its own,
+    /// which start where no instruction leads to, or if there is no such place, at the lowest.
     pub fn routines<M: Machine + ?Sized>(&self, machine: &M) -> Vec<u16> {
         let calls = self.uses(machine, 0..=0xFFFF).into_iter();
         let called = calls.filter(|it: &Use| it.kind == UseKind::Call);
-        let all = self
-            .known
-            .iter()
-            .copied()
-            .chain(called.map(|it| it.address));
-        all.collect::<BTreeSet<_>>().into_iter().collect()
+        let known = self.known.iter().copied();
+        let mut starts: BTreeSet<u16> = known.chain(called.map(|it| it.address)).collect();
+
+        let code = (0..=0xFFFF).filter(|&at| self.bytes[at as usize] == ByteKind::Start);
+        let ways: BTreeMap<u16, Vec<Way>> = code
+            .map(|at| (at, self.ways_from(&machine.disassemble(at))))
+            .collect();
+        let led_to: BTreeSet<u16> = ways.values().flatten().map(|way| way.to).collect();
+        let mut seen = BTreeSet::new();
+        let mut follow = |start: u16| {
+            let mut places = vec![start];
+            let is_new = !seen.contains(&start);
+            while let Some(at) = places.pop() {
+                if seen.insert(at) {
+                    places.extend(ways.get(&at).into_iter().flatten().map(|way| way.to));
+                }
+            }
+            is_new
+        };
+        for &start in &starts {
+            follow(start);
+        }
+        let first = ways.keys().filter(|at| !led_to.contains(at));
+        starts.extend(first.chain(ways.keys()).filter(|&&at| follow(at)));
+        starts.into_iter().collect()
     }
 
     /// Divide the routine that starts at an address into blocks: the one it starts with,
@@ -95,18 +118,18 @@ impl CodeMap {
     /// Where the routine that an address is in starts, which is the one to ask
     /// [`blocks`](Self::blocks) about.
     ///
-    /// It is the nearest one before it that gets there without leaving. If none does, it is
-    /// the address itself.
+    /// It is the nearest one before it that gets there without leaving, or else the nearest
+    /// after it. If none does, it is the address itself.
     pub fn routine_at<M: Machine + ?Sized>(&self, machine: &M, address: u16) -> u16 {
         let routines = self.routines(machine);
-        let before = routines.iter().rev().filter(|&&start| start <= address);
+        let (before, after) = routines.split_at(routines.partition_point(|&it| it <= address));
         let gets_there = |&&start: &&u16| {
             let blocks = self.divide(machine, start, usize::MAX, &routines);
             let mut all = blocks.iter().flat_map(|block| &block.instructions);
             all.any(|it| it.address == address)
         };
-        before
-            .take(NEAR)
+        let near = before.iter().rev().take(NEAR);
+        near.chain(after.iter().take(NEAR))
             .find(gets_there)
             .copied()
             .unwrap_or(address)
@@ -120,11 +143,8 @@ impl CodeMap {
         routines: &[u16],
     ) -> Vec<Block> {
         let leaves = |to: u16| to != start && routines.binary_search(&to).is_ok();
-        let data: BTreeSet<u16> = self.known_data.iter().copied().collect();
-        let is_data = |at: u16| data.contains(&at) && self.bytes[at as usize] != ByteKind::Start;
         let ways = |instruction: &Instruction| {
-            let mut ways = ways_from(instruction);
-            ways.retain(|way| !is_data(way.to));
+            let mut ways = self.ways_from(instruction);
             for way in &mut ways {
                 way.leaves = leaves(way.to);
             }
@@ -186,6 +206,15 @@ impl CodeMap {
             rest.sort_by_key(|block| block.start);
         }
         blocks
+    }
+
+    /// Where the processor can go from an instruction, leaving out what is known to be data.
+    fn ways_from(&self, instruction: &Instruction) -> Vec<Way> {
+        let mut ways = ways_from(instruction);
+        ways.retain(|way| {
+            self.bytes[way.to as usize] == ByteKind::Start || !self.known_data.contains(&way.to)
+        });
+        ways
     }
 }
 
