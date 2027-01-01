@@ -4,8 +4,8 @@ mod common;
 
 use common::{at, get, name, pc_with, put};
 use emu6502_pc::{
-    Address, Asked, Breakpoint, CallKind, Cause, Condition, Debugger, Event, Goal, History, Pause,
-    Pc, Request, Stop, Subject, Touch, When,
+    Address, Asked, Breakpoint, CallKind, Cause, Condition, Debugger, Event, Goal, History, Key,
+    Pause, Pc, Request, Stop, Subject, Touch, When,
 };
 
 const PLENTY: u64 = 10_000;
@@ -444,6 +444,51 @@ fn going_back_from_partway_through_a_copy() {
     assert!(pc.repeats);
     assert_eq!(history.back(&mut debugger, &mut pc, 1), 1);
     assert!(pc == before);
+}
+
+#[test]
+fn going_back_keeps_a_key_from_partway_through_a_copy() {
+    // again: MOV CX,1000; MOV DI,0200; REP STOSB; JMP again
+    let program = [0xB9, 0, 0x10, 0xBF, 0, 2, 0xF3, 0xAA, 0xEB, 0xF6];
+    let mut pc = pc_with(&program, "");
+    let (mut debugger, mut history) = (Debugger::default(), History::default());
+    history.run(&mut debugger, &mut pc, 1_000);
+    assert!(pc.repeats);
+    let before = pc.steps;
+    pc.press(Key::A);
+    history.changed();
+    // The key's routine, and more of the program.
+    let mut moments = Vec::new();
+    for _ in 0..40 {
+        debugger.goal = Some(Goal::Instruction);
+        history.run(&mut debugger, &mut pc, PLENTY);
+        moments.push(pc.clone());
+    }
+    for then in moments.iter().rev().skip(1) {
+        assert_eq!(history.back(&mut debugger, &mut pc, 1), 1);
+        assert!(pc == *then, "at step {}", then.steps);
+    }
+    // Then to the start of the copy, when nobody had pressed it yet.
+    assert_eq!(history.back(&mut debugger, &mut pc, 1), 1);
+    assert_eq!((pc.steps, pc.repeats), (before, false));
+    assert!(pc.keyboard.held.is_empty());
+}
+
+#[test]
+fn going_back_reaches_no_further_than_the_end_of_a_copy_that_it_has_half_of() {
+    let program = [0xB9, 0, 0x10, 0xBF, 0, 2, 0xF3, 0xAA, 0xEB, 0xF6];
+    let mut pc = pc_with(&program, "");
+    let (mut debugger, mut history) = (Debugger::default(), History::default());
+    Debugger::default().run(&mut pc, 1_000);
+    assert!(pc.repeats);
+    // The first that the history sees of it is this half.
+    for _ in 0..3 {
+        debugger.goal = Some(Goal::Instruction);
+        history.run(&mut debugger, &mut pc, PLENTY);
+    }
+    assert_eq!(history.back(&mut debugger, &mut pc, 100), 2);
+    assert_eq!(pc.next_address(), at(0x108));
+    assert!(!history.can_go_back(&pc));
 }
 
 #[test]

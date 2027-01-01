@@ -42,6 +42,14 @@ pub struct Moment {
     pub asked: VecDeque<Asked>,
 }
 
+impl Moment {
+    /// The first step that running on from here comes to the start of. Partway through an
+    /// instruction that repeats, its own start is over, so that is the next one.
+    fn first_step(&self) -> u64 {
+        self.pc.steps + self.pc.repeats as u64
+    }
+}
+
 impl Default for History {
     /// Up to 120 copies, four for each second of a PC that runs 20 million instructions in one.
     fn default() -> Self {
@@ -110,7 +118,7 @@ impl History {
         }
         let target = pc.steps + pc.repeats as u64 - count;
         let mut copies = self.copies.iter();
-        let Some(index) = copies.rposition(|it| it.pc.steps <= target && !it.pc.repeats) else {
+        let Some(index) = copies.rposition(|it| it.first_step() <= target) else {
             return 0;
         };
         self.copies.truncate(index + 1);
@@ -127,9 +135,8 @@ impl History {
 
     /// How many steps back the copies reach.
     fn reaches(&self, pc: &Pc) -> u64 {
-        let mut whole = self.copies.iter().filter(|copy| !copy.pc.repeats);
-        whole.next().map_or(0, |first| {
-            (pc.steps + pc.repeats as u64).saturating_sub(first.pc.steps)
+        self.copies.front().map_or(0, |first| {
+            (pc.steps + pc.repeats as u64).saturating_sub(first.first_step())
         })
     }
 
