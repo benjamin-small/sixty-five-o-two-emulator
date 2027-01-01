@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { open, openBasic, VIEWS } from "./helpers";
+import { open, openBasic, prg, VIEWS } from "./helpers";
 
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 const pane = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
@@ -605,6 +605,34 @@ test("closing a dialog explains nothing, and what a thing was described by stays
   await expect(page.getByRole("dialog", { name: "Debugger keys" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Keys", exact: true })).toBeFocused();
+  await page.waitForTimeout(900);
+  await expect(passing(page)).toHaveCount(0);
+});
+
+test("choosing a program with the mouse leaves no card over what is next to it", async ({ page }) => {
+  await open(page, "inside");
+  // A click gives a button the focus, but not in WebKit on a Mac, so that this would only fail on Linux.
+  await page.evaluate(() => {
+    const choose = document.querySelector<HTMLElement>("header button")!;
+    choose.addEventListener("click", () => choose.focus(), { capture: true });
+  });
+  await page.getByRole("button", { name: /Choose what runs/ }).click();
+  await page.getByLabel("Open a .prg file").setInputFiles(prg("border.prg", 0x00, 0xc0, 0xee, 0x20, 0xd0, 0x4c, 0x00, 0xc0));
+  await expect(page.getByRole("dialog", { name: "Choose what runs" })).toBeHidden();
+  // The button had it for a moment, and then the screen got it.
+  await expect(page.getByRole("application")).toBeFocused();
+  await page.waitForTimeout(900);
+  await expect(passing(page)).toHaveCount(0);
+});
+
+test("going on by keyboard before a card comes leaves none behind", async ({ page }) => {
+  await paused(page);
+  const strip = page.getByRole("slider", { name: "A place in memory, to show in the code" });
+  await strip.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  // To something without a card of its own
+  await page.getByRole("application").focus();
   await page.waitForTimeout(900);
   await expect(passing(page)).toHaveCount(0);
 });
