@@ -75,7 +75,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/ui/pnpm-lock.yaml
       - run: wasm-pack build crates/wasm --target web
-      - run: node --test crates/wasm/tests/api.test.mjs crates/wasm/tests/nes.test.mjs crates/wasm/tests/facts.test.mjs
+      - run: wasm-pack build crates/wasm-pc --target web
+      - run: node --test crates/wasm/tests/api.test.mjs crates/wasm/tests/nes.test.mjs crates/wasm/tests/facts.test.mjs crates/wasm-pc/tests/pc.test.mjs
       - run: pnpm install --frozen-lockfile
         working-directory: web/ui
       - run: pnpm check

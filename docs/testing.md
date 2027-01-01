@@ -134,14 +134,15 @@ The JavaScript API and the web page have tests of their own, which need the
 tools in [`web/ui`](../web/ui/README.md):
 
 - **The JavaScript API**, in Node.js: every chip's state read and written, bad
-  names and values refused, and the C64 and NES surviving any number put into them.
+  names and values refused, and the C64, NES and PC surviving any number put into them. One loop runs all three.
 - **The page's logic**, without a browser: keeping time at any refresh rate,
   keys and touch, speeds, running programs, reading memory back into
   instructions and data with names, variables, calls, the chips in words,
   breakpoints and steps, and changing registers and memory. Typing is tested
   against the real C64 prompt, including fast typing and a page that stalls. For the NES:
   names that depend on the bank, looking at a hidden bank without the game knowing, and
-  keeping saved memory, even where the browser won't.
+  keeping saved memory, even where the browser won't. For the PC: its keys, its speeds, what the files that someone chose
+  are, how a program ended, and changing between it and the other computers.
 - **Sound on the page**, without a browser: what made-up speakers are given at every speed, when it
   pauses, steps, goes back, restarts or changes game, and when the browser refuses sound or takes it
   away. A held note must fade within 5 ms with no click, and nothing old may be
@@ -174,9 +175,11 @@ tools in [`web/ui`](../web/ui/README.md):
   sprites as there can be, in all three browsers. Only Chromium can be slowed down from
   outside, so in the others the test keeps the page busy for longer. A recorder in front of
   the speakers hears what each browser is really given. The console, and the part that plays
-  sound, are checked for being downloaded only when asked for, too. CI skips the slowing down, as its
-  computers are slow enough. It also skips listening in Firefox, which plays nothing without a sound card, and the
-  speed of the Sprites and Line panels in WebKit. Without a graphics card, that can't always keep up
+  sound, are checked for being downloaded only when asked for, too. So is the PC. DOS programs are opened as single files,
+  several, a folder and by dropping them, typed at, ended, and asked for the files they saved. Keeper's Light is played with
+  a keyboard and by touch, and has to keep within 2% of the PC's usual speed in all three browsers, on a computer that isn't slowed down. CI skips the slowing down, as its
+  computers are slow enough, and runs the PC at a 386's speed. It also skips listening in Firefox, which plays nothing without a sound card, and the
+  speed of the Sprites and Line panels and of the PC in WebKit. Without a graphics card, that can't always keep up
   even with both closed. So run those on a computer of your own if you change them.
 
 How it sounds, a real phone, and whether the page is pleasant to use, need a person.

@@ -36,8 +36,9 @@ on the page, or save it as a file with `emu6502 sound`. You
 can use all of it on the web page, from the command line, or from Rust or JavaScript. See
 the [roadmap](docs/ROADMAP.md).
 
-**New: programs for MS-DOS.** `emu6502` also runs and debugs DOS programs, on a 386 checked against a real one. Small
-games run, without sound, and one of them is [ours](roms/keepers-light). It isn't on the web page yet. See [Programs for DOS](docs/dos.md).
+**New: programs for MS-DOS.** The web page and `emu6502` also run DOS programs, on a 386 checked against a real one. Small
+games run, without sound, and one of them is [ours](roms/keepers-light). Open your own from the page's list of programs. So far only
+`emu6502` can debug them. See [Programs for DOS](docs/dos.md).
 
 ## Getting started
 
@@ -107,8 +108,8 @@ for window in nes.program_windows() {
 }
 ```
 
-From JavaScript, [`crates/wasm`](crates/wasm) gives the same access. On the web
-page, the running machine is called `c64` or `nes` in the browser's developer console,
+From JavaScript, [`crates/wasm`](crates/wasm) gives the same access, and [`crates/wasm-pc`](crates/wasm-pc) to a PC. On the web
+page, the running machine is called `c64`, `nes` or `pc` in the browser's developer console,
 and the Inside view shows and changes registers and memory without any code.
 The page also has [a console of its own](docs/console.md), where you can type
 `poke lives 9` in the middle of a game. To see what Inside can do, follow
@@ -129,6 +130,8 @@ The page also has [a console of its own](docs/console.md), where you can type
 | `roms` | The source of the games and BASIC, in 6502 assembly, and of two DOS programs |
 | `crates/cli` | `emu6502`, the command line tool |
 | `crates/wasm` | The C64 and the NES for JavaScript, compiled to WebAssembly |
+| `crates/wasm-pc` | The PC for JavaScript, as a download of its own |
+| `crates/js` | What both of those need to pass things to JavaScript |
 | `web/ui` | The web page |
 | `openspec` | What the project must do, and changes in progress |
 
