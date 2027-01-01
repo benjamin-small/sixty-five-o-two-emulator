@@ -28,7 +28,7 @@ a game is already running. There is nothing to install.
   in Inside. Under the code it says what the next instruction will do, before it does it.
 - **Our programs' own source, beside the machine code.** Choose a line in either, and the other shows the same
   place. Breakpoints work in both.
-- **What uses this?** Press **X** on a line for everything that calls, reads or changes it.
+- **What uses this?** Press **X** on a line for the instructions that call, read or change what it names.
 - **Arrange it your way.** Drag the edges between panes, fold them, or move them somewhere else. Your browser
   remembers. **Put panes back** undoes it all.
 
