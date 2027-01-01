@@ -1,11 +1,13 @@
 <script lang="ts">
   import { describe } from "../lib/computers";
+  import { type KeyName, keyForCharacter } from "emu6502-wasm";
   import type { Mode } from "../lib/input";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
   import { outlines, spritesOnScreen, type Outline } from "../lib/video";
+  import Display from "./Display.svelte";
   import TouchControls from "./TouchControls.svelte";
-  import TouchTyping from "./TouchTyping.svelte";
+  import TouchTyping, { type Typist } from "./TouchTyping.svelte";
 
   interface Props {
     machine: Machine;
@@ -16,8 +18,7 @@
 
   let { machine, page, fit = false }: Props = $props();
 
-  let frame: HTMLDivElement;
-  let canvas: HTMLCanvasElement;
+  let display: Display;
   let beam: HTMLDivElement;
   let typing: TouchTyping | undefined = $state();
   let focused = $state(false);
@@ -28,17 +29,16 @@
   const height = $derived(machine.computer.height);
 
   export function focus() {
-    frame.focus({ preventScroll: true });
+    display.focus();
   }
 
   $effect(() => {
-    const context = canvas.getContext("2d")!;
     return machine.onPaint(() => {
       const { computer, atRealSpeed } = machine;
       // At real speed the machine stops partway down the picture, so showing
       // it as it stands would tear. Slowed down, that is the point.
       const picture = atRealSpeed ? computer.wholePicture() : computer.livePicture();
-      context.putImageData(new ImageData(picture as ImageDataArray, width), 0, 0);
+      display.paint(picture, width);
 
       const at = atRealSpeed ? null : computer.beam();
       beam.hidden = at === null;
@@ -54,7 +54,7 @@
   });
 
   function keyDown(event: KeyboardEvent) {
-    if (machine.input.keyDown(event, machine.computer.cpu.cycles)) event.preventDefault();
+    if (machine.input.keyDown(event, cycles())) event.preventDefault();
   }
 
   function choose(mode: Mode) {
@@ -62,13 +62,27 @@
     focus();
   }
 
-  /** What last pressed on the screen. Safari doesn't say so with the click. */
-  let pressedWith = "";
-
-  /** On a touch screen, touching the C64's brings up a keyboard. */
-  function clicked() {
-    if (pressedWith === "touch") typing?.show();
-  }
+  const cycles = () => machine.computer.cpu.cycles;
+  const touchKey = (name: string, ...keys: KeyName[]) => ({
+    name,
+    push: () => machine.input.pushKeys(keys, cycles()),
+    letGo: () => machine.input.letGoKeys(keys, cycles()),
+  });
+  const typist: Typist = {
+    name: "C64",
+    hasKey: (character) => keyForCharacter(character) !== undefined,
+    type: (text) => machine.input.type(text, cycles()),
+    keyDown: (event) => machine.input.keyDown(event, cycles()),
+    keyUp: (event) => machine.input.keyUp(event, cycles()),
+    leave: () => machine.input.releaseKeys(),
+    keys: [touchKey("Run/Stop", "RunStop")],
+    arrows: [
+      { ...touchKey("Cursor left", "LeftShift", "CursorRight"), turn: 270 },
+      { ...touchKey("Cursor up", "LeftShift", "CursorDown"), turn: 0 },
+      { ...touchKey("Cursor down", "CursorDown"), turn: 180 },
+      { ...touchKey("Cursor right", "CursorRight"), turn: 90 },
+    ],
+  };
 
   const CONTROLS: Record<Mode, string> = {
     joystick: "Arrows or WASD move. Space starts a game.",
@@ -77,27 +91,18 @@
   };
 </script>
 
-<section class={{ fit, controller: machine.mode === "controller", sound: machine.voices.length > 0 }} aria-label="Screen" style:--shape={width / height}>
-  <div class="space">
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-  <div
-    class="frame"
-    bind:this={frame}
-    tabindex="0"
-    role="application"
-    aria-label="{describe(machine.computer).name} screen: {machine.title}"
-    aria-describedby="controls"
-    onpointerdown={(event) => (pressedWith = event.pointerType)}
-    onclick={clicked}
+<section class={{ fit, controller: machine.mode === "controller", sound: machine.voices.length > 0 }} aria-label="Screen">
+  <Display
+    bind:this={display}
+    bind:focused
+    label="{describe(machine.computer).name} screen: {machine.title}"
+    shape={width / height}
+    {fit}
     onkeydown={keyDown}
-    onkeyup={(event) => machine.input.keyUp(event, machine.computer.cpu.cycles)}
-    onfocus={() => (focused = true)}
-    onblur={() => {
-      focused = false;
-      machine.input.releaseKeys();
-    }}
+    onkeyup={(event) => machine.input.keyUp(event, cycles())}
+    onleave={() => machine.input.releaseKeys()}
+    ontouch={() => typing?.show()}
   >
-    <canvas bind:this={canvas} {width} {height}></canvas>
     {#each boxes as { left, top, seen, ...size }, time (time)}
       <div
         class={["outline", { hidden: !seen }]}
@@ -108,13 +113,12 @@
       ></div>
     {/each}
     <div class="beam" bind:this={beam} hidden style:width="{(8 / width) * 100}%" style:height="{100 / height}%"></div>
-  </div>
-  </div>
+  </Display>
 
   {#if machine.mode !== "keyboard"}
     <TouchControls {machine} />
   {:else}
-    <TouchTyping bind:this={typing} {machine} onopen={() => frame.scrollIntoView({ block: "start" })} />
+    <TouchTyping bind:this={typing} {typist} onopen={() => display.bringIntoView()} />
   {/if}
 
   <div class="below">
@@ -143,40 +147,22 @@
 <style>
   section {
     width: min(100%, 65rem);
-  }
-
-  .frame {
     /* The header and the controls */
     --above: 9.75rem;
-    /* The most that shows all of it, over the console if that is open */
-    --whole: calc((100vh - var(--above) - var(--console)) * var(--shape));
-    position: relative;
-    /* As large as fits with the controls above and the deck below still in view. */
-    width: max(min(100%, 20rem, var(--whole)), min(100%, (100vh - 26.1rem - var(--console)) * var(--shape)));
-    margin: 0 auto;
-    overflow: hidden;
-    border-radius: var(--panel-radius);
-    background: var(--bezel);
-    line-height: 0;
   }
 
   /* Then the controls take two lines. */
   @media (max-width: 58rem) {
-    .frame {
+    section {
       --above: 13rem;
     }
   }
 
   /* With a button for sound, they do sooner. */
   @media (max-width: 68rem) {
-    .sound .frame {
+    .sound {
       --above: 13rem;
     }
-  }
-
-  .frame:focus {
-    outline: 3px solid var(--accent);
-    outline-offset: 2px;
   }
 
   .fit {
@@ -186,27 +172,6 @@
     width: 100%;
   }
 
-  .fit .space {
-    display: grid;
-    flex: 1 1 0;
-    min-height: 7rem;
-    background: var(--bezel);
-    place-items: center;
-    container-type: size;
-  }
-
-  .fit .frame {
-    width: min(100cqw, 100cqh * var(--shape));
-  }
-
-  .fit .frame {
-    border-radius: 0;
-  }
-
-  .fit .frame:focus {
-    outline-offset: -3px;
-  }
-
   .fit .below {
     padding: 0.25rem 0.75rem;
     font-size: 0.8125rem;
@@ -214,12 +179,6 @@
 
   .fit .goal {
     display: none;
-  }
-
-  canvas {
-    width: 100%;
-    height: auto;
-    image-rendering: pixelated;
   }
 
   /* Where the picture is being drawn, big enough to find. */
@@ -312,18 +271,9 @@
       width: 100%;
     }
 
-    .space {
-      grid-row: 1;
-      grid-column: 2;
-    }
-
-    .frame {
-      width: min(100%, (100vh - 5rem) * var(--shape));
-    }
-
     /* Start and Select go under it. */
-    .controller .frame {
-      width: min(100%, (100vh - 8.5rem) * var(--shape));
+    .controller {
+      --under: 8.5rem;
     }
 
     .below {

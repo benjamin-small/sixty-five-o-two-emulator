@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import "./pc-helpers";
 
 const REAL_TIME = { c64: 985_248, nes: 1_789_773 };
 
@@ -43,16 +44,22 @@ async function slowDown(page: Page) {
 /** The machine's speed over ten seconds on a slowed computer, where 1 is a real one's. */
 export async function speed(page: Page): Promise<number> {
   await slowDown(page);
+  return speedNow(page);
+}
+
+/** The same on this computer as it is. For a PC, 1 is the speed that someone chose. */
+export async function speedNow(page: Page): Promise<number> {
   await page.waitForTimeout(500);
-  const { computer, cycles, seconds } = await page.evaluate(async () => {
+  const { cycles, seconds, real } = await page.evaluate(async (REAL_TIME) => {
     // Measure from one refresh to another, as that is when it runs.
     const refresh = () => new Promise<number>((done) => requestAnimationFrame(done));
     const from = await refresh();
-    const { cpu } = window.c64 ?? window.nes;
-    const before = cpu.cycles;
+    const ran = () => (window.pc ? window.pc.ticks : (window.c64 ?? window.nes).cpu.cycles);
+    const before = ran();
     let now = from;
     while (now - from < 10_000) now = await refresh();
-    return { computer: window.nes ? ("nes" as const) : ("c64" as const), cycles: (window.c64 ?? window.nes).cpu.cycles - before, seconds: (now - from) / 1000 };
-  });
-  return cycles / (seconds * REAL_TIME[computer]);
+    const real = window.pc ? window.pc.cyclesPerSecond : REAL_TIME[window.nes ? "nes" : "c64"];
+    return { cycles: ran() - before, seconds: (now - from) / 1000, real };
+  }, REAL_TIME);
+  return cycles / (seconds * real);
 }

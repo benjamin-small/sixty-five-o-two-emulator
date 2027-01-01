@@ -76,6 +76,9 @@ export abstract class Runner<C extends Runnable, Stop> {
   /** Update panels gently, for people who ask for less motion. */
   calm = $state(false);
 
+  /** What a step can be. */
+  readonly steps: Step[] = ["cycle", "instruction", "frame"];
+
   /** What this computer plays with. None if its sound isn't emulated. */
   voices: SoundVoice[] = $state.raw([]);
   readonly sound: Sound;

@@ -1,4 +1,5 @@
 import type { Machine } from "./machine.svelte";
+import type { PcMachine } from "./pc.svelte";
 
 /** What the buttons for running and stepping do. */
 export type Command = "run" | "over" | "instruction" | "back" | "out" | "cycle" | "frame";
@@ -82,7 +83,7 @@ export function ariaKey(command: Command): string | undefined {
 export const NOTHING_BACK = "There is nothing further back. This is the oldest moment the page still has.";
 
 /** Do what a button does. `held` is for when a key that is held down repeats. */
-export function act(machine: Machine, command: Command, held = false): void {
+export function act(machine: Machine | PcMachine, command: Command, held = false): void {
   // Holding a key steps on and on, but doesn't pause a machine that is running
   // or a step that isn't finished.
   if (held && (command === "run" || machine.running)) return;

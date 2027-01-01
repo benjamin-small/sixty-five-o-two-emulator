@@ -1,7 +1,11 @@
 <script lang="ts">
   import type { Machine } from "../lib/machine.svelte";
+  import type { PcMachine } from "../lib/pc.svelte";
 
-  let { machine }: { machine: Machine } = $props();
+  let { machine }: { machine: Machine | PcMachine } = $props();
+
+  // A PC says why its program ended beside its files.
+  const isJammed = $derived(machine.lockedUp && !("ending" in machine));
 
   /** Slower than this share of the wanted speed is worth mentioning. */
   const KEEPING_UP = 0.95;
@@ -21,7 +25,7 @@
         <button onclick={() => machine.sound.turnOff()}>Close</button>
       </div>
     {/if}
-    {#if machine.lockedUp}
+    {#if isJammed}
       <div class="notice">
         <p>The processor locked up. The program ran an instruction that stops it until it is reset.</p>
         <button onclick={() => machine.restart()}>Restart</button>

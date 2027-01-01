@@ -25,14 +25,14 @@ export default defineConfig({
     },
     {
       name: "speed in firefox",
-      testMatch: /panels\.speed/,
+      testMatch: /(panels|pc)\.speed/,
       use: devices["Desktop Firefox"],
       dependencies: ["speed"],
       workers: 1,
     },
     {
       name: "speed in webkit",
-      testMatch: /panels\.speed/,
+      testMatch: /(panels|pc)\.speed/,
       use: devices["Desktop Safari"],
       dependencies: ["speed in firefox"],
       workers: 1,

@@ -15,11 +15,8 @@ const PLAIN: Record<string, string> = {
   "\u00a0": " ",
 };
 
-/** The text as a C64 could have it. */
-function typeable(text: string): string {
-  const plain = [...text].map((character) => PLAIN[character] ?? character).join("");
-  return [...plain].filter((character) => keyForCharacter(character)).join("");
-}
+/** Whether a C64 has a key for a character. */
+const onC64 = (character: string) => keyForCharacter(character) !== undefined;
 
 /**
  * Works out what someone typed on a phone's own keyboard.
@@ -29,6 +26,18 @@ function typeable(text: string): string {
  */
 export class TouchTyping {
   #before = BLANK;
+  #hasKey: (character: string) => boolean;
+
+  /** `hasKey` says whether the computer can type a character. */
+  constructor(hasKey = onC64) {
+    this.#hasKey = hasKey;
+  }
+
+  /** The text as the computer could have it. */
+  #typeable(text: string): string {
+    const plain = [...text].map((character) => PLAIN[character] ?? character).join("");
+    return [...plain].filter(this.#hasKey).join("");
+  }
 
   /** Start a new line. Returns what to put in the box. */
   start(): string {
@@ -44,7 +53,7 @@ export class TouchTyping {
   /** What was typed to change the box to this, with DELETE for a deletion. */
   changed(box: string): string {
     const before = this.#before;
-    const now = typeable(box);
+    const now = this.#typeable(box);
     this.#before = now;
     // Phones make a full stop of a second space, which a program wouldn't want.
     if (before.endsWith(" ") && now === `${before.slice(0, -1)}. `) return " ";
