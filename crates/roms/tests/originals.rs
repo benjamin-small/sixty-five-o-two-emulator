@@ -29,7 +29,7 @@ fn checksums_match_the_published_files() {
 fn microsofts_tools_are_as_published() {
     let source = include_str!("../ms-dos/SOURCE.md");
     for program in emu6502_roms::dos::DOS_PROGRAMS {
-        if program.name == "COUNT.EXE" {
+        if ["COUNT.EXE", "KEEPER.EXE"].contains(&program.name) {
             continue; // Ours.
         }
         let sum: String = Sha256::digest(program.file)

@@ -255,6 +255,7 @@ version = "0.3.0"
 dependencies = [
  "emu6502-c64",
  "emu6502-nes",
+ "emu6502-pc",
  "png",
  "sha2",
 ]

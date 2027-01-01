@@ -1,0 +1,119 @@
+
+ Start  Stop   Length Name                   Class
+ 00000H 00E49H 00E4AH _TEXT                  CODE
+ 00E4AH 018C8H 00A7FH _DATA                  DATA
+ 018CAH 02496H 00BCDH _BSS                   BSS
+ 024A0H 0269FH 00200H STACK                  STACK
+
+ Origin   Group
+ 00E4:0   DGROUP
+
+  Address         Publics by Name
+
+ 0000:0126       aim
+ 0000:04B1       aim_beam
+ 00E4:02E3       beam_angle
+ 00E4:12D2       beam_reach
+ 00E4:02E5       beam_spread
+ 00E4:12CE       beam_x
+ 00E4:12D0       beam_y
+ 00E4:15B0       boats
+ 00E4:026D       brightness
+ 00E4:0271       charts
+ 00E4:0115       colors
+ 00E4:026B       daylight
+ 0000:0109       distance
+ 0000:0599       draw_beam
+ 0000:08A5       draw_boats
+ 0000:035A       draw_chart
+ 0000:0253       draw_picture
+ 00E4:1630       drift
+ 00E4:1652       focus
+ 00E4:000E       held
+ 00E4:164A       home_count
+ 00E4:02E8       is_demo
+ 00E4:02E7       lamp_on
+ 0000:06C4       launch_boat
+ 00E4:164C       lost_count
+ 0000:0769       move_boat
+ 0000:0742       move_boats
+ 00E4:164E       next_boat
+ 00E4:1642       night_number
+ 00E4:1644       night_turns
+ 00E4:1646       oil
+ 0000:0014       old_keyboard
+ 0000:0010       old_timer
+ 0000:009A       on_key
+ 0000:007A       on_timer
+ 00E4:008E       pressed
+ 00E4:0113       random
+ 00E4:02E1       rocks_now
+ 00E4:163E       scene
+ 00E4:1640       scene_turns
+ 00E4:1648       score
+ 00E4:0A8E       shades
+ 0000:0220       show_picture
+ 0000:00CB       sine
+ 00E4:1650       steer
+ 0000:00FC       times
+ 0000:09BA       turn
+ 00E4:000A       turns_due
+ 00E4:0269       waves
+ 00E4:0A8A       _edata
+ 00E4:1660       _end
+
+  Address         Publics by Value
+
+ 0000:0010       old_timer
+ 0000:0014       old_keyboard
+ 0000:007A       on_timer
+ 0000:009A       on_key
+ 0000:00CB       sine
+ 0000:00FC       times
+ 0000:0109       distance
+ 0000:0126       aim
+ 0000:0220       show_picture
+ 0000:0253       draw_picture
+ 0000:035A       draw_chart
+ 0000:04B1       aim_beam
+ 0000:0599       draw_beam
+ 0000:06C4       launch_boat
+ 0000:0742       move_boats
+ 0000:0769       move_boat
+ 0000:08A5       draw_boats
+ 0000:09BA       turn
+ 00E4:000A       turns_due
+ 00E4:000E       held
+ 00E4:008E       pressed
+ 00E4:0113       random
+ 00E4:0115       colors
+ 00E4:0269       waves
+ 00E4:026B       daylight
+ 00E4:026D       brightness
+ 00E4:0271       charts
+ 00E4:02E1       rocks_now
+ 00E4:02E3       beam_angle
+ 00E4:02E5       beam_spread
+ 00E4:02E7       lamp_on
+ 00E4:02E8       is_demo
+ 00E4:0A8A       _edata
+ 00E4:0A8E       shades
+ 00E4:12CE       beam_x
+ 00E4:12D0       beam_y
+ 00E4:12D2       beam_reach
+ 00E4:15B0       boats
+ 00E4:1630       drift
+ 00E4:163E       scene
+ 00E4:1640       scene_turns
+ 00E4:1642       night_number
+ 00E4:1644       night_turns
+ 00E4:1646       oil
+ 00E4:1648       score
+ 00E4:164A       home_count
+ 00E4:164C       lost_count
+ 00E4:164E       next_boat
+ 00E4:1650       steer
+ 00E4:1652       focus
+ 00E4:1660       _end
+
+Program entry point at 0000:0DD0

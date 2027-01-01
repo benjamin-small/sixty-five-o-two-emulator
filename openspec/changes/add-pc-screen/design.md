@@ -140,7 +140,7 @@ until the page is closed or another program starts, and each has a download butt
 
 ### Keeper's Light
 
-A game that is small enough to read in an evening, about 1,000 lines for MASM. It is night. You turn a lighthouse's beam with
+A game that is small enough to read in an evening, about 2,250 lines for MASM with its comments and pictures. It is night. You turn a lighthouse's beam with
 the arrow keys. Boats in the light steer for the harbor, and boats in the dark drift toward the rocks. Lamp oil runs
 down faster while the beam is narrow and bright. Dawn ends the level.
 
