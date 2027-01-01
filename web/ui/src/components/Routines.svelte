@@ -87,6 +87,7 @@
       data-explain="name"
       data-at={routine.address}
       data-bank={routine.bank}
+      data-called={routine.name}
       data-explain-row
       data-does="Click to show it in the code"
       onclick={() => show(routine)}

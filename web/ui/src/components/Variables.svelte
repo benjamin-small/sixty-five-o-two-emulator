@@ -128,6 +128,7 @@
           class={["name", { marked: page.isMarked(address) }]}
           data-explain="name"
           data-at={address}
+          data-called={name}
           data-explain-row
           data-does="Click to show it in memory"
           onclick={() => {
@@ -156,7 +157,7 @@
                 onclick={() => edit(id)}>{value}</button>
             {/if}
           {/each}
-          {#if size > bytes.length}<span class="address" data-explain="name" data-at={address} data-explain-row>…</span>{/if}
+          {#if size > bytes.length}<span class="address" data-explain="name" data-at={address} data-called={name} data-explain-row>…</span>{/if}
         </span>
         {#if own}
           <button class="icon" aria-label="Remove {name}" title="Remove" onclick={() => remove(address)}>

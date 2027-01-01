@@ -71,7 +71,7 @@
           aria-label="Pause for {name}"
           onchange={(event) => turn(index, event.currentTarget.checked)}
         />
-        <button class="name" data-explain="name" data-at={it.first} data-bank={it.bank} data-explain-row data-does="Click to show it" onclick={() => show(it)}>{name}</button>
+        <button class="name" data-explain="name" data-at={it.first} data-bank={it.bank} data-called={name} data-explain-row data-does="Click to show it" onclick={() => show(it)}>{name}</button>
         <span class="when" data-explain={it.when === "run" ? "debugger/breakpoint" : "debugger/watch"} data-explain-row>{describeWhen(machine.names, it)}</span>
         <span class="times">{it.hits} {it.hits === 1 ? "time" : "times"}</span>
         <button class="remove" aria-label="Remove {name}" title="Remove" onclick={() => remove(index)}>
@@ -108,11 +108,11 @@
     <datalist id="{id}-names">
       {#each machine.names.all() as name (name)}<option value={name}></option>{/each}
     </datalist>
-    <select class="small" data-explain="debugger/watch" bind:value={when} aria-label="When to pause">
+    <span data-explain="debugger/watch"><select class="small" bind:value={when} aria-label="When to pause">
       {#each Object.entries(WHENS) as [value, words] (value)}
         <option {value}>{words[0].toUpperCase()}{words.slice(1)}</option>
       {/each}
-    </select>
+    </select></span>
     <input
       class="small"
       data-explain="debugger/condition"
@@ -238,6 +238,11 @@
     grid-template-columns: 1fr auto 1fr auto;
     gap: 0.375rem;
     padding-top: 0.5rem;
+  }
+
+  /* As large as its place, as the others are. */
+  form > span {
+    display: grid;
   }
 
   .wrong {

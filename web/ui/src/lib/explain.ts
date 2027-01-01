@@ -14,17 +14,23 @@ export type Subject =
   /** An entry, and for one about several registers, the address of the one that is meant. */
   | { kind: "entry"; id: string; at?: number }
   /** The instruction at an address, or what it works on. */
-  | { kind: "instruction" | "operand"; at: number }
+  | { kind: "instruction" | "operand"; at: number; /** What ran there, if it is about that. */ ran?: Ran }
   /** A byte of memory. */
   | { kind: "byte"; at: number }
   /** What the name of an address stands for. Without a bank, the one that shows. */
-  | { kind: "name"; at: number; bank?: number }
+  | { kind: "name"; at: number; bank?: number; /** Which one, if it has several. */ name?: string }
   /** A register of the sound chip, even while a program has something else at its address. */
   | { kind: "sound"; at: number }
   /** The board in the cartridge. */
   | { kind: "board" }
   /** A bank of one of a cartridge's chips: where it shows, or its number. */
   | { kind: "bank"; chip: BankWindow["chip"]; start?: number; number?: number };
+
+/** An instruction as it was when it ran. */
+export interface Ran {
+  text: string;
+  bytes: number[];
+}
 
 export interface Explanation {
   name: string;
@@ -174,13 +180,13 @@ export function heldBy(machine: Machine, { bits, places }: Entry, at?: number): 
 export function explain(machine: Machine, subject: Subject): Explanation | null {
   switch (subject.kind) {
     case "instruction":
-      return explainInstruction(machine, subject.at);
+      return explainInstruction(machine, subject.at, subject.ran);
     case "operand":
-      return explainOperand(machine, subject.at);
+      return explainOperand(machine, subject.at, subject.ran);
     case "byte":
       return explainByte(machine, subject.at);
     case "name":
-      return explainName(machine, subject.at, subject.bank);
+      return explainName(machine, subject.at, subject.bank, subject.name);
     case "sound": {
       if (!machine.is("c64")) return explainByte(machine, subject.at);
       const register = theLibrary()?.facts.at("c64", "Sound chip", subject.at);
@@ -242,15 +248,24 @@ const nowOf = (machine: Machine, says: string[], title = "Right now") =>
 
 const capital = (words: string) => words[0].toUpperCase() + words.slice(1);
 
-function explainInstruction(machine: Machine, at: number): Explanation | null {
-  const { computer, names, look } = machine;
-  const line = computer.disassemble(at, 1)[0];
+/** The instruction at an address, or the one that ran there, if something else is there by now. */
+function lineAt({ computer }: Machine, at: number, ran?: Ran): { line: Line; isGone: boolean; there: Line } {
+  const [there] = computer.disassemble(at, 1);
+  const isGone = ran !== undefined && ran.text !== there.text;
+  return { line: isGone ? { ...there, text: ran.text, bytes: Uint8Array.from(ran.bytes) } : there, isGone, there };
+}
+
+function explainInstruction(machine: Machine, at: number, ran?: Ran): Explanation | null {
+  const { names, look } = machine;
+  const { line, isGone, there } = lineAt(machine, at, ran);
   const mnemonic = line.text.replace("*", "").slice(0, 3);
   const entry = entryOf(mnemonic.toLowerCase());
   if (!entry) return null;
   const measured = measure(line.bytes[0]);
   let now: Explanation["now"] = null;
-  if (machine.readable && machine.lookingAt === null) {
+  if (isGone) {
+    now = nowOf(machine, [`${hex4(at)} holds something else now: ${named(there, names).text}`], `${named(line, names).text}, as it ran`);
+  } else if (machine.readable && machine.lookingAt === null) {
     const isNext = at === look.at;
     const { begun, says } = isNext ? describeNext(machine) : describeIfNext(machine, at);
     const code = named(line, names).text;
@@ -261,7 +276,7 @@ function explainInstruction(machine: Machine, at: number): Explanation | null {
     now = { title: isNext ? `${code}, ${begun ? "running now" : "next"}` : `${code}, if it ran now`, says: says.filter((it) => isTimely(it) && !isUsual(it)).map(capital) };
   }
   const operand = operandEntry(machine, line);
-  const nearest = operand ? [{ subject: { kind: "operand", at } as Subject, name: titleOf(operand) }] : [];
+  const nearest = operand ? [{ subject: { kind: "operand", at, ran } as Subject, name: titleOf(operand) }] : [];
   const links = [...nearest, ...linksOf(entry).filter(({ name }) => name !== nearest[0]?.name)];
   return {
     name: entry.name, meaning: entry.meaning, entry, value: null, now, links, ways: [],
@@ -299,18 +314,20 @@ function addressIn(text: string): number | null {
   return digits === undefined ? null : parseInt(digits, 16);
 }
 
-function explainOperand(machine: Machine, at: number): Explanation | null {
-  const [line] = machine.computer.disassemble(at, 1);
+function explainOperand(machine: Machine, at: number, ran?: Ran): Explanation | null {
+  const { line, isGone } = lineAt(machine, at, ran);
+  // What it would use now is no longer what it used.
+  const canSay = machine.lookingAt === null && !isGone;
   const { address, mode, there } = operandOf(machine, line);
   const entry = operandEntry(machine, line);
   if (!entry) return null;
   if (entry !== mode) {
     const about = explain(machine, { kind: "entry", id: entry.id, at: address ?? undefined });
     if (!about) return null;
-    const now = about.value === null ? nowOf(machine, machine.lookingAt === null && entry === there ? operandNow(machine, at, line.text) : []) : about.now;
+    const now = about.value === null ? nowOf(machine, canSay && entry === there ? operandNow(machine, at, line.text) : []) : about.now;
     return { ...about, now, links: nearer([mode, there === entry ? null : there], about.links) };
   }
-  const about = from(entry.id, nowOf(machine, machine.lookingAt === null ? operandNow(machine, at, line.text) : []));
+  const about = from(entry.id, nowOf(machine, canSay ? operandNow(machine, at, line.text) : []));
   return about && { ...about, links: nearer([there], about.links) };
 }
 
@@ -360,16 +377,16 @@ function explainByte(machine: Machine, address: number): Explanation | null {
 const MOST_BYTES = 8;
 
 /** What a name stands for: a routine, a variable, or a table in the program. */
-function explainName(machine: Machine, address: number, bank: number | null = null): Explanation | null {
+function explainName(machine: Machine, address: number, bank: number | null = null, asked = ""): Explanation | null {
   const { names, computer } = machine;
-  const name = names.at(address, bank);
-  if (!name) return explainByte(machine, address);
+  const label = names.label(address, bank, asked);
+  if (!label) return explainByte(machine, address);
+  const { name } = label;
   if (!names.isShowing({ address, bank })) {
-    const label = names.everything.find((it) => it.address === address && it.bank === bank);
-    return from(label?.code ? "idea/routine" : "idea/code", { title: name, says: [`It is at ${hex4(address)}, in bank ${bank}`] });
+    return from(label.code ? "idea/routine" : "idea/code", { title: name, says: [`It is at ${hex4(address)}, in bank ${bank}`] });
   }
-  const isRoutine = names.isRoutine(address);
-  const size = isRoutine ? names.routineAt(address)!.last + 1 - address : names.sizeOf(address);
+  const isRoutine = label.code ?? false;
+  const size = isRoutine ? names.routineAt(address)!.last + 1 - address : (label.size ?? names.sizeOf(address));
   const says = [size === 1 ? `It is at ${hex4(address)}` : `It is ${size.toLocaleString("en")} bytes from ${hex4(address)}`];
   if (!isRoutine && machine.readable) {
     const bytes = computer.peekRange(address, Math.min(size, MOST_BYTES, 0x10000 - address));

@@ -47,6 +47,7 @@
           class={["name", { marked: page.isMarked(address) }]}
           data-explain="name"
           data-at={address}
+          data-called={name}
           data-explain-row
           data-does="Click to show it in memory"
           onclick={() => {

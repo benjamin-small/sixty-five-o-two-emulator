@@ -283,7 +283,7 @@
             <Stop {stop} />
             <span class="number">{line}</span>
             <!-- On one line, as spaces show. -->
-            <span class="text">{#each words as { text, kind, address, about, at }, index (index)}{#if address !== null}<span class={[kind, { marked: page.isMarked(address) }]} data-name={address} data-explain={about} data-at={at}>{text}</span>{:else if about}<span class={kind} data-explain={about} data-at={about === "instruction" || about === "operand" ? at : undefined}>{text}</span>{:else}<span class={kind}>{text}</span>{/if}{/each}{#if changed}<span class="changed" data-explain="debugger/changed">now {changed}</span>{/if}</span>
+            <span class="text">{#each words as { text, kind, address, about, at }, index (index)}{#if address !== null}<span class={[kind, { marked: page.isMarked(address) }]} data-name={address} data-explain={about} data-at={at} data-called={text}>{text}</span>{:else if about}<span class={kind} data-explain={about} data-at={about === "instruction" || about === "operand" ? at : undefined}>{text}</span>{:else}<span class={kind}>{text}</span>{/if}{/each}{#if changed}<span class="changed" data-explain="debugger/changed">now {changed}</span>{/if}</span>
           </div>
         {/each}
       </div>

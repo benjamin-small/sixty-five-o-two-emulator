@@ -225,13 +225,36 @@
     if (passing?.byKey) leave();
   }
 
+  /** In a list of lines, the chosen one or the one that runs next. */
+  function lineOf(element: Element | null): HTMLElement | null {
+    if (!element?.matches("[role=listbox]")) return null;
+    return element.querySelector<HTMLElement>("[aria-selected=true]") ?? element.querySelector<HTMLElement>("[aria-current]");
+  }
+
+  /** What else a line has a card for, each once, as the keyboard can't get to them one by one. */
+  function othersIn(line: HTMLElement, { subject }: Asked): Asked["others"] {
+    const main = explain(machine, subject);
+    const names = new Set([main?.name, ...(main?.links.map(({ name }) => name) ?? [])]);
+    // In the code, its name is a line of its own.
+    const above = line.previousElementSibling?.matches(".name") ? line.previousElementSibling.querySelectorAll<HTMLElement>("[data-explain]") : [];
+    return [...above, ...line.querySelectorAll<HTMLElement>("[data-explain]")].flatMap((element) => {
+      const other = askAbout(element)?.subject;
+      const about = other && explain(machine, other);
+      if (!about) return [];
+      const name = (other.kind === "name" && about.now?.title) || about.name;
+      if (names.has(name)) return [];
+      names.add(name);
+      return [{ subject: other, name }];
+    });
+  }
+
   /** What the keyboard is at: in the code, the chosen line or the one that runs next. Or else the pane it is in. */
   function focused(): HTMLElement | null {
     const element = document.activeElement;
     if (!(element instanceof HTMLElement) || element === document.body) return null;
-    const line = element.matches("[role=listbox]") && (element.querySelector("[aria-selected=true]") ?? element.querySelector("[aria-current]"));
+    const line = lineOf(element);
     // A line of data or of source may have no instruction. The space beside it is about breakpoints.
-    const inLine = (line || null)?.querySelector<HTMLElement>("[data-explain=instruction]") ?? (line || null)?.querySelector<HTMLElement>("[data-explain]:not(.gutter)");
+    const inLine = line?.querySelector<HTMLElement>("[data-explain=instruction]") ?? line?.querySelector<HTMLElement>("[data-explain]:not(.gutter)");
     return inLine ?? element.closest<HTMLElement>("[data-explain]") ?? titleOf(element);
   }
 
@@ -271,7 +294,9 @@
       if (activeElement?.closest("input:not([type=checkbox], [type=number]), textarea, [role=application], section[aria-label=Console]")) return;
       const thing = passing?.element ?? focused();
       if (!thing) return;
-      keep(askAbout(thing), activeElement instanceof HTMLElement ? activeElement : null);
+      const asked = askAbout(thing);
+      const line = passing ? null : lineOf(activeElement);
+      keep(asked && line ? { ...asked, others: othersIn(line, asked) } : asked, activeElement instanceof HTMLElement ? activeElement : null);
     } else return;
     event.preventDefault();
     event.stopPropagation();

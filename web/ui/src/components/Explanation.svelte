@@ -34,6 +34,17 @@
     return explain(machine, subject);
   });
 
+  // Its button can change while this stays, as when someone chooses a line for it.
+  let changed: string | null = $state(null);
+  const does = $derived(changed ?? asked.does);
+  $effect(() => {
+    const { control } = asked;
+    if (!control) return;
+    const observer = new MutationObserver(() => (changed = control.dataset.does ?? ""));
+    observer.observe(control, { attributeFilter: ["data-does"] });
+    return () => observer.disconnect();
+  });
+
   let card: HTMLDivElement | undefined = $state();
   let width = $state(0);
   let height = $state(0);
@@ -140,6 +151,12 @@
     {#if about.measured}<p class="muted">{about.measured}</p>{/if}
 
     {#if open}
+      {#if trail.length === 0 && asked.others && asked.others.length > 0}
+        <p class="links">
+          <span class="muted">On this line</span>
+          {#each asked.others as { subject, name } (name)}<button class="link" onclick={() => follow(subject)}>{name}</button>{/each}
+        </p>
+      {/if}
       {#if about.links.length > 0 || about.entry.guide}
         <p class="links">
           <span class="muted">See also</span>
@@ -147,10 +164,11 @@
           {#if about.entry.guide}<a href="{GUIDES}{about.entry.guide}" target="_blank" rel="noreferrer">A guide to this</a>{/if}
         </p>
       {/if}
+      {#if trail.length === 0 && does}<p class="muted">{does}</p>{/if}
     {:else}
       <p class="foot">
         <button class="link" tabindex="-1" onclick={() => onopen?.(subject)}>More</button><kbd aria-label="or press question mark">?</kbd>
-        {#if asked.does}<span class="muted">{asked.does}</span>{/if}
+        {#if does}<span class="muted">{does}</span>{/if}
       </p>
     {/if}
   </div>

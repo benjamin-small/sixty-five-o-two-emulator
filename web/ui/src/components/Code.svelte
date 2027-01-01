@@ -270,14 +270,14 @@
     <button
       class="small"
       data-explain="debugger/breakpoint"
-      data-does={subject === null ? "Choose a line first" : pausesHere ? "Click to stop pausing at the chosen line" : "Click to pause at the chosen line"}
+      data-does={subject === null ? "Choose a line first" : `Click to ${pausesHere ? "stop pausing" : "pause"} at ${chosen === null ? "the line that runs next" : "the chosen line"}`}
       aria-pressed={pausesHere}
       aria-disabled={subject === null}
       onclick={() => subject !== null && (said = toggle(machine, subject))}>Pause here</button>
     <button
       class="small"
       data-explain="debugger/run-to"
-      data-does={chosen === null ? "Choose a line first" : undefined}
+      data-does={chosen === null ? "Choose a line first" : "Click to run until the chosen line is next"}
       aria-disabled={chosen === null || machine.lockedUp}
       onclick={() => chosen !== null && !machine.lockedUp && machine.runTo(subject!)}>Run to here</button>
   </div>
@@ -304,7 +304,7 @@
         {#if isName}
           <!-- The line under it says this too, to those who hear it. -->
           <div class="name" role="presentation" aria-hidden="true" data-line={address}>
-            <span class={["called", { marked: page.isMarked(address) }]} data-name={address} data-explain="name">{label}</span>
+            <span class={["called", { marked: page.isMarked(address) }]} data-name={address} data-explain="name" data-called={label}>{label}</span>
             {#if users && users.first.length > 0}
               <span class="users">
                 <span class="first">used by {#each users.first as { by, place }, index (index)}{index === 0 ? "" : users.more > 0 ? ", " : " and "}<span class="link" data-by={by} data-explain="debugger/uses" data-does="Click to go there">{place}</span>{/each}</span>

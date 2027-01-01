@@ -203,7 +203,7 @@ Many of a chip's registers can't be read back, or say something else than they w
 says both. Try it: find a line that stores in `$D418`, or in `$2001` in a game for the NES, and point at the address.
 
 By keyboard, press **?** on the chosen line, a flag or a register, and Escape to go back. Where nothing has a card,
-**?** says what the pane is for. On a phone or
+**?** says what the pane is for. A line's card leads to everything else on that line, such as the names in it. On a phone or
 tablet, hold a finger on something, or press **Explain** and then tap things.
 
 **Look up**, beside **Memory**, lists everything there is a card for. Type a word, such as `pointer`, or an

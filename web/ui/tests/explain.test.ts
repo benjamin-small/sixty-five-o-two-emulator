@@ -168,6 +168,31 @@ describe("Looking something up", () => {
     expect(explain(machine, { kind: "name", at: 0x0400 })!.entry.id).toBe("c64/screen-memory");
   });
 
+  test("of two names for one address, it is the one that was asked about", () => {
+    machine.start(bundled("turnip-patrol"));
+    const at = machine.names.find("grow_turnip")!;
+    expect(machine.names.find("plant_turnip")).toBe(at);
+    const titles = ["grow_turnip", "plant_turnip", undefined, "gone"].map((name) => explain(machine, { kind: "name", at, name })!.now!.title);
+    // Any other is as good as none.
+    expect(titles).toEqual(["grow_turnip", "plant_turnip", machine.names.at(at), machine.names.at(at)]);
+  });
+
+  test("an instruction that ran is explained as it was, whatever is there now", () => {
+    machine.start(bundled("turnip-patrol"));
+    machine.pause();
+    [0xa5, 0x09, 0xea].forEach((byte, index) => machine.computer.poke(0x6f00 + index, byte));
+    const ran = { text: "LDA $09", bytes: [0xa5, 0x09] };
+    const about = (kind: "instruction" | "operand") => explain(machine, { kind, at: 0x6f00, ran })!;
+    expect([about("instruction").name, about("instruction").now!.title]).toEqual(["LDA", "LDA $09, if it ran now"]);
+    machine.computer.poke(0x6f00, 0xea);
+    expect(explain(machine, { kind: "instruction", at: 0x6f00 })!.name).toBe("NOP");
+    const was = about("instruction");
+    expect([was.name, was.measured]).toEqual(["LDA", "2 bytes. 3 cycles. Can change N and Z."]);
+    expect(was.now).toEqual({ title: "LDA $09, as it ran", says: ["6F00 holds something else now: NOP"] });
+    expect(was.links[0].subject).toEqual({ kind: "operand", at: 0x6f00, ran });
+    expect([about("operand").entry.id, about("operand").now]).toEqual(["mode/zero-page", null]);
+  });
+
   test("a name in a bank that is out of view says which", () => {
     machine.start(bundled("deep-roots"));
     machine.pause();
