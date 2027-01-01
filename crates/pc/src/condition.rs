@@ -4,7 +4,7 @@ use alloc::format;
 use alloc::string::String;
 use core::fmt;
 
-use emu6502_x86::{Size, REGISTER_NAMES, SEGMENT_NAMES};
+use emu6502_x86::{Flags, Size, REGISTER_NAMES, SEGMENT_NAMES};
 
 use crate::Pc;
 
@@ -81,6 +81,22 @@ impl Subject {
             Self::Flag(bit) => pc.cpu.flags.to_bits() >> bit & 1,
             Self::Byte(address) => pc.peek(address) as u32,
             Self::Word(address) => pc.peek_word(address) as u32,
+        }
+    }
+
+    /// Change it, as far as the value fits. A flag is set by anything but 0. A segment goes with
+    /// its register, as when a program loads that.
+    pub fn set(self, pc: &mut Pc, value: u32) {
+        match self {
+            Self::Register(register, size) => pc.cpu.set_register(register, value, size),
+            Self::Segment(segment) => pc.cpu.set_segment(segment as usize, value as u16),
+            Self::Ip => pc.cpu.jump_to(pc.cpu.cs(), value & 0xFFFF),
+            Self::Flag(bit) => {
+                let others = pc.cpu.flags.to_bits() & !(1 << bit);
+                pc.cpu.flags = Flags::from_bits(others | ((value != 0) as u32) << bit);
+            }
+            Self::Byte(address) => pc.poke(address, value as u8),
+            Self::Word(address) => pc.poke_word(address, value as u16),
         }
     }
 

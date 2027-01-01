@@ -5,7 +5,7 @@ mod common;
 use common::{at, get, name, pc_with, put};
 use emu6502_pc::{
     Address, Asked, Breakpoint, CallKind, Cause, Condition, Debugger, Event, Goal, History, Pause,
-    Pc, Request, Stop, Touch, When,
+    Pc, Request, Stop, Subject, Touch, When,
 };
 
 const PLENTY: u64 = 10_000;
@@ -561,4 +561,31 @@ fn going_back_forgets_what_it_asked_since() {
         history.back(&mut debugger, &mut pc, back);
         assert_eq!(&debugger.asked, asked, "at step {steps}");
     }
+}
+
+#[test]
+fn registers_and_flags_change_by_name() {
+    let mut pc = pc_with(ROUTINES, "");
+    let set = |pc: &mut Pc, name: &str, value| Subject::named(name).unwrap().set(pc, value);
+    let of = |pc: &Pc, name: &str| Subject::named(name).unwrap().value(pc);
+    set(&mut pc, "eax", 0x1234_5678);
+    set(&mut pc, "ah", 0x9A);
+    assert_eq!(of(&pc, "eax"), 0x1234_9A78);
+    set(&mut pc, "ax", 0xBCDE);
+    assert_eq!(of(&pc, "eax"), 0x1234_BCDE);
+    set(&mut pc, "es", 0xB800);
+    assert_eq!(pc.cpu.segments[0].base, 0xB_8000);
+    set(&mut pc, "ip", 0x0120);
+    assert_eq!(pc.next_address(), at(0x120));
+    for flag in ["cf", "pf", "af", "zf", "sf", "tf", "if", "df", "of"] {
+        let others = pc.cpu.flags.to_bits();
+        let before = of(&pc, flag);
+        set(&mut pc, flag, 1 - before);
+        assert_eq!(of(&pc, flag), 1 - before, "{flag}");
+        let changed = pc.cpu.flags.to_bits() ^ others;
+        assert_eq!(changed.count_ones(), 1, "{flag}");
+    }
+    Subject::Byte(0x8000).set(&mut pc, 0x1FF);
+    Subject::Word(0x8001).set(&mut pc, 0x1234);
+    assert_eq!(get(&pc, 0xBE0, 3), [0xFF, 0x34, 0x12]);
 }

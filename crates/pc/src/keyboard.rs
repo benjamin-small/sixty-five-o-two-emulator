@@ -68,6 +68,26 @@ impl Key {
         let mut all = Self::ALL.iter().copied();
         all.find(|key| key.name().eq_ignore_ascii_case(name))
     }
+
+    /// The key that types a character on a US keyboard, and whether shift has to be held.
+    ///
+    /// ```
+    /// use emu6502_pc::Key;
+    ///
+    /// assert_eq!(Key::for_char('a'), Some((Key::A, false)));
+    /// assert_eq!(Key::for_char('"'), Some((Key::Quote, true)));
+    /// assert_eq!(Key::for_char('é'), None);
+    /// ```
+    pub fn for_char(character: char) -> Option<(Self, bool)> {
+        let letter = u8::try_from(character).ok().filter(u8::is_ascii)?;
+        let (code, needs_shift) = crate::bios::key_for(match letter {
+            b'\n' => b'\r',
+            _ => letter,
+        })?;
+        let mut all = Self::ALL.iter().copied();
+        let key = all.find(|key| key.code() == (code, false))?;
+        Some((key, needs_shift))
+    }
 }
 
 /// How long a keyboard takes to send a number, as a part of a second.

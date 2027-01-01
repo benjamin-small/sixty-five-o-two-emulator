@@ -521,3 +521,21 @@ fn a_change_of_speed_keeps_a_delay() {
     pc.set_speed(0);
     assert_eq!(pc.ticks_per_second, 1);
 }
+
+#[test]
+fn a_character_finds_its_key() {
+    // JMP to itself
+    let mut pc = slow_pc(&[0xEB, 0xFE]);
+    for character in ('\x20'..='\x7E').chain(['\r', '\t', '\x08', '\x1B']) {
+        let (key, needs_shift) = Key::for_char(character).unwrap();
+        let keys = [Key::LeftShift, key];
+        hold(&mut pc, if needs_shift { &keys } else { &keys[1..] });
+        let typed = waiting(&pc).pop().unwrap() as u8 as char;
+        assert_eq!(typed, character, "{key:?}");
+        // Forget what waits, so that there is room.
+        let first = pc.peek_word(0x41A);
+        pc.poke_word(0x41C, first);
+    }
+    assert_eq!(Key::for_char('\n'), Some((Key::Enter, false)));
+    assert_eq!(Key::for_char('é'), None);
+}
