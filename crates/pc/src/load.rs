@@ -130,6 +130,24 @@ impl Header {
     }
 }
 
+/// Where the second program in an `.EXE` begins, if there is one. Later systems put a small DOS
+/// program first, which only says what it needs, and their own behind it.
+fn behind(bytes: &[u8]) -> usize {
+    bytes.get(0x3C..0x40).map_or(0, |at| {
+        u32::from_le_bytes([at[0], at[1], at[2], at[3]]) as usize
+    })
+}
+
+/// Whether a file is an `.EXE` with a 32-bit program in it, as most large games from 1993 on are.
+///
+/// [`Pc::load`] takes those, as they bring what they need to run on DOS. But that switches the
+/// processor to protected mode, which isn't emulated yet, so they stop there at the latest.
+#[must_use]
+pub fn is_32_bit(bytes: &[u8]) -> bool {
+    let new = behind(bytes);
+    bytes.starts_with(b"MZ") && bytes.get(new..new.saturating_add(2)) == Some(b"LE")
+}
+
 /// Whether it is an `.EXE`, by its first two letters. Or why it can't run here.
 fn is_exe(name: Name, bytes: &[u8]) -> Result<bool, LoadError> {
     let starts = |with: &[u8]| bytes.starts_with(with);
@@ -155,11 +173,8 @@ fn is_exe(name: Name, bytes: &[u8]) -> Result<bool, LoadError> {
     if !starts(b"MZ") && !starts(b"ZM") {
         return Ok(false);
     }
-    // Later systems put a small DOS program first, which only says what it needs, and their
-    // own behind it. One with `LE` there is different: it brings what it needs.
-    let new = bytes.get(0x3C..0x40).map_or(0, |at| {
-        u32::from_le_bytes([at[0], at[1], at[2], at[3]]) as usize
-    });
+    // One with `LE` there is different: it brings what it needs.
+    let new = behind(bytes);
     match bytes.get(new..new.saturating_add(2)) {
         Some(b"PE") => Err(LoadError::Windows),
         Some(b"LX") => Err(LoadError::Os2),

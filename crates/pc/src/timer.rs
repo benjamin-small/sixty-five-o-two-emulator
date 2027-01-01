@@ -66,7 +66,7 @@ impl Channel {
     pub fn count(&self, now: u64, ticks_per_second: u64) -> u16 {
         let ticks = now.saturating_sub(self.started) as u128;
         let counted = ticks * COUNTS_PER_SECOND as u128 / ticks_per_second.max(1) as u128;
-        let from = self.from as u128;
+        let from = self.from.max(1) as u128;
         let left = match self.mode {
             2 => from - counted % from,
             // It goes down by two, and around twice for each interrupt.
@@ -80,12 +80,22 @@ impl Channel {
     pub fn is_on(&self, now: u64, ticks_per_second: u64) -> bool {
         let ticks = now.saturating_sub(self.started) as u128;
         let counted = ticks * COUNTS_PER_SECOND as u128 / ticks_per_second.max(1) as u128;
-        let from = self.from as u128;
+        let from = self.from.max(1) as u128;
         match self.mode {
             3 => counted % from < from.div_ceil(2),
             2 => counted % from != from - 1,
             _ => !self.is_waiting && counted >= from,
         }
+    }
+}
+
+/// The tick for the same moment after the PC's clock changed from one speed to another. `MAX`
+/// stands for never, and stays.
+pub(crate) fn rescale(tick: u64, old: u64, new: u64) -> u64 {
+    match tick {
+        u64::MAX => tick,
+        // Rounded up, so that time never goes back.
+        _ => (tick as u128 * new as u128).div_ceil(old as u128) as u64,
     }
 }
 
@@ -108,6 +118,19 @@ impl Timer {
         // A very slow PC would have several in one tick.
         self.next = self.next.saturating_add((ticks / COUNTS_PER_SECOND).max(1));
         self.remainder = ticks % COUNTS_PER_SECOND;
+    }
+
+    /// Go on at the same time after the PC's clock changed from one speed to another.
+    pub(crate) fn rescale(&mut self, old: u64, new: u64) {
+        for channel in &mut self.channels {
+            channel.started = rescale(channel.started, old, new);
+        }
+        if self.next != u64::MAX {
+            let parts = self.next as u128 * COUNTS_PER_SECOND as u128 + self.remainder as u128;
+            let parts = (parts * new as u128).div_ceil(old as u128);
+            self.next = (parts / COUNTS_PER_SECOND as u128) as u64;
+            self.remainder = (parts % COUNTS_PER_SECOND as u128) as u64;
+        }
     }
 
     /// Whether channel 0 has interrupted since it was last asked, at a tick.

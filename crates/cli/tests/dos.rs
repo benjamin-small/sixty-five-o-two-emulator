@@ -69,7 +69,11 @@ fn folder(files: &[(&str, &[u8])]) -> String {
     let number = MADE.fetch_add(1, Ordering::Relaxed);
     let name = format!("dos-{}-{number}", std::process::id());
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
-    fs::create_dir_all(&path).unwrap();
+    // An earlier run may have left one, as numbers of processes come round again.
+    if path.exists() {
+        fs::remove_dir_all(&path).unwrap();
+    }
+    fs::create_dir(&path).unwrap();
     for (name, contents) in files {
         fs::write(path.join(name), contents).unwrap();
     }

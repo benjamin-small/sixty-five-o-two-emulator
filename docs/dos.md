@@ -1,7 +1,8 @@
 # Programs for DOS
 
-`emu6502` can run programs for MS-DOS, the system that most PCs had before Windows, and you can
-stop one at any moment to see what it is doing. Those are files that end in `.COM` or `.EXE`.
+The [web page](https://benjamin-small.github.io/sixty-five-o-two-emulator/#program=keepers-light) and `emu6502` can run
+programs for MS-DOS, the system that most PCs had before Windows. Those are files that end in `.COM` or `.EXE`. With
+`emu6502` you can stop one at any moment to see what it is doing.
 
 So far it runs programs that **read and print text and use files**, and small games: there is a screen
 with graphics, a keyboard and a timer. Sound and the larger games are [still to come](ROADMAP.md).
@@ -33,6 +34,30 @@ $ emu6502 run crates/roms/dos/COUNT.EXE --folder . -- README.md
 | `DEBUG.COM` | A debugger from 1983, with a small assembler |
 | `MASM.EXE` | Microsoft's assembler, from 1988 |
 | `LINK.EXE` | Its linker, which makes a program from what MASM made |
+
+## On the web page
+
+Open the list of programs at the top left. The ones that come with the page are under **PC with DOS**.
+
+For your own, use **Open a DOS program** and choose it along with every file it needs, or **Open its folder**. You can
+also drop them on the page. If there are several programs, the page asks which to start. It says which files it left
+out: DOS names have up to 8 letters, a dot and 3 more, and folders inside the folder don't work yet. Nothing is
+sent anywhere.
+
+- **Keys.** While the screen has the focus, the program gets them all, except a few that browsers need. **Shift+Tab** leaves
+  the screen. On a phone there are keys to touch, or its own keyboard.
+- **Speed.** Old games often count on a slow processor. If one runs too fast, choose an older PC. The page remembers that
+  for each program.
+- **Files.** They are listed under the screen, and those that the program made or changed are marked. It works on copies,
+  which are gone once you start something else. So **download** a saved game to keep it, and choose it together with
+  the program next time.
+- **Words after the name.** Type them in the box beside `C:\>` and press **Run again**. `COUNT` needs a file's name there, for
+  example. **Add files** gives it one.
+
+When a program ends, its last screen stays, and the page says how it ended.
+
+You can't look inside a running DOS program on the page yet. The browser's developer console can: there it is called
+`pc`, and [this is what it can do](../crates/wasm-pc/README.md).
 
 ## Your files are safe
 
@@ -162,10 +187,10 @@ DS=0763 ES=0763 SS=0793 CS=0752 IP=008F --I--Z-P-
 
 - **Sound, a mouse and a joystick.** A program that looks for them finds none, and goes on. The speaker's timer
   works, but nobody hears it.
-- **The page.** DOS programs only run on the command line so far.
+- **The page's debugger.** Split and Inside don't know a PC yet, and nor does the page's console.
 - **Pictures larger than 640 × 480**, which cards from 1990 on had. A program that asks for one is told no.
 - **How fast the card is.** Drawing takes no longer than using any other memory.
-- **32-bit programs**, such as most large games from 1993 on. They stop when they switch the processor to protected mode.
+- **32-bit programs**, such as most large games from 1993 on. They stop when they switch the processor to protected mode, and the page refuses the ones it recognizes.
 - **Starting another program.** So `DEBUG` can assemble, run and look at small programs, but `DEBUG HELLO.EXE`
   stops. Use `emu6502 debug` for that.
 - **Folders.** All files are in one, on drive C.

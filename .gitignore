@@ -2,6 +2,7 @@ target/
 .cache/
 .DS_Store
 crates/wasm/pkg/
+crates/wasm-pc/pkg/
 node_modules/
 web/ui/dist/
 web/ui/test-results/

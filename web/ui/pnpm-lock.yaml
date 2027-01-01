@@ -169,6 +169,9 @@ importers:
       emu6502-wasm:
         specifier: link:../../crates/wasm/pkg
         version: link:../../crates/wasm/pkg
+      emu6502-wasm-pc:
+        specifier: link:../../crates/wasm-pc/pkg
+        version: link:../../crates/wasm-pc/pkg
     devDependencies:
       '@benjamin-small/browser-terminal':
         specifier: 0.6.1

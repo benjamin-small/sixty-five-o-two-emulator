@@ -317,16 +317,24 @@ impl Pc {
     }
 }
 
-/// The number of a key that types a character, or 0.
-fn code_for(letter: u8) -> u8 {
-    let place = |all: &[u8]| all.iter().position(|&it| it == letter && it != 0);
+/// The number of the key that types a letter, and whether that needs shift.
+pub(crate) fn key_for(letter: u8) -> Option<(u8, bool)> {
     match letter {
-        0x1B => 0x01,
-        b' ' => 0x39,
-        // Ctrl and a letter.
+        0 => return None,
+        0x1B => return Some((0x01, false)),
+        b' ' => return Some((0x39, false)),
+        _ => {}
+    }
+    let place = |letters: &[u8; 52]| letters.iter().position(|&it| it == letter);
+    let plain = place(PLAIN).map(|index| (index, false));
+    let (index, needs_shift) = plain.or_else(|| Some((place(SHIFTED)?, true)))?;
+    Some((index as u8 + 2, needs_shift))
+}
+
+/// The number of the key that types a letter, also with Ctrl, or 0.
+fn code_for(letter: u8) -> u8 {
+    match letter {
         0x01..=0x1A if !matches!(letter, 8 | 9 | 13) => code_for(letter + 0x60),
-        _ => place(PLAIN)
-            .or_else(|| place(SHIFTED))
-            .map_or(0, |index| index as u8 + 2),
+        _ => key_for(letter).map_or(0, |(code, _)| code),
     }
 }

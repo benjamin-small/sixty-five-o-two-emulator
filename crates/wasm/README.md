@@ -1,7 +1,8 @@
 # emu6502-wasm
 
-The emulated Commodore 64 and NES, for JavaScript. The web page is built on this and
-uses nothing else, so you can build your own page with the same access.
+The emulated Commodore 64 and NES, for JavaScript. The web page is built on this, so you
+can build your own page with the same access. The PC that runs DOS programs is a
+[package of its own](../wasm-pc/README.md).
 
 ```sh
 wasm-pack build crates/wasm --target web

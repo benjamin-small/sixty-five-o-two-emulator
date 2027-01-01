@@ -1,6 +1,6 @@
 # The web page
 
-A Svelte page around the emulated C64 and NES, online at
+A Svelte page around the emulated C64, NES and PC, online at
 <https://benjamin-small.github.io/sixty-five-o-two-emulator/>. It has no server:
 everything runs in the browser, and files people open stay there.
 
@@ -32,7 +32,12 @@ pnpm test:browser   # the real page, in three browsers
 | Where | What |
 |---|---|
 | `src/lib/machine.svelte.ts` | The running C64 or NES, and everything about how it runs. Start here. |
-| `src/lib/computers.ts` | What differs between the two computers |
+| `src/lib/runner.svelte.ts` | What any computer needs to run, pause, step and go back |
+| `src/lib/desk.svelte.ts` | Which computer is on, and starting DOS programs |
+| `src/lib/pc.svelte.ts` | The running PC with its files and speeds |
+| `src/lib/pc-input.ts` | Keys and touches into a PC's keys |
+| `src/lib/dos-files.ts`, `dos-programs.ts` | What the files that someone chose are, and the DOS programs that come with the page |
+| `src/lib/computers.ts` | What differs between the C64 and the NES |
 | `src/lib/clock.ts` | How many cycles are due |
 | `src/lib/sound.svelte.ts` | Whether someone wants sound, and what to send to the speakers |
 | `src/lib/speakers.ts`, `speakers.worklet.ts` | The speakers, and the small program that feeds them beside the page |
@@ -94,6 +99,18 @@ finds a new one beside those it usually shares tabs with. If only one of the
 computers has it, say so in `ONLY_ON`. If it shows a lot
 to read, have it follow `machine.steady`, which changes at a readable pace.
 
+## DOS programs
+
+The PC is a download of its own, which `fetchPc` gets when someone picks a DOS program. A browser test makes sure of
+that. The list of programs has to be there before, so `dos-programs.ts` repeats what the PC knows, and a test
+compares them.
+
+Each program gets a new `PcMachine`, and the old one is freed. The C64 or NES waits meanwhile. A PC has only the Play view, with
+`PcScreen` and `Files` in place of the 6502's panels.
+
+`browser-tests/pc.spec.ts` has its tests, and `pc-helpers.ts` some tiny DOS programs for them. The speed test runs the PC as it starts on
+the page, and with a 386's speed on the computers that run CI.
+
 ## Sound
 
 It is off on every visit. **Sound off**, beside Restart, turns it on. Below real speed everything sounds lower by as
@@ -118,7 +135,7 @@ it to `crates/cli/tests/debug-session.txt`, or `debug-session-nes.txt` if only a
 
 It is a separate download, fetched when someone first opens it.
 
-In the browser's developer console, `c64` is the running machine, or `nes` while that
+In the browser's developer console, `c64` is the running machine, or `nes` or [`pc`](../../crates/wasm-pc/README.md) while that
 runs. Try
 `c64.busWrite(0xD020, 2)` for a red border, or see
 [what it can do](../../crates/wasm/README.md).

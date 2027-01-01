@@ -1,0 +1,17 @@
+[package]
+name = "emu6502-js"
+description = "Turns the emulated computers' parts into JavaScript objects and back"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+js-sys = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde-wasm-bindgen = "0.6"
+wasm-bindgen = "0.2.100"

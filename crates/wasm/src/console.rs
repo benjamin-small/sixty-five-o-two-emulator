@@ -8,10 +8,10 @@ use emu6502_c64::C64;
 use emu6502_nes::Nes;
 use wasm_bindgen::Clamped;
 
-use crate::state::Parts;
+use crate::state::{Package, Parts};
 
 /// A computer with a picture.
-pub trait Console: Machine + Parts {
+pub trait Console: Machine + Parts<Package> {
     /// How many clock cycles the real one runs in a second.
     const CYCLES_PER_SECOND: u64;
 

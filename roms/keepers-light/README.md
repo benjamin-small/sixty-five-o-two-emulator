@@ -18,9 +18,8 @@ It is night. You keep a lighthouse, and there are boats out there that want to c
 A boat is worth 100 points, and a full tank would be worth 140. Until you press a key, the game plays itself.
 
 It is an ordinary DOS program, [`KEEPER.EXE`](../../crates/roms/keepers-light/KEEPER.EXE), for a PC with a 286 and a VGA
-card. It also runs in DOSBox. Here you can't play it live yet, as DOS programs aren't on
-[the web page](https://benjamin-small.github.io/sixty-five-o-two-emulator/) so far. But `emu6502` can press keys and
-take pictures:
+card. It also runs in DOSBox. You can [play it on the web page](https://benjamin-small.github.io/sixty-five-o-two-emulator/#program=keepers-light),
+and `emu6502` can press its keys and take pictures:
 
 ```sh
 emu6502 screen crates/roms/keepers-light/KEEPER.EXE --seconds 6 --keys "1:space,3:right" --png night.png

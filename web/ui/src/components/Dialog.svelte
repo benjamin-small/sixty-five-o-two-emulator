@@ -1,13 +1,13 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
-  let { title, children }: { title: string; children: Snippet } = $props();
+  let { title, onclose, children }: { title: string; onclose?: () => void; children: Snippet } = $props();
 
   let dialog: HTMLDialogElement;
   const id = $props.id();
 
   export function open() {
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
   }
 
   export function close() {
@@ -19,6 +19,7 @@
 <dialog
   bind:this={dialog}
   aria-labelledby={id}
+  {onclose}
   onclick={(event) => {
     if (event.target === dialog) dialog.close();
   }}

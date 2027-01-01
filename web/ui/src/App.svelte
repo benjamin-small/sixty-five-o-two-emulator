@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import About from "./components/About.svelte";
   import Breakpoints from "./components/Breakpoints.svelte";
@@ -11,6 +11,7 @@
   import Code from "./components/Code.svelte";
   import Console from "./components/Console.svelte";
   import Controls from "./components/Controls.svelte";
+  import Files from "./components/Files.svelte";
   import Explain from "./components/Explain.svelte";
   import Here from "./components/Here.svelte";
   import Keys from "./components/Keys.svelte";
@@ -21,8 +22,10 @@
   import Next from "./components/Next.svelte";
   import Notices from "./components/Notices.svelte";
   import Panes from "./components/Panes.svelte";
+  import PcScreen from "./components/PcScreen.svelte";
   import Picker from "./components/Picker.svelte";
   import Processor from "./components/Processor.svelte";
+  import Questions from "./components/Questions.svelte";
   import Ran from "./components/Ran.svelte";
   import Registers from "./components/Registers.svelte";
   import Routines from "./components/Routines.svelte";
@@ -37,19 +40,23 @@
   import Tiles from "./components/Tiles.svelte";
   import Uses from "./components/Uses.svelte";
   import Variables from "./components/Variables.svelte";
-  import type { Machine } from "./lib/machine.svelte";
-  import type { Page } from "./lib/page.svelte";
+  import { Desk } from "./lib/desk.svelte";
+  import { dropped } from "./lib/dos-files";
+  import type { PcMachine } from "./lib/pc.svelte";
   import { act, commandFor } from "./lib/shortcuts";
   import { stacked, VIEWS, type Card, type PanelName, type ViewId } from "./lib/views";
 
-  let { machine, page }: { machine: Machine; page: Page } = $props();
+  let { desk }: { desk: Desk } = $props();
+  /** The C64 or NES, and what the page shows of it. They wait while a PC is on. */
+  // svelte-ignore state_referenced_locally
+  const { machine, page } = desk;
 
   /** None while someone has folded it. */
-  let screen: Screen | undefined = $state();
+  let screen: Screen | PcScreen | undefined = $state();
   const view = $derived(page.layout);
   /** Whether there is room for panes side by side. Otherwise everything stacks. */
   const roomy = new MediaQuery("(min-width: 64rem)");
-  const wide = $derived(roomy.current && view.isWindow);
+  const wide = $derived(roomy.current && view.isWindow && !desk.pc);
   /** Whether the code and its source fit beside each other. */
   const roomForSource = new MediaQuery("(min-width: 80rem)");
   $effect.pre(() => {
@@ -63,13 +70,13 @@
   let picker: Picker;
   let about: About;
   let keys: Keys;
-  let consoleButton: HTMLButtonElement;
+  let consoleButton: HTMLButtonElement | undefined = $state();
   let consoleOpen = $state(false);
   let dropping = $state(false);
 
   $effect(() => {
     let request = requestAnimationFrame(function refresh(now) {
-      machine.refresh(now);
+      desk.current.refresh(now);
       request = requestAnimationFrame(refresh);
     });
     return () => cancelAnimationFrame(request);
@@ -77,7 +84,7 @@
 
   $effect(() => {
     const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
-    const follow = () => (machine.calm = lessMotion.matches);
+    const follow = () => (machine.calm = desk.current.calm = lessMotion.matches);
     follow();
     lessMotion.addEventListener("change", follow);
     return () => lessMotion.removeEventListener("change", follow);
@@ -92,9 +99,21 @@
     return page.canUndo ? { name: "Undo", act: () => page.undoPutBack() } : null;
   });
 
+  /** Something has started, so its screen gets the keyboard once it is there. */
+  async function started() {
+    picker.close();
+    await tick();
+    screen?.focus();
+  }
+
+  // The console is about a 6502 so far.
+  $effect(() => {
+    if (desk.pc) consoleOpen = false;
+  });
+
   function closeConsole() {
     consoleOpen = false;
-    consoleButton.focus();
+    consoleButton?.focus();
   }
 
   // The screen and the notices make room for the console.
@@ -104,7 +123,7 @@
 
   // Keep the address in step, so that it can be shared or reloaded.
   $effect(() => {
-    if (location.hash !== page.address) history.replaceState(null, "", page.address);
+    if (location.hash !== desk.address) history.replaceState(null, "", desk.address);
   });
 
   // Before the machine's screen or the console sees it.
@@ -113,7 +132,7 @@
     if (!command || document.querySelector("dialog[open]")) return;
     event.preventDefault();
     event.stopPropagation();
-    act(machine, command, event.repeat);
+    act(desk.current, command, event.repeat);
   }
 
   function dragOver(event: DragEvent) {
@@ -123,20 +142,32 @@
   }
 
   async function drop(event: DragEvent) {
-    const file = event.dataTransfer?.files[0];
     dropping = false;
-    if (!file) return;
+    if (!event.dataTransfer || event.dataTransfer.files.length === 0) return;
     event.preventDefault();
-    if (await machine.openFile(file)) {
-      picker.close();
-      screen?.focus();
-    }
+    const files = await dropped(event.dataTransfer);
+    if (files.length === 0) return;
+    if (await (Desk.isForPc(files) ? desk.openFiles(files) : desk.openFile(files[0].file))) await started();
+    else desk.current.problem = desk.problem;
+  }
+
+  /** Someone followed a link, or wrote an address. */
+  async function goToAddress() {
+    await desk.open(location.hash);
+    // They may have stayed after all, as leaving would lose something.
+    if (location.hash !== desk.address) history.replaceState(null, "", desk.address);
+  }
+
+  /** Browsers ask before they close a page that says this. */
+  function closing(event: BeforeUnloadEvent) {
+    if ((desk.pc?.unsaved.length ?? 0) > 0) event.preventDefault();
   }
 </script>
 
 <svelte:window
   onpagehide={() => machine.keepMemory()}
-  onhashchange={() => page.open(location.hash)}
+  onbeforeunload={closing}
+  onhashchange={goToAddress}
   onstorage={({ key }) => page.takeKept(key)}
   onkeydowncapture={keyDown}
   ondragover={dragOver}
@@ -196,30 +227,44 @@
   <h1>6502</h1>
   <button data-explain="debugger/program" onclick={() => picker.open()} aria-haspopup="dialog">
     <span class="unseen">Choose what runs. Now:</span>
-    <span class="title">{machine.title}</span>
+    <span class="title">{desk.current.title}</span>
     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
       <path d="M3.5 6 8 10.5 12.5 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
     </svg>
   </button>
   {#if wide && oneRow.current}{@render bar()}{/if}
   {#if wide && putBack}<button class="put" data-explain="debugger/panes" onclick={putBack.act}>{putBack.name}</button>{/if}
-  <div class="views" role="group" aria-label="View">
-    {#each Object.entries(VIEWS) as [id, { name }] (id)}
-      <button data-explain="debugger/views" aria-pressed={page.view === id} onclick={() => (page.view = id as ViewId)}>{name}</button>
-    {/each}
-  </div>
-  <button
-    class="toggle"
-    data-explain="debugger/console"
-    bind:this={consoleButton}
-    aria-expanded={consoleOpen}
-    onclick={() => (consoleOpen = !consoleOpen)}>Console</button>
-  <button class="about" onclick={() => about.open()} aria-haspopup="dialog">About</button>
+  {#if !desk.pc}
+    <div class="views" role="group" aria-label="View">
+      {#each Object.entries(VIEWS) as [id, { name }] (id)}
+        <button data-explain="debugger/views" aria-pressed={page.view === id} onclick={() => (page.view = id as ViewId)}>{name}</button>
+      {/each}
+    </div>
+    <button
+      class="toggle"
+      data-explain="debugger/console"
+      bind:this={consoleButton}
+      aria-expanded={consoleOpen}
+      onclick={() => (consoleOpen = !consoleOpen)}>Console</button>
+  {/if}
+  <button class={["about", { "title-only": desk.pc }]} onclick={() => about.open()} aria-haspopup="dialog">About</button>
   {#if wide && !oneRow.current}
     <span class="break"></span>
     {@render bar()}
   {/if}
 </header>
+
+<!-- A PC has no Split or Inside yet. -->
+{#snippet pcPage(pc: PcMachine)}
+  {#if barFits.current}{@render pcControls(pc)}{/if}
+  <div class="box"><PcScreen bind:this={screen} machine={pc} /></div>
+  {#if !barFits.current}{@render pcControls(pc)}{/if}
+  <div class="box deck"><Files machine={pc} onstart={() => screen?.focus()} /></div>
+{/snippet}
+
+{#snippet pcControls(pc: PcMachine)}
+  <div class="box deck"><Controls machine={pc} routines={false} onkeys={() => keys.open()} /></div>
+{/snippet}
 
 {#snippet bar()}
   {#each view.bar.flatMap(({ panels }) => panels) as name (name)}{@render panel(name)}{/each}
@@ -230,6 +275,8 @@
     {#each view.top as card (card.panels.join())}{@render box(card)}{/each}
     <Panes {machine} {page} {panel} />
     {#each view.foot as card (card.panels.join())}{@render box(card)}{/each}
+  {:else if desk.pc}
+    {#key desk.pc}{@render pcPage(desk.pc)}{/key}
   {:else}
     {#each stacked(view, barFits.current) as card (card.panels.join())}{@render box(card)}{/each}
   {/if}
@@ -237,14 +284,15 @@
 </div>
 
 <Console {machine} open={consoleOpen} onclose={closeConsole} />
-<Notices {machine} />
+<Notices machine={desk.current} />
 <Explain {machine} />
-<Picker bind:this={picker} {machine} onstart={() => screen?.focus()} />
+<Picker bind:this={picker} {desk} onstart={started} />
+<Questions {desk} onstart={started} />
 <About bind:this={about} />
-<Keys bind:this={keys} />
+<Keys bind:this={keys} code={!desk.pc} />
 
 {#if dropping}
-  <div class="drop">Drop a .prg or .nes file to run it</div>
+  <div class="drop">Drop a .prg or .nes file, or a DOS program with its files</div>
 {/if}
 
 <style>
@@ -292,6 +340,11 @@
 
   .views button:hover {
     border-color: var(--line);
+  }
+
+  /* Without the views beside it. */
+  .title-only {
+    margin-left: auto;
   }
 
   .toggle[aria-expanded="true"] {

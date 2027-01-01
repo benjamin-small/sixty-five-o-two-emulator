@@ -2,7 +2,7 @@
 
 This project is a 6502 emulator **library** with apps built on top of it. The
 web page is the app that matters most, but nothing in the library knows it
-exists. Beside the 6502 there is now also a [PC](#inside-the-pc), so far only for the command line.
+exists. Beside the 6502 there is now also a [PC](#inside-the-pc).
 
 ```
 web/ui (Svelte)     crates/cli        later: Mac/Windows window
@@ -26,7 +26,10 @@ each other. `crates/facts` stands beside them: it knows only the processor, and 
 The PC shares nothing with the computers above but the apps:
 
 ```
-              crates/cli
+     web/ui        crates/cli
+        |              |
+  crates/wasm-pc       |
+        +----------+---+
                    |
                crates/pc             memory, BIOS, DOS, files, and a debugger of its own
                    |
@@ -224,10 +227,16 @@ both, from one macro. It copies each chip's state
 out as a plain object and puts changes back. If the library gains a field that
 JavaScript can't see, the build fails.
 
+`crates/wasm-pc` does the same for the PC. It is a file of its own, which the page fetches only once someone
+picks a DOS program, so that everyone else waits no longer than before. What both need to turn
+Rust into JavaScript is in `crates/js`.
+
 The page in `web/ui` uses only those classes. One object, `Machine` in
-`src/lib/machine.svelte.ts`, owns the running C64 or NES. On each screen refresh it
+`src/lib/machine.svelte.ts`, owns the running C64 or NES, and another, `PcMachine` in `src/lib/pc.svelte.ts`,
+a PC. What any computer needs is in `Runner`, which both build on. On each screen refresh it
 works out how many cycles are due from the time that has passed, runs them, and
-tells the panels to redraw. Panels read from it and keep no machine state of
+tells the panels to redraw. `Desk` in `src/lib/desk.svelte.ts` says which one is on. While a PC is, the
+C64 or NES waits with its memory as it was. A PC has only the Play view so far. Panels read from it and keep no machine state of
 their own, so a new panel or view can't get out of step.
 
 What differs between the computers is described once, in `src/lib/computers.ts`. A panel that

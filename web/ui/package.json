@@ -6,7 +6,7 @@
   "type": "module",
   "packageManager": "pnpm@12.10.1",
   "scripts": {
-    "api": "wasm-pack build ../../crates/wasm --target web",
+    "api": "wasm-pack build ../../crates/wasm --target web && wasm-pack build ../../crates/wasm-pc --target web",
     "dev": "vite",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "build": "vite build",
@@ -15,7 +15,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "emu6502-wasm": "link:../../crates/wasm/pkg"
+    "emu6502-wasm": "link:../../crates/wasm/pkg",
+    "emu6502-wasm-pc": "link:../../crates/wasm-pc/pkg"
   },
   "devDependencies": {
     "@benjamin-small/browser-terminal": "0.6.1",
