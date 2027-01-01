@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use emu6502_roms::TURNIP_PATROL;
+use emu6502_roms::{DEEP_ROOTS, TURNIP_PATROL};
 use serde_json::Value;
 
 fn emu6502(arguments: &[&str], input: &str) -> Output {
@@ -693,6 +693,60 @@ fn debug_lists_what_uses_an_address() {
             "missing {expected:?} in {output}"
         );
     }
+}
+
+#[test]
+fn debug_divides_a_routine_into_blocks() {
+    // 0600: LDX #03; DEX; BNE 0602; BEQ 060B; JSR 060B; RTS; 060B: RTS
+    let program = program(
+        "blocks",
+        &[
+            0xA2, 0x03, 0xCA, 0xD0, 0xFD, 0xF0, 0x04, 0x20, 0x0B, 0x06, 0x60, 0x60,
+        ],
+    );
+    let output = debug(&program, "blocks\nblocks 060b\nblocks xyz\n");
+    for expected in [
+        "> 0600  A2 03     LDX #$03\n        then 0602\n\n0602  CA        DEX\n",
+        "BNE $0602\n        0602 if it jumps, or else 0605\n",
+        "BEQ $060B\n        060B if it jumps, which is another routine, or else 0607\n",
+        "RTS\n> 060B  60        RTS\n",
+    ] {
+        assert!(
+            output.contains(expected),
+            "missing {expected:?} in {output}"
+        );
+    }
+}
+
+/// What the debug prompt says about one of the bundled NES games.
+fn debug_nes(game: &str, commands: &str) -> String {
+    debug(&bundled(game, "nes"), commands)
+}
+
+#[test]
+fn debug_says_when_a_branch_goes_the_only_way_that_is_code() {
+    // The branch at the end of fill_room is always taken, as a table comes after it.
+    let address = DEEP_ROOTS.address_of("fill_room").unwrap();
+    let output = debug_nes("deep-roots", &format!("blocks {address:x}\n"));
+    let last = output.lines().rfind(|line| line.contains("then "));
+    assert!(last.unwrap().ends_with(" if it jumps"), "{output}");
+}
+
+#[test]
+fn debug_takes_a_bank_with_blocks_as_it_does_elsewhere() {
+    let output = debug_nes("night-train", "blocks\nblocks 99:8000\nblocks 8000-8010\n");
+    for expected in [
+        "99:$8000 isn't in view. banks shows what is.",
+        "blocks is about one address.",
+    ] {
+        assert!(output.contains(expected), "{output}");
+    }
+    // The first instruction of the routine, with its bank, such as 3:E000.
+    let first = output.split_once("> ").unwrap().1.lines().next().unwrap();
+    let place = first.split_whitespace().next().unwrap();
+    assert!(place.contains(':'), "{output}");
+    let again = debug_nes("night-train", &format!("blocks {place}\n"));
+    assert!(again.contains(&format!("> {first}")), "{again}");
 }
 
 /// Its routines are known by name, so code that hasn't run yet is found too.

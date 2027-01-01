@@ -365,13 +365,16 @@ export class Machine extends Runner<Computer, Stop> {
     const { nes } = this;
     if (!nes || !this.#boardBefore) return look();
     const shown = nes.board;
-    nes.change({ cartridge: { board: this.#boardBefore } });
-    this.names.update();
+    const use = (board: typeof shown) => {
+      nes.change({ cartridge: { board } });
+      this.names.update();
+      this.#markCode();
+    };
+    use(this.#boardBefore);
     try {
       return look();
     } finally {
-      nes.change({ cartridge: { board: shown } });
-      this.names.update();
+      use(shown);
     }
   }
 

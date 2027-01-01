@@ -243,7 +243,7 @@ Your browser remembers how you left them, and one button at the top puts them al
 
 ```fact
 id: debugger/code
-see: idea/code, debugger/source, debugger/note, register/pc
+see: idea/code, debugger/graph, debugger/source, debugger/note, register/pc
 guide: debugging.md#find-your-way-around
 ```
 
@@ -257,6 +257,35 @@ of what has run. The rest is shown as data, and some of that may turn out to be 
 
 Lines beside it lead from a jump to where it goes. Where something has a name, that has a line of its own, with
 what uses it. Green marks show what ran a moment ago.
+
+## Graph: where a routine can go
+
+```fact
+id: debugger/graph
+see: debugger/code, debugger/way-out, idea/routine
+guide: debugging.md#see-how-a-routine-branches
+```
+
+One routine, cut into blocks of instructions that always run one after the other. Debuggers also call this a
+*control flow graph*.
+
+The lines show where the processor can go after each block. A branch has two: *yes* if it jumps, and *no* if it goes on
+to the next instruction. A line that leads back up is a loop.
+
+It shows the routine with the chosen line, or else the one that the program is paused in. While a program runs it stays
+at the same one.
+
+## Way out: on to another routine
+
+```fact
+id: debugger/way-out
+see: debugger/graph, idea/routine, jmp
+```
+
+The processor can go on from here into another routine. That one has a graph of its own.
+
+It isn't a call, as nothing comes back from there to here. When the other routine ends with `RTS`, that returns to
+whatever called this one. Going on like this saves a call and a return, so it is common.
 
 ## Source: what the programmer wrote
 

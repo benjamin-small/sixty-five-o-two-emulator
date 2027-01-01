@@ -19,7 +19,7 @@ export interface Shortcut {
  * Those that work anywhere have Ctrl, which never reaches a game, so they work in
  * the middle of a game. They are the ones Chrome's own debugger has besides the
  * F keys, which browsers, macOS and the C64 already use. Chrome can't step back,
- * so that has the key beside them. The letters work only in the code and its source. Those that
+ * so that has the key beside them. The letters work only in the code, its graph and its source. Those that
  * `emu6502 debug` has too mean the same there.
  */
 export const SHORTCUTS: Shortcut[] = [
@@ -34,7 +34,9 @@ export const SHORTCUTS: Shortcut[] = [
   { does: "Run to the chosen line", inCode: "U" },
   { does: "Go to a name or address", inCode: "G" },
   { does: "Choose a line", inCode: "Arrow keys" },
+  { does: "In the graph, go to the next block", inCode: "Tab" },
   { does: "Go where the chosen line points", inCode: "Enter" },
+  { does: "Change between the code and its graph", inCode: "Space" },
   { does: "See what uses what the chosen line names", inCode: "X" },
   { does: "See what uses the chosen line, or its routine", inCode: "Shift+X" },
   { does: "Explain the chosen line, or whatever has focus", inCode: "?" },

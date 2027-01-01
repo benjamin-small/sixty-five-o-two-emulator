@@ -212,6 +212,7 @@ Several have a one-letter short form, shown in brackets.
 | `dis [address] [count]` (`d`) | Assembly, 10 instructions unless you say |
 | `source [address] [count]` | Lines of source around the one that made an instruction, for the page's own programs |
 | `uses <address>` | What calls, jumps to, reads or writes something |
+| `blocks [address]` | How a routine branches: what always runs together, and where it can go next. Without an address, the routine that is running |
 | `stack` | What is on the stack, last thing pushed first |
 | `calls` | The calls that led here, latest first |
 | `hot` | Routines by their share of the time |

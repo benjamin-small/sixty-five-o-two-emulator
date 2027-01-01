@@ -14,6 +14,7 @@
   import Files from "./components/Files.svelte";
   import Explain from "./components/Explain.svelte";
   import Here from "./components/Here.svelte";
+  import Graph from "./components/Graph.svelte";
   import Keys from "./components/Keys.svelte";
   import Line from "./components/Line.svelte";
   import LookUp from "./components/LookUp.svelte";
@@ -186,6 +187,7 @@
   {:else if name === "ribbon"}<MemoryRibbon {machine} />
   {:else if name === "controls"}<Controls {machine} routines={view.isWindow} inBar={wide} onkeys={() => keys.open()} />
   {:else if name === "code"}<Code {machine} {page} />
+  {:else if name === "graph"}<Graph {machine} {page} />
   {:else if name === "source"}<Source {machine} {page} />
   {:else if name === "here"}<Here {machine} {page} />
   {:else if name === "uses"}<Uses {machine} {page} />

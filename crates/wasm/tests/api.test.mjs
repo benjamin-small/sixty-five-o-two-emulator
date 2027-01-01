@@ -506,6 +506,34 @@ test("lists what uses an address", () => {
   assert.equal(mine(c64.uses()).length, 6);
 });
 
+test("divides a routine into blocks, and says how they join", () => {
+  // C000: LDX #03; C002: DEX; BNE C002; BEQ C00B; JSR C00B; C00A: RTS; C00B: INC D020; JMP (0314)
+  const c64 = running(
+    0xa2, 0x03, 0xca, 0xd0, 0xfd, 0xf0, 0x04, 0x20, 0x0b, 0xc0, 0x60, 0xee, 0x20, 0xd0, 0x6c, 0x14, 0x03,
+  );
+  c64.findCode();
+  const found = c64.blocks(0xc000);
+  assert.deepEqual(found.map(({ start, lines }) => [start, lines.map((line) => line.text)]), [
+    [0xc000, ["LDX #$03"]],
+    [0xc002, ["DEX", "BNE $C002"]],
+    [0xc005, ["BEQ $C00B"]],
+    [0xc007, ["JSR $C00B", "RTS"]],
+  ]);
+  assert.deepEqual(found.map(({ ways }) => ways), [
+    [{ to: 0xc002, kind: "on", leaves: false }],
+    [{ to: 0xc002, kind: "taken", leaves: false }, { to: 0xc005, kind: "notTaken", leaves: false }],
+    [{ to: 0xc00b, kind: "taken", leaves: true }, { to: 0xc007, kind: "notTaken", leaves: false }],
+    [],
+  ]);
+  // The same lines as `disassemble` gives
+  assert.deepEqual(found[1].lines[1], c64.disassemble(0xc003, 1)[0]);
+  // No more than asked for, and something for any address
+  assert.equal(c64.blocks(0xc000, 2).length, 2);
+  assert.ok(c64.blocks(0x0400).length > 0);
+  assert.ok([...c64.routines()].includes(0xc00b));
+  assert.equal(c64.routineAt(0xc00e), 0xc00b);
+});
+
 test("gives the C64's colors", () => {
   assert.equal(palette().length, 16);
   assert.deepEqual([...palette()[1]], [255, 255, 255]);

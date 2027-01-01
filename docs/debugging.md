@@ -24,6 +24,8 @@ game, pretend we don't know where it is, and track it down.
 - **Source**, beside it, is what the programmer wrote, comments and all. The two stay in
   step: choose a line in either, and the other shows the same place. In Split or a smaller
   window it has a tab beside **Code**. Only the page's own programs have source here.
+- **Graph** has a tab beside **Code**, and draws one routine as blocks. See
+  [how a routine branches](#see-how-a-routine-branches).
 - **Routines**, on the left, are under the files they are in. The longer the bar behind one,
   the more of the time it takes. **Variables** has a tab beside it.
 - **Point at a name, or choose it,** and it gets a frame everywhere it shows.
@@ -155,6 +157,29 @@ To go back to where you were, press Escape or use the arrows beside the box.
 Now that memory is as the source made it, the mark beside that line is gone. You can read
 the whole file [in the project](../roms/turnip-patrol/patch.s) too.
 
+## See how a routine branches
+
+A list shows code in the order it is in memory. That isn't always the order it runs in. For that, open
+**Graph**, beside **Code**, or press Space on a line.
+
+Type `move_raider` in its box. This routine moves one of the aliens that fly down at you:
+
+![The graph of move_raider, with five questions and three ways out](graph.png)
+
+- **Each block** always runs from its first line to its last.
+- **The lines** show where the processor can go next. After a branch there are two: green with *yes* if it
+  jumps, and red with *no* if it goes on to the next instruction. A line that leads back up is a loop.
+- **A box with a dashed edge** is another routine. Nothing comes back from there, unlike after a call. Click it to go on.
+
+So you can see at once what took some reading before. An alien that isn't flying is done in two blocks. For
+any other the game counts down what it is doing, with a question for each: diving, pulling or climbing.
+
+It has the same breakpoints as the code, and marks the line that runs next. Choose a line here and **Source**
+shows it too. Press Space again to see it in the code. While the game runs, the graph stays at one routine, as it
+would change too fast to read.
+
+Drag the background to look around, or use **−**, **Fit** and **+** above it.
+
 ## What else there is
 
 - **What uses this?** Choose a line of code and press **X**, and **Uses** lists every
@@ -228,10 +253,11 @@ Click the code or Tab to it, and letters work too, most of them the ones that
 **Shift+O** steps out, **T** is one clock cycle and **F** finishes the picture.
 **B** adds a breakpoint or removes it, **U** runs to the chosen line, and **G**
 goes to a name or address. **X** shows what uses the thing that the chosen line names, and
-**Shift+X** what uses the line itself. They work in the source too.
+**Shift+X** what uses the line itself. Space changes between the code and its graph. They all work in the source
+and the graph too.
 
-The arrow keys, Page Up, Page Down, Home and End choose a line, Enter goes where
-it points, and Escape goes back to where you were before that. Once there is nowhere left to
+The arrow keys, Page Up, Page Down, Home and End choose a line. In the graph, left and right go to the block
+beside, and Tab goes from block to block. Enter goes where a line points, and Escape goes back to where you were before that. Once there is nowhere left to
 go back to, it follows the processor again. The **Keys** button lists them
 all.
 

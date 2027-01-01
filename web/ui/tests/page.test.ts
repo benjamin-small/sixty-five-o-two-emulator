@@ -136,6 +136,122 @@ test("Escape goes back to the jump, and then to the processor", () => {
   expect([page.code.line, page.code.following, page.about]).toEqual([null, true, null]);
 });
 
+const names = () => page.routine.blocks.map(({ start }) => machine.names.at(start)).filter(Boolean);
+
+/** Whether a panel is open in its card. */
+const isOpen = (panel: PanelName) => cardsOf(page.layout.body).some((card) => card.panels.includes(panel) && page.tab(card) === panel);
+
+test("the graph is of the routine that the chosen line is in, or else the one that the processor is in", () => {
+  machine.start(bundled("turnip-patrol"));
+  machine.pause();
+  machine.runTo(at("move_raider") + 2);
+  while (machine.running) machine.refresh(performance.now());
+  expect(page.routine.start).toBe(at("move_raider"));
+  expect(names()).toEqual(["move_raider"]);
+  page.choose(at("pull") + 6);
+  expect(page.routine.start).toBe(at("pull"));
+  page.follow();
+  expect(page.routine.start).toBe(at("move_raider"));
+  // The same object until something in it changes, so that it isn't drawn again for nothing.
+  const before = page.routine;
+  page.choose(at("move_raider") + 9);
+  expect(page.routine).toBe(before);
+  machine.changeByte(at("move_raider") + 9, 0xea);
+  expect(page.routine).not.toBe(before);
+  // Data has none.
+  page.choose(at("swing"));
+  expect(page.routine.blocks).toEqual([]);
+});
+
+test("while a program runs, the graph stays at one routine, unless someone goes to another", () => {
+  machine.start(bundled("turnip-patrol"));
+  const { start } = page.routine;
+  const places = new Set<number>();
+  for (let time = 0; time < 200; time++) {
+    machine.c64.run(997);
+    machine.refresh(performance.now());
+    places.add(machine.c64.routineAt(machine.c64.currentInstruction()));
+    expect(page.routine.start).toBe(start);
+  }
+  expect(places.size).toBeGreaterThan(3);
+  page.choose(at("climb"));
+  expect(page.routine.start).toBe(at("climb"));
+});
+
+test("Space changes between the code and the graph, with the chosen line kept", () => {
+  machine.start(bundled("turnip-patrol"));
+  machine.pause();
+  page.view = "split";
+  page.choose(at("move_raider") + 9);
+  press(" ");
+  expect([isOpen("graph"), page.wantsFocus]).toEqual([true, "graph"]);
+  page.wanted = null;
+  page.choose(at("move_raider") + 2);
+  pressInCode(machine, page, { key: " ", ctrlKey: false, metaKey: false, altKey: false } as KeyboardEvent, true);
+  expect([isOpen("code"), page.wantsFocus, page.code.line, page.wanted]).toEqual([true, "code", at("move_raider") + 2, at("move_raider") + 2]);
+});
+
+test("going somewhere stays in the graph, and so does going back", () => {
+  machine.start(bundled("turnip-patrol"));
+  machine.pause();
+  page.view = "split";
+  page.show("graph");
+  page.choose(at("move_raider") + 0xc);
+  press("Enter");
+  expect([isOpen("graph"), page.code.line, page.routine.start]).toEqual([true, at("dive"), at("dive")]);
+  press("Escape");
+  expect([isOpen("graph"), page.routine.start]).toEqual([true, at("move_raider")]);
+  // Not where the code was last, but the line that it went back to
+  expect(page.wanted).toBe(at("move_raider") + 0xc);
+  page.askUses(at("dive"));
+  page.leaveUses();
+  expect(page.wantsFocus).toBe("graph");
+});
+
+test("an instruction inside another can be chosen in the graph", () => {
+  // BIT $02A9 hides LDA #$02: C000: LDA #$01; BEQ C005; BIT 02A9 from C004, which C005 is inside; RTS
+  machine.startAtPrompt();
+  machine.c64.writeRam(0xc000, Uint8Array.of(0xa9, 0x01, 0xf0, 0x01, 0x2c, 0xa9, 0x02, 0x60));
+  machine.pause();
+  machine.c64.jumpTo(0xc000);
+  for (let i = 0; i < 3; i++) machine.step("instruction");
+  page.view = "split";
+  page.show("graph");
+  page.choose(0xc000);
+  expect(page.routine.blocks.map(({ start }) => start)).toContain(0xc005);
+  page.choose(0xc005);
+  expect([page.routine.start, page.subject]).toEqual([0xc000, 0xc005]);
+  // The code has no row for it, so there it is about the one around it, which has.
+  page.turnTo("code");
+  expect([page.subject, page.code.line]).toEqual([0xc004, 0xc004]);
+});
+
+test("going to data shows the code, as the graph can't", () => {
+  machine.start(bundled("turnip-patrol"));
+  machine.pause();
+  for (const view of ["split", "inside"] as const) {
+    page.view = view;
+    for (const address of [at("raider_state"), 0x0400]) {
+      page.show("graph");
+      page.goToCode(address);
+      expect([isOpen("code"), page.code.line], view).toEqual([true, address]);
+    }
+  }
+});
+
+test("following from data shows the routine that runs, and stays at it", () => {
+  machine.start(bundled("turnip-patrol"));
+  page.choose(at("raider_state"));
+  expect(page.routine.blocks).toEqual([]);
+  page.follow();
+  const { start, blocks } = page.routine;
+  expect(start).toBe(machine.c64.routineAt(machine.look.at));
+  expect(blocks.length).toBeGreaterThan(0);
+  machine.c64.run(997);
+  machine.refresh(performance.now());
+  expect(page.routine.start).toBe(start);
+});
+
 test("choosing a line marks what it names, and pointing at something else marks that instead", () => {
   machine.pause();
   page.choose(userOf("raider_spot"));

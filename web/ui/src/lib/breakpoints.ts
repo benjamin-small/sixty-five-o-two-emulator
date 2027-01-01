@@ -41,6 +41,13 @@ export function stopsOf(all: Breakpoint[]): Stops {
   return all.length > 0 ? "off" : "";
 }
 
+/** The breakpoints for when something from one address to another runs: what they come to, and where a click takes one away. */
+export function stopsAt({ breakpoints, computer }: Machine, first: number, last = first): { stop: Stops; stopsAt: number | undefined } {
+  const bank = computer.bankAt(first);
+  const here = breakpoints.filter((it) => it.when === "run" && it.first <= last && first <= it.last && (it.bank ?? bank) === bank);
+  return { stop: stopsOf(here), stopsAt: here.find((it) => it.first === it.last)?.first };
+}
+
 /**
  * Read a name, an address, or the first and last of several: `0200-02FF`. With
  * a number before it, as in `3:8123`, it is only about that bank.

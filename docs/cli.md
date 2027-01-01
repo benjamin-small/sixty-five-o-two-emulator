@@ -94,7 +94,7 @@ codes, are shown as a PC's screen shows them. Everything `emu6502` has to say ab
 error. The code that a program ends with is printed there. It isn't a failure of `emu6502`, so that ends with 0.
 
 In `debug`, what the program prints has `| ` in front. The commands are those below, except that a PC has no
-`tick`, `uses`, `source`, `explain`, `banks`, `line`, `sprites` or `voices`. These are only for a PC:
+`tick`, `uses`, `blocks`, `source`, `explain`, `banks`, `line`, `sprites` or `voices`. These are only for a PC:
 
 | Command | Meaning |
 |---|---|
@@ -188,6 +188,22 @@ there through a pointer aren't among them, as only running shows where one point
 > uses 0201
 writes    0607  8D 01 02  STA $0201
 reads     0610  7D 01 02  ADC $0201,X
+```
+
+`blocks` shows how the routine at an address branches. Each block is instructions that always
+run one after the other, and under it is where the processor can go next. Without an address,
+it is the routine that the processor is in.
+
+```
+> blocks
+0600  A2 03     LDX #$03
+        then 0602
+
+0602  CA        DEX
+0603  D0 FD     BNE $0602
+        0602 if it jumps, or else 0605
+
+0605  60        RTS
 ```
 
 For the programs that come with this project, `source` shows the line that made an

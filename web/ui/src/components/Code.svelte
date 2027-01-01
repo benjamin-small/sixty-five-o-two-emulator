@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { isAtLine, stopsOf } from "../lib/breakpoints";
+  import { stopsAt } from "../lib/breakpoints";
   import { followJump, pressInCode, toggle } from "../lib/code-keys";
   import { hex2, hex4 } from "../lib/hex";
   import { arrowsFor, describeItem, noteFor } from "../lib/listing";
@@ -9,7 +9,7 @@
   import { rowHeight } from "../lib/rows";
   import { whereIn } from "../lib/uses";
   import Assembly from "./Assembly.svelte";
-  import GoTo from "./GoTo.svelte";
+  import CodeBar from "./CodeBar.svelte";
   import Stop from "./Stop.svelte";
 
   let { machine, page }: { machine: Machine; page: Page } = $props();
@@ -19,7 +19,7 @@
   const MOST_USERS = 2;
   const id = $props.id();
   let list: HTMLDivElement;
-  let goTo: GoTo;
+  let bar: CodeBar;
   let height = $state(FEWEST * rowHeight());
   /** Whether a mouse is over the list. It stays still then, to be clicked. */
   let pointing = $state(false);
@@ -50,7 +50,7 @@
 
   const rows = $derived.by(() => {
     machine.steady;
-    const { computer, heat, breakpoints } = machine;
+    const { computer, heat } = machine;
     const now = layout.rowOf(computer.currentInstruction());
     const count = Math.min(down + 2, layout.rows - first);
     const lines = Array.from({ length: count }, (_, index) => layout.read(computer, first + index));
@@ -58,10 +58,6 @@
       const row = first + index;
       // One can be at any byte in a row of data.
       const end = line.isCode ? line.address : line.address + line.bytes.length - 1;
-      const bank = computer.bankAt(line.address);
-      const here = breakpoints.filter(
-        (it) => it.when === "run" && it.first <= end && line.address <= it.last && (it.bank ?? bank) === bank,
-      );
       return {
         ...line,
         row,
@@ -72,9 +68,8 @@
         within: row === chosen ? subject! - line.address : 0,
         users: line.isName ? usersOf(line.address) : null,
         ran: heat.fetches[line.address],
-        // The one that a click beside the row takes away
-        stopsAt: here.find((it) => it.first === it.last)?.first,
-        stop: stopsOf(here),
+        // And where a click beside the row takes one away
+        ...stopsAt(machine, line.address, end),
       };
     });
   });
@@ -99,11 +94,10 @@
     }),
   );
 
-  /** The line that the buttons are about. */
+  /** The line that the keys are about. */
   const subject = $derived(page.subject);
   /** Whether clicking what an instruction names goes there. The first click only chooses the line. */
   const goes = (row: number, target: number | null) => row === chosen && target !== null;
-  const pausesHere = $derived(subject !== null && machine.breakpoints.some((it) => isAtLine(it, subject, machine.bankAt(subject))));
 
   $effect(() => {
     // Whatever that depends on.
@@ -175,12 +169,6 @@
     if (!isInView(row)) startAt(row - Math.floor(down / 3));
   }
 
-  /** Go somewhere, and on with the keys from there. */
-  function goToPlace(address: number, bank: number | null) {
-    page.goToCode(address, bank);
-    page.wantsFocus = "code";
-  }
-
   $effect(() => {
     if (page.wantsFocus !== "code") return;
     page.wantsFocus = null;
@@ -238,7 +226,7 @@
     if (plain && event.key in steps) choose(chosen !== null ? chosen + steps[event.key] : isInView(now) ? now : first);
     else if (plain && event.key === "Home") choose(0);
     else if (plain && event.key === "End") choose(layout.rows - 1);
-    else if (plain && event.key.toLowerCase() === "g") goTo.focus();
+    else if (plain && event.key.toLowerCase() === "g") bar.goTo();
     else {
       const done = pressInCode(machine, page, event);
       if (done === null) return;
@@ -249,38 +237,7 @@
 </script>
 
 <section class="panel" aria-label="Code">
-  <div class="heading">
-    <h2 data-explain="debugger/code">Code</h2>
-    <GoTo bind:this={goTo} {machine} label="Go to a line, by name or address" onplace={goToPlace} />
-    <button class="small arrow" aria-label="Back to where you were" title="Back to where you were"
-      disabled={!page.canGoBack} onclick={() => page.goBack()}>
-      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M13 8H3m4-4L3 8l4 4" /></svg>
-    </button>
-    <button class="small arrow" aria-label="Forward again" title="Forward again"
-      disabled={!page.canGoForward} onclick={() => page.goForward()}>
-      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
-    </button>
-    <span class="break"></span>
-    <button
-      class="small"
-      data-explain="debugger/follow"
-      aria-pressed={page.code.following}
-      onclick={() => (page.code.following ? page.choose(null) : page.follow())}>Follow</button>
-    <span class="space"></span>
-    <button
-      class="small"
-      data-explain="debugger/breakpoint"
-      data-does={subject === null ? "Choose a line first" : `Click to ${pausesHere ? "stop pausing" : "pause"} at ${chosen === null ? "the line that runs next" : "the chosen line"}`}
-      aria-pressed={pausesHere}
-      aria-disabled={subject === null}
-      onclick={() => subject !== null && (said = toggle(machine, subject))}>Pause here</button>
-    <button
-      class="small"
-      data-explain="debugger/run-to"
-      data-does={chosen === null ? "Choose a line first" : "Click to run until the chosen line is next"}
-      aria-disabled={chosen === null || machine.lockedUp}
-      onclick={() => chosen !== null && !machine.lockedUp && machine.runTo(subject!)}>Run to here</button>
-  </div>
+  <CodeBar bind:this={bar} {machine} {page} title="Code" about="debugger/code" label="Go to a line, by name or address" bind:said />
   <p class="unseen" role="status">{said}</p>
   <div class="sample" aria-hidden="true" bind:contentRect={sample}></div>
   <div
@@ -362,33 +319,6 @@
     container-type: inline-size;
     padding-right: 0;
     padding-left: 0;
-  }
-
-  .heading {
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 0.375rem;
-    padding: 0 0.75rem 0 1.125rem;
-  }
-
-  .heading > button {
-    padding: 0 0.5rem;
-  }
-
-  .space {
-    flex: 1;
-  }
-
-  .break {
-    display: none;
-  }
-
-  .arrow path {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
 
   .rows {
@@ -584,22 +514,6 @@
     .line:not(.data) .bytes,
     .whose {
       display: none;
-    }
-  }
-
-  /* Then the header takes two lines. */
-  @container (max-width: 36rem) {
-    .heading {
-      flex-wrap: wrap;
-    }
-
-    .heading > :global(form) {
-      flex: 1;
-    }
-
-    .break {
-      display: block;
-      flex-basis: 100%;
     }
   }
 

@@ -1,11 +1,11 @@
-import { type ChipName, programs, type Use } from "emu6502-wasm";
+import { type Block, type ChipName, programs, type Use } from "emu6502-wasm";
 import { readAddress, writeAddress } from "./address";
 import { cardAt, evened, folded, isPointless, moved, resized, titleOf, type Moved, type Place as PanePlace } from "./arrange";
 import { keyOf, type Arrangements } from "./arrangements";
 import type { Machine } from "./machine.svelte";
 import type { Names } from "./names";
 import { nameOf, type ComputerName } from "./computers";
-import { DATA, layOut, type Layout } from "./listing";
+import { DATA, layOut, START as CODE, targetOf, type Layout } from "./listing";
 import { loadSource, offsetOf, placeAt, type Source, type SourcePlace } from "./source";
 import { cardsOf, TABS, VIEWS, viewOn, type Card, type Group, type PanelName, type Setting, type View, type ViewId } from "./views";
 
@@ -14,6 +14,8 @@ const LINE = 16;
 const ALL = 0x10000;
 /** How many places to remember in the code. */
 const MOST_PLACES = 100;
+/** How many blocks of a routine to draw. Ours have fewer than 40, but what isn't really code can go on and on. */
+export const MOST_BLOCKS = 200;
 
 /** Where someone is in the code panel. */
 interface Place {
@@ -32,6 +34,14 @@ interface Reading {
   /** The first line in view, from 0, and how many pixels of it are above the edge. */
   first: number;
   above: number;
+}
+
+/** A routine for the graph. Without blocks, there is no code there. */
+export interface Routine {
+  start: number;
+  blocks: Block[];
+  /** The address of every instruction in it. */
+  addresses: Set<number>;
 }
 
 /** Part of one of a cartridge's chips. */
@@ -104,8 +114,10 @@ export class Page {
   pointed: number | null = $state(null);
   /** The address of the line of code or source that the mouse is at. */
   over: number | null = $state(null);
-  /** Whether the code should take the keyboard, or the list of uses. */
-  wantsFocus: "code" | "uses" | null = $state(null);
+  /** What should take the keyboard: the code, its graph, or the list of uses. */
+  wantsFocus: "code" | "graph" | "uses" | null = $state(null);
+  /** How large the graph is drawn, or null for as large as fits. */
+  graphSize: number | null = $state(null);
 
   #machine: Machine;
   #arrangements: Arrangements | null;
@@ -114,6 +126,35 @@ export class Page {
   listing: Layout = $derived.by(() => {
     this.#machine.steady;
     return (this.#lastListing = layOut(this.#machine.computer, this.#machine.names, this.#lastListing));
+  });
+  #lastRoutine: (Routine & { names: Names; banks: string; text: string }) | undefined;
+  /**
+   * The routine that the graph is of: the one that the chosen line is in, or else the processor.
+   * While a program runs it stays the same, as nobody could follow that. The same object until
+   * something in it changes.
+   */
+  routine: Routine = $derived.by(() => {
+    const { starts, kinds, names, banks } = this.listing;
+    this.#machine.steady;
+    const { computer, running } = this.#machine;
+    const last = this.#lastRoutine?.names === names && this.#lastRoutine.banks === banks ? this.#lastRoutine : undefined;
+    let start = last?.start ?? 0;
+    // Data is nothing to stay at.
+    if (!last || last.blocks.length === 0 || !running || this.code.line !== null) {
+      const { place } = this;
+      const row = starts[this.listing.rowOf(place)];
+      const isCode = kinds[row] !== DATA;
+      // Without names, one that is shown already counts for more than one that would start right here.
+      const address = last?.addresses.has(place) ? place : row;
+      const found = isCode ? computer.routineAt(address) : row;
+      if (found !== address || !last?.addresses.has(address)) start = found;
+      if (!isCode) return (this.#lastRoutine = { start, blocks: [], addresses: new Set(), names, banks, text: "" });
+    }
+    const blocks = computer.blocks(start, MOST_BLOCKS);
+    const text = JSON.stringify(blocks.map(({ lines, ways }) => [lines.map(({ address, text }) => `${address} ${text}`), ways]));
+    if (last?.start === start && last.text === text) return last;
+    const addresses = new Set(blocks.flatMap(({ lines }) => lines.map(({ address }) => address)));
+    return (this.#lastRoutine = { start, blocks, addresses, names, banks, text });
   });
   /** The instructions that name each address, lowest first. */
   uses: Map<number, Use[]> = $derived.by(() => {
@@ -182,7 +223,20 @@ export class Page {
 
   /** The address that the instruction on a line names, if it does. */
   targetOf(line: number): number | null {
-    return this.listing.read(this.#machine.computer, this.listing.rowOf(line)).target;
+    const { kinds } = this.listing;
+    const start = this.#startOf(line);
+    return kinds[start] === DATA ? null : targetOf(this.#machine.computer.disassemble(start, 1)[0]);
+  }
+
+  /**
+   * Where the instruction that a line stands for starts. The graph has lines for some that are
+   * inside another, where the code has only the one around them.
+   */
+  #startOf(line: number): number {
+    const { kinds, starts } = this.listing;
+    if (kinds[line] === CODE) return line;
+    if (kinds[line] !== DATA && this.#isShowing("graph") && this.routine.addresses.has(line)) return line;
+    return starts[this.listing.rowOf(line)];
   }
 
   /**
@@ -192,7 +246,7 @@ export class Page {
   get subject(): number | null {
     const { line, following } = this.code;
     if (line === null) return this.#machine.running || !following ? null : this.#machine.look.at;
-    const start = this.listing.starts[this.listing.rowOf(line)];
+    const start = this.#startOf(line);
     return this.listing.kinds[start] === DATA ? line : start;
   }
 
@@ -211,6 +265,12 @@ export class Page {
     this.#forward = [];
     this.choose(address);
     this.wanted = address;
+    // That is of any code there is, and the code is for the rest.
+    if (this.#isShowing("graph")) {
+      const { kinds, starts } = this.listing;
+      if (kinds[starts[this.listing.rowOf(address)]] === DATA) this.show("code");
+      return;
+    }
     // The source can't show what it didn't make.
     if (this.source && !this.lineOf(address)) this.show("code");
     // Neither might be in view, if someone has folded them.
@@ -228,6 +288,20 @@ export class Page {
     this.keepUp();
     const window = this.#machine.nes?.programWindows().find((it) => it.start === start);
     return window ? window.start + (address % window.size) : address;
+  }
+
+  /** Show the chosen line in the graph or in the code, and take the keyboard there. */
+  turnTo(panel: "code" | "graph"): void {
+    const { line } = this.code;
+    if (panel === "code" && line !== null && this.listing.kinds[line] !== DATA) this.choose(this.listing.starts[this.listing.rowOf(line)]);
+    this.wanted = this.code.line;
+    this.show(panel);
+    this.wantsFocus = panel;
+  }
+
+  /** Take the keyboard to the graph if that shows, or else to the code. */
+  focusCode(): void {
+    this.wantsFocus = this.#isShowing("graph") ? "graph" : "code";
   }
 
   /** Go to the start of one of the program's banks. */
@@ -329,8 +403,9 @@ export class Page {
   /** Take the keyboard from the uses back to the code, also if that is under them. */
   leaveUses(): void {
     const isUnder = cardsOf(this.layout.body).some(({ panels }) => panels.includes("uses") && panels.includes("code"));
-    if (isUnder || (!this.#isShowing("code") && !this.#isShowing("source"))) this.show("code");
-    this.wantsFocus = "code";
+    const showsAny = (["code", "graph", "source"] as const).some((panel) => this.#isShowing(panel));
+    if (isUnder || !showsAny) this.show("code");
+    this.focusCode();
   }
 
   get canGoBack(): boolean {
@@ -346,6 +421,7 @@ export class Page {
     this.#forward = [...this.#forward, this.code];
     this.code = this.#back.at(-1)!;
     this.#back = this.#back.slice(0, -1);
+    this.#keepInView();
   }
 
   goForward(): void {
@@ -353,6 +429,12 @@ export class Page {
     this.#back = [...this.#back, this.code];
     this.code = this.#forward.at(-1)!;
     this.#forward = this.#forward.slice(0, -1);
+    this.#keepInView();
+  }
+
+  /** What was chosen in the graph may never have been in view in the code, for when that shows again. */
+  #keepInView(): void {
+    if (this.#isShowing("graph")) this.wanted = this.code.line;
   }
 
   /** Go back to where someone was before their last jump, or if there was none, to the processor. */

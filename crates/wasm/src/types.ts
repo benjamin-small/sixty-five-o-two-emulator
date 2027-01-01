@@ -209,6 +209,32 @@ export interface Use {
   kind: "call" | "jump" | "branch" | "read" | "write" | "change";
 }
 
+/** Instructions that always run one after the other, from the first to the last. */
+export interface Block {
+  /** The address of its first instruction. */
+  start: number;
+  /** Its instructions, in the order they run. There is always one. */
+  lines: Line[];
+  /**
+   * Where the processor can go from the end. After a branch there are two ways, "taken"
+   * first. Empty after `RTS`, and after a jump through a pointer, which could go anywhere.
+   */
+  ways: Way[];
+}
+
+/** A way on from the end of a block. */
+export interface Way {
+  /** The address it goes to: the start of another block, or of another routine. */
+  to: number;
+  /**
+   * Why: it is the next instruction, a `JMP` goes there, a branch does if its flag says
+   * so, or it is what comes after a branch that doesn't.
+   */
+  kind: "on" | "jump" | "taken" | "notTaken";
+  /** Whether another routine starts there. That one's blocks aren't in the list. */
+  leaves: boolean;
+}
+
 /** What the next instruction will do. */
 export interface Ahead {
   /** The instruction, or null if an interrupt comes first. */

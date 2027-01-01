@@ -31,11 +31,11 @@ Each step starts with a failing test.
 
 ## 3. Third pull request: the graph
 
-- [ ] 3.1 In `crates/machine`: a routine's blocks and how they join, for every routine of ours
-- [ ] 3.2 The same in the JavaScript API, `emu6502 debug` and the console, as `blocks`
-- [ ] 3.3 Drawing it, tested on every routine: no box over another, and every line drawn
-- [ ] 3.4 The Graph tab, by mouse, touch and keyboard, with the current block marked
-- [ ] 3.5 Breakpoints and the current line, the same as in the code
+- [x] 3.1 In `crates/machine`: a routine's blocks and how they join, for every routine of ours
+- [x] 3.2 The same in the JavaScript API, `emu6502 debug` and the console, as `blocks`
+- [x] 3.3 Drawing it, tested on every routine: no box over another, and every line drawn
+- [x] 3.4 The Graph tab, by mouse, touch and keyboard, with the current block marked
+- [x] 3.5 Breakpoints and the current line, the same as in the code
 
 ## 4. Fourth pull request: names and comments of your own
 

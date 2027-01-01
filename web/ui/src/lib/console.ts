@@ -1,6 +1,6 @@
 import { describeNow } from "emu6502-wasm";
 import type { CommandCtx, CommandSpec, PosArg, Value } from "@benjamin-small/browser-terminal";
-import type { BankWindow, Breakpoint, BusCycle, C64, ChipName, FlagsState, Line, Nes } from "emu6502-wasm";
+import type { BankWindow, Breakpoint, BusCycle, C64, ChipName, FlagsState, Line, Nes, Way } from "emu6502-wasm";
 import { effects, plural, summarize } from "./ahead";
 import {
   describeCondition, describeGoal, describeMaker, describePlace, describeRange, promise, readCondition, readRange, WHENS, type When,
@@ -221,6 +221,18 @@ export function commands(machine: Machine): Command[] {
       name: "uses", summary: "What calls a routine, jumps to an address, or reads or writes a variable",
       required: [range], completes: "address",
       run: ([at], { say }) => usesOf(machine, at, say),
+    },
+    {
+      name: "blocks", summary: "How a routine branches: what always runs together, and where it can go next",
+      optional: [address], completes: "address",
+      run([at]) {
+        if (at !== undefined) return blocksIn(machine, where(at));
+        const { computer } = machine;
+        const found = machine.asItRuns(() => blocksIn(machine, computer.currentInstruction()));
+        // For what the page shows, which may be another bank.
+        computer.findCode();
+        return found;
+      },
     },
     {
       name: "stack", summary: "What is on the stack, last thing pushed first",
@@ -645,6 +657,21 @@ function usesOf({ computer, names }: Machine, text: string, say: Context["say"])
     const line = computer.disassemble(by, 1)[0];
     return { does: DOES[kind], ...instructionRow(names, line), label: names.offset(by) };
   });
+}
+
+/** When each way is taken. Only one of a branch's two may be there, if the other leads to data. */
+const WHEN: Record<Way["kind"], string> = { taken: " if it jumps", notTaken: " if it doesn't jump", jump: "", on: "" };
+
+/** Each instruction of the routine that an address is in, with the block it is in and where the last of each goes. */
+function blocksIn({ computer, names }: Machine, address: number): Value {
+  computer.findCode();
+  const place = ({ to, leaves }: Way) => `${leaves ? "leaves for " : ""}${names.offset(to) || hex4(to)}`;
+  return computer.blocks(computer.routineAt(address)).flatMap(({ lines, ways: [way, other] }, index) =>
+    lines.map((line) => {
+      const then = !way || line !== lines.at(-1) ? "" : other ? `${place(way)}${WHEN[way.kind]}, or else ${place(other)}` : place(way) + WHEN[way.kind];
+      return { block: index + 1, ...instructionRow(names, line), then };
+    }),
+  );
 }
 
 /** Say all there is to say about something, as `emu6502 explain` does, and how it is now. */

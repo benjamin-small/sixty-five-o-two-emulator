@@ -310,6 +310,34 @@ test("a line of code can be chosen by touch, and pauses there", async ({ page })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });
 
+test("the graph works by touch: a line, a breakpoint, a way out and its size", async ({ page }) => {
+  await open(page, "inside");
+  await page.getByRole("button", { name: "Pause", exact: true }).tap();
+  await page.getByRole("tab", { name: "Graph", exact: true }).tap();
+  const graph = page.getByRole("region", { name: "Graph", exact: true });
+  await graph.getByLabel("Go to a routine").fill("move_raider");
+  await graph.getByRole("button", { name: "Go", exact: true }).tap();
+  const line = graph.getByRole("option").filter({ hasText: "BNE" }).first();
+  await line.tap();
+  await expect(line).toHaveAttribute("aria-selected", "true");
+  await graph.getByRole("button", { name: "Pause here" }).tap();
+  await expect(line).toContainText("Breakpoint");
+  for (const name of ["Smaller", "Fit", "Larger"]) {
+    const { width, height } = (await graph.getByRole("button", { name, exact: true }).boundingBox())!;
+    expect(Math.min(width, height), name).toBeGreaterThanOrEqual(40);
+  }
+  const wide = async () => (await line.boundingBox())!.width;
+  const before = await wide();
+  await graph.getByRole("button", { name: "Larger", exact: true }).tap();
+  expect(await wide()).toBeGreaterThan(before);
+  await graph.getByRole("button", { name: "Fit", exact: true }).tap();
+  await graph.getByRole("option", { name: "Leaves for dive" }).tap();
+  await expect(graph.getByRole("listbox")).toHaveAccessibleName(/^dive as blocks/);
+  await graph.getByRole("button", { name: "Back to where you were" }).tap();
+  await expect(graph.locator('[aria-selected="true"]')).toContainText("BNE");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+});
+
 test("a variable can be changed by touch, and a jump followed", async ({ page }) => {
   await open(page, "inside", "pellet-eater");
   const variables = page.getByRole("region", { name: "Variables" });

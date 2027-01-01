@@ -95,6 +95,7 @@ extern crate alloc;
 
 mod activity;
 mod ahead;
+mod blocks;
 mod code;
 mod condition;
 mod debugger;
@@ -106,6 +107,7 @@ mod sound;
 
 pub use activity::Activity;
 pub use ahead::Ahead;
+pub use blocks::{Block, Way, WayKind};
 pub use code::{ByteKind, CodeMap, Use, UseKind};
 pub use condition::{Comparison, Condition, ConditionError, Subject};
 pub use debugger::{Breakpoint, Call, CallKind, Cause, Debugger, Goal, Pause, Touch, When};
