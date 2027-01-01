@@ -599,6 +599,12 @@
     margin-left: -1px;
   }
 
+  @media (any-pointer: coarse) {
+    .sizes button {
+      min-width: 2.75rem;
+    }
+  }
+
   .cut {
     padding: 0.25rem 0.75rem;
     border-top: 1px solid var(--line);

@@ -104,6 +104,7 @@ interface Turn {
 
 /** Work out where to draw the blocks of a routine. The first is where it starts. */
 export function draw(blocks: Block[], sizes: { block(block: Block): Size; out(address: number): Size }): Drawing {
+  if (blocks.length === 0) return { boxes: [], wires: [], width: 0, height: 0 };
   const item = (row: number, box: Box | null): Item => ({ row, box, x: 0, width: box?.width ?? PASSING, above: [], below: [], beside: null });
   const place = (address: number, block: Block | null): Item =>
     item(0, { x: 0, y: 0, address, block, ...(block ? sizes.block(block) : sizes.out(address)) });
@@ -335,7 +336,7 @@ function join(items: Item[], paths: Path[]): void {
 function turnsBetween(rows: Item[][], paths: Path[]): Turn[][] {
   const turns: Turn[][] = Array.from({ length: rows.length + 1 }, () => []);
   for (const path of paths) {
-    const { from, to, via, isBack, starts, arrives } = path;
+    const { from, via, isBack, starts, arrives } = path;
     const xs = [starts, ...via.map(middle), arrives];
     for (let index = 0; index + 1 < xs.length; index++) {
       const [x, next] = [xs[index], xs[index + 1]];
@@ -347,7 +348,6 @@ function turnsBetween(rows: Item[][], paths: Path[]): Turn[][] {
       const low = isBack ? (isFirst ? [] : isLast ? [x, next] : [x]) : [next];
       turns[space].push({ path, from: x, to: next, high, low, depth: 0 });
     }
-    void to;
   }
   return turns;
 }

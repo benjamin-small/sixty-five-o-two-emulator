@@ -1,6 +1,6 @@
 // Follows docs/debugging.md step by step. If this fails, change that too.
 import { expect, test } from "@playwright/test";
-import { why } from "./helpers";
+import { why, open } from "./helpers";
 
 test("the guide's bug can be found and fixed as it says", async ({ page }) => {
   test.setTimeout(120_000);
@@ -83,4 +83,19 @@ test("the guide's bug can be found and fixed as it says", async ({ page }) => {
   await paused();
   await press("Out");
   expect((await patch()).filter((it) => it === 0)).toHaveLength(1);
+});
+
+test("the graph shows what the guide says about move_raider", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, "inside");
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await page.getByRole("tab", { name: "Graph", exact: true }).click();
+  const graph = page.getByRole("region", { name: "Graph", exact: true });
+  await graph.getByLabel("Go to a routine").fill("move_raider");
+  await page.keyboard.press("Enter");
+  // An alien that isn't flying is done in two blocks.
+  await expect(graph.getByRole("group", { name: /^Block 1 of/ })).toHaveAccessibleName(/no: move_raider\+4$/);
+  await expect(graph.getByRole("group", { name: /^Block 2 of/ })).toHaveAccessibleName(/ends here$/);
+  await expect(graph.getByText("yes", { exact: true })).toHaveCount(5);
+  await expect(graph.getByRole("option", { name: /^Leaves for/ })).toHaveText(["dive", "pull", "climb"]);
 });

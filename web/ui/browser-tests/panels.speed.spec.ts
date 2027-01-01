@@ -21,6 +21,19 @@ for (const [view, panel] of [["split", "Sprites"], ["inside", "Sprites"], ["insi
   });
 }
 
+for (const view of ["split", "inside"] as const) {
+  test(`the graph in ${view} keeps real speed on a computer ${SLOWDOWN} times slower`, async ({ page }) => {
+    await open(page, view);
+    await page.getByRole("tab", { name: "Graph", exact: true }).click();
+    // The one with the most blocks that Turnip Patrol has.
+    const graph = page.getByRole("region", { name: "Graph", exact: true });
+    await graph.getByLabel("Go to a routine").fill("think");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => graph.getByRole("group").count()).toBe(22);
+    expect(Math.abs((await speed(page)) - 1)).toBeLessThan(0.02);
+  });
+}
+
 test("dragging a boundary back and forth doesn't slow the game", async ({ page }) => {
   await open(page, "inside");
   const { x, y, width, height } = (await page.getByRole("separator", { name: "Between Routines and Code, Source and 3 more", exact: true }).boundingBox())!;

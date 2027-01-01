@@ -119,7 +119,8 @@ test("the game still runs with its screen folded, and the page can start another
 
 test("a pane or tab dragged to the top edge goes above them all", async ({ page }) => {
   await open(page, "inside");
-  const { x, y, width: wide } = (await region(page, "Code").boundingBox())!;
+  // This one has no tabs above it.
+  const { x, y, width: wide } = (await region(page, "Source").boundingBox())!;
   await drag(page, tab(page, "Stack"), [x + wide / 2, y + 1]);
   await expect(page.getByTestId("panes")).toHaveText("Stack is now above everything.");
   const top = (await region(page, "Stack").boundingBox())!;
@@ -177,7 +178,7 @@ test("one pane can fill the window, and a jump to another ends that", async ({ p
   await expect(region(page, "Status")).toBeVisible();
   await press(page, "Back to its place");
   await expect(region(page, "Registers")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Arrange Code" })).toBeFocused();
+  await expect(tab(page, "Code")).toBeFocused();
 
   await arrange(page, "Code", "Fill the window");
   await region(page, "Code").getByRole("option").first().locator(".address").click();
@@ -205,7 +206,7 @@ test("a tab can be dragged into other tabs, to another place among them, and to 
   const calls = (await region(page, "Calls").boundingBox())!;
   expect(calls.y).toBeGreaterThan(code.y + 80);
   expect(calls.x).toBeCloseTo(code.x, 0);
-  await expect(page.getByTestId("panes")).toHaveText("Calls is now below Code.");
+  await expect(page.getByTestId("panes")).toHaveText("Calls is now below Code, Graph.");
 });
 
 test("everything can be moved with only a keyboard, and the page says what happened", async ({ page, browserName }) => {
@@ -221,10 +222,10 @@ test("everything can be moved with only a keyboard, and the page says what happe
 
   await page.keyboard.press("Enter");
   await menu.getByLabel("Where").selectOption("to the right of");
-  await menu.getByLabel("Which pane").selectOption("Code");
+  await menu.getByLabel("Which pane").selectOption("Code, Graph");
   await menu.getByRole("button", { name: "Move", exact: true }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("panes")).toHaveText("Stack is now to the right of Code.");
+  await expect(page.getByTestId("panes")).toHaveText("Stack is now to the right of Code, Graph.");
   await expect(page.getByRole("button", { name: "Arrange Stack" })).toBeFocused();
   const [stack, code] = [(await region(page, "Stack").boundingBox())!, (await region(page, "Code").boundingBox())!];
   expect(stack.x).toBeGreaterThan(code.x + code.width - 5);

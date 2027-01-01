@@ -58,6 +58,11 @@ function faults(blocks: Block[], { boxes, wires, width, height }: Drawing): stri
   return found;
 }
 
+test("no blocks make an empty drawing", () => {
+  const size = () => ({ width: 10, height: 10 });
+  expect(draw([], { block: size, out: size })).toEqual({ boxes: [], wires: [], width: 0, height: 0 });
+});
+
 test("a choice has both ways under it, and they meet again", () => {
   const blocks = [block(0, 2, way(9, "taken"), way(2, "notTaken")), block(2, 3, way(9, "on")), block(9, 1)];
   const drawing = draw(blocks, sizes);

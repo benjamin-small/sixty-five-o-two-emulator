@@ -149,7 +149,7 @@ test("says whether a branch will jump", async ({ page }) => {
 
 test("choosing a place in the strip shows it in the code, by mouse and by key", async ({ page }) => {
   await open(page, "inside");
-  await expect(page.getByRole("heading", { name: "Code" })).toBeVisible();
+  await expect(code(page)).toBeVisible();
   await press(page, "Pause");
   const strip = page.getByRole("slider", { name: /place in memory/ });
   const { width, height } = (await strip.boundingBox())!;
@@ -186,7 +186,7 @@ test("names have lines of their own, and jumps have arrows", async ({ page }) =>
 });
 
 test("every panel is still there, on both computers", async ({ page }) => {
-  const BOTH = ["Memory", "Map", "Sound", "Bus", "Chips", "Look up", "Stack", "Calls", "Used here", "Uses", "Breakpoints", "Routines", "Variables"];
+  const BOTH = ["Code", "Graph", "Memory", "Map", "Sound", "Bus", "Chips", "Look up", "Stack", "Calls", "Used here", "Uses", "Breakpoints", "Routines", "Variables"];
   for (const [program, own] of [["turnip-patrol", ["Sprites", "Line"]], ["night-train", ["Cartridge", "Tiles"]]] as const) {
     await open(page, "inside", program);
     await page.reload();
