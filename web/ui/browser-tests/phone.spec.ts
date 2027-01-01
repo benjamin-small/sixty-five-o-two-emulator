@@ -322,7 +322,7 @@ test("the graph works by touch: a line, a breakpoint, a way out and its size", a
   await expect(line).toHaveAttribute("aria-selected", "true");
   await graph.getByRole("button", { name: "Pause here" }).tap();
   await expect(line).toContainText("Breakpoint");
-  for (const name of ["Smaller", "As large as fits", "Larger"]) {
+  for (const name of ["Smaller", "Fit", "Larger"]) {
     const { width, height } = (await graph.getByRole("button", { name, exact: true }).boundingBox())!;
     expect(Math.min(width, height), name).toBeGreaterThanOrEqual(40);
   }
@@ -330,7 +330,7 @@ test("the graph works by touch: a line, a breakpoint, a way out and its size", a
   const before = await wide();
   await graph.getByRole("button", { name: "Larger", exact: true }).tap();
   expect(await wide()).toBeGreaterThan(before);
-  await graph.getByRole("button", { name: "As large as fits", exact: true }).tap();
+  await graph.getByRole("button", { name: "Fit", exact: true }).tap();
   await graph.getByRole("option", { name: "Leaves for dive" }).tap();
   await expect(graph.getByRole("listbox")).toHaveAccessibleName(/^dive as blocks/);
   await graph.getByRole("button", { name: "Back to where you were" }).tap();

@@ -249,7 +249,7 @@ describe("Looking something up", () => {
    * the name of a button that is a picture, or for words that may not fit.
    */
   test("no tooltip explains anything", () => {
-    const NAMES = ["Remove", "Mute", "Only this", "Back to where you were", "Forward again"];
+    const NAMES = ["Remove", "Mute", "Only this", "Back to where you were", "Forward again", "Smaller", "Larger"];
     const CUT_OFF = ["why || undefined", "exactly"];
     const files = import.meta.glob<string>("../src/**/*.svelte", { query: "?raw", import: "default", eager: true });
     for (const [file, text] of Object.entries(files)) {

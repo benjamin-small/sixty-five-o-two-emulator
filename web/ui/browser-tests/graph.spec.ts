@@ -167,7 +167,7 @@ test("it can be made larger, moved by its background, and made to fit again", as
   await page.mouse.up();
   const after = await place();
   expect(after[1]).toBeGreaterThan(before[1] + 50);
-  await press(page, "As large as fits");
+  await press(page, "Fit");
   await expect.poll(wide).toBeCloseTo(fits, 0);
 });
 

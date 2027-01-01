@@ -1,6 +1,6 @@
 // Follows docs/debugging.md step by step. If this fails, change that too.
 import { expect, test } from "@playwright/test";
-import { why, open } from "./helpers";
+import { open, why } from "./helpers";
 
 test("the guide's bug can be found and fixed as it says", async ({ page }) => {
   test.setTimeout(120_000);

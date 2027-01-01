@@ -393,7 +393,7 @@
     </div>
     <div class="sizes" role="group" aria-label="Size of the graph">
       <button class="small" aria-label="Smaller" title="Smaller" aria-disabled={scale <= SIZES[0]} onclick={() => resize(-1)}>−</button>
-      <button class="small" aria-label="As large as fits" title="As large as fits" aria-pressed={page.graphSize === null} onclick={() => (page.graphSize = null)}>Fit</button>
+      <button class="small" aria-pressed={page.graphSize === null} onclick={() => (page.graphSize = null)}>Fit</button>
       <button class="small" aria-label="Larger" title="Larger" aria-disabled={scale >= SIZES.at(-1)!} onclick={() => resize(1)}>+</button>
     </div>
     {#if routine.blocks.length === MOST_BLOCKS}

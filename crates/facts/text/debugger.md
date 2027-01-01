@@ -279,7 +279,7 @@ at the same one.
 
 ```fact
 id: debugger/way-out
-see: debugger/graph, idea/routine, instruction/jmp
+see: debugger/graph, idea/routine, jmp
 ```
 
 The processor can go on from here into another routine. That one has a graph of its own.
