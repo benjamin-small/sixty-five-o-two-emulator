@@ -225,7 +225,14 @@ export function commands(machine: Machine): Command[] {
     {
       name: "blocks", summary: "How a routine branches: what always runs together, and where it can go next",
       optional: [address], completes: "address",
-      run: ([at]) => blocksIn(machine, at === undefined ? machine.computer.currentInstruction() : where(at)),
+      run([at]) {
+        if (at !== undefined) return blocksIn(machine, where(at));
+        const { computer } = machine;
+        const found = machine.asItRuns(() => blocksIn(machine, computer.currentInstruction()));
+        // For what the page shows, which may be another bank.
+        computer.findCode();
+        return found;
+      },
     },
     {
       name: "stack", summary: "What is on the stack, last thing pushed first",
@@ -652,13 +659,16 @@ function usesOf({ computer, names }: Machine, text: string, say: Context["say"])
   });
 }
 
+/** When each way is taken. Only one of a branch's two may be there, if the other leads to data. */
+const WHEN: Record<Way["kind"], string> = { taken: " if it jumps", notTaken: " if it doesn't jump", jump: "", on: "" };
+
 /** Each instruction of the routine that an address is in, with the block it is in and where the last of each goes. */
 function blocksIn({ computer, names }: Machine, address: number): Value {
   computer.findCode();
   const place = ({ to, leaves }: Way) => `${leaves ? "leaves for " : ""}${names.offset(to) || hex4(to)}`;
   return computer.blocks(computer.routineAt(address)).flatMap(({ lines, ways: [way, other] }, index) =>
     lines.map((line) => {
-      const then = !way || line !== lines.at(-1) ? "" : other ? `${place(way)} if it jumps, or else ${place(other)}` : place(way);
+      const then = !way || line !== lines.at(-1) ? "" : other ? `${place(way)}${WHEN[way.kind]}, or else ${place(other)}` : place(way) + WHEN[way.kind];
       return { block: index + 1, ...instructionRow(names, line), then };
     }),
   );

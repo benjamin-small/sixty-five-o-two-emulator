@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use emu6502_roms::TURNIP_PATROL;
+use emu6502_roms::{DEEP_ROOTS, TURNIP_PATROL};
 use serde_json::Value;
 
 fn emu6502(arguments: &[&str], input: &str) -> Output {
@@ -716,6 +716,37 @@ fn debug_divides_a_routine_into_blocks() {
             "missing {expected:?} in {output}"
         );
     }
+}
+
+/// What the debug prompt says about one of the bundled NES games.
+fn debug_nes(game: &str, commands: &str) -> String {
+    debug(&bundled(game, "nes"), commands)
+}
+
+#[test]
+fn debug_says_when_a_branch_goes_the_only_way_that_is_code() {
+    // The branch at the end of fill_room is always taken, as a table comes after it.
+    let address = DEEP_ROOTS.address_of("fill_room").unwrap();
+    let output = debug_nes("deep-roots", &format!("blocks {address:x}\n"));
+    let last = output.lines().rfind(|line| line.contains("then "));
+    assert!(last.unwrap().ends_with(" if it jumps"), "{output}");
+}
+
+#[test]
+fn debug_takes_a_bank_with_blocks_as_it_does_elsewhere() {
+    let output = debug_nes("night-train", "blocks\nblocks 99:8000\nblocks 8000-8010\n");
+    for expected in [
+        "99:$8000 isn't in view. banks shows what is.",
+        "blocks is about one address.",
+    ] {
+        assert!(output.contains(expected), "{output}");
+    }
+    // The first instruction of the routine, with its bank, such as 3:E000.
+    let first = output.split_once("> ").unwrap().1.lines().next().unwrap();
+    let place = first.split_whitespace().next().unwrap();
+    assert!(place.contains(':'), "{output}");
+    let again = debug_nes("night-train", &format!("blocks {place}\n"));
+    assert!(again.contains(&format!("> {first}")), "{again}");
 }
 
 /// Its routines are known by name, so code that hasn't run yet is found too.

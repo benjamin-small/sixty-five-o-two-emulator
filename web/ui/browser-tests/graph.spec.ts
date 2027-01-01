@@ -185,7 +185,11 @@ test("while the program runs it stays at one routine, and data says why it has n
   await page.waitForTimeout(500);
   expect(await title(page).getAttribute("aria-label")).toBe(was);
   await press(page, "Pause");
+  // Data shows in the code. The graph says why it has none.
   await goTo(page, "raider_state");
+  await expect(code(page).locator('[aria-selected="true"]')).toBeInViewport();
+  await expect(code(page).getByRole("listbox")).toBeFocused();
+  await tab(page, "Graph").click();
   await expect(graph(page)).toContainText("probably data");
   await press(page, "Follow");
   await expect(now(page)).toBeInViewport();

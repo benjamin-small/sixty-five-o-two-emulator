@@ -5,8 +5,8 @@ use std::io::{self, BufRead, Write};
 use emu6502_facts::{now, Entry, Facts};
 use emu6502_machine::cpu::{disassemble, BusCycle, Instruction, Stage};
 use emu6502_machine::{
-    Breakpoint, CallKind, Cause, Condition, Goal, History, Pause, Touch, UseKind, Way, When,
-    LONGEST_STEP,
+    Breakpoint, CallKind, Cause, Condition, Goal, History, Pause, Touch, UseKind, Way, WayKind,
+    When, LONGEST_STEP,
 };
 
 use crate::cartridge::Banks;
@@ -236,20 +236,19 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
                 self.source(address, count(arguments.get(1), 10)?)
             }
             ("uses", [address]) => {
-                let place = Place::parse(address)?;
-                if place
-                    .bank
-                    .is_some_and(|bank| self.target.machine.bank_at(place.first) != Some(bank))
-                {
-                    return Err(format!("{place} isn't in view. banks shows what is."));
-                }
+                let place = self.in_view(address)?;
                 Ok(self.uses(place))
             }
             ("blocks", [] | [_]) => {
-                let machine = self.target.machine.as_ref();
                 let address = match arguments.first() {
-                    Some(address) => parse_address(address)?,
-                    None => machine.current_instruction(),
+                    Some(address) => {
+                        let place = self.in_view(address)?;
+                        if place.first != place.last {
+                            return Err("blocks is about one address.".into());
+                        }
+                        place.first
+                    }
+                    None => self.target.machine.current_instruction(),
                 };
                 Ok(self.blocks(address))
             }
@@ -463,6 +462,16 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
         format!("{why}\n{}", self.position())
     }
 
+    /// Read an address, or several, that may say which bank it is in. That one has to be showing.
+    fn in_view(&self, text: &str) -> Result<Place, String> {
+        let place = Place::parse(text)?;
+        let showing = self.target.machine.bank_at(place.first);
+        if place.bank.is_some() && place.bank != showing {
+            return Err(format!("{place} isn't in view. banks shows what is."));
+        }
+        Ok(place)
+    }
+
     /// The instructions that name an address, or any of several.
     fn uses(&mut self, place: Place) -> String {
         let machine = self.target.machine.as_ref();
@@ -501,21 +510,25 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
             } else {
                 ""
             };
-            (place, other)
+            // Only one of a branch's two ways may be there, if the other leads to data.
+            let when = match way.kind {
+                WayKind::Taken => " if it jumps",
+                WayKind::NotTaken => " if it doesn't jump",
+                WayKind::On | WayKind::Jump => "",
+            };
+            (place, when, other)
         };
         let texts = blocks.iter().map(|block| {
             let lines = block.instructions.iter().map(|it| self.show(it));
             let then = match &block.ways[..] {
                 [] => None,
                 [way] => {
-                    let (place, other) = place(way);
-                    Some(format!("        then {place}{other}"))
+                    let (place, when, other) = place(way);
+                    Some(format!("        then {place}{when}{other}"))
                 }
                 [taken, not_taken, ..] => {
-                    let ((to, other), (next, last)) = (place(taken), place(not_taken));
-                    Some(format!(
-                        "        {to} if it jumps{other}, or else {next}{last}"
-                    ))
+                    let ((to, when, other), (next, _, last)) = (place(taken), place(not_taken));
+                    Some(format!("        {to}{when}{other}, or else {next}{last}"))
                 }
             };
             lines.chain(then).collect::<Vec<_>>().join("\n")

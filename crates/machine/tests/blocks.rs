@@ -160,6 +160,21 @@ fn unnamed(program: &[u8]) -> Vec<u16> {
 }
 
 #[test]
+fn a_routine_is_found_however_many_others_are_between() {
+    // JMP past forty routines that are only RTS, to where each is called, then RTS
+    const OTHERS: u16 = 40;
+    let rest = 0x0603 + OTHERS;
+    let jump = |opcode, to: u16| [opcode, to as u8, (to >> 8) as u8];
+    let mut program = jump(0x4C, rest).to_vec();
+    program.extend([0x60; OTHERS as usize]);
+    program.extend((0..OTHERS).flat_map(|it| jump(0x20, 0x0603 + it)));
+    program.push(0x60);
+    let (machine, code) = load(&program, &[]);
+    assert_eq!(code.routines(&machine).len(), 1 + OTHERS as usize);
+    assert_eq!(code.routine_at(&machine, rest), 0x0600);
+}
+
+#[test]
 fn code_that_nothing_calls_is_a_routine_too() {
     // JSR $0608, INX, BNE back to the start, RTS, then the one that it calls
     let program = [0x20, 0x08, 0x06, 0xE8, 0xD0, 0xFA, 0x60, 0x00, 0x60];

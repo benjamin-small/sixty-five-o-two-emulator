@@ -244,6 +244,32 @@ test("blocks shows how a routine branches, by name", async () => {
   expect((await rows("blocks")).length).toBeGreaterThan(0);
 });
 
+test("blocks says when a branch goes the only way that is code", async () => {
+  machine.start(bundled("deep-roots"));
+  // The branch at its end is always taken, as a table comes after it.
+  const found = await rows("blocks fill_room");
+  expect(found.filter(({ then }) => then !== "").at(-1)!.then).toMatch(/^fill_room\+\S+ if it jumps$/);
+});
+
+test("blocks by itself is about the routine that runs, whichever bank someone looks at", async () => {
+  machine.start(bundled("deep-roots"));
+  machine.refresh(now);
+  for (let i = 0; i < 120; i++) machine.refresh((now += 1000 / 60));
+  machine.pause();
+  const nes = machine.nes!;
+  nes.jumpTo(0x8000);
+  const own = nes.peek(0x8000);
+  const before = await rows("blocks");
+  expect([0, 1, 2, 3, 4, 5, 6].some((bank) => {
+    machine.lookAtBank(bank);
+    return nes.peek(0x8000) !== own;
+  })).toBe(true);
+  const kinds = nes.findCode();
+  expect(await rows("blocks")).toEqual(before);
+  // It leaves what the page shows as it was.
+  expect(nes.findCode()).toEqual(kinds);
+});
+
 test("changing something leaves the game running", async () => {
   for (const line of ["poke lives 9", "set d 0", "set y 5", "break bank_pellets", "watch lives", "regs", "hot"]) {
     await type(line);

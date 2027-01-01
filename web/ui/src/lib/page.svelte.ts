@@ -139,7 +139,8 @@ export class Page {
     const { computer, running } = this.#machine;
     const last = this.#lastRoutine?.names === names && this.#lastRoutine.banks === banks ? this.#lastRoutine : undefined;
     let start = last?.start ?? 0;
-    if (!last || !running || this.code.line !== null) {
+    // Data is nothing to stay at.
+    if (!last || last.blocks.length === 0 || !running || this.code.line !== null) {
       const { place } = this;
       const row = starts[this.listing.rowOf(place)];
       const isCode = kinds[row] !== DATA;
@@ -227,10 +228,14 @@ export class Page {
     return kinds[start] === DATA ? null : targetOf(this.#machine.computer.disassemble(start, 1)[0]);
   }
 
-  /** Where the instruction that a line stands for starts. The graph has lines for some that are inside another. */
+  /**
+   * Where the instruction that a line stands for starts. The graph has lines for some that are
+   * inside another, where the code has only the one around them.
+   */
   #startOf(line: number): number {
     const { kinds, starts } = this.listing;
-    if (kinds[line] === CODE || (kinds[line] !== DATA && this.routine.addresses.has(line))) return line;
+    if (kinds[line] === CODE) return line;
+    if (kinds[line] !== DATA && this.#isShowing("graph") && this.routine.addresses.has(line)) return line;
     return starts[this.listing.rowOf(line)];
   }
 
@@ -260,8 +265,12 @@ export class Page {
     this.#forward = [];
     this.choose(address);
     this.wanted = address;
-    // That is of any code there is.
-    if (this.#isShowing("graph")) return;
+    // That is of any code there is, and the code is for the rest.
+    if (this.#isShowing("graph")) {
+      const { kinds, starts } = this.listing;
+      if (kinds[starts[this.listing.rowOf(address)]] === DATA) this.show("code");
+      return;
+    }
     // The source can't show what it didn't make.
     if (this.source && !this.lineOf(address)) this.show("code");
     // Neither might be in view, if someone has folded them.
@@ -283,6 +292,8 @@ export class Page {
 
   /** Show the chosen line in the graph or in the code, and take the keyboard there. */
   turnTo(panel: "code" | "graph"): void {
+    const { line } = this.code;
+    if (panel === "code" && line !== null && this.listing.kinds[line] !== DATA) this.choose(this.listing.starts[this.listing.rowOf(line)]);
     this.wanted = this.code.line;
     this.show(panel);
     this.wantsFocus = panel;

@@ -209,18 +209,47 @@ test("going somewhere stays in the graph, and so does going back", () => {
 });
 
 test("an instruction inside another can be chosen in the graph", () => {
-  // BIT $02A9 hides LDA #$02: C000: BEQ C003; BIT 02A9 from C002, which C003 is inside; RTS
+  // BIT $02A9 hides LDA #$02: C000: LDA #$01; BEQ C005; BIT 02A9 from C004, which C005 is inside; RTS
   machine.startAtPrompt();
-  machine.c64.writeRam(0xc000, Uint8Array.of(0xf0, 0x01, 0x2c, 0xa9, 0x02, 0x60));
+  machine.c64.writeRam(0xc000, Uint8Array.of(0xa9, 0x01, 0xf0, 0x01, 0x2c, 0xa9, 0x02, 0x60));
   machine.pause();
   machine.c64.jumpTo(0xc000);
-  machine.step("instruction");
+  for (let i = 0; i < 3; i++) machine.step("instruction");
   page.view = "split";
   page.show("graph");
   page.choose(0xc000);
-  expect(page.routine.blocks.map(({ start }) => start)).toContain(0xc003);
-  page.choose(0xc003);
-  expect([page.routine.start, page.subject]).toEqual([0xc000, 0xc003]);
+  expect(page.routine.blocks.map(({ start }) => start)).toContain(0xc005);
+  page.choose(0xc005);
+  expect([page.routine.start, page.subject]).toEqual([0xc000, 0xc005]);
+  // The code has no row for it, so there it is about the one around it, which has.
+  page.turnTo("code");
+  expect([page.subject, page.code.line]).toEqual([0xc004, 0xc004]);
+});
+
+test("going to data shows the code, as the graph can't", () => {
+  machine.start(bundled("turnip-patrol"));
+  machine.pause();
+  for (const view of ["split", "inside"] as const) {
+    page.view = view;
+    for (const address of [at("raider_state"), 0x0400]) {
+      page.show("graph");
+      page.goToCode(address);
+      expect([isOpen("code"), page.code.line], view).toEqual([true, address]);
+    }
+  }
+});
+
+test("following from data shows the routine that runs, and stays at it", () => {
+  machine.start(bundled("turnip-patrol"));
+  page.choose(at("raider_state"));
+  expect(page.routine.blocks).toEqual([]);
+  page.follow();
+  const { start, blocks } = page.routine;
+  expect(start).toBe(machine.c64.routineAt(machine.look.at));
+  expect(blocks.length).toBeGreaterThan(0);
+  machine.c64.run(997);
+  machine.refresh(performance.now());
+  expect(page.routine.start).toBe(start);
 });
 
 test("choosing a line marks what it names, and pointing at something else marks that instead", () => {

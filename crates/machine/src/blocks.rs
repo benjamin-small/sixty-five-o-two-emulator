@@ -8,9 +8,6 @@ use emu6502_cpu::{Instruction, Mnemonic, Mode};
 
 use crate::{ByteKind, CodeMap, Machine, Use, UseKind};
 
-/// How many routines to look through on each side of an address for one that gets there.
-const NEAR: usize = 16;
-
 /// Instructions that always run one after the other, from the first to the last.
 /// Get a routine's with [`CodeMap::blocks`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,16 +120,13 @@ impl CodeMap {
     pub fn routine_at<M: Machine + ?Sized>(&self, machine: &M, address: u16) -> u16 {
         let routines = self.routines(machine);
         let (before, after) = routines.split_at(routines.partition_point(|&it| it <= address));
-        let gets_there = |&&start: &&u16| {
+        let gets_there = |&start: &u16| {
             let blocks = self.divide(machine, start, usize::MAX, &routines);
             let mut all = blocks.iter().flat_map(|block| &block.instructions);
             all.any(|it| it.address == address)
         };
-        let near = before.iter().rev().take(NEAR);
-        near.chain(after.iter().take(NEAR))
-            .find(gets_there)
-            .copied()
-            .unwrap_or(address)
+        let nearest = before.iter().rev().chain(after);
+        nearest.copied().find(gets_there).unwrap_or(address)
     }
 
     fn divide<M: Machine + ?Sized>(
