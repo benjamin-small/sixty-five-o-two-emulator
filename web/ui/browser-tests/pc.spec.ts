@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { cycles, file, LETTERS, open, playBegins, sizeWith } from "./helpers";
 import { angle, choose, com, gameBegins, held, isDemo, openPc, pcText, READER, run, SAVER, TYPEWRITER } from "./pc-helpers";
+import { isDeaf } from "./speakers";
 
 const picker = /Choose what runs/;
 
@@ -197,7 +198,7 @@ test("the page's own keys work in the middle of a game, and the list has only th
   await expect(keys.getByRole("columnheader")).toHaveText(["What it does", "Anywhere"]);
 });
 
-test("sound that was on goes on after a PC", async ({ page }) => {
+test("sound that was on goes on after a PC", async ({ page, browserName }) => {
   await open(page);
   await page.getByRole("button", { name: "Sound off" }).click();
   await page.getByRole("button", { name: picker }).click();
@@ -209,7 +210,8 @@ test("sound that was on goes on after a PC", async ({ page }) => {
   await expect.poll(() => page.evaluate(() => window.pc.ticks)).toBeGreaterThan(before);
   await page.getByRole("button", { name: picker }).click();
   await page.getByRole("button", { name: /Turnip Patrol/ }).click();
-  await expect(page.getByRole("button", { name: "Sound on" })).toBeVisible();
+  // Without a sound card it is still asked for, and the page says that there is none.
+  await expect(page.getByRole("button", { name: isDeaf(browserName) ? "No sound" : "Sound on" })).toBeVisible();
 });
 
 // Someone's own files

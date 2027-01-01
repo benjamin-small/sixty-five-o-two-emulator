@@ -1,5 +1,8 @@
 import type { Page } from "@playwright/test";
 
+/** Firefox plays nothing without a sound card, not even silence, and GitHub's computers have none. */
+export const isDeaf = (browser: string) => browser === "firefox" && !!process.env.CI;
+
 /** What the tests put in the page to hear with. */
 interface Ears {
   /** The files the page has given the browser's sound thread. */

@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { cycles, open, tune, VIEWS } from "./helpers";
-import { hear, heard, holdNote, loudest, pitch, putEarsIn, sharpest, silences } from "./speakers";
+import { hear, heard, holdNote, isDeaf, loudest, pitch, putEarsIn, sharpest, silences } from "./speakers";
 
 /** How far the held note moves from one sample to the next, with a little room. */
 const STEP = 0.03;
@@ -13,9 +13,6 @@ const sounds = async (page: Page, waves: number) => {
   await expect.poll(async () => Math.abs(pitch(await hear(page, 0.5), rate) - waves)).toBeLessThan(8);
 };
 const sounding = (page: Page) => expect.poll(async () => loudest(await hear(page, 0.1))).toBeGreaterThan(0.03);
-
-/** Firefox plays nothing without a sound card, not even silence, and GitHub's computers have none. */
-const isDeaf = (browser: string) => browser === "firefox" && !!process.env.CI;
 
 test.beforeEach(({ page }) => putEarsIn(page));
 
