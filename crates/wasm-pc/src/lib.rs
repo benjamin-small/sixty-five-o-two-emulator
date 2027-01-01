@@ -174,6 +174,12 @@ impl JsPc {
         time_to_text(self.it.now())
     }
 
+    /// How many ticks have run, which is `cpu.ticks` without the rest of the processor.
+    #[wasm_bindgen(getter)]
+    pub fn ticks(&self) -> f64 {
+        self.it.cpu.ticks as f64
+    }
+
     /// Why the program can't go on, or `null` while it can.
     #[wasm_bindgen(getter, unchecked_return_type = "Stopped | null")]
     pub fn stopped(&self) -> JsValue {
@@ -806,6 +812,14 @@ fn time_from_text(text: &str) -> Option<DateTime> {
 #[wasm_bindgen(js_name = dosName)]
 pub fn dos_name(name: &str) -> Option<String> {
     Name::parse(name).map(|name| name.to_string())
+}
+
+/// Whether a file is an `.EXE` with a 32-bit program in it, as most large games from 1993 on are.
+/// A PC loads those, but they stop when they switch the processor to protected mode, which isn't
+/// emulated yet.
+#[wasm_bindgen(js_name = is32Bit)]
+pub fn is_32_bit(file: &[u8]) -> bool {
+    emu6502_pc::is_32_bit(file)
 }
 
 /// Every key's name.

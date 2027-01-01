@@ -112,7 +112,7 @@ pub use emu6502_x86 as x86;
 pub use history::{History, Moment};
 pub use interrupts::{Interrupts, Setup};
 pub use keyboard::{Key, Keyboard};
-pub use load::{LoadError, Loaded};
+pub use load::{is_32_bit, LoadError, Loaded};
 pub use memory::{Access, Memory, MEMORY};
 pub use pages::Pages;
 pub use pc::{Event, Pc, Region, Stop, BIOS_SEGMENT};

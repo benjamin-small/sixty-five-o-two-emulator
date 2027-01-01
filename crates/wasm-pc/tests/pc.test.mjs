@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as others from "../../wasm/pkg/emu6502_wasm.js";
-import { Pc, dosName, dosPrograms, initSync, keyForCharacter, keyNames, parseCondition } from "../pkg/emu6502_wasm_pc.js";
+import { Pc, dosName, dosPrograms, initSync, is32Bit, keyForCharacter, keyNames, parseCondition } from "../pkg/emu6502_wasm_pc.js";
 
 const pkg = new URL("../pkg/", import.meta.url);
 initSync({ module: readFileSync(new URL("emu6502_wasm_pc_bg.wasm", pkg)) });
@@ -303,6 +303,7 @@ test("reads and writes memory, ports and the screen", () => {
 test("the speed changes what a second is, not the time in the PC", () => {
   const pc = running(0xeb, 0xfe);
   pc.run(pc.cyclesPerSecond);
+  assert.equal(pc.ticks, pc.cpu.ticks);
   const before = pc.now;
   pc.cyclesPerSecond = 300_000;
   assert.equal(pc.cyclesPerSecond, 300_000);
@@ -361,6 +362,11 @@ test("says what a file is that it can't run, and keeps the one it has", () => {
   assert.equal(pc.run(10).stop, "cycles");
   assert.equal(dosName("level1.dat"), "LEVEL1.DAT");
   assert.equal(dosName("level one.dat"), undefined);
+  const extended = new Uint8Array(256);
+  extended.set(bytes("MZ"));
+  extended[0x3c] = 0x80;
+  extended.set(bytes("LE"), 0x80);
+  assert.deepEqual([is32Bit(extended), is32Bit(bundled("KEEPER.EXE").file)], [true, false]);
 });
 
 test("gives a program its arguments, and says what it printed", () => {

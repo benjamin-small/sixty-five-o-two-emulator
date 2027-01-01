@@ -140,8 +140,17 @@ fn what_cant_run_is_refused_by_kind() {
     ] {
         assert_eq!(load(file, &bytes).err(), Some(error), "{file}");
     }
-    // This kind brings what it needs, so it may try.
+    // This kind brings what it needs, so it may try. An app can know beforehand.
     assert!(load("A.EXE", &later(b"LE", 0)).is_ok());
+    assert!(emu6502_pc::is_32_bit(&later(b"LE", 0)));
+    for other in [
+        later(b"NE", 2),
+        exe(0, 0xFFFF, &[]),
+        b"MZ".to_vec(),
+        vec![0xCD, 0x20],
+    ] {
+        assert!(!emu6502_pc::is_32_bit(&other));
+    }
     assert!(LoadError::Windows.to_string().contains("needs Windows"));
 }
 
