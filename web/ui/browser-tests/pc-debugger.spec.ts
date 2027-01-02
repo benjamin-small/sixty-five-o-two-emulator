@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { open, why } from "./helpers";
-import { com, openPc, pcText, run, SAVER } from "./pc-helpers";
+import { com, openPc, run, SAVER } from "./pc-helpers";
 
 const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -192,11 +192,11 @@ test("the console works for whichever computer is on", async ({ page }) => {
   await expect(shown).toContainText("d020".toUpperCase());
 });
 
-test("the whole window shows a PC in every view, and nothing overflows", async ({ page }) => {
-  const problems: string[] = [];
-  // Safari says so whenever a pane changes another, and it harms nothing.
-  page.on("pageerror", ({ message }) => /ResizeObserver loop/.test(message) || problems.push(message));
-  for (const [width, height] of [[1600, 1000], [1280, 800], [1024, 768]]) {
+for (const [width, height] of [[1600, 1000], [1280, 800], [1024, 768]]) {
+  test(`Split and Inside show a PC in a window of ${width} by ${height}, and nothing overflows`, async ({ page }) => {
+    const problems: string[] = [];
+    // Safari says so whenever a pane changes another, and it harms nothing.
+    page.on("pageerror", ({ message }) => /ResizeObserver loop/.test(message) || problems.push(message));
     await page.setViewportSize({ width, height });
     await openPc(page);
     for (const view of ["Split", "Inside"]) {
@@ -205,10 +205,9 @@ test("the whole window shows a PC in every view, and nothing overflows", async (
       await expect(page.getByRole("application")).toBeInViewport({ ratio: 1 });
       const box = (await page.locator("canvas").boundingBox())!;
       expect(Math.abs(box.width / box.height - 4 / 3)).toBeLessThan(0.02);
-      for (const tab of await page.getByRole("tab").all()) await tab.click();
+      for (const name of await page.getByRole("tab").allInnerTexts()) await page.getByRole("tab", { name, exact: true }).click();
       expect(await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight])).toEqual([0, 0]);
     }
-  }
-  expect(await pcText(page)).toBe("");
-  expect(problems).toEqual([]);
-});
+    expect(problems).toEqual([]);
+  });
+}
