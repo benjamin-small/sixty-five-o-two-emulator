@@ -982,7 +982,7 @@ export interface Mmc5State {
   factors: number[];
   /** The part of the picture that is split off (`$5200`): bit 7 for on, bit 6 for the right side, and the column. */
   split: number;
-  /** The line of its own picture that the split starts at (`$5201`). */
+  /** The line of its own picture that the split starts at (`$5201`). The lowest three bits should be as in the video chip's own scrolling. */
   split_scroll: number;
   /** Its bank of shapes, of 4 KB (`$5202`). */
   split_bank: number;

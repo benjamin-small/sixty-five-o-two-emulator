@@ -274,6 +274,10 @@ impl Ppu {
             && self.line == PREPARE_LINE
             && self.was_showing >> SHOWING_DELAY & 1 != 0;
         self.was_showing = self.was_showing << 1 | self.is_showing() as u8;
+        if is_shorter && self.dot == LINE_DOTS - 1 && self.is_drawing() {
+            // This dot is left out, but the read that would end at it isn't.
+            self.read_for_nothing(cartridge);
+        }
         if self.dot >= LINE_DOTS || is_shorter && self.dot == LINE_DOTS - 1 {
             self.dot = 0;
             self.line = self.line.saturating_add(1);
@@ -397,7 +401,8 @@ impl Ppu {
                 self.fetch_sprite(cartridge);
             }
             // Two reads for nothing. They are for the shape that comes next.
-            337 | 339 => self.ask(cartridge, 0x2000 | self.address & 0x0FFF),
+            337 | 339 => self.send(cartridge, 0x2000 | self.address & 0x0FFF),
+            338 | 340 => self.read_for_nothing(cartridge),
             _ => {}
         }
         match self.dot {
@@ -421,18 +426,18 @@ impl Ppu {
         let table = (self.control as u16 & 0x10) << 8;
         let shape_address = table | (self.background.tile as u16) << 4 | self.address >> 12;
         match self.dot % 8 {
-            1 => self.ask(cartridge, tile_address),
+            1 => self.send(cartridge, tile_address),
             2 => self.background.tile = self.receive(cartridge, tile_address),
-            3 => self.ask(cartridge, colors_address),
+            3 => self.send(cartridge, colors_address),
             4 => {
                 // One byte has the colors for a square of four by four shapes,
                 // two bits for each quarter.
                 let quarter = self.address >> 4 & 0x04 | self.address & 0x02;
                 self.background.colors = self.receive(cartridge, colors_address) >> quarter & 0b11;
             }
-            5 => self.ask(cartridge, shape_address),
+            5 => self.send(cartridge, shape_address),
             6 => self.background.low = self.receive(cartridge, shape_address),
-            7 => self.ask(cartridge, shape_address | 8),
+            7 => self.send(cartridge, shape_address | 8),
             _ => {
                 self.background.high = self.receive(cartridge, shape_address | 8);
                 let it = &mut self.background;
@@ -476,10 +481,11 @@ impl Ppu {
             }
         };
         match step {
-            0 | 2 => self.ask(cartridge, 0x2000 | self.address & 0x0FFF),
-            4 => self.ask(cartridge, shape_address),
+            0 | 2 => self.send(cartridge, 0x2000 | self.address & 0x0FFF),
+            1 | 3 => self.read_for_nothing(cartridge),
+            4 => self.send(cartridge, shape_address),
             5 => self.loaded[number].low = facing(self.receive(cartridge, shape_address)),
-            6 => self.ask(cartridge, shape_address | 8),
+            6 => self.send(cartridge, shape_address | 8),
             7 => {
                 let high = facing(self.receive(cartridge, shape_address | 8));
                 let sprite = &mut self.loaded[number];
@@ -590,20 +596,20 @@ impl Ppu {
         cartridge.hear_picture_address(address & 0x3FFF, self.dots);
     }
 
-    /// The same, and begin to read there.
-    fn ask(&mut self, cartridge: &mut Cartridge, address: u16) {
-        self.send(cartridge, address);
-        cartridge.picture_read_begins(address & 0x3FFF);
-    }
-
-    /// Get the byte, which some boards take notice of.
+    /// Read the byte there, which some boards take notice of.
     fn receive(&mut self, cartridge: &mut Cartridge, address: u16) -> u8 {
+        cartridge.picture_read_begins(address & 0x3FFF);
         let byte = match cartridge.own_answer(address & 0x3FFF) {
             Some(byte) => byte,
             None => self.read_memory(cartridge, address),
         };
         cartridge.picture_was_read(address & 0x3FFF);
         byte
+    }
+
+    /// Read a screen where it is, and throw the byte away. Boards notice all the same.
+    fn read_for_nothing(&self, cartridge: &mut Cartridge) {
+        cartridge.picture_read_begins(0x2000 | self.address & 0x0FFF);
     }
 
     /// What is in its view of memory, below the palette.
@@ -700,7 +706,6 @@ impl Ppu {
                 let is_palette = self.is_at_colors();
                 self.charge_bus(value, if is_palette { 0x3F } else { 0xFF });
                 // Beneath the palette is more of the screens.
-                cartridge.picture_read_begins(self.address & 0x3FFF);
                 self.read_buffer = self.receive(cartridge, self.address);
                 self.move_address(cartridge);
             }

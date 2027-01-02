@@ -129,6 +129,10 @@ colors and shapes of their own. Most televisions hid that line.
 The split counts its own lines. It takes the first from `$5201` when a picture begins, so a change in the middle of a picture
 waits for the next.
 
+It only decides the row of tiles. The chip can also say which of a tile's eight lines to draw, but only if a board connects
+three more wires, and [no game's board did](https://www.nesdev.org/wiki/MMC5#Vertical_Behavior). So that comes from the video chip,
+as on Nintendo's boards, and the story in Stained Glass goes up a row of letters at a time.
+
 ## Sound
 
 The two pulses are like the console's, with three differences: they can't slide, very high notes aren't cut off, and fading goes

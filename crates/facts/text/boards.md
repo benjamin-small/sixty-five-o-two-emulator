@@ -1159,6 +1159,9 @@ Scrolls the second picture up or down, and only that one.
 
 After the last line comes the first again, so text can go round and round. It counts from the next picture on.
 
+It only picks the row of tiles. Which of a tile's eight lines is drawn, the video chip decides, as Nintendo's boards leave those
+three wires to it. So programs scroll this by 8 lines at a time, or together with the rest of the picture.
+
 From 240 on it starts with the colors, drawn as if they were tiles.
 
 ## MMC5: the split's shapes

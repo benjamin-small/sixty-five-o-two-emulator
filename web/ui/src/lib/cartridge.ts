@@ -67,10 +67,17 @@ function findOwnShapes(nes: Nes): number[] {
   return [...new Set([...banks].map((bank) => (bank * PIECE) % size))].sort((one, other) => one - other);
 }
 
-/** The shapes that some windows show, one after another. */
+/** The shapes that some windows show, one after another. A chip that is smaller than its window shows several times there. */
 export function shapesIn(nes: Nes, windows: BankWindow[]): Uint8Array {
   const shapes = new Uint8Array(windows.reduce((all, { size }) => all + size, 0));
-  for (const { start, size, chip, offset } of windows) shapes.set(nes.peekChip(chip, offset, size), start);
+  for (const { start, size, chip, offset } of windows) {
+    const there = nes.chipSizes[chip];
+    for (let done = 0; there > 0 && done < size; ) {
+      const part = nes.peekChip(chip, (offset + done) % there, size - done);
+      shapes.set(part, start + done);
+      done += part.length;
+    }
+  }
   return shapes;
 }
 

@@ -135,7 +135,8 @@ twenty games that have it. It does all of the above, each a little better, and m
 - **Colors and shapes for each tile.** The console has one set of colors for every four tiles, and 256 shapes for the
   background. With this, each tile picks its own colors, and its shape from over 16,000.
 - **A second picture beside the first.** The chip splits the picture from top to bottom, and fills one side from its own
-  memory. That side goes up or down by itself.
+  memory. That side goes up or down by itself, a row of tiles at a time. Nintendo's boards leave the lines within a tile to the
+  video chip.
 - **Three more voices:** two pulses like the console's, and one for recordings.
 
 Nobody tells the chip what the video chip is doing. It is on the same wires, so it listens. At the

@@ -479,6 +479,14 @@ test("shows what sprites and the background each see", async () => {
   expect(drawnWith(viewsOf(nes)[2].windows)).toEqual([17, 9, 10, 11, 17, 9, 10, 11]);
 });
 
+test("shows few shapes as often as the video chip sees them", async () => {
+  await openBoard(0, {});
+  nes.change({ cartridge: { ...nes.cartridge, chr_rom: Uint8Array.from({ length: 0x1000 }, (_, at) => at >> 10) } });
+  const shapes = shapesIn(nes, nes.pictureWindows());
+  expect(shapes.length).toBe(0x2000);
+  expect([...shapes]).toEqual([...nes.peekPictureRange(0, 0x2000)]);
+});
+
 test("finds the uses of one or the other", () => {
   nes.change({ ppu: { control: 0, sprites: new Uint8Array(256).fill(0xff) } });
   for (let at = 0x2000; at < 0x3000; at++) nes.pokePicture(at, 0);
