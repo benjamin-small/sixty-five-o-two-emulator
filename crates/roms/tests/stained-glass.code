@@ -6,8 +6,8 @@
 1:E1AA-E409 data
 1:E40A-E451 code
 1:E452-E45D data
-1:E45E-E4E1 code
-1:E4E2-E649 data
-1:E64A-E6E4 code
-1:E6E5-E7B1 data
+1:E45E-E4E5 code
+1:E4E6-E64D data
+1:E64E-E6E8 code
+1:E6E9-E7B5 data
 1:FFFA-FFFF data

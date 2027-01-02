@@ -35,10 +35,10 @@ E470 next_third code
 E482 show_third code
 E493 write_story code
 E4CB move_story code
-E4E2 story 360
-E64A start_organ code
-E66C play_organ code
-E6AB play_pulse code
-E6BD find_pitch code
-E6E5 lowest 24
-E6FD music 181
+E4E6 story 360
+E64E start_organ code
+E670 play_organ code
+E6AF play_pulse code
+E6C1 find_pitch code
+E6E9 lowest 24
+E701 music 181
