@@ -4,7 +4,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
 
-use emu6502_x86::{Cpu, Fault, Instruction};
+use emu6502_x86::{Cpu, Fault, Instruction, Size};
 
 use crate::board::{is_video, Board};
 
@@ -46,8 +46,9 @@ impl fmt::Debug for Remembered {
 
 #[derive(Clone, Copy)]
 struct Row {
-    /// Its offset, and the bytes there. `None` if it can't be used again.
-    made_from: Option<(u32, u64)>,
+    /// Its offset, the bytes there, and whether the code is 16-bit or 32-bit. `None` if it can't
+    /// be used again.
+    made_from: Option<(u32, u64, Size)>,
     line: Result<Instruction, Fault>,
 }
 
@@ -74,7 +75,7 @@ impl Remembered {
             .bytes
             .row::<LONGEST>(address)
             .filter(|_| is_plain);
-        let now = bytes.map(|bytes| (cpu.ip, u64::from_le_bytes(bytes)));
+        let now = bytes.map(|bytes| (cpu.ip, u64::from_le_bytes(bytes), cpu.code_size()));
         if now.is_none() || row.made_from != now {
             row.line = cpu.fetch_instruction(board);
             let is_short = |line: &Instruction| line.length as usize <= LONGEST;

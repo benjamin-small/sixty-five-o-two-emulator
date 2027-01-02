@@ -506,7 +506,7 @@ fn every_rule_has_its_error() {
             "a return outwards to a missing stack",
             0,
             vec![0x68, 0xB3, 0, 0, 0, 0x6A, 0, 0x6A, 0x1B, 0x6A, 0, 0xCB],
-            Fault::NotPresent(bare(MISSING_STACK)),
+            Fault::Stack(bare(MISSING_STACK)),
         ),
         // Interrupts that a program calls.
         ("an inner interrupt", 3, vec![0xCD, 0x10], general(0x82)),
@@ -916,6 +916,57 @@ fn a_16_bit_stack_wraps_and_leaves_the_rest_of_esp() {
     assert_eq!(machine.cpu.registers[4], 0x1234_FFFC);
 }
 
+/// With 16-bit addresses, FFFF is followed by 0 even in a larger segment. The recordings of a real
+/// chip show it for all of these but `SGDT` and `LGDT`, which they don't have.
+#[test]
+fn the_second_part_of_a_value_can_be_back_at_the_start() {
+    const START: u32 = 0x20_0000;
+    let machine = || {
+        let mut machine = Machine::new();
+        let Machine { cpu, memory } = &mut machine;
+        cpu.load_segment(memory, 4, DATA_0).unwrap();
+        cpu.segments[4].base = START;
+        // What would be read if it went on.
+        memory.write_dword(START + 0x1_0000, 0xFFFF_FFFF);
+        machine
+    };
+    let mut stores = machine();
+    stores.run(&[0x64, 0x67, 0x0F, 0x01, 0x06, 0xFE, 0xFF]); // SGDT FS:[FFFE]
+    assert_eq!(stores.memory.read_word(START + 0xFFFE), 0xB7);
+    assert_eq!(stores.memory.read_dword(START), SEGMENTS);
+
+    let mut loads = machine();
+    loads.memory.write_word(START + 0xFFFE, 0xB7);
+    loads.memory.write_dword(START, SEGMENTS);
+    loads.run(&[0x64, 0x67, 0x0F, 0x01, 0x16, 0xFE, 0xFF]); // LGDT FS:[FFFE]
+    assert_eq!(loads.cpu.segment_table.base, SEGMENTS);
+
+    let mut bounds = machine();
+    bounds.memory.write_dword(START, 5);
+    bounds.cpu.registers[0] = 3;
+    bounds.run(&[0x64, 0x67, 0x62, 0x06, 0xFC, 0xFF]); // BOUND EAX,FS:[FFFC]
+
+    let mut pointer = machine();
+    pointer.memory.write_dword(START + 0xFFFC, 0x1234_5678);
+    pointer.memory.write_word(START, READ_ONLY);
+    pointer.run(&[0x64, 0x67, 0xC4, 0x06, 0xFC, 0xFF]); // LES EAX,FS:[FFFC]
+    assert_eq!(pointer.cpu.registers[0], 0x1234_5678);
+    assert_eq!(pointer.cpu.es(), READ_ONLY);
+}
+
+#[test]
+fn room_on_the_stack_has_to_be_inside_its_segment() {
+    let mut machine = Machine::new();
+    let Machine { cpu, memory } = &mut machine;
+    cpu.load_segment(memory, 2, SMALL).unwrap();
+    cpu.registers[4] = 0x20;
+    cpu.registers[5] = 0x1234;
+    machine.put(&[0xC8, 0x40, 0, 0]); // ENTER 0040,00
+    assert_eq!(machine.tick(), Tick::Interrupted(12));
+    assert_eq!(machine.stack(), [0, CODE]);
+    assert_eq!(machine.cpu.registers[5], 0x1234);
+}
+
 mod pages {
     use super::*;
 
@@ -1082,6 +1133,41 @@ mod pages {
         machine.tick();
         assert_eq!(machine.cpu.control[2], 0x3F_0FFC);
         assert_eq!(machine.cpu.registers[5], 0x1234);
+    }
+
+    /// What the processor reads from a task's notes ends there, and so may the page.
+    #[test]
+    fn a_task_can_end_with_its_page() {
+        const END: u32 = 0x20_1000;
+        let mut machine = with_pages(3);
+        set(&mut machine, END >> 12, 0);
+        // The stack for ring 0 is the last thing on the page.
+        machine.cpu.task.base = END - 10;
+        machine.memory.write_dword(END - 6, INNER_STACK);
+        machine.memory.write_word(END - 2, DATA_0);
+        machine.put(&[0xCD, 0x40]); // INT 40
+        assert_eq!(machine.tick(), Tick::Done);
+        assert_eq!(machine.cpu.ring(), 0);
+
+        // So is the map of the ports, which here has its last byte in its own offset.
+        let mut machine = with_pages(3);
+        set(&mut machine, END >> 12, 0);
+        machine.cpu.task.base = END - 104;
+        machine.memory.write_word(END - 2, 0x60);
+        machine.put(&[0xE4, 0x38]); // IN AL,38
+        assert_eq!(machine.tick(), Tick::Done);
+    }
+
+    #[test]
+    fn waiting_looks_at_no_page() {
+        let mut machine = with_pages(0);
+        set(&mut machine, 0x201, 0);
+        machine.memory[0x20_0FFF] = 0xF4; // HLT
+        machine.cpu.ip = 0x20_0FFF;
+        for _ in 0..3 {
+            assert_eq!(machine.tick(), Tick::Halted);
+        }
+        assert_eq!(machine.cpu.control[2], 0);
     }
 
     /// A port that was read can't be read again, so the page is checked first.

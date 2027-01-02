@@ -282,11 +282,21 @@ impl Pc {
         let at = self.cpu.ip;
         let line = self.remembered.next(&mut self.cpu, &mut board);
         let flow = line.map_or(Flow::Other, |line| Flow::of(line.mnemonic));
-        let done = self.cpu.tick_with(&mut board, line);
+        let (mut done, is_traced) = self.cpu.tick_before_trap(&mut board, line);
+        // After the switch, it would need a table of interrupts that may not be there yet.
+        if is_traced && !self.cpu.is_protected() {
+            done = match self.cpu.interrupt(&mut board, 1) {
+                Ok(()) => Tick::Interrupted(1),
+                Err(stop) => Tick::Stopped(stop),
+            };
+        }
         self.repeats = done == Tick::Repeats;
         let event = match done {
             // The processor can go on from there, but the rest of the PC can't yet.
-            Tick::Done if self.cpu.is_protected() => self.stop_at_switch(at),
+            Tick::Done if self.cpu.is_protected() => {
+                self.steps += 1;
+                self.stop_at_switch(at)
+            }
             Tick::Done => {
                 self.steps += 1;
                 Event::Done

@@ -232,17 +232,15 @@ impl Cpu {
         Ok(())
     }
 
-    /// Read four bytes of a table that the processor uses.
+    /// Read a part of a table that the processor uses.
     pub(crate) fn read_table<B: Bus + ?Sized>(
         &mut self,
         bus: &mut B,
         linear: u32,
+        size: Size,
     ) -> Result<u32, Fault> {
-        if !self.has_pages() {
-            return Ok(bus.read_dword(linear));
-        }
         let mut value = 0;
-        for byte in 0..4 {
+        for byte in 0..size.bytes() {
             let address = self.translate_inside(bus, linear.wrapping_add(byte), false)?;
             value |= (bus.read(address) as u32) << (byte * 8);
         }

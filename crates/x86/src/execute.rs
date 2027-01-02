@@ -470,7 +470,8 @@ impl Cpu {
             & memory.size.mask()
     }
 
-    /// The offset some bytes after another.
+    /// The offset of a value's second part, some bytes after the first. A real chip starts again
+    /// at 0 after the last offset that the address size has, even if the segment goes on.
     fn after(&self, line: &Instruction, offset: u32, bytes: u32) -> u32 {
         offset.wrapping_add(bytes) & line.memory.size.mask()
     }
@@ -702,9 +703,7 @@ impl Cpu {
         self.set_register(BP, frame, size);
         self.move_stack(room.wrapping_neg());
         // Nothing is stored in the room, but the processor makes sure that its end is there.
-        let end = self.segments[SS as usize]
-            .base
-            .wrapping_add(self.stack_at(0));
+        let end = self.address(SS, self.stack_at(0), 1, true)?;
         self.translate(bus, end, true)?;
         Ok(())
     }

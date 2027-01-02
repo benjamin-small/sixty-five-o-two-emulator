@@ -133,8 +133,8 @@ impl Cpu {
 
     fn entry_at<B: Bus + ?Sized>(&mut self, bus: &mut B, at: u32) -> Result<Descriptor, Fault> {
         Ok(Descriptor {
-            low: self.read_table(bus, at)?,
-            high: self.read_table(bus, at.wrapping_add(4))?,
+            low: self.read_table(bus, at, Size::Dword)?,
+            high: self.read_table(bus, at.wrapping_add(4), Size::Dword)?,
         })
     }
 
@@ -336,9 +336,9 @@ impl Cpu {
         if at + bytes - 1 > task.limit {
             return Err(Fault::BadTask(task.selector & ENTRY | outside));
         }
-        let first = self.read_table(bus, task.base.wrapping_add(at))?;
+        let first = self.read_table(bus, task.base.wrapping_add(at), Size::Dword)?;
         let (pointer, selector) = if is_wide {
-            let second = self.read_table(bus, task.base.wrapping_add(at + 4))?;
+            let second = self.read_table(bus, task.base.wrapping_add(at + 4), Size::Word)?;
             (first, second as u16)
         } else {
             (first & 0xFFFF, (first >> 16) as u16)
@@ -458,12 +458,7 @@ impl Cpu {
         let outer_stack = if goes_out {
             let pointer = self.pop(bus, size)?;
             let selector = self.pop(bus, size)? as u16;
-            let segment = self.stack_segment(bus, selector, ring);
-            let segment = segment.map_err(|fault| match fault {
-                Fault::Stack(code) => Fault::NotPresent(code),
-                other => other,
-            })?;
-            Some((segment, pointer))
+            Some((self.stack_segment(bus, selector, ring)?, pointer))
         } else {
             None
         };
@@ -543,11 +538,12 @@ impl Cpu {
         if task.rights.kind() & WIDE == 0 || task.limit < MAP_AT + 1 {
             return Err(Fault::General(0));
         }
-        let map = self.read_table(bus, task.base.wrapping_add(MAP_AT))? & 0xFFFF;
+        let map = self.read_table(bus, task.base.wrapping_add(MAP_AT), Size::Word)?;
         for port in port as u32..port as u32 + size.bytes() {
             let at = map + port / 8;
             if at > task.limit
-                || self.read_table(bus, task.base.wrapping_add(at))? >> (port % 8) & 1 != 0
+                || self.read_table(bus, task.base.wrapping_add(at), Size::Byte)? >> (port % 8) & 1
+                    != 0
             {
                 return Err(Fault::General(0));
             }

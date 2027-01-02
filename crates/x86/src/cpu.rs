@@ -333,6 +333,11 @@ impl Cpu {
 
     /// Run one instruction, or one round of one that repeats.
     pub fn tick<B: Bus + ?Sized>(&mut self, bus: &mut B) -> Tick {
+        // While it waits, it doesn't look at the next one.
+        if self.halted {
+            self.ticks += 1;
+            return Tick::Halted;
+        }
         let line = self.fetch_instruction(bus);
         self.tick_with(bus, line.as_ref().map_err(|fault| *fault))
     }
@@ -358,15 +363,32 @@ impl Cpu {
     /// Do what [`Cpu::tick`] does, with an instruction from [`Cpu::fetch_instruction`]. Taking
     /// one apart is half the work, and most run again and again, so it is much faster to
     /// remember them.
-    #[inline(never)]
     pub fn tick_with<B: Bus + ?Sized>(
         &mut self,
         bus: &mut B,
         line: Result<&Instruction, Fault>,
     ) -> Tick {
+        let (done, is_traced) = self.tick_before_trap(bus, line);
+        if !is_traced {
+            return done;
+        }
+        match self.interrupt(bus, 1) {
+            Ok(()) => Tick::Interrupted(1),
+            Err(stop) => Tick::Stopped(stop),
+        }
+    }
+
+    /// The same, but without interrupt 1, which follows each instruction while the trap flag is
+    /// set. This says whether it is due, and [`Cpu::interrupt`] calls it.
+    #[inline(never)]
+    pub fn tick_before_trap<B: Bus + ?Sized>(
+        &mut self,
+        bus: &mut B,
+        line: Result<&Instruction, Fault>,
+    ) -> (Tick, bool) {
         if self.halted {
             self.ticks += 1;
-            return Tick::Halted;
+            return (Tick::Halted, false);
         }
         let traps = self.flags.has(Flags::TRAP);
         self.holds_interrupts = false;
@@ -386,7 +408,7 @@ impl Cpu {
         match done {
             Ok(Tick::Stopped(stop)) => {
                 (self.registers, self.flags, self.ip) = (registers, flags, start);
-                return Tick::Stopped(stop);
+                return (Tick::Stopped(stop), false);
             }
             Ok(Tick::Repeats) => self.ip = start,
             Ok(_) => self.instructions += 1,
@@ -399,18 +421,13 @@ impl Cpu {
                 }
                 (self.flags, self.ip) = (flags, start);
                 self.ticks += 1;
-                return self.fail(bus, fault);
+                return (self.fail(bus, fault), false);
             }
         }
         self.ticks += 1;
         // A routine called by an instruction starts with the flag clear.
-        if traps && !self.holds_interrupts && !self.halted && !calls_interrupt(line) {
-            return match self.interrupt(bus, 1) {
-                Ok(()) => Tick::Interrupted(1),
-                Err(stop) => Tick::Stopped(stop),
-            };
-        }
-        done.unwrap_or(Tick::Done)
+        let is_traced = traps && !self.holds_interrupts && !self.halted && !calls_interrupt(line);
+        (done.unwrap_or(Tick::Done), is_traced)
     }
 
     #[cold]
