@@ -228,7 +228,7 @@ fn a_mistake_names_its_line() {
 }
 
 /// One of each kind of check.
-const CHECKS: [&str; 16] = [
+const CHECKS: [&str; 17] = [
     "lives = 9",
     "by hand lives = 9",
     "running",
@@ -242,6 +242,7 @@ const CHECKS: [&str; 16] = [
     "ticked 4",
     "went back",
     "speed under 40000",
+    "speed over 3000",
     "speed real",
     "bank at 8000 = 3",
     "bank at 8000 changed",
@@ -268,6 +269,7 @@ fn a_check_that_makes_no_sense_says_why() {
         ("stepped twice", "\"twice\" isn't a number above 0"),
         ("stepped 0", "\"0\" isn't a number above 0"),
         ("speed under ten", "\"ten\" isn't a number above 0"),
+        ("speed over 0", "\"0\" isn't a number above 0"),
         (
             "bank at 8000",
             "a bank is checked with = and its number, or changed",

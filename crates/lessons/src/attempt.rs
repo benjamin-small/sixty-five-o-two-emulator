@@ -213,6 +213,7 @@ impl Attempt {
             Check::Ticked(times) => ticks >= *times,
             Check::WentBack => went_back,
             Check::SpeedUnder(speed) => now.speed < *speed,
+            Check::SpeedOver(speed) => now.speed > *speed,
             Check::SpeedReal => now.speed >= now.real_speed,
             Check::BankIs { address, bank } => machine.bank_at(*address) == Some(*bank),
             Check::BankChanged { address } => {

@@ -148,7 +148,7 @@ new layout can't break one.
 | `paused for cheeks` | It paused because that byte was read, written or changed |
 | `waiting at take_turnip`, `not waiting at take_turnip` | There is a breakpoint there that is on, or there isn't |
 | `stepped 3`, `ticked 4`, `went back` | Since the step began, someone moved it on 3 times, by one cycle 4 times, or back |
-| `speed under 40000`, `speed real` | The app says so |
+| `speed under 40000`, `speed over 3000`, `speed real` | The app says so |
 | `bank at 8000 = 3`, `bank at 8000 changed` | What a cartridge shows there |
 
 **`by hand`** works because the app tells the lesson about the machine after everything it runs and
@@ -328,6 +328,7 @@ show: speed, screen
 do: speed 20000
 done: running
 done: speed under 40000
+done: speed over 3000
 hint: You can also Tab to Speed and press the left arrow key.
 ```
 
@@ -461,6 +462,11 @@ You can now stop a computer wherever you like, and watch it do one thing. Next,
   somewhere else. The text now has a fixed width.
 - **Restart counted as pausing,** as the page pauses for a moment to do it. Only a pause that someone
   can see counts now.
+- **Too slow was done too.** With the slider all the way to the left, step 1 was done at 1 cycle a
+  second, and then the game would have taken hours to get to where step 3 stops it. There is a lowest
+  speed now, and a hint about it.
+- **A card covered the way back on a phone.** When the list of lessons closes, some browsers give the
+  focus back to its button, and the page took that for someone going there by keyboard.
 
 ## Not known yet
 

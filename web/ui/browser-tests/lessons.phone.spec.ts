@@ -25,7 +25,7 @@ test("someone takes the first lesson by touch, and one touch always leads back t
   await expect(controls(page).getByRole("slider")).toBeInViewport({ ratio: 1 });
   await expectMarked(page, '[data-explain="debugger/speed"]');
   const slider = await restingBox(controls(page).getByRole("slider"));
-  await page.touchscreen.tap(slider.x + slider.width * 0.6, slider.y + slider.height / 2);
+  await page.touchscreen.tap(slider.x + slider.width * 0.7, slider.y + slider.height / 2);
   await next();
 
   await press("Pause");
@@ -59,6 +59,22 @@ test("someone takes the first lesson by touch, and one touch always leads back t
   await text.getByRole("button", { name: "Finish" }).tap();
   await expect(text).toHaveCount(0);
   await expect(back).toHaveCount(0);
+});
+
+test("starting a lesson by touch leaves no card over the way back to it", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("application").waitFor();
+  const learn = page.getByRole("button", { name: "Learn", exact: true });
+  // A tap gives a button the focus, but not in WebKit on a Mac, so that this would only fail on Linux.
+  await learn.evaluate((it) => it.addEventListener("click", () => it.focus(), { capture: true }));
+  await learn.tap();
+  await page.getByRole("button", { name: "Start Stop a running game" }).tap();
+  // The list gives the focus back, and nobody went there by keyboard.
+  await expect(learn).toBeFocused();
+  await page.waitForTimeout(900);
+  await expect(page.locator("[data-explanation]")).toHaveCount(0);
+  await page.getByRole("button", { name: /Back to the lesson/ }).tap();
+  await expect(lesson(page).getByText("Step 1 of 7")).toBeInViewport();
 });
 
 for (const view of ["play", "split", "inside"]) {

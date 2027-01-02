@@ -79,6 +79,16 @@ test("a step that is skipped leaves the machine, and the next can be made ready"
   expect(machine.look.where).toBe("read_controls");
 });
 
+test("slowing it down too far isn't done, as it would never get to the next stop", async () => {
+  const { machine, tutor } = desk();
+  await tutor.open(LESSON);
+  for (const [speed, isDone] of [[1, false], [3000, false], [40_000, false], [20_000, true]] as const) {
+    machine.speed = speed;
+    machine.hurry(() => false, 10);
+    expect(tutor.isDone, `${speed}`).toBe(isDone);
+  }
+});
+
 test("reading ahead to the end finishes nothing, until someone does the last step", async () => {
   const { desk: it, machine, tutor } = desk();
   await it.startLesson(LESSON);

@@ -22,6 +22,8 @@ show: speed, screen
 do: speed 20000
 done: running
 done: speed under 40000
+done: speed over 3000
+hint: If it says less than 3,000, it is too slow for the rest of the lesson. Drag it back to the right a little.
 hint: You can also Tab to **Speed** and press the left arrow key.
 ```
 

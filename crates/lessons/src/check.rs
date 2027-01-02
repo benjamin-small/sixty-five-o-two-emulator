@@ -45,6 +45,8 @@ pub enum Check {
     WentBack,
     /// `speed under 40000`, in clock cycles a second.
     SpeedUnder(u32),
+    /// `speed over 3000`, in clock cycles a second.
+    SpeedOver(u32),
     /// `speed real`: as fast as a real one.
     SpeedReal,
     /// `bank at 8000 = 3`: that bank of a cartridge shows there.
@@ -156,6 +158,8 @@ impl FromStr for Check {
             count(rest).map(Self::Ticked)
         } else if let Some(rest) = after("speed under ") {
             count(rest).map(Self::SpeedUnder)
+        } else if let Some(rest) = after("speed over ") {
+            count(rest).map(Self::SpeedOver)
         } else if let Some(rest) = after("bank at ") {
             bank(rest)
         } else if text.contains(['=', '<', '>', '!']) {
@@ -187,6 +191,7 @@ impl fmt::Display for Check {
             Self::Ticked(times) => write!(f, "ticked {times}"),
             Self::WentBack => f.write_str("went back"),
             Self::SpeedUnder(speed) => write!(f, "speed under {speed}"),
+            Self::SpeedOver(speed) => write!(f, "speed over {speed}"),
             Self::SpeedReal => f.write_str("speed real"),
             Self::BankIs { address, bank } => write!(f, "bank at {address:04X} = {bank}"),
             Self::BankChanged { address } => write!(f, "bank at {address:04X} changed"),

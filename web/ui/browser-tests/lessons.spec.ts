@@ -128,7 +128,9 @@ test("someone takes the first lesson with only a keyboard", async ({ page, brows
   await press("page", "Start Stop a running game");
   await expect(lesson(page)).toBeVisible();
   await tabTo(page, () => controls(page).getByRole("slider").evaluate((it) => it === document.activeElement), key);
-  for (let tries = 0; tries < 100 && (await done(page).count()) === 0; tries++) await page.keyboard.press("ArrowLeft");
+  // By the slider and not by "Done", which comes a little later, and too slow isn't done either.
+  for (let at = 100; at > 72; at--) await page.keyboard.press("ArrowLeft");
+  await expect(controls(page).getByRole("slider")).toHaveValue("72");
   await go();
   // What to read next is where the keyboard is.
   await title("Stop it");

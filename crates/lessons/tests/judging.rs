@@ -338,6 +338,11 @@ fn the_speed_is_what_the_app_says() {
     app.attempt = attempt(&["speed under 40000"]);
     app.now.speed = 40_000;
     assert!(!app.look());
+    app.attempt = attempt(&["speed over 3000"]);
+    app.now.speed = 3_000;
+    assert!(!app.look());
+    app.now.speed = 3_001;
+    assert!(app.look());
 }
 
 #[test]
