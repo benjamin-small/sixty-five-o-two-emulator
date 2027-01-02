@@ -63,6 +63,14 @@ TEST386_COMMIT=cfd052d1e64d5375dea5a681c1eadeed64ceda2c
 # https://github.com/Arkowski24/nasm-tetris
 STETRIS_COMMIT=5541dea110ea2f622f1fd4425bbb466947c69706
 NASM_TETRIS_COMMIT=3fc95987c68e71200538b2f52f1b032e9b15b85f
+# Free to pass on, but with no license, so it is downloaded and never committed: the first
+# episode of DOOM 1.9, as id Software gave it away. It is a 32-bit program.
+DOOM_URL=https://www.gamers.org/pub/idgames/idstuff/doom/doom19s.zip
+DOOM_SHA256=cacf0142b31ca1af00796b4a0339e07992ac5f21bc3f81e7532fe1b5e1b486e6
+# Under a license of its own, much like Apache's: DOS/32A 9.1.2, which gets 32-bit programs
+# running, and two small tools that use it.
+DOS32A_URL=https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.3/util/dos32a.zip
+DOS32A_SHA256=f9094975c61d03a5c3fffc778f49f46995d4a9ade0ec0c9b2e9750f987198f86
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 dir="${EMU6502_TEST_SUITES:-$root/.cache/test-suites}"
@@ -117,6 +125,8 @@ want "https://raw.githubusercontent.com/dalf/stetris/$STETRIS_COMMIT/STETRIS.COM
   "$dir/dos-games/STETRIS.COM"
 want "https://raw.githubusercontent.com/Arkowski24/nasm-tetris/$NASM_TETRIS_COMMIT/bin/TETRIS.EXE" \
   "$dir/dos-games/TETRIS.EXE"
+want "$DOOM_URL" "$dir/dos-games/doom19s.zip"
+want "$DOS32A_URL" "$dir/dos-games/dos32a.zip"
 want "$HOLY_URL" "$dir/holy-mapperel.7z"
 mkdir -p "$dir/test386"
 want "https://codeload.github.com/barotto/test386.asm/tar.gz/$TEST386_COMMIT" \
@@ -138,6 +148,21 @@ if [ "$(boards)" != 33 ]; then
     find "$unpacked" -name "M${board}_*.nes" -exec cp {} "$dir/holy-mapperel/" \;
   done
   rm -rf "$unpacked"
+fi
+
+# These two have no version in their address, so make sure that they are still the same files.
+if [ ! -s "$dir/dos-games/DOOMS_19.EXE" ] || [ ! -s "$dir/dos-games/SB.EXE" ]; then
+  (cd "$dir/dos-games" && shasum -a 256 --check --quiet) <<END || {
+$DOOM_SHA256  doom19s.zip
+$DOS32A_SHA256  dos32a.zip
+END
+    echo "doom19s.zip or dos32a.zip isn't the file that the tests were written for" >&2
+    rm -f "$dir/dos-games/doom19s.zip" "$dir/dos-games/dos32a.zip"
+    exit 1
+  }
+  # It came on two floppy disks. Together they are a DOS program that unpacks the game.
+  unzip -p "$dir/dos-games/doom19s.zip" DOOMS_19.1 DOOMS_19.2 >"$dir/dos-games/DOOMS_19.EXE"
+  unzip -joq "$dir/dos-games/dos32a.zip" BIN/DOS32A.EXE BIN/SS.EXE BIN/SB.EXE -d "$dir/dos-games"
 fi
 
 # It has to be assembled, by NASM if it is here or else in a container. Its text goes to port E9.
