@@ -938,6 +938,13 @@ pub fn parse_condition(
     Ok(debug::condition_to_js(condition))
 }
 
+/// What a breakpoint for requests waits for, in words: `DOS 3D (open a file)`. Leave out the
+/// number for everything asked with an interrupt, and the interrupt too for everything.
+#[wasm_bindgen(js_name = requestName)]
+pub fn request_name(interrupt: Option<u8>, number: Option<u8>) -> String {
+    emu6502_pc::Request::name_of_kind(interrupt, number)
+}
+
 /// The bundled DOS programs, ready to load.
 #[wasm_bindgen(js_name = dosPrograms, unchecked_return_type = "DosProgram[]")]
 pub fn dos_programs() -> JsValue {

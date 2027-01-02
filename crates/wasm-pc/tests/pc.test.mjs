@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as others from "../../wasm/pkg/emu6502_wasm.js";
-import { Pc, dosName, dosPrograms, initSync, is32Bit, keyForCharacter, keyNames, parseCondition } from "../pkg/emu6502_wasm_pc.js";
+import { Pc, dosName, dosPrograms, initSync, is32Bit, keyForCharacter, keyNames, parseCondition, requestName } from "../pkg/emu6502_wasm_pc.js";
 
 const pkg = new URL("../pkg/", import.meta.url);
 initSync({ module: readFileSync(new URL("emu6502_wasm_pc_bg.wasm", pkg)) });
@@ -447,4 +447,11 @@ test("runs far faster than it has to", () => {
   }
   const seconds = (performance.now() - started) / 1000;
   assert.ok(seconds < 1, `a second of its time took ${seconds}`);
+});
+
+test("names what a breakpoint for requests waits for", () => {
+  assert.equal(requestName(0x21, 0x3d), "DOS 3D (open a file)");
+  assert.equal(requestName(0x21), "anything it asks of DOS");
+  assert.match(requestName(0x10), /^INT 10 \(/);
+  assert.equal(requestName(), "anything it asks of DOS or the BIOS");
 });
