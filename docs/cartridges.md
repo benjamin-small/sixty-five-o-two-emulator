@@ -169,12 +169,11 @@ noticed that a picture began. Ours leaves those two or three to the console. Mos
    other. **Latest switches** fills up, as `show_third` has to change the background's bank three times in every picture.
    Press X again, and all of that is over.
 3. The chip also splits the picture. The story is on columns 20 to 31, and the line it starts at goes up by 8, a row
-   of letters. Open the
-   console and type `watch story_line`. It pauses at the instruction that moves the whole story.
+   of letters. Open the console and type `watch story_line`. It pauses at the instruction that moves the whole story.
 4. Type `delete story_line`, and then `poke help 0`, which does the same as the button. Type `break next_third` and
    `continue`. Nothing calls that routine: the chip interrupted, at the last line of a third of the window.
-5. Type `delete next_third` and `continue`. Then open the **Sound** panel, and turn the sound on. The organ's upper parts are **Pulse 3** and **Pulse 4**, which are in
-   the cartridge. Press the headphones beside **Triangle** to hear the console's part alone.
+5. Type `delete next_third` and `continue`. Then open the **Sound** panel, and turn the sound on. The organ's upper parts
+   are **Pulse 3** and **Pulse 4**, which are in the cartridge. Press **Only this** beside **Triangle** to hear the console's part alone.
 
 ## The boards
 
