@@ -4,7 +4,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
 
-use emu6502_x86::{Cpu, Instruction};
+use emu6502_x86::{Cpu, Fault, Instruction};
 
 use crate::board::{is_video, Board};
 
@@ -44,19 +44,26 @@ impl fmt::Debug for Remembered {
     }
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 struct Row {
     /// Its offset, and the bytes there. `None` if it can't be used again.
     made_from: Option<(u32, u64)>,
-    line: Option<Instruction>,
+    line: Result<Instruction, Fault>,
+}
+
+impl Row {
+    const EMPTY: Self = Self {
+        made_from: None,
+        line: Err(Fault::InvalidOpcode),
+    };
 }
 
 impl Remembered {
     /// The instruction that the processor runs next.
     #[inline(always)]
-    pub(crate) fn next(&mut self, cpu: &Cpu, board: &mut Board) -> Option<&Instruction> {
+    pub(crate) fn next(&mut self, cpu: &mut Cpu, board: &mut Board) -> Result<&Instruction, Fault> {
         if self.rows.is_empty() {
-            self.rows = vec![Row::default(); ROWS];
+            self.rows = vec![Row::EMPTY; ROWS];
         }
         let address = board.memory.resolve(cpu.next_address()) as usize;
         let row = &mut self.rows[address % ROWS];
@@ -71,8 +78,8 @@ impl Remembered {
         if now.is_none() || row.made_from != now {
             row.line = cpu.fetch_instruction(board);
             let is_short = |line: &Instruction| line.length as usize <= LONGEST;
-            row.made_from = now.filter(|_| row.line.as_ref().is_some_and(is_short));
+            row.made_from = now.filter(|_| row.line.as_ref().is_ok_and(is_short));
         }
-        row.line.as_ref()
+        row.line.as_ref().map_err(|fault| *fault)
     }
 }

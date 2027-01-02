@@ -1,5 +1,6 @@
 //! Bytes as instructions, and instructions as text.
 
+use core::convert::Infallible;
 use core::fmt;
 
 use crate::opcode::{Entry, Mnemonic, Place, Width, REGISTER_NAMES, SEGMENT_NAMES};
@@ -136,17 +137,26 @@ impl Instruction {
     /// Read the instruction at `address`, an offset in the code segment. `peek` looks at a
     /// byte there, and should have no side effects.
     ///
+    /// The same bytes mean something else in 16-bit and in 32-bit code, so `code` says which it
+    /// is: [`Size::Word`] or [`Size::Dword`]. [`Cpu::code_size`](crate::Cpu::code_size) knows for
+    /// a running program.
+    ///
     /// ```
-    /// use emu6502_x86::Instruction;
+    /// use emu6502_x86::{Instruction, Size};
     ///
     /// let code = [0x8B, 0x47, 0x02];
-    /// let line = Instruction::read(0x100, |offset| code[offset as usize - 0x100]);
+    /// let peek = |offset: u32| code[offset as usize - 0x100];
+    /// let line = Instruction::read(0x100, Size::Word, peek);
     /// assert_eq!(line.to_string(), "MOV AX,[BX+0002]");
     /// assert_eq!(line.length, 3);
+    ///
+    /// let line = Instruction::read(0x100, Size::Dword, peek);
+    /// assert_eq!(line.to_string(), "MOV EAX,[EDI+00000002]");
     /// ```
-    pub fn read(address: u32, peek: impl Fn(u32) -> u8) -> Self {
+    pub fn read(address: u32, code: Size, peek: impl Fn(u32) -> u8) -> Self {
         let first = peek(address);
-        Self::decode(address, |offset| Some(peek(offset)))
+        Self::decode(address, code, |offset| Ok::<_, Infallible>(peek(offset)))
+            .ok()
             .filter(|line| line.length <= LONGEST)
             .unwrap_or(Self::invalid(address, first))
     }
@@ -177,10 +187,14 @@ impl Instruction {
         }
     }
 
-    /// Take the instruction at `address` apart. `None` if it goes on past where `fetch` has
-    /// bytes. It may turn out too long to run.
+    /// Take the instruction at `address` apart. It fails if `fetch` does, for one of its bytes. It
+    /// may turn out too long to run.
     #[inline(always)]
-    pub(crate) fn decode(address: u32, mut fetch: impl FnMut(u32) -> Option<u8>) -> Option<Self> {
+    pub(crate) fn decode<E>(
+        address: u32,
+        code: Size,
+        mut fetch: impl FnMut(u32) -> Result<u8, E>,
+    ) -> Result<Self, E> {
         let mut at = address;
         let mut next = || {
             let byte = fetch(at);
@@ -191,14 +205,19 @@ impl Instruction {
         let first = next()?;
         let mut line = Self::invalid(address, first);
         let mut opcode = first as u16;
-        let mut wide = Size::Word;
-        let mut memory_size = Size::Word;
+        // A prefix asks for the size that isn't the usual one.
+        let (usual, other) = match code {
+            Size::Dword => (Size::Dword, Size::Word),
+            _ => (Size::Word, Size::Dword),
+        };
+        let mut wide = usual;
+        let mut memory_size = usual;
         loop {
             match opcode {
                 0x26 | 0x2E | 0x36 | 0x3E => line.segment = Some((opcode >> 3) as u8 & 3),
                 0x64 | 0x65 => line.segment = Some(opcode as u8 - 0x60),
-                0x66 => wide = Size::Dword,
-                0x67 => memory_size = Size::Dword,
+                0x66 => wide = other,
+                0x67 => memory_size = other,
                 0xF0 => line.lock = true,
                 0xF2 => line.repeat = Some(Repeat::WhileNotEqual),
                 0xF3 => line.repeat = Some(Repeat::WhileEqual),
@@ -206,7 +225,7 @@ impl Instruction {
             }
             line.length += 1;
             if line.length > LONGEST {
-                return Some(line);
+                return Ok(line);
             }
             opcode = next()? as u16;
         }
@@ -237,7 +256,7 @@ impl Instruction {
             Width::Full => wide,
         };
         let mut number = |size| {
-            Some(match size {
+            Ok(match size {
                 Size::Byte => next()? as u32,
                 Size::Word => u16::from_le_bytes([next()?, next()?]) as u32,
                 Size::Dword => u32::from_le_bytes([next()?, next()?, next()?, next()?]),
@@ -310,14 +329,14 @@ impl Instruction {
             }
         }
         if !is_valid {
-            return Some(Self::invalid(address, first));
+            return Ok(Self::invalid(address, first));
         }
         line.length = at.wrapping_sub(address) as u8;
         if let Operand::Target(distance) = &mut line.operands[0] {
             *distance = at.wrapping_add(*distance) & wide.mask();
         }
         line.memory.segment = line.segment.unwrap_or(segment);
-        Some(line)
+        Ok(line)
     }
 
     /// Whether its bytes are no instruction at all.
@@ -442,7 +461,7 @@ impl Memory {
     /// Read which place `fields` names, and any bytes that go with it. Gives the segment
     /// that is used unless a prefix says otherwise.
     #[inline(always)]
-    fn read(&mut self, fields: u8, next: &mut impl FnMut() -> Option<u8>) -> Option<u8> {
+    fn read<E>(&mut self, fields: u8, next: &mut impl FnMut() -> Result<u8, E>) -> Result<u8, E> {
         const BX: u8 = 3;
         const SP: u8 = 4;
         const BP: u8 = 5;
@@ -498,7 +517,7 @@ impl Memory {
             2 => u16::from_le_bytes([next()?, next()?]) as u32,
             _ => u32::from_le_bytes([next()?, next()?, next()?, next()?]),
         };
-        Some(segment)
+        Ok(segment)
     }
 }
 
@@ -559,6 +578,7 @@ impl fmt::Display for Instruction {
         }
         write!(f, "{}", self.full_name())?;
 
+        let digits = self.size.bytes().max(2) as usize * 2;
         for (index, operand) in self.operands.iter().enumerate() {
             if *operand == Operand::None {
                 break;
@@ -595,20 +615,24 @@ impl fmt::Display for Instruction {
                 Operand::Number(value, size) => {
                     write!(f, "{value:0digits$X}", digits = size.bytes() as usize * 2)?
                 }
-                Operand::Target(address) => write!(f, "{address:04X}")?,
-                Operand::Far(segment, offset) => write!(f, "{segment:04X}:{offset:04X}")?,
+                Operand::Target(address) => write!(f, "{address:0digits$X}")?,
+                Operand::Far(segment, offset) => write!(f, "{segment:04X}:{offset:0digits$X}")?,
             }
         }
         Ok(())
     }
 }
 
-/// Disassemble instruction after instruction, starting at `address`. The iterator never
-/// ends; use `take` or `take_while`.
-pub fn disassemble(address: u32, peek: impl Fn(u32) -> u8) -> impl Iterator<Item = Instruction> {
+/// Disassemble instruction after instruction, starting at `address`, as 16-bit or 32-bit code. The
+/// iterator never ends; use `take` or `take_while`.
+pub fn disassemble(
+    address: u32,
+    code: Size,
+    peek: impl Fn(u32) -> u8,
+) -> impl Iterator<Item = Instruction> {
     let mut next = address;
     core::iter::repeat_with(move || {
-        let line = Instruction::read(next, &peek);
+        let line = Instruction::read(next, code, &peek);
         next = line.next_address();
         line
     })
@@ -623,7 +647,7 @@ mod tests {
 
     fn text(bytes: &[u8]) -> String {
         let peek = |offset| bytes.get(offset as usize - 0x100).copied().unwrap_or(0);
-        Instruction::read(0x100, peek).to_string()
+        Instruction::read(0x100, Size::Word, peek).to_string()
     }
 
     #[test]
@@ -668,7 +692,7 @@ mod tests {
     #[test]
     fn bytes_that_are_no_instruction_are_data() {
         for bytes in [&[0x0F, 0xFF][..], &[0x8E, 0xC8], &[0x8D, 0xC0], &[0x66; 20]] {
-            let line = Instruction::read(0, |offset| bytes[offset as usize]);
+            let line = Instruction::read(0, Size::Word, |offset| bytes[offset as usize]);
             assert!(line.is_invalid(), "{line}");
             assert_eq!(line.length, 1);
             assert_eq!(line.to_string(), std::format!("DB {:02X}", bytes[0]));
@@ -678,10 +702,11 @@ mod tests {
     #[test]
     fn a_listing_walks_from_one_instruction_to_the_next() {
         let program = [0xB4, 0x09, 0xCD, 0x21, 0xC3];
-        let lines: Vec<_> = disassemble(0x100, |offset| program[offset as usize - 0x100])
-            .take(3)
-            .map(|line| (line.address, line.to_string()))
-            .collect();
+        let lines: Vec<_> =
+            disassemble(0x100, Size::Word, |offset| program[offset as usize - 0x100])
+                .take(3)
+                .map(|line| (line.address, line.to_string()))
+                .collect();
         let expected = [(0x100, "MOV AH,09"), (0x102, "INT 21"), (0x104, "RET")];
         assert_eq!(
             lines,

@@ -6,6 +6,7 @@ use crate::cpu::*;
 use crate::flags::Flags;
 use crate::instruction::{Instruction, Operand, Repeat, Size};
 use crate::opcode::{Condition, Mnemonic};
+use crate::protected::Cause;
 
 impl Cpu {
     /// Run an instruction. IP is already past it.
@@ -25,9 +26,6 @@ impl Cpu {
         match line.mnemonic {
             Move => {
                 let value = self.get(bus, line, from)?;
-                if let Operand::Control(0) = to {
-                    return Ok(self.set_cr0(value));
-                }
                 self.put(bus, line, to, value)?;
                 self.holds_interrupts = to == Operand::Segment(SS);
             }
@@ -99,7 +97,11 @@ impl Cpu {
                 let value = self.holds(condition) as u32;
                 self.put(bus, line, to, value)?;
             }
-            Jump | JumpFar => self.jump(bus, line, to)?,
+            Jump => self.jump(bus, line, to)?,
+            JumpFar => {
+                let (segment, offset) = self.far(bus, line, to)?;
+                return self.go_far(bus, segment, offset, None);
+            }
             Call => {
                 let back = self.ip;
                 self.jump(bus, line, to)?;
@@ -107,22 +109,22 @@ impl Cpu {
             }
             CallFar => {
                 let (segment, offset) = self.far(bus, line, to)?;
-                self.check_target(offset)?;
-                self.push(bus, self.cs() as u32, size)?;
-                self.push(bus, self.ip, size)?;
-                self.jump_to(segment, offset);
+                return self.go_far(bus, segment, offset, Some(size));
             }
             Return => {
                 let target = self.pop(bus, size)?;
                 self.check_target(target)?;
                 self.ip = target;
-                self.drop_arguments(to);
+                self.move_stack(arguments(to));
+            }
+            ReturnFar if self.is_protected() => {
+                return self.return_far(bus, size, arguments(to), false);
             }
             ReturnFar => {
                 let target = self.pop(bus, size)?;
                 let segment = self.pop(bus, size)?;
                 self.check_target(target)?;
-                self.drop_arguments(to);
+                self.move_stack(arguments(to));
                 self.jump_to(segment as u16, target);
             }
             Loop | LoopWhileEqual | LoopWhileNotEqual => {
@@ -144,14 +146,17 @@ impl Cpu {
             }
             Interrupt => {
                 let vector = self.get(bus, line, to)?;
-                self.call_interrupt(bus, vector as u8)?;
+                return self.call_interrupt(bus, vector as u8, Cause::Program);
             }
-            InterruptOne => self.call_interrupt(bus, 1)?,
-            InterruptThree => self.call_interrupt(bus, 3)?,
+            InterruptOne => return self.call_interrupt(bus, 1, Cause::Program),
+            InterruptThree => return self.call_interrupt(bus, 3, Cause::Program),
             InterruptOverflow => {
                 if self.flags.overflow() {
-                    self.call_interrupt(bus, 4)?;
+                    return self.call_interrupt(bus, 4, Cause::Program);
                 }
+            }
+            ReturnInterrupt if self.is_protected() => {
+                return self.return_far(bus, size, 0, true);
             }
             ReturnInterrupt => {
                 let target = self.pop(bus, size)?;
@@ -167,10 +172,10 @@ impl Cpu {
                 match to {
                     // The top half of what a segment register leaves is not written.
                     Operand::Segment(_) if size == Size::Dword => {
-                        let sp = self.sp().wrapping_sub(4);
-                        self.address(SS, sp as u32, 4)?;
-                        self.write(bus, SS, sp as u32, value, Size::Word)?;
-                        self.set_sp(sp);
+                        let top = self.stack_at(4u32.wrapping_neg());
+                        self.address(SS, top, 4, true)?;
+                        self.write(bus, SS, top, value, Size::Word)?;
+                        self.set_stack_pointer(top);
                     }
                     _ => self.push(bus, value, size)?,
                 }
@@ -178,8 +183,8 @@ impl Cpu {
             Pop => {
                 // A segment register takes two bytes, and skips two more if asked for 32 bits.
                 let value = if let Operand::Segment(_) = to {
-                    let value = self.read(bus, SS, self.sp() as u32, Size::Word)?;
-                    self.set_sp(self.sp().wrapping_add(size.bytes() as u16));
+                    let value = self.read(bus, SS, self.stack_at(0), Size::Word)?;
+                    self.move_stack(size.bytes());
                     value
                 } else {
                     self.pop(bus, size)?
@@ -189,13 +194,13 @@ impl Cpu {
             }
             // The last register is written first, at the lowest address.
             PushAll => {
-                let sp = self.sp().wrapping_sub(8 * size.bytes() as u16);
+                let bytes = size.bytes();
                 for place in 0..8 {
-                    let offset = sp.wrapping_add(place * size.bytes() as u16);
+                    let offset = self.stack_at((place * bytes).wrapping_sub(8 * bytes));
                     let value = self.registers[7 - place as usize];
-                    self.write(bus, SS, offset as u32, value, size)?;
+                    self.write(bus, SS, offset, value, size)?;
                 }
-                self.set_sp(sp);
+                self.move_stack((8 * bytes).wrapping_neg());
             }
             PopAll => {
                 for register in (0..8).rev() {
@@ -203,9 +208,11 @@ impl Cpu {
                     if register != SP {
                         self.set_register(register, value, size);
                     } else if size == Size::Dword {
-                        // SP itself is skipped, but not the half above it.
-                        let sp = self.sp() as u32;
-                        self.registers[SP as usize] = value & 0xFFFF_0000 | sp;
+                        // The part that the stack uses is skipped, but not what is above it.
+                        let top = self.stack_at(0);
+                        let old = core::mem::replace(&mut self.registers[SP as usize], value);
+                        self.set_stack_pointer(old);
+                        debug_assert_eq!(self.stack_at(0), top);
                     }
                 }
             }
@@ -216,7 +223,7 @@ impl Cpu {
             }
             Enter => self.enter(bus, line)?,
             Leave => {
-                self.set_sp(self.bp());
+                self.set_stack_pointer(self.registers[BP as usize]);
                 let bp = self.pop(bus, size)?;
                 self.set_register(BP, bp, size);
             }
@@ -234,8 +241,8 @@ impl Cpu {
                     LoadGs => GS,
                     _ => SS,
                 };
+                self.load_segment(bus, register as usize, segment)?;
                 self.put(bus, line, to, offset)?;
-                self.set_segment(register as usize, segment);
             }
             Exchange => {
                 let (a, b) = (self.get(bus, line, to)?, self.get(bus, line, from)?);
@@ -359,12 +366,14 @@ impl Cpu {
 
             Input => {
                 let port = self.get(bus, line, from)? as u16;
+                self.check_ports(bus, port, to.size())?;
                 let value = self.input(bus, port, to.size());
                 self.put(bus, line, to, value)?;
             }
             Output => {
                 let port = self.get(bus, line, to)? as u16;
                 let value = self.get(bus, line, from)?;
+                self.check_ports(bus, port, from.size())?;
                 output(bus, port, value, from.size());
             }
 
@@ -378,8 +387,12 @@ impl Cpu {
             FlipCarry => self.flags.set_carry(!self.flags.carry()),
             ClearDown => self.flags.set(Flags::DOWN, false),
             SetDown => self.flags.set(Flags::DOWN, true),
-            ClearInterrupts => self.flags.set(Flags::INTERRUPTS, false),
+            ClearInterrupts => {
+                self.check_interrupt_flag()?;
+                self.flags.set(Flags::INTERRUPTS, false);
+            }
             SetInterrupts => {
+                self.check_interrupt_flag()?;
                 self.holds_interrupts = !self.flags.has(Flags::INTERRUPTS);
                 self.flags.set(Flags::INTERRUPTS, true);
             }
@@ -392,12 +405,13 @@ impl Cpu {
                     self.interrupt_table
                 };
                 let (segment, offset) = (line.memory.segment, self.offset(line));
-                self.address(segment, offset, 6)?;
+                self.address(segment, offset, 6, true)?;
                 self.write(bus, segment, offset, table.limit as u32, Size::Word)?;
                 let after = self.after(line, offset, 2);
                 self.write(bus, segment, after, table.base, Size::Dword)?;
             }
             LoadSegmentTable | LoadInterruptTable => {
+                self.check_ring_0()?;
                 let (segment, offset) = (line.memory.segment, self.offset(line));
                 let limit = self.read(bus, segment, offset, Size::Word)? as u16;
                 let after = self.after(line, offset, 2);
@@ -414,12 +428,22 @@ impl Cpu {
             }
             StoreStatus => self.put(bus, line, to, self.control[0] & to.size().mask())?,
             LoadStatus => {
+                self.check_ring_0()?;
+                // It can enter protected mode, but not leave it.
                 let low = self.get(bus, line, to)? & 0xF;
-                return Ok(self.set_cr0(self.control[0] & !0xE | low));
+                self.set_cr0(self.control[0] & !0xE | low)?;
             }
-            ClearTaskSwitched => self.control[0] &= !(1 << 3),
+            ClearTaskSwitched => {
+                self.check_ring_0()?;
+                self.control[0] &= !(1 << 3);
+            }
+            StoreLocalTable | StoreTask | LoadLocalTable | LoadTask | CheckReadable
+            | CheckWritable | LoadRights | LoadLimit | AdjustRing => {
+                self.execute_protected(bus, line)?;
+            }
 
             Halt => {
+                self.check_ring_0()?;
                 self.halted = true;
                 return Ok(Tick::Halted);
             }
@@ -452,8 +476,8 @@ impl Cpu {
     }
 
     #[inline(always)]
-    fn get<B: Bus + ?Sized>(
-        &self,
+    pub(crate) fn get<B: Bus + ?Sized>(
+        &mut self,
         bus: &mut B,
         line: &Instruction,
         operand: Operand,
@@ -465,16 +489,22 @@ impl Cpu {
             }
             Operand::Number(value, _) => value,
             Operand::Segment(register) => self.segments[register as usize].selector as u32,
-            Operand::Control(register) => self.control[register as usize & 3],
-            Operand::Debug(register) => self.debug[register as usize],
-            Operand::Test(register) => self.test[register as usize & 1],
+            Operand::Control(_) | Operand::Debug(_) | Operand::Test(_) => {
+                self.check_ring_0()?;
+                match operand {
+                    Operand::Control(register) => self.control[register as usize & 3],
+                    Operand::Debug(register) => self.debug[register as usize],
+                    Operand::Test(register) => self.test[register as usize & 1],
+                    _ => 0,
+                }
+            }
             Operand::Target(target) => target,
             Operand::Far(..) | Operand::FarMemory | Operand::None => 0,
         })
     }
 
     #[inline(always)]
-    fn put<B: Bus + ?Sized>(
+    pub(crate) fn put<B: Bus + ?Sized>(
         &mut self,
         bus: &mut B,
         line: &Instruction,
@@ -486,10 +516,23 @@ impl Cpu {
             Operand::Memory(size) => {
                 self.write(bus, line.memory.segment, self.offset(line), value, size)?
             }
-            Operand::Segment(register) => self.set_segment(register as usize, value as u16),
-            Operand::Control(register) => self.control[register as usize & 3] = value,
-            Operand::Debug(register) => self.debug[register as usize] = value,
-            Operand::Test(register) => self.test[register as usize & 1] = value,
+            Operand::Segment(register) => {
+                self.load_segment(bus, register as usize, value as u16)?
+            }
+            Operand::Control(_) | Operand::Debug(_) | Operand::Test(_) => {
+                self.check_ring_0()?;
+                match operand {
+                    Operand::Control(0) => self.set_cr0(value)?,
+                    Operand::Control(3) => {
+                        self.control[3] = value;
+                        self.forget_pages();
+                    }
+                    Operand::Control(register) => self.control[register as usize & 3] = value,
+                    Operand::Debug(register) => self.debug[register as usize] = value,
+                    Operand::Test(register) => self.test[register as usize & 1] = value,
+                    _ => {}
+                }
+            }
             _ => {}
         }
         Ok(())
@@ -497,7 +540,7 @@ impl Cpu {
 
     /// Read a segment and an offset, from the instruction or from memory.
     fn far<B: Bus + ?Sized>(
-        &self,
+        &mut self,
         bus: &mut B,
         line: &Instruction,
         operand: Operand,
@@ -514,9 +557,9 @@ impl Cpu {
 
     /// A jump past the end of the code segment fails before it happens.
     #[inline(always)]
-    fn check_target(&self, offset: u32) -> Result<(), Fault> {
+    pub(crate) fn check_target(&self, offset: u32) -> Result<(), Fault> {
         if offset > self.segments[CS as usize].limit {
-            return Err(Fault::General);
+            return Err(Fault::General(0));
         }
         Ok(())
     }
@@ -528,31 +571,24 @@ impl Cpu {
         line: &Instruction,
         to: Operand,
     ) -> Result<(), Fault> {
-        if let Operand::Far(..) | Operand::FarMemory = to {
-            let (segment, offset) = self.far(bus, line, to)?;
-            self.check_target(offset)?;
-            self.jump_to(segment, offset);
-            return Ok(());
-        }
         let target = self.get(bus, line, to)?;
         self.check_target(target)?;
         self.ip = target;
         Ok(())
     }
 
-    /// Take a routine's arguments off the stack, for one that does so itself.
-    fn drop_arguments(&mut self, bytes: Operand) {
-        if let Operand::Number(bytes, _) = bytes {
-            self.set_sp(self.sp().wrapping_add(bytes as u16));
+    /// Change the flags, but for those that the program's ring may not.
+    pub(crate) fn load_flags(&mut self, bits: u32, size: Size) {
+        let mut kept = Flags::VIRTUAL;
+        if size == Size::Word {
+            kept |= 0xFFFF_0000;
         }
-    }
-
-    fn load_flags(&mut self, bits: u32, size: Size) {
-        let kept = if size == Size::Word {
-            0x3_0000
-        } else {
-            0x2_0000
-        };
+        if self.ring() > 0 {
+            kept |= 0x3000;
+        }
+        if !self.may_use_ports() {
+            kept |= Flags::INTERRUPTS;
+        }
         self.flags = Flags::from_bits(self.flags.to_bits() & kept | bits & !kept);
     }
 
@@ -654,17 +690,22 @@ impl Cpu {
         self.push(bus, self.registers[BP as usize], size)?;
         let frame = self.registers[SP as usize];
         // Copy the places of the variables of the routines around this one.
-        let mut from = self.bp();
-        for _ in 1..depth {
-            from = from.wrapping_sub(size.bytes() as u16);
-            let outer = self.read(bus, SS, from as u32, size)?;
+        for place in 1..depth {
+            let from = self.registers[BP as usize].wrapping_sub(place * size.bytes());
+            let from = from & self.stack_mask();
+            let outer = self.read(bus, SS, from, size)?;
             self.push(bus, outer, size)?;
         }
         if depth > 0 {
             self.push(bus, frame, size)?;
         }
         self.set_register(BP, frame, size);
-        self.set_sp(self.sp().wrapping_sub(room as u16));
+        self.move_stack(room.wrapping_neg());
+        // Nothing is stored in the room, but the processor makes sure that its end is there.
+        let end = self.segments[SS as usize]
+            .base
+            .wrapping_add(self.stack_at(0));
+        self.translate(bus, end, true)?;
         Ok(())
     }
 
@@ -705,11 +746,15 @@ impl Cpu {
                 goes_on = self.flags.zero() == (line.repeat == Some(Repeat::WhileEqual));
             }
             Mnemonic::InputString => {
-                self.address(ES, to, size.bytes())?;
+                // A port that was read can't be read again, so all else is checked first.
+                self.check_ports(bus, self.dx(), size)?;
+                let address = self.address(ES, to, size.bytes(), true)?;
+                self.check_pages(bus, address, size.bytes())?;
                 let value = self.input(bus, self.dx(), size);
                 self.write(bus, ES, to, value, size)?;
             }
             _ => {
+                self.check_ports(bus, self.dx(), size)?;
                 let value = self.read(bus, from.0, from.1, size)?;
                 output(bus, self.dx(), value, size);
                 (uses_si, uses_di) = (true, false);
@@ -741,6 +786,14 @@ impl Cpu {
         (0..size.bytes()).fold(0, |value, byte| {
             value | (bus.input(port.wrapping_add(byte as u16)) as u32) << (byte * 8)
         })
+    }
+}
+
+/// How many bytes of arguments a routine takes off the stack itself.
+fn arguments(bytes: Operand) -> u32 {
+    match bytes {
+        Operand::Number(bytes, _) => bytes,
+        _ => 0,
     }
 }
 

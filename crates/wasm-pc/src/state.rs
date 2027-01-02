@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 
 use emu6502_js::{exactly, parts, row, Parts};
 use emu6502_pc::video::{Chosen, Register, PLANE};
-use emu6502_pc::x86::{Cpu, Flags, Segment, Table};
+use emu6502_pc::x86::{Cpu, Flags, Page, Rights, Segment, Table};
 use emu6502_pc::{Channel, Interrupts, Key, Keyboard, Pages, Pc, Setup, Timer, Video};
 use serde::de::Error;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -96,6 +96,9 @@ mod processor {
         segment_table: Table,
         #[serde(with = "TableState")]
         interrupt_table: Table,
+        local_table: SegmentItem,
+        task: SegmentItem,
+        pages: Vec<PageState>,
         halted: bool,
         holds_interrupts: bool,
         ticks: u64,
@@ -110,6 +113,13 @@ mod processor {
         ss: SegmentItem,
         fs: SegmentItem,
         gs: SegmentItem,
+    }
+
+    /// A page that the processor remembers. The others aren't in the list.
+    #[derive(Serialize, Deserialize)]
+    struct PageState {
+        linear: u32,
+        physical: u32,
     }
 
     #[derive(Serialize, Deserialize)]
@@ -188,6 +198,9 @@ mod processor {
             test,
             segment_table,
             interrupt_table,
+            local_table,
+            task,
+            pages,
             halted,
             holds_interrupts,
             ticks,
@@ -218,6 +231,13 @@ mod processor {
             test,
             segment_table,
             interrupt_table,
+            local_table: SegmentItem(local_table),
+            task: SegmentItem(task),
+            pages: pages
+                .iter()
+                .filter(|page| **page != Page::default())
+                .map(|&Page { linear, physical }| PageState { linear, physical })
+                .collect(),
             halted,
             holds_interrupts,
             ticks,
@@ -236,6 +256,10 @@ mod processor {
             fs,
             gs,
         } = state.segments;
+        let mut pages = [Page::default(); 256];
+        for PageState { linear, physical } in state.pages {
+            pages[(linear >> 12) as usize % pages.len()] = Page { linear, physical };
+        }
         Ok(Cpu {
             registers: [
                 state.eax, state.ecx, state.edx, state.ebx, state.esp, state.ebp, state.esi,
@@ -249,6 +273,9 @@ mod processor {
             test: state.test,
             segment_table: state.segment_table,
             interrupt_table: state.interrupt_table,
+            local_table: state.local_table.0,
+            task: state.task.0,
+            pages,
             halted: state.halted,
             holds_interrupts: state.holds_interrupts,
             ticks: state.ticks,
@@ -264,7 +291,13 @@ struct SegmentState {
     selector: u16,
     base: u32,
     limit: u32,
+    #[serde(with = "RightsState")]
+    rights: Rights,
 }
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Rights")]
+struct RightsState(u16);
 
 #[derive(Serialize, Deserialize)]
 #[serde(remote = "Table")]

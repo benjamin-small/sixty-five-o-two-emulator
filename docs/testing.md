@@ -109,6 +109,8 @@ cargo llvm-cov --workspace --summary-only
   bytes as Microsoft's original.
 - **The 386**, with a sample of every instruction in the suite [below](#the-full-suites), and its
   disassembler over every opcode in it.
+- **The 386's protected mode**, with a small program for each rule in Intel's manual: 63 that break one, and must be
+  interrupted with the right number and code, and others for what is allowed.
 - **The PC and its DOS**, with small programs: loading, typing, files, memory, the date, and stopping for
   what isn't there. Its debugger must pause for the same reasons as the 6502's, on ten pairs of
   matching programs.
@@ -227,6 +229,7 @@ cargo test --release -p emu6502-c64 --test vice -- --ignored
 cargo test --release -p emu6502-c64 --test vice_sound -- --ignored
 cargo test --release -p emu6502-nes --test suites -- --ignored
 cargo test --release -p emu6502-x86 --test suite every_case -- --ignored
+cargo test --release -p emu6502-x86 --test test386 -- --ignored
 ```
 
 - **SingleStepTests, NMOS 6502:** all 2,560,000 cases pass. There are no
@@ -298,11 +301,22 @@ cargo test --release -p emu6502-x86 --test suite every_case -- --ignored
   - 9 are divisions with `IDIV` where the answer doesn't fit in a byte, and the chip misses that.
   - 10 divide by zero with `AAM`, which leaves flags in memory that Intel doesn't define.
 
-  The suite has nothing about protected mode, which we don't have either.
+  The suite has nothing about protected mode.
+- **[test386.asm](https://github.com/barotto/test386.asm)** (GPL), a program that takes the place of a PC's BIOS and tests protected
+  mode: segments, rings, gates, pages and their errors. The script downloads its source, and builds it with NASM if you have that, or else in
+  a container with Docker. All of its tests pass but the one of virtual 8086 mode, which isn't emulated, so our test skips it.
+  The 44,926 lines that it prints at the end are the same as in the reference that comes with it.
 - **Two free games for DOS**, [stetris](https://github.com/dalf/stetris) and [nasm-tetris](https://github.com/Arkowski24/nasm-tetris) (both
   MIT). One is in text and one in graphics. Each runs for ten seconds of its own time with keys pressed, and must keep moving.
 
 On Windows, run the script from Git Bash.
+
+### What protected mode was not checked against
+
+**No real chip.** Nobody has published recordings of one in protected mode, as far as we know, and test386.asm was made
+for emulators and, by its own words, never tried on real hardware. So what we have is Intel's manual, read by us and by its
+author. Where both got something wrong, no test here would notice. Real programs will help to find such mistakes, once
+the PC can run them.
 
 ## Speed
 

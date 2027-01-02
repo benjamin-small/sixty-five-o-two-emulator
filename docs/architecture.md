@@ -84,6 +84,10 @@ processor and the disassembler use. The PC remembers the instructions it has dec
 time that their bytes are still the same, so that a program can change its own code. Flags are worked out when
 someone looks, with `cpu.flags()`.
 
+**The 386 has protected mode**, with segments from a program's own tables, rings and pages. `cpu.segments` shows what each segment
+register holds: where its segment starts, how far it goes, and who may use it. The checks are in `protected.rs` and `pages.rs`, apart from
+the instructions. The PC around it can't run programs in that mode yet, so it stops at the switch.
+
 **DOS is ours**, in Rust. A program asks for something with `INT 21h`, which goes to the address that
 an entry in memory gives. That leads to a small area where a BIOS would be. When the processor gets there, the PC does what
 was asked, and the program goes on. As it has an address, a program can put a routine of its

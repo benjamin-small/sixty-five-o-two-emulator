@@ -254,7 +254,7 @@ game just before it asks that again. You can also type `dos 3d` as a breakpoint,
   debugger. Inside has those for the C64 and the NES.
 - **Pictures larger than 640 × 480**, which cards from 1990 on had. A program that asks for one is told no.
 - **How fast the card is.** Drawing takes no longer than using any other memory.
-- **32-bit programs**, such as most large games from 1993 on. They stop when they switch the processor to protected mode, and the page refuses the ones it recognizes.
+- **32-bit programs**, such as most large games from 1993 on. The processor can run them, but the rest of the PC can't yet. They stop when they switch it to protected mode, and the page refuses the ones it recognizes.
 - **Starting another program.** So `DEBUG` can assemble, run and look at small programs, but `DEBUG HELLO.EXE`
   stops. Use `emu6502 debug` for that.
 - **Folders.** All files are in one, on drive C.

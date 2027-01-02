@@ -15,7 +15,7 @@ pub enum Width {
     Byte,
     /// Two, always.
     Word,
-    /// Two, or four after a prefix that asks for 32 bits.
+    /// Two or four. It depends on the code segment, and a prefix asks for the other.
     Full,
 }
 
@@ -172,6 +172,9 @@ mnemonics! {
     Add "ADD",
     /// Keep the bits that both have.
     And "AND",
+    /// Lower the ring that a selector asks for to that of another, so that an inner ring
+    /// doesn't use for its caller what the caller may not.
+    AdjustRing "ARPL",
     /// Interrupt 5 if a number is outside two limits.
     Bound "BOUND",
     /// Find the lowest bit that is 1.
@@ -250,6 +253,8 @@ mnemonics! {
     JumpFar "JMP FAR",
     /// Copy flags to AH.
     LoadFlags "LAHF",
+    /// Look up who may use a segment.
+    LoadRights "LAR",
     /// Load DS and a register from memory.
     LoadDs "LDS",
     /// Work out an address, without reading it.
@@ -266,6 +271,8 @@ mnemonics! {
     LoadGs "LGS",
     /// Load the place of the table of interrupts.
     LoadInterruptTable "LIDT",
+    /// Load the selector of the program's own table of segments.
+    LoadLocalTable "LLDT",
     /// Load the low half of CR0.
     LoadStatus "LMSW",
     /// Read the memory at SI into AX, and move SI on.
@@ -276,8 +283,12 @@ mnemonics! {
     LoopWhileEqual "LOOPE",
     /// Subtract one from CX, and jump unless it or the last result is zero.
     LoopWhileNotEqual "LOOPNE",
+    /// Look up how large a segment is.
+    LoadLimit "LSL",
     /// Load SS and a register from memory.
     LoadSs "LSS",
+    /// Load the selector of the current task.
+    LoadTask "LTR",
     /// Copy.
     Move "MOV",
     /// Copy the memory at SI to DI, and move both on.
@@ -346,6 +357,8 @@ mnemonics! {
     ShiftRightDouble "SHRD",
     /// Store the place of the table of interrupts.
     StoreInterruptTable "SIDT",
+    /// Store the selector of the program's own table of segments.
+    StoreLocalTable "SLDT",
     /// Store the low half of CR0.
     StoreStatus "SMSW",
     /// Set CF.
@@ -356,10 +369,16 @@ mnemonics! {
     SetInterrupts "STI",
     /// Write AX to the memory at DI, and move DI on.
     StoreString "STOS",
+    /// Store the selector of the current task.
+    StoreTask "STR",
     /// Subtract.
     Subtract "SUB",
     /// AND, and keep only the flags.
     Test "TEST",
+    /// Find out whether a segment can be read.
+    CheckReadable "VERR",
+    /// Find out whether a segment can be written.
+    CheckWritable "VERW",
     /// Wait for the 387.
     Wait "WAIT",
     /// Swap.
@@ -551,6 +570,7 @@ const fn table() -> [Row; 0x200] {
     t[0x60] = none(PushAll);
     t[0x61] = none(PopAll);
     t[0x62] = two(Bound, GV, Memory(Full));
+    t[0x63] = two(AdjustRing, EW, Register(Word));
     t[0x68] = one(Push, IV);
     t[0x69] = three(MultiplySigned, [GV, EV, IV]);
     t[0x6A] = one(Push, SignedByte);
@@ -688,6 +708,20 @@ const fn table() -> [Row; 0x200] {
     ]);
 
     // Those that start with 0F.
+    t[0x100] = group(
+        [
+            StoreLocalTable,
+            StoreTask,
+            LoadLocalTable,
+            LoadTask,
+            CheckReadable,
+            CheckWritable,
+            Invalid,
+            Invalid,
+        ],
+        EW,
+        NONE,
+    );
     let far = [FarMemory, NONE, NONE];
     t[0x101] = Row::Group([
         entry(StoreSegmentTable, far),
@@ -699,6 +733,8 @@ const fn table() -> [Row; 0x200] {
         entry(LoadStatus, [EW, NONE, NONE]),
         INVALID,
     ]);
+    t[0x102] = two(LoadRights, GV, EW);
+    t[0x103] = two(LoadLimit, GV, EW);
     t[0x106] = none(ClearTaskSwitched);
     t[0x120] = two(Move, Either(Full), Control);
     t[0x121] = two(Move, Either(Full), Debug);

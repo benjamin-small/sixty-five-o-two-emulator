@@ -21,8 +21,14 @@
 //! assert_eq!(cpu.ax(), 42);
 //! ```
 //!
-//! It runs in **real mode**, the way every PC starts: a program names a place with two
+//! It starts in **real mode**, as every PC does: a program names a place with two
 //! numbers, a segment and an offset, and the address is `segment * 16 + offset`.
+//!
+//! A program can switch it to **protected mode**. There the first number is a *selector*, and
+//! picks an entry from a table that the program made. The entry says where the segment is,
+//! how large it is and who may use it, and [`Segment`] shows that for each segment register.
+//! Addresses can also go through [pages](Page). Two things stop it, and are named:
+//! [switching tasks](Stop::Task) and [virtual 8086 mode](Stop::Virtual).
 //!
 //! This crate is `no_std` on purpose: it cannot open files, read a clock, or
 //! start threads. Apps do those things and hand the data in.
@@ -37,9 +43,14 @@ mod execute;
 mod flags;
 mod instruction;
 mod opcode;
+mod pages;
+mod protected;
+mod segment;
 
 pub use bus::Bus;
-pub use cpu::{Cpu, Fault, Segment, Stop, Table, Tick};
+pub use cpu::{Cpu, Fault, Stop, Table, Tick};
 pub use flags::Flags;
 pub use instruction::{disassemble, Instruction, Memory, Operand, Repeat, Size};
 pub use opcode::{Condition, Entry, Mnemonic, Place, Width, REGISTER_NAMES, SEGMENT_NAMES};
+pub use pages::Page;
+pub use segment::{Descriptor, Rights, Segment};

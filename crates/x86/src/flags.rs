@@ -32,6 +32,12 @@ impl Flags {
     pub const INTERRUPTS: u32 = 1 << 9;
     /// DF: string instructions work downwards.
     pub const DOWN: u32 = 1 << 10;
+    /// NT: this task was called by another, and `IRET` goes back to that one.
+    pub const NESTED_TASK: u32 = 1 << 14;
+    /// RF: a breakpoint at the next instruction is ignored, as it has stopped there before.
+    pub const RESUME: u32 = 1 << 16;
+    /// VM: in virtual 8086 mode.
+    pub const VIRTUAL: u32 = 1 << 17;
     const CONTROL: u32 = 0x0003_7700;
 
     /// Read the flags from the number that the processor pushes. Bits that aren't flags
@@ -99,6 +105,12 @@ impl Flags {
     #[inline(always)]
     pub fn has(self, control: u32) -> bool {
         self.control & control != 0
+    }
+
+    /// IOPL: the outermost ring that may use every port, and hold off interrupts.
+    #[inline(always)]
+    pub fn io_ring(self) -> u8 {
+        (self.control >> 12 & 3) as u8
     }
 
     /// Set or clear a control flag.
