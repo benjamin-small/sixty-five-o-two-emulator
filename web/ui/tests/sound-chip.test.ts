@@ -132,6 +132,42 @@ test("writes are orders, latest first, that say only what was written", () => {
   ]);
 });
 
+test("says what an MMC5's own voices play, and what they were told", async () => {
+  const bytes = new Uint8Array(16 + 0x8000 + 0x2000);
+  bytes.set([0x4e, 0x45, 0x53, 0x1a, 2, 1, 0x50, 0]);
+  await machine.openFile(new File([bytes], "mine.nes"));
+  machine.pause();
+  nes = machine.nes!;
+  expect(describeVoices(nes).map(({ name }) => name)).toEqual(machine.voices.map(({ name }) => name));
+  expect(voice("Pulse 3").words).toBe("Silent. It is switched off.");
+  expect(voice("Recording 2")).toMatchObject({ isSilent: true, volume: null });
+  write([0x5015, 1], [0x5000, 0x79], [0x5002, 0x1c], [0x5003, 0x09], [0x5011, 90]);
+  expect(voice("Pulse 3")).toMatchObject({ note: "G4", pitch: "392 Hz", volume: 9, words: "High for a quarter of each wave (duty). Goes on until told to stop." });
+  expect(voice("Pulse 4").isSilent).toBe(true);
+  expect(voice("Recording 2")).toMatchObject({ isSilent: false, words: "At 90 of 255. Stays where the program puts it." });
+  write([0x5010, 1]);
+  expect(voice("Recording 2").words).toContain("Follows what the program reads from 8000 to BFFF.");
+  expect(describeChips(machine.computer).flatMap(({ facts }) => facts).filter(({ name }) => name === "Pulse 4")[0].about).toEqual({ id: "mmc5/voices" });
+
+  expect(said([0x5015, 3], [0x5015, 2], [0x5015, 0], [0x5000, 0xb4], [0x5001, 0x99], [0x5002, 0xfd], [0x5003, 0])).toEqual([
+    "Switch Pulse 3 and Pulse 4 on",
+    "Switch on Pulse 4, and Pulse 3 off",
+    "Switch Pulse 3 and Pulse 4 off",
+    "Pulse 3: high for half of each wave, at volume 4",
+    "Nothing in the chip listens here",
+    "Pulse 3: the fine part of its pitch",
+    "Pulse 3: start a note, A4",
+  ]);
+  expect(said([0x5007, 0x09], [0x5010, 0x81], [0x5010, 0], [0x5011, 90], [0x5011, 0], [0x5008, 1])).toEqual([
+    "Pulse 4: start a note",
+    "Recording 2: play what the program reads, and interrupt at its end",
+    "Recording 2: play what is stored in 5011",
+    "Recording 2: put the speaker at 90 of 255",
+    "Recording 2: it is over",
+    "Nothing in the chip listens here",
+  ]);
+});
+
 test("a pitch from before the latest slide isn't claimed", () => {
   nes.change({ apu: { writes: [] } });
   write([0x4001, 0x91], [0x4002, 0x1c]);

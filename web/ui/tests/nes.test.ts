@@ -1,7 +1,7 @@
 import { type BankWindow, type BoardState, type ButtonsState, C64, Nes, programs } from "emu6502-wasm";
 import { beforeEach, expect, test } from "vitest";
 import { describeRange, describeStop, readRange } from "../src/lib/breakpoints";
-import { describeBoard, describeScreens, dotsOf, findChoices, findUses, mapChips, shapesIn, UNUSED, viewsOf } from "../src/lib/cartridge";
+import { describeBoard, describeChip, describeScreens, dotsOf, findChoices, findUses, mapChips, shapesIn, UNUSED, viewsOf } from "../src/lib/cartridge";
 import { describeChips } from "../src/lib/chips";
 import { COMPUTERS, cyclesLeft } from "../src/lib/computers";
 import { commands, greeting } from "../src/lib/console";
@@ -511,6 +511,33 @@ test("says what an MMC5 is up to", async () => {
   await openBoard(5, { target: 240, enabled: true, interrupting: true });
   expect(text("Line")).toBe("Between two pictures, no interrupt");
   expect(text("Waiting")).toBe("The interrupt for reaching its line");
+});
+
+test("says what an MMC5 puts in the picture by itself", async () => {
+  await openBoard(5, { extra_mode: 2, split: 0x8a, fill_tile: 0x25, screens: 0b11_01_10_00 });
+  const text = (name: string) => describeChip(nes).find((fact) => fact.name === name)?.text;
+  expect(text("Screens")).toBe("first, the chip's, second, one tile (25)");
+  // Its memory is for data, so there is no picture to put beside the other.
+  expect(text("Split")).toBe("None");
+  const others = () => viewsOf(nes).map(({ others }) => others);
+  expect(others()).toEqual([[], []]);
+
+  await openBoard(5, { extra_mode: 0, split: 0x8a, split_scroll: 100, split_bank: 2 });
+  expect(text("Split")).toBe("Left of column 10, from line 100, bank 2");
+  expect(others()).toEqual([[], [0x2000]]);
+  await openBoard(5, { extra_mode: 0, split: 0xca, split_bank: 1 });
+  expect(text("Split")).toBe("From column 10 on, from line 0, bank 1");
+
+  // Each tile picks a bank with six bits, and two are for its colors.
+  await openBoard(5, { extra_mode: 1, tall: true, split: 0 });
+  const extra_screens = new Uint8Array(1024).fill(0x41, 0, 480).fill(0xc3, 480, 960).fill(2, 960);
+  nes.change({ cartridge: { ...nes.cartridge, extra_screens } });
+  const [, sprites, background] = viewsOf(nes);
+  expect([sprites.others, background.others]).toEqual([[], [0x1000, 0x3000]]);
+  const [map] = mapChips(nes, background.windows, [], background.others);
+  const inView = map.banks.filter(({ use }) => use).map(({ number }) => number);
+  expect(inView).toEqual(expect.arrayContaining([4, 5, 6, 7, 12, 13, 14, 15]));
+  expect(mapChips(nes, background.windows, []).find(({ chip }) => chip === map.chip)!.banks[12].use).toBe("");
 });
 
 test("maps shapes in ROM and in memory apart", async () => {

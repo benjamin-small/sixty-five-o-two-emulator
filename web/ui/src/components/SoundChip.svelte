@@ -24,9 +24,10 @@
   /** How many writes to list while they fly by. */
   const FEW = 12;
   const LOUDEST = 15;
-  /** What gives an NES's voices their waves and their volumes. The triangle's is always the same. */
-  const WAVES: About[] = [{ id: "nes/4000", at: 0x4000 }, { id: "nes/4000", at: 0x4004 }, { id: "nes/triangle" }, { id: "nes/400e" }, { id: "nes/4010" }];
-  const VOLUMES: About[] = [{ id: "nes/4000", at: 0x4000 }, { id: "nes/4000", at: 0x4004 }, { id: "nes/4008" }, { id: "nes/400c" }, { id: "nes/4011" }];
+  /** What gives an NES's voices their waves and their volumes. The triangle's is always the same. The last three are an MMC5's. */
+  const OWN: About[] = [{ id: "mmc5/pulse", at: 0x5000 }, { id: "mmc5/pulse", at: 0x5004 }];
+  const WAVES: About[] = [{ id: "nes/4000", at: 0x4000 }, { id: "nes/4000", at: 0x4004 }, { id: "nes/triangle" }, { id: "nes/400e" }, { id: "nes/4010" }, ...OWN, { id: "mmc5/recording", at: 0x5011 }];
+  const VOLUMES: About[] = [{ id: "nes/4000", at: 0x4000 }, { id: "nes/4000", at: 0x4004 }, { id: "nes/4008" }, { id: "nes/400c" }, { id: "nes/4011" }, ...OWN];
 
   const length = $derived(Math.round(computer.cyclesPerSecond / PART / APART));
   const showsNow = $derived(!machine.running || machine.speed <= FOLLOWED);

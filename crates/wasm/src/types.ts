@@ -975,6 +975,24 @@ export interface Mmc5State {
   interrupting: boolean;
   /** The two numbers to multiply. */
   factors: number[];
+  /** The part of the picture that is split off (`$5200`): bit 7 for on, bit 6 for the right side, and the column. */
+  split: number;
+  /** The line of its own picture that the split starts at (`$5201`). */
+  split_scroll: number;
+  /** Its bank of shapes, of 4 KB (`$5202`). */
+  split_bank: number;
+  /** The chip's own two pulses (`$5000` to `$5007`). `nes.cartridgeNotes` says what they play. */
+  voices: VoiceState[];
+  /** How many cycles ago the clock beat that fades and ends their notes. */
+  beat_cycle: number;
+  /** Where its recording would have the speaker (`$5011`). */
+  level: number;
+  /** Whether that follows what the program reads from `$8000` to `$BFFF` (`$5010`). */
+  listens: boolean;
+  /** Whether the end of a recording may interrupt. */
+  end_interrupts: boolean;
+  /** Whether one has ended, and nobody has read that. */
+  ended: boolean;
   tall: boolean;
   /** Whether the video chip shows anything. */
   showing: boolean;
@@ -989,6 +1007,12 @@ export interface Mmc5State {
   same: number;
   /** How many cycles ago that was. */
   quiet_for: number;
+  /** Where on its screen the tile is that is being read, from the top left. */
+  tile: number;
+  /** The line of its own picture that the split is at. */
+  split_line: number;
+  /** The column and line of the split's picture that this tile is from, if it is in the split. */
+  split_tile: [number, number] | null;
 }
 
 /** The MMC2, or the MMC4, which has the same registers. */

@@ -171,7 +171,7 @@ function countSprites(sprites: Uint8Array): number {
 }
 
 /** What explains each voice of an NES, in the order of `nes.voices`. */
-export const NES_VOICES = ["nes/pulse", "nes/pulse", "nes/triangle", "nes/noise", "nes/recording"];
+export const NES_VOICES = ["nes/pulse", "nes/pulse", "nes/triangle", "nes/noise", "nes/recording", "mmc5/voices", "mmc5/voices", "mmc5/voices"];
 
 /** What each voice plays, as in the Sound panel. */
 function voicesAsFacts(computer: Computer): Fact[] {

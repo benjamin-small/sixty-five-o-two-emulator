@@ -3,7 +3,8 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use emu6502_nes::apu::{Apu, Fade, Recording, Slide, Voice};
+use emu6502_nes::apu::Apu;
+use emu6502_nes::apu::{Fade, Note, Recording, Silence, Slide, Voice};
 use emu6502_nes::cartridge::{
     Board, Cartridge, Chip, Mirroring, Mmc1, Mmc2, Mmc3, Mmc5, Namco108, Switch, Window,
 };
@@ -58,8 +59,8 @@ pub fn switches(cartridge: &Cartridge) -> JsValue {
     to_js(&switches.map(OneSwitch).collect::<Vec<_>>())
 }
 
-/// What each voice plays, or why it is silent.
-pub fn notes(apu: &Apu) -> JsValue {
+/// What each of some voices plays, or why it is silent.
+pub fn notes(notes: impl Iterator<Item = Result<Note, Silence>>) -> JsValue {
     #[derive(Default, Serialize)]
     struct NoteState {
         hertz: Option<f32>,
@@ -68,7 +69,7 @@ pub fn notes(apu: &Apu) -> JsValue {
         slides_to: Option<f32>,
         silent: Option<String>,
     }
-    let notes = (0..apu.voices.len()).map(|voice| match apu.note(voice) {
+    let notes = notes.map(|note| match note {
         Ok(note) => NoteState {
             hertz: note.hertz,
             volume: note.volume,
@@ -363,6 +364,16 @@ struct Mmc5State {
     enabled: bool,
     interrupting: bool,
     factors: [u8; 2],
+    split: u8,
+    split_scroll: u8,
+    split_bank: u8,
+    #[serde(with = "two_voices")]
+    voices: [Voice; 2],
+    beat_cycle: u16,
+    level: u8,
+    listens: bool,
+    end_interrupts: bool,
+    ended: bool,
     tall: bool,
     showing: bool,
     drawing: bool,
@@ -371,6 +382,9 @@ struct Mmc5State {
     last_address: u16,
     same: u8,
     quiet_for: u8,
+    tile: u16,
+    split_line: u8,
+    split_tile: Option<(u8, u8)>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -536,5 +550,6 @@ mod switch_list {
 
 row!(loaded, LineSprite, "LineSpriteState", 8);
 row!(voices, Voice, "VoiceState", 4);
+row!(two_voices, Voice, "VoiceState", 2);
 row!(slides, Slide, "SlideState", 2);
 optional!(chosen_mirroring, Mirroring, "MirroringName");

@@ -652,6 +652,7 @@ fn with_mmc5(orders: &[(u16, u8)]) -> Nes {
     scatter(&mut cartridge.extra_screens);
     let mut nes = Nes::new(cartridge);
     scatter(&mut nes.ppu.screens[..]);
+    nes.ppu.palette = std::array::from_fn(|color| color as u8);
     nes.run_cycles(60_000);
     to_line(&mut nes, 242);
     tell(&mut nes, &[(0x5102, 2), (0x5103, 1), (0x5105, 0xE4)]);
@@ -671,6 +672,30 @@ fn what_the_mmc5_does(mut nes: Nes, address: u16) -> u64 {
             nes.cartridge.interrupting().hash(&mut seen);
         }
         return seen.finish();
+    }
+    if let 0x5000..=0x5015 = address {
+        let chip = |nes: &Nes| match &nes.cartridge.board {
+            Board::Mmc5(chip) => chip.clone(),
+            _ => unreachable!(),
+        };
+        for start in [0x5003, 0x5007].into_iter().filter(|&it| it != address) {
+            nes.bus_write(start, 0x01);
+        }
+        for voice in &chip(&nes).voices {
+            voice.length.hash(&mut seen);
+        }
+        for step in 0..400 {
+            nes.run_cycles(199);
+            nes.bus_read(0x8000 + step);
+            chip(&nes).levels().hash(&mut seen);
+            nes.cartridge.interrupting().hash(&mut seen);
+        }
+        return seen.finish();
+    }
+    if let 0x5104 | 0x5130 | 0x5200..=0x5202 = address {
+        nes.run_frame(|_| false);
+        nes.run_frame(|_| false);
+        nes.ppu.picture.hash(&mut seen);
     }
     // This one is for the banks that a program chooses afterwards.
     if address == 0x5130 {
@@ -701,6 +726,15 @@ fn every_bit_of_the_mmc5_does_what_its_table_says() {
         with_mmc5(&[(0x5104, 2), (0x5100, 1), (0x5101, 0), (0x2000, 0x20)]),
         with_mmc5(&[(0x5204, 0x80), (0x5101, 2), (0x5205, 0), (0x5206, 3)]),
         with_mmc5(&[(0x2000, 0x20), (0x5203, 200)]),
+        with_mmc5(&[(0x5104, 1), (0x5200, 0x8A), (0x5201, 77), (0x5202, 3)]),
+        with_mmc5(&[(0x5015, 3), (0x5000, 0x04), (0x5002, 0x57), (0x5004, 0x04)]),
+        with_mmc5(&[
+            (0x5015, 3),
+            (0x5000, 0xBF),
+            (0x5004, 0xB7),
+            (0x5006, 0x91),
+            (0x5010, 0x80),
+        ]),
     ];
     check(
         &chip("MMC5"),
@@ -730,4 +764,48 @@ fn reading_the_mmc5_gives_what_its_tables_say() {
         [nes.bus_read(0x5205), nes.bus_read(0x5206)],
         1400u16.to_le_bytes()
     );
+}
+
+/// A note's length is counted twice as often as on the console, and a very high one isn't cut off.
+#[test]
+fn the_voices_of_the_mmc5_are_as_their_entries_say() {
+    let mut nes = with_mmc5(&[]);
+    for (switch, first) in [(0x4015, 0x4000), (0x5015, 0x5000)] {
+        // The longest, on its own.
+        let orders = [
+            (switch, 1),
+            (first, 0x1F),
+            (first + 2, 253),
+            (first + 3, 0x08),
+        ];
+        tell(&mut nes, &orders);
+        nes.run_cycles(2);
+        let plays = |nes: &Nes| nes.peek(switch) & 1 != 0;
+        assert!(plays(&nes));
+        let cycles = cycles_until(&mut nes, |nes| !plays(nes));
+        let seconds = cycles as f64 / emu6502_nes::CYCLES_PER_SECOND as f64;
+        let expected = if first == 0x5000 { 1.05 } else { 2.12 };
+        assert!((seconds - expected).abs() < 0.02, "{first:04X}: {seconds}");
+    }
+    let notes = |nes: &Nes| match &nes.cartridge.board {
+        Board::Mmc5(chip) => (nes.apu.note(0), chip.note(0)),
+        _ => unreachable!(),
+    };
+    for first in [0x4000, 0x5000] {
+        tell(&mut nes, &[(first, 0xBF), (first + 2, 253), (first + 3, 0)]);
+    }
+    nes.run_cycles(2);
+    let (console, chip) = notes(&nes);
+    let (console, chip) = (console.unwrap(), chip.unwrap());
+    assert_eq!((console.hertz, console.volume), (chip.hertz, chip.volume));
+    assert_eq!(chip.hertz.unwrap().round(), 440.0);
+    tell(&mut nes, &[(0x4002, 7), (0x5002, 7)]);
+    let (console, chip) = notes(&nes);
+    assert!(console.is_err());
+    assert!(chip.unwrap().hertz.unwrap() > 13_900.0);
+
+    assert_eq!(nes.bus_read(0x5015), 1);
+    tell(&mut nes, &[(0x5010, 0x80), (0x5011, 9), (0x5011, 0)]);
+    assert!(nes.cartridge.interrupting());
+    assert_eq!([nes.bus_read(0x5010), nes.bus_read(0x5010)], [0x80, 0x00]);
 }

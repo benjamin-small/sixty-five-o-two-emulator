@@ -519,8 +519,11 @@ describe("What an instruction works on", () => {
       "5205 reads 68, which is 104 in decimal, and was set to 0C, which is 12 in decimal", "5206 reads 01, and was set to 1E, which is 30 in decimal",
     ]);
     const idAt = (at: number) => explain(machine, { kind: "byte", at })!.entry.id;
-    expect([0x4fff, 0x5000, 0x5c00, 0x6000, 0x8000].map(idAt)).toEqual([
+    expect([0x4fff, 0x5001, 0x5c00, 0x6000, 0x8000].map(idAt)).toEqual([
       "nes/nothing", "nes/cartridge-chip", "nes/chip-memory", "nes/cartridge-memory", "nes/cartridge-program",
+    ]);
+    expect([0x5000, 0x5003, 0x5010, 0x5011, 0x5015, 0x5200, 0x5201, 0x5202].map(idAt)).toEqual([
+      "mmc5/pulse", "mmc5/pulse-start", "mmc5/recording-source", "mmc5/recording", "mmc5/voices-on", "mmc5/split", "mmc5/split-scroll", "mmc5/split-shapes",
     ]);
     expect(usuallyHolds("The cartridge's chip")).toBe("chips");
     expect(usuallyHolds("The chip's own memory")).toBeUndefined();

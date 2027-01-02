@@ -110,7 +110,8 @@ nes.muted;                                // [false, false, true, false, false]
 nes.wavesAhead(16, 1864)[2];              // the triangle's next 60th of a second, every 16 cycles
 ```
 
-`notes` has the four voices that play notes, and `silent` says why one doesn't. `wavesAhead` is for drawing.
+`notes` has the four voices that play notes, and `silent` says why one doesn't. A cartridge with an MMC5 adds
+three voices to `voices`, `muted` and `wavesAhead`, and `cartridgeNotes` has the two that play notes. `wavesAhead` is for drawing.
 A copy of the chip plays on, so it works while paused and with `soundRate` at 0.
 
 All of this works on a `C64` too. Its notes rise and fade, and its chip has a filter:

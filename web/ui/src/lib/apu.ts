@@ -1,4 +1,4 @@
-import type { Nes, NoteState, RegisterWrite, SilenceName } from "emu6502-wasm";
+import type { Mmc5State, Nes, NoteState, RegisterWrite, SilenceName } from "emu6502-wasm";
 import { hex4 } from "./hex";
 import { describePitch, nameNote, TOGETHER, type VoiceNow } from "./notes";
 
@@ -19,6 +19,7 @@ const WHY_SILENT: Record<SilenceName, string> = {
 /** What each voice of an NES plays now, in the order of `nes.voices`. */
 export function describeApuVoices(nes: Nes): VoiceNow[] {
   const { voices, recording } = nes.apu;
+  const { board } = nes;
   const names = nes.voices.map(({ name }) => name);
   const notes = nes.notes.map((note, index) => describeNote(names[index], index, note, voices[index].registers));
   const isPlaying = recording.left > 0 || recording.buffer !== null || !recording.silent;
@@ -32,6 +33,16 @@ export function describeApuVoices(nes: Nes): VoiceNow[] {
       isSilent: !isPlaying,
       words: isPlaying ? `Playing. ${recording.left} bytes left to read.` : "No recording is playing.",
     },
+    ...(board.kind === "Mmc5" ? describeMmc5Voices(nes, board, names.slice(notes.length + 1)) : []),
+  ];
+}
+
+/** The MMC5 has two pulses like the console's, and a recording that is only where the speaker is. */
+function describeMmc5Voices(nes: Nes, { voices, level, listens }: Mmc5State, names: string[]): VoiceNow[] {
+  const from = listens ? "Follows what the program reads from 8000 to BFFF" : "Stays where the program puts it";
+  return [
+    ...nes.cartridgeNotes.map((note, index) => describeNote(names[index], index, note, voices[index].registers)),
+    { name: names[voices.length], note: "", pitch: "", volume: null, isSilent: level === 0, words: `At ${level} of 255. ${from}.` },
   ];
 }
 
@@ -66,29 +77,55 @@ const NAMES = ["Pulse 1", "Pulse 2", "Triangle", "Noise", "Recording"];
  * changed since, so this says no more than what was written.
  */
 export function describeApuWrite({ address, value, cycle }: RegisterWrite, before: RegisterWrite[]): string {
-  if (address === 0x4015) return describeSwitches(value);
+  if (address >= MMC5) return describeMmc5Write({ address, value, cycle }, before);
+  if (address === 0x4015) return describeSwitches(value, NAMES);
   if (address === 0x4017) return value & 0xc0 ? "Keep time, without interrupting" : "Keep time, and interrupt 60 times a second";
   const [index, register] = [(address - 0x4000) >> 2, address & 3];
   const order = [describePulse, describePulse, describeTriangle, describeNoise, describeRecording][index]?.(register, value);
   if (!order) return "Nothing in the chip listens here";
   const name = NAMES[index];
-  if (order !== START || index >= NOISE) return `${name}: ${order}`;
+  return `${name}: ${order}${order === START && index < NOISE ? nameStart({ address, value, cycle }, before, index === TRIANGLE ? 32 : 16) : ""}`;
+}
+
+/** The note that a write starts, if the other half of its pitch came just before. */
+function nameStart({ address, value, cycle }: Write, before: RegisterWrite[], steps: number): string {
   const low = before.findLast((it) => it.address === address - 1);
-  if (!low || cycle - low.cycle > TOGETHER) return `${name}: ${order} a note`;
+  if (!low || cycle - low.cycle > TOGETHER) return " a note";
   const period = low.value | ((value & 7) << 8);
-  const hertz = NES_CLOCK / ((index === TRIANGLE ? 32 : 16) * (period + 1));
-  return `${name}: ${order} a note, ${nameNote(hertz)}`;
+  return ` a note, ${nameNote(NES_CLOCK / (steps * (period + 1)))}`;
+}
+
+type Write = Pick<RegisterWrite, "address" | "value" | "cycle">;
+
+/** Where the MMC5's own voices begin. */
+const MMC5 = 0x5000;
+const MMC5_NAMES = ["Pulse 3", "Pulse 4", "Recording 2"];
+
+function describeMmc5Write(write: Write, before: RegisterWrite[]): string {
+  const { address, value } = write;
+  if (address === 0x5015) return describeSwitches(value, MMC5_NAMES.slice(0, 2));
+  if (address === 0x5010) {
+    const from = value & 1 ? "play what the program reads" : "play what is stored in 5011";
+    return `${MMC5_NAMES[2]}: ${from}${value & 0x80 ? ", and interrupt at its end" : ""}`;
+  }
+  if (address === 0x5011) return `${MMC5_NAMES[2]}: ${value === 0 ? "it is over" : `put the speaker at ${value} of 255`}`;
+  const [pulse, register] = [(address - MMC5) >> 2, address & 3];
+  // It can't slide.
+  if (pulse > 1 || register === 1) return "Nothing in the chip listens here";
+  const order = describePulse(register, value);
+  return `${MMC5_NAMES[pulse]}: ${order}${order === START ? nameStart(write, before, 16) : ""}`;
 }
 
 const NES_CLOCK = 1_789_773;
 const START = "start";
 
-function describeSwitches(value: number): string {
-  const on = NAMES.filter((_, bit) => value & (1 << bit));
+function describeSwitches(value: number, names: string[]): string {
+  const on = names.filter((_, bit) => value & (1 << bit));
+  if (names !== NAMES && on.length !== 1) return `Switch ${names.join(" and ")} ${on.length ? "on" : "off"}`;
   if (on.length === 0) return "Switch every voice off";
-  if (on.length === NAMES.length) return "Switch every voice on";
+  if (on.length === names.length) return "Switch every voice on";
   const list = on.length === 1 ? on[0] : `${on.slice(0, -1).join(", ")} and ${on.at(-1)}`;
-  return `Switch on ${list}, and the rest off`;
+  return `Switch on ${list}, and ${names === NAMES ? "the rest" : names.find((name) => name !== list)} off`;
 }
 
 const volumeOf = (value: number) => (value & 0x10 ? `at volume ${value & 15}` : "and fade by itself");
