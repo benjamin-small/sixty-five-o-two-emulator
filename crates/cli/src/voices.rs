@@ -6,6 +6,7 @@ use emu6502_c64::sid::{self, Sid, Stage};
 use emu6502_c64::C64;
 use emu6502_machine::{FlatMachine, Machine, RegisterWrite};
 use emu6502_nes::apu::{Apu, Note, Silence};
+use emu6502_nes::cartridge::{Board, Mmc5};
 use emu6502_nes::Nes;
 
 use crate::format;
@@ -34,11 +35,19 @@ impl Voices for C64 {
 }
 impl Voices for Nes {
     fn describe_voices(&self) -> Option<String> {
-        let mut lines: Vec<String> = self
-            .voices()
-            .iter()
-            .enumerate()
-            .map(|(number, voice)| format!("{:<9}  {}", voice.name, playing(&self.apu, number)))
+        let names = self.voices().iter().map(|voice| voice.name);
+        let widest = names.clone().map(str::len).max().unwrap_or(0);
+        let mut playing: Vec<String> = (0..self.apu.voices.len())
+            .map(|number| describe_note(self.apu.note(number)))
+            .collect();
+        playing.push(describe_recording(&self.apu));
+        if let Board::Mmc5(chip) = &self.cartridge.board {
+            playing.extend((0..chip.voices.len()).map(|pulse| describe_note(chip.note(pulse))));
+            playing.push(describe_level(chip));
+        }
+        let mut lines: Vec<String> = names
+            .zip(playing)
+            .map(|(name, playing)| format!("{name:<widest$}  {playing}"))
             .collect();
         list_writes(&mut lines, &self.apu.writes);
         Some(lines.join("\n"))
@@ -112,17 +121,29 @@ fn list_writes(lines: &mut Vec<String>, writes: &VecDeque<RegisterWrite>) {
     }
 }
 
-fn playing(apu: &Apu, number: usize) -> String {
-    if number >= apu.voices.len() {
-        let it = &apu.recording;
-        let is_silent = it.left == 0 && it.buffer.is_none() && it.silent;
-        return if is_silent {
-            "silent".into()
-        } else {
-            format!("{} bytes left to read", it.left)
-        };
+/// What the NES plays of a recording.
+fn describe_recording(apu: &Apu) -> String {
+    let it = &apu.recording;
+    if it.left == 0 && it.buffer.is_none() && it.silent {
+        "silent".into()
+    } else {
+        format!("{} bytes left to read", it.left)
     }
-    match apu.note(number) {
+}
+
+/// An MMC5's recording is only where the speaker is, as the program sees to the rest.
+fn describe_level(chip: &Mmc5) -> String {
+    let follows = if chip.listens {
+        ", and follows what the program reads from 8000 to BFFF"
+    } else {
+        ""
+    };
+    format!("at {} of 255{follows}", chip.level)
+}
+
+/// What a voice of the NES plays, or of a chip like it.
+fn describe_note(note: Result<Note, Silence>) -> String {
+    match note {
         Ok(Note {
             hertz: Some(hertz),
             volume,

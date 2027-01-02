@@ -42,6 +42,6 @@ Each step starts with a failing test.
 
 ## 5. Check each one
 
-- [ ] 5.1 Run the validation commands in `AGENTS.md`
+- [x] 5.1 Run the validation commands in `AGENTS.md`
 - [ ] 5.2 Look at both views in every browser, at phone size, and with a screen reader's names
 - [ ] 5.3 A person has found something out with it

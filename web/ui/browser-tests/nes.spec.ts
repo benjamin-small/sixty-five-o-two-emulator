@@ -95,6 +95,76 @@ test("shows both banks a picture can switch between, and which it picked", async
   await expect(page.getByRole("region", { name: "Tiles" })).toBeVisible();
 });
 
+test("shows what sprites, the background and the processor each see with an MMC5", async ({ page }) => {
+  await open(page, "inside", "deep-roots");
+  const odd = Buffer.from(cartridge("night-train"));
+  odd[6] = (odd[6] & 0x0f) | 0x50; // Mapper 5
+  odd[10] = 0x0a; // 64 KB of memory, as 64 shifted by 10
+  await page.getByRole("button", { name: /Choose what runs/ }).click();
+  await page.getByLabel(/Open a .prg file/).setInputFiles(file("castle.nes", odd));
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(panel(page).getByRole("heading", { name: "The video chip sees" })).toBeVisible();
+  await page.evaluate(() => {
+    const { nes } = window;
+    const board = { ...nes.board, tall: true, picture_banks: [3, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12], program_banks: [0, 2, 0x81, 0x82, 0xff] };
+    nes.change({ cartridge: { ...nes.cartridge, board } as typeof nes.cartridge });
+  });
+  for (const name of ["Sprites see", "The background sees"]) await expect(panel(page).getByRole("heading", { name })).toBeVisible();
+  await expect(panel(page)).toContainText("Program RAM, 64 KB in 8 banks of 8 KB");
+  await expect(panel(page).getByRole("heading", { level: 3 })).toHaveText(["The processor sees", "The processor sees", "Sprites see", "The background sees", "The chip itself", "Latest switches"]);
+  await expect(panel(page).getByRole("button", { name: "MMC5 board" })).toHaveCount(1);
+  // Memory shows where it is in view.
+  const memory = panel(page).locator('.bank[data-chip="ProgramRam"]');
+  await expect(memory.nth(5)).toBeDisabled();
+  await memory.nth(2).click();
+  await expect(page.getByRole("region", { name: "Bytes" }).getByText("8000", { exact: true }).first()).toBeVisible();
+  // The same bank is in view twice, and each window leads to its own place.
+  await page.evaluate(() => {
+    const { nes } = window;
+    nes.change({ cartridge: { ...nes.cartridge, board: { ...nes.board, program_banks: [2, 2, 0x81, 0x82, 0xff] } as typeof nes.board } });
+  });
+  for (const start of ["6000", "8000"]) {
+    await page.getByRole("tab", { name: "Cartridge" }).click();
+    await panel(page).locator('.window[data-chip="ProgramRam"]').filter({ hasText: start }).click();
+    await expect(page.getByRole("region", { name: "Bytes" }).getByText(start, { exact: true }).first()).toBeVisible();
+  }
+  // The shapes of one, and then of the other.
+  await page.getByRole("tab", { name: "Tiles" }).click();
+  const tiles = page.getByRole("region", { name: "Tiles" });
+  const picture = () => tiles.locator("canvas").evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  await expect(tiles.getByRole("button", { name: "Background", exact: true, pressed: true })).toBeVisible();
+  const before = await picture();
+  await tiles.getByRole("button", { name: "Sprites", exact: true, pressed: false }).click();
+  await expect.poll(picture).not.toBe(before);
+});
+
+test("shows what an MMC5 does by itself, and plays its voices", async ({ page }) => {
+  await open(page, "inside", "deep-roots");
+  const odd = Buffer.from(cartridge("night-train"));
+  odd[6] = (odd[6] & 0x0f) | 0x50; // Mapper 5
+  await page.getByRole("button", { name: /Choose what runs/ }).click();
+  await page.getByLabel(/Open a .prg file/).setInputFiles(file("castle.nes", odd));
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await page.evaluate(() => {
+    const { nes } = window;
+    const orders = [[0x5104, 1], [0x5200, 0xd4], [0x5201, 30], [0x5202, 3], [0x5015, 1], [0x5000, 0xbf], [0x5002, 253], [0x5003, 0], [0x5011, 90]];
+    for (const [address, value] of orders) nes.busWrite(address, value);
+    nes.run(3);
+  });
+  await expect(panel(page).getByRole("heading", { name: "The chip itself" })).toBeVisible();
+  await expect(panel(page)).toContainText("Columns 20 to 31, starting at line 30, bank 3");
+  await expect(panel(page)).toContainText("Colors and shapes for each tile");
+  await expect(panel(page)).toContainText(/The chip itself picks \d+ pieces? of 4 KB for the picture/);
+  await page.getByRole("tab", { name: "Sound" }).click();
+  const sound = page.getByRole("region", { name: "Sound", exact: true });
+  await expect(sound.getByRole("heading", { level: 3 })).toHaveText(["Pulse 1", "Pulse 2", "Triangle", "Noise", "Recording", "Pulse 3", "Pulse 4", "Recording 2", "Latest writes"]);
+  const pulse = sound.getByRole("listitem", { name: "Pulse 3" });
+  await expect(pulse).toContainText("A4");
+  await pulse.getByRole("button", { name: "Only this, Pulse 3" }).click();
+  await expect(sound.getByRole("listitem", { name: "Recording 2" })).toContainText("Muted.");
+  await expect(sound).toContainText("Recording 2: put the speaker at 90 of 255");
+});
+
 test("lists the banks of a chip that isn't in view", async ({ page }) => {
   await open(page, "inside", "deep-roots");
   const odd = Buffer.from(cartridge("night-train"));
@@ -202,10 +272,10 @@ test("someone's own cartridge runs, and one with an unknown board says so", asyn
   await expect(page.getByRole("button", { name: /mine\.nes/ })).toBeVisible();
 
   const odd = cartridge("deep-roots");
-  odd[6] = (odd[6] & 0x0f) | 0x50;
+  odd[6] = (odd[6] & 0x0f) | 0xd0;
   await page.getByRole("button", { name: /Choose what runs/ }).click();
   await page.getByLabel(/Open a .prg file/).setInputFiles(file("castle.nes", odd));
-  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(/castle\.nes can't be used: .*mapper 5/);
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(/castle\.nes can't be used: .*mapper 13/);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: /mine\.nes/ })).toBeVisible();
   const before = await cycles(page);

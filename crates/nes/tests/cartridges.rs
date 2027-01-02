@@ -82,10 +82,10 @@ fn refuses_what_it_cannot_run_and_says_why() {
     header[0] = 0;
     assert_eq!(error(&file(header, 0x2000)), FileError::NoProgram);
     header = PLAIN;
-    header[2] = 0x50;
+    header[2] = 0xD0;
     assert_eq!(
         error(&file(header, 0xA000)).to_string(),
-        "its cartridge has a board that isn't emulated yet (mapper 5)"
+        "its cartridge has a board that isn't emulated yet (mapper 13)"
     );
 }
 

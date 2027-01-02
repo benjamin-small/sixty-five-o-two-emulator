@@ -27,8 +27,9 @@
     how <a href="{REPOSITORY}/tree/main/roms/pellet-eater">Pellet Eater</a>,
     <a href="{REPOSITORY}/tree/main/roms/turnip-patrol">Turnip Patrol</a> and
     <a href="{REPOSITORY}/tree/main/roms/koi-pond">Koi Pond</a> were written for the
-    C64, and <a href="{REPOSITORY}/tree/main/roms/deep-roots">Deep Roots</a> and
-    <a href="{REPOSITORY}/tree/main/roms/night-train">Night Train</a> for the NES, and
+    C64, and <a href="{REPOSITORY}/tree/main/roms/deep-roots">Deep Roots</a>,
+    <a href="{REPOSITORY}/tree/main/roms/night-train">Night Train</a> and
+    <a href="{REPOSITORY}/tree/main/roms/stained-glass">Stained Glass</a> for the NES, and
     <a href="{REPOSITORY}/tree/main/roms/keepers-light">Keeper's Light</a> for a PC. There are also
     guides to <a href="{REPOSITORY}/blob/main/docs/cartridges.md">the hardware inside cartridges</a>,
     to <a href="{REPOSITORY}/blob/main/docs/sound.md">how the NES makes sound</a> and

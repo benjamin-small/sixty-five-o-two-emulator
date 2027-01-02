@@ -173,11 +173,22 @@ fn windows(cartridge: &Cartridge) -> Vec<String> {
         let chip = name(window.chip);
         format!("  {:04X}-{last:04X}  {chip}, {which}{always}", window.start)
     };
-    let mut lines = vec!["The processor sees:".to_string()];
-    lines.extend(cartridge.program_windows().into_iter().map(describe));
-    lines.push("The video chip sees:".into());
-    lines.extend(cartridge.picture_windows().into_iter().map(describe));
-    lines
+    let (sprites, background) = (cartridge.picture_windows(), cartridge.background_windows());
+    let mut views = vec![("The processor sees:", cartridge.program_windows())];
+    if sprites == background {
+        views.push(("The video chip sees:", sprites));
+    } else {
+        views.push(("Sprites see:", sprites));
+        views.push(("The background sees:", background));
+    }
+    let list = |(who, windows): (&str, Vec<Window>)| {
+        let lines = windows.into_iter().map(describe);
+        [who.to_string()]
+            .into_iter()
+            .chain(lines)
+            .collect::<Vec<_>>()
+    };
+    views.into_iter().flat_map(list).collect()
 }
 
 fn window_json(window: &Window) -> Value {
@@ -207,6 +218,7 @@ pub fn describe(cartridge: &Cartridge, json: bool, out: &mut impl Write) -> io::
             "screens": arrangement(cartridge.mirroring()),
             "program_windows": list(cartridge.program_windows()),
             "picture_windows": list(cartridge.picture_windows()),
+            "background_windows": list(cartridge.background_windows()),
         });
         return writeln!(out, "{facts}");
     }
@@ -231,6 +243,10 @@ pub fn describe(cartridge: &Cartridge, json: bool, out: &mut impl Write) -> io::
             ""
         };
         writeln!(out, "  {} of {}{banks}{kept}", size(bytes), name(chip))?;
+    }
+    if matches!(board, Board::Mmc5(_)) {
+        let own = size(cartridge.extra_screens.len());
+        writeln!(out, "  {own} of memory inside its chip")?;
     }
     let screens = arrangement(cartridge.mirroring());
     writeln!(out, "  Its background screens are {screens}")?;

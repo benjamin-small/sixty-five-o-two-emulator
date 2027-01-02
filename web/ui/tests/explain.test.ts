@@ -6,7 +6,7 @@ import { type Library, loadLibrary } from "../src/lib/library.svelte";
 import { Machine } from "../src/lib/machine.svelte";
 import { placeBy } from "../src/lib/place";
 import { SHORTCUTS } from "../src/lib/shortcuts";
-import { EXPLAINED } from "../src/lib/strip";
+import { EXPLAINED, usuallyHolds } from "../src/lib/strip";
 import { ABOUT, TABS } from "../src/lib/views";
 import { bundled } from "./bundled";
 
@@ -496,6 +496,43 @@ describe("What an instruction works on", () => {
     // From a byte, the way leads to the one that is there.
     const { links } = explain(machine, { kind: "byte", at: 0xc000 })!;
     expect(explain(machine, links[0].subject)!.value).toBe(5);
+  });
+
+  test("the MMC5's registers are where others have nothing, and some can be read", async () => {
+    const bytes = new Uint8Array(16 + 0x8000 + 0x4000);
+    bytes.set([0x4e, 0x45, 0x53, 0x1a, 2, 2, 0x50, 0]);
+    await machine.openFile(new File([bytes], "mine.nes"));
+    machine.pause();
+    const nes = machine.nes!;
+    const says = (subject: Subject) => explain(machine, subject)?.now?.says ?? null;
+    for (const [address, value] of [[0x5105, 0x44], [0x5205, 12], [0x5206, 30], [0x5104, 2]]) nes.busWrite(address, value);
+    // One that can't be read says what it was told, whichever way someone gets there.
+    const screens = operand(0x8d, 0x05, 0x51);
+    expect([screens.entry.id, screens.value]).toEqual(["mmc5/screens", 0x44]);
+    expect(explain(machine, { kind: "byte", at: 0x5105 })!.entry.id).toBe("mmc5/screens");
+    expect(says({ kind: "byte", at: 0x5105 })).toEqual(["5105 was set to 44, which is 68 in decimal"]);
+    expect(linked(explain(machine, { kind: "byte", at: 0x5105 })!)).not.toContain("MMC5: which screen goes where");
+    // 360 is 0168.
+    expect(says({ kind: "byte", at: 0x5205 })).toEqual(["5205 reads 68, which is 104 in decimal", "It was set to 0C, which is 12 in decimal"]);
+    expect(operand(0xad, 0x06, 0x52).entry.id).toBe("mmc5/multiply");
+    expect(says({ kind: "entry", id: "mmc5/multiply" })).toEqual([
+      "5205 reads 68, which is 104 in decimal, and was set to 0C, which is 12 in decimal", "5206 reads 01, and was set to 1E, which is 30 in decimal",
+    ]);
+    const idAt = (at: number) => explain(machine, { kind: "byte", at })!.entry.id;
+    expect([0x4fff, 0x5001, 0x5c00, 0x6000, 0x8000].map(idAt)).toEqual([
+      "nes/nothing", "nes/cartridge-chip", "nes/chip-memory", "nes/cartridge-memory", "nes/cartridge-program",
+    ]);
+    expect([0x5000, 0x5003, 0x5010, 0x5011, 0x5015, 0x5200, 0x5201, 0x5202].map(idAt)).toEqual([
+      "mmc5/pulse", "mmc5/pulse-start", "mmc5/recording-source", "mmc5/recording", "mmc5/voices-on", "mmc5/split", "mmc5/split-scroll", "mmc5/split-shapes",
+    ]);
+    expect(usuallyHolds("The cartridge's chip")).toBe("chips");
+    expect(usuallyHolds("The chip's own memory")).toBeUndefined();
+    // A bank can be in view twice, for different things.
+    for (const [address, value] of [[0x2000, 0x20], [0x5128, 5]]) nes.busWrite(address, value);
+    expect(says({ kind: "bank", chip: "PictureRom", number: 5 })).toEqual([
+      "Sprites see bank 5 of 0 to 15 at 1400", "The background sees bank 5 of 0 to 15 at 0000", "The background sees bank 5 of 0 to 15 at 1000",
+    ]);
+    expect(explain(machine, { kind: "board" })!.now!.says).toContain("Multiplier 12 × 30 = 360");
   });
 
   test("memory that a cartridge switched off says so, and has nothing to change", async () => {

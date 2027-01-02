@@ -97,7 +97,7 @@ test("a way to a block that was left out of the list is a way out", () => {
   expect(faults(blocks, drawing)).toEqual([]);
 });
 
-test.each(["turnip-patrol", "pellet-eater", "koi-pond", "basic", "deep-roots", "night-train"] as const)("every routine of %s can be drawn", (id) => {
+test.each(["turnip-patrol", "pellet-eater", "koi-pond", "basic", "deep-roots", "night-train", "stained-glass"] as const)("every routine of %s can be drawn", (id) => {
   const machine = new Machine();
   machine.start(bundled(id));
   const { computer } = machine;

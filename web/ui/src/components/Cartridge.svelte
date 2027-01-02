@@ -1,9 +1,10 @@
 <script lang="ts">
   import { describeMaker } from "../lib/breakpoints";
-  import { findChoices, mapChips, sizeInWords, type ChipMap, type Window } from "../lib/cartridge";
+  import { describeChip, findChoices, mapChips, sizeInWords, viewsOf, type ChipMap, type Window } from "../lib/cartridge";
   import { hex4 } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
+  import Named from "./Named.svelte";
 
   let { machine, page }: { machine: Machine; page: Page } = $props();
 
@@ -14,18 +15,19 @@
   const ROOM = 20;
   let width = $state(0);
 
-  /** Both sides of the console, each with what it sees of the cartridge. */
+  /** Each side of the console, with what it sees of the cartridge. */
   const sides = $derived.by(() => {
     machine.look;
     machine.steady;
     const { switches } = nes;
-    return [
-      { who: "The processor", chips: mapChips(nes, nes.programWindows(), switches) },
-      { who: "The video chip", chips: mapChips(nes, nes.pictureWindows(), switches) },
-    ].map(({ who, chips }) => ({
-      who,
-      chips: chips
-        .filter(({ chip }) => chip !== "ProgramRam")
+    return viewsOf(nes).map(({ who, sees, windows, others }) => ({
+      who: `${who} ${sees}`,
+      others: others.length,
+      chips: mapChips(nes, windows, switches, others)
+        // Most have it in one place only, which is said below.
+        .filter(({ chip, windows }) => chip !== "ProgramRam" || windows.some(({ start }) => start >= 0x8000))
+        // The program comes before memory that is among it.
+        .sort((one, other) => Number(one.chip === "ProgramRam") - Number(other.chip === "ProgramRam"))
         .map((map) => ({ ...map, map, oneRow: map.banks.length <= ONE_ROW })),
     }));
   });
@@ -34,6 +36,12 @@
     machine.look;
     machine.steady;
     return findChoices(nes);
+  });
+
+  const chip = $derived.by(() => {
+    machine.look;
+    machine.steady;
+    return describeChip(nes);
   });
 
   const switches = $derived.by(() => {
@@ -59,13 +67,20 @@
     return `${index * top},0 ${(index + 1) * top},0 ${(bank + 1) * bottom},100 ${bank * bottom},100`;
   }
 
-  function goToBank({ chip, bankSize }: ChipMap, number: number) {
+  /** Where a bank shows, if it does. */
+  const windowOf = ({ bankSize, windows }: ChipMap, number: number) => windows.find(({ offset }) => offset === number * bankSize);
+
+  function goToBank(map: ChipMap, number: number) {
+    const { chip, bankSize } = map;
     if (chip === "ProgramRom") page.goToBank(number);
+    else if (chip === "ProgramRam") page.showByte(windowOf(map, number)!.start);
     else page.showShapes({ chip, offset: number * bankSize, size: bankSize });
   }
 
   function goToWindow(map: ChipMap, { start, offset }: Window) {
     if (map.chip === "ProgramRom") page.goToCode(start);
+    // The same memory can be in view at several places.
+    else if (map.chip === "ProgramRam") page.showByte(start);
     else goToBank(map, offset / map.bankSize);
   }
 </script>
@@ -79,11 +94,11 @@
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="scrolls" role="group" aria-label="What is in the cartridge" tabindex="0">
-    {#each sides as { who, chips }, side (who)}
-      {#each chips as { map, oneRow, chip, bankSize, banks, windows } (chip)}
+    {#each sides as { who, chips, others }, side (who)}
+      {#each chips as { map, oneRow, chip, bankSize, banks, windows }, place (chip)}
         <div class="top">
-          <h3>{who} sees</h3>
-          {#if side === 0}<button class="explains address" data-explain="board" data-opens>{nes.boardName} board</button>{/if}
+          <h3>{who}</h3>
+          {#if side === 0 && place === 0}<button class="explains address" data-explain="board" data-opens>{nes.boardName} board</button>{/if}
         </div>
         <div class="map" bind:clientWidth={width}>
           <div class="windows">
@@ -118,13 +133,17 @@
                 data-explain="bank"
                 data-chip={chip}
                 data-number={number}
-                data-does="Click to show it"
-                onclick={() => goToBank(map, number)}>{width / (oneRow ? banks.length : ONE_ROW) >= ROOM ? number : ""}</button>
+                data-does={chip === "ProgramRam" && use !== "now" ? undefined : "Click to show it"}
+                aria-disabled={chip === "ProgramRam" && use !== "now"}
+                onclick={() => (chip !== "ProgramRam" || use === "now") && goToBank(map, number)}>{width / (oneRow ? banks.length : ONE_ROW) >= ROOM ? number : ""}</button>
             {/each}
           </div>
           <p class="about">
             <button class="explains" data-explain={EXPLAINED[chip]} data-opens>{NAMES[chip]}, {sizeInWords(banks.length * bankSize)}{banks.length > 1 ? ` in ${banks.length} banks of ${sizeInWords(bankSize)}` : ""}</button>
           </p>
+          {#if others > 0}
+            <p class="about"><button class="explains" data-explain="mmc5/tiles" data-opens>The chip itself picks {others} {others === 1 ? "piece" : "pieces"} of 4 KB for the picture</button></p>
+          {/if}
         </div>
         {#if side === 1 && choices.length > 0}
           <h3 id="choices"><button class="explains" data-explain="mmc2/shapes" data-opens>The picture picks</button></h3>
@@ -153,6 +172,15 @@
       <p class="about" data-explain={machine.keepsMemory === null ? "nes/cartridge-memory" : "nes/saved-memory"}>
         <button class="link" onclick={() => page.showByte(0x6000)}>Memory at 6000</button>, {sizeInWords(extra)}{#if machine.keepsMemory}. Its battery is your browser, which keeps it for next time{:else if machine.keepsMemory === false}. Its battery would keep it, but this browser won't{/if}
       </p>
+    {/if}
+    {#if chip.length > 0}
+      <h3 id="chip">The chip itself</h3>
+      <dl aria-labelledby="chip">
+        {#each chip as { name, about, text } (name)}
+          <dt><Named {name} {about} /></dt>
+          <dd>{text}</dd>
+        {/each}
+      </dl>
     {/if}
     <h3 id="switches">Latest switches</h3>
     <ol aria-labelledby="switches">
@@ -304,6 +332,22 @@
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: 5.5rem 1fr;
+    gap: 0 0.75rem;
+    margin: 0 0 0.75rem;
+  }
+
+  dt {
+    color: var(--muted);
+  }
+
+  dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
   }
 
   .choices {

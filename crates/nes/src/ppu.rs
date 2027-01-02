@@ -274,6 +274,10 @@ impl Ppu {
             && self.line == PREPARE_LINE
             && self.was_showing >> SHOWING_DELAY & 1 != 0;
         self.was_showing = self.was_showing << 1 | self.is_showing() as u8;
+        if is_shorter && self.dot == LINE_DOTS - 1 && self.is_drawing() {
+            // This dot is left out, but the read that would end at it isn't.
+            self.read_for_nothing(cartridge);
+        }
         if self.dot >= LINE_DOTS || is_shorter && self.dot == LINE_DOTS - 1 {
             self.dot = 0;
             self.line = self.line.saturating_add(1);
@@ -398,6 +402,7 @@ impl Ppu {
             }
             // Two reads for nothing. They are for the shape that comes next.
             337 | 339 => self.send(cartridge, 0x2000 | self.address & 0x0FFF),
+            338 | 340 => self.read_for_nothing(cartridge),
             _ => {}
         }
         match self.dot {
@@ -477,6 +482,7 @@ impl Ppu {
         };
         match step {
             0 | 2 => self.send(cartridge, 0x2000 | self.address & 0x0FFF),
+            1 | 3 => self.read_for_nothing(cartridge),
             4 => self.send(cartridge, shape_address),
             5 => self.loaded[number].low = facing(self.receive(cartridge, shape_address)),
             6 => self.send(cartridge, shape_address | 8),
@@ -590,11 +596,20 @@ impl Ppu {
         cartridge.hear_picture_address(address & 0x3FFF, self.dots);
     }
 
-    /// Read a byte, which some boards take notice of.
+    /// Read the byte there, which some boards take notice of.
     fn receive(&mut self, cartridge: &mut Cartridge, address: u16) -> u8 {
-        let byte = self.read_memory(cartridge, address);
+        cartridge.picture_read_begins(address & 0x3FFF);
+        let byte = match cartridge.own_answer(address & 0x3FFF) {
+            Some(byte) => byte,
+            None => self.read_memory(cartridge, address),
+        };
         cartridge.picture_was_read(address & 0x3FFF);
         byte
+    }
+
+    /// Read a screen where it is, and throw the byte away. Boards notice all the same.
+    fn read_for_nothing(&self, cartridge: &mut Cartridge) {
+        cartridge.picture_read_begins(0x2000 | self.address & 0x0FFF);
     }
 
     /// What is in its view of memory, below the palette.
@@ -603,10 +618,9 @@ impl Ppu {
         if address < 0x2000 {
             return cartridge.picture_byte(address);
         }
-        match screen_byte(cartridge, address) {
-            (false, at) => self.screens[at],
-            (true, at) => cartridge.extra_screens.get(at).copied().unwrap_or(0),
-        }
+        cartridge
+            .screen_byte(address)
+            .unwrap_or_else(|| self.screens[place_in_screens(cartridge, address)])
     }
 
     /// What is at an address, as the chip sees it: the cartridge's shapes, the
@@ -627,15 +641,8 @@ impl Ppu {
             cartridge.write_picture(address, value);
         } else if address >= 0x3F00 {
             self.palette[palette_index(address)] = value & 0x3F;
-        } else {
-            match screen_byte(cartridge, address) {
-                (false, at) => self.screens[at] = value,
-                (true, at) => {
-                    if let Some(byte) = cartridge.extra_screens.get_mut(at) {
-                        *byte = value;
-                    }
-                }
-            }
+        } else if !cartridge.write_screen(address, value) {
+            self.screens[place_in_screens(cartridge, address)] = value;
         }
     }
 
@@ -798,10 +805,7 @@ fn palette_index(address: u16) -> usize {
     }
 }
 
-/// Where a screen address leads: whether to the cartridge's extra memory, and
-/// how far into it or the console's own.
-fn screen_byte(cartridge: &Cartridge, address: u16) -> (bool, usize) {
-    let screen = cartridge.screen_at(address) as usize;
-    let within = address as usize & 0x03FF;
-    (screen >= 2, (screen & 1) << 10 | within)
+/// Where a screen address leads in the console's own memory.
+fn place_in_screens(cartridge: &Cartridge, address: u16) -> usize {
+    (cartridge.screen_at(address) as usize & 1) << 10 | address as usize & 0x03FF
 }

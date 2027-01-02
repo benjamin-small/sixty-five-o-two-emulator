@@ -68,7 +68,8 @@ that need to know about it.
 
 A `Window` says what is in view somewhere: the addresses, the chip, and which bank of it. Every
 app draws and names banks from the windows, so none of them needs to know how any
-board works. The latest changes are in `nes.cartridge.switches`, each with the instruction that
+board works. On the MMC5, sprites and the background can see different shapes, so there are
+`picture_windows()` for sprites and `background_windows()` for the other. The latest changes are in `nes.cartridge.switches`, each with the instruction that
 made it. [The guide to cartridges](cartridges.md) explains all of this from the start.
 
 As one address can lead to several places, the `Machine` trait has `bank_at(address)`.

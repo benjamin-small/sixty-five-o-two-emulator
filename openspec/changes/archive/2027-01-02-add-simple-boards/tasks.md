@@ -26,5 +26,5 @@ Each step starts with a failing test.
 
 - [x] 3.1 Update the guide to cartridges, `docs/testing.md`, `docs/architecture.md` and the README, saying
       which boards have no public test
-- [ ] 3.2 The validation commands in `AGENTS.md`, and all the full suites
+- [x] 3.2 The validation commands in `AGENTS.md`, and all the full suites
 - [ ] 3.3 A person has played a game they own on one of these boards

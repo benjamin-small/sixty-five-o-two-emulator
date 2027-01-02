@@ -943,7 +943,82 @@ export type BoardState =
   | ({ kind: "Mmc2" } & Mmc2State)
   | ({ kind: "Mmc4" } & Mmc2State)
   | ({ kind: "Txsrom" } & Mmc3State)
-  | ({ kind: "Tqrom" } & Mmc3State);
+  | ({ kind: "Tqrom" } & Mmc3State)
+  | ({ kind: "Mmc5" } & Mmc5State);
+
+/** The MMC5. What a program told it comes first, and then what it has worked out from listening. */
+export interface Mmc5State {
+  /** The sizes of the program's pieces (`$5100`), from one of 32 KB for 0 to four of 8 KB for 3. */
+  program_mode: number;
+  /** The size of the pieces of shapes (`$5101`), from 8 KB for 0 to 1 KB for 3. */
+  picture_mode: number;
+  /** Memory can be written while these are 2 and 1 (`$5102` and `$5103`). */
+  protect: number[];
+  /** What its memory is for (`$5104`): a screen, colors and shapes for each tile, data, or data that stays. */
+  extra_mode: number;
+  /** Two bits for each of the four places (`$5105`): the console's two screens, its memory, or one tile. */
+  screens: number;
+  fill_tile: number;
+  fill_colors: number;
+  /** `$5113` to `$5117`. */
+  program_banks: number[];
+  /**
+   * Where the banks of shapes begin, in pieces of 1 KB whatever size is in use (`$5120` to `$512B`): eight for sprites, and
+   * four for the background while sprites are tall.
+   */
+  picture_banks: number[];
+  /** The numbers a program stored for those, counted in the size that was in use then. */
+  picture_numbers: number[];
+  /** Whether a program chose one of those last four last. */
+  background_last: boolean;
+  high_bits: number;
+  /** The line to interrupt at, or 0. */
+  target: number;
+  /** Whether it may. */
+  enabled: boolean;
+  /** Whether the line has come, and nobody has read that. */
+  interrupting: boolean;
+  /** The two numbers to multiply. */
+  factors: number[];
+  /** The part of the picture that is split off (`$5200`): bit 7 for on, bit 6 for the right side, and the column. */
+  split: number;
+  /** The line of its own picture that the split starts at (`$5201`). The lowest three bits should be as in the video chip's own scrolling. */
+  split_scroll: number;
+  /** Its bank of shapes, of 4 KB (`$5202`). */
+  split_bank: number;
+  /** The chip's own two pulses (`$5000` to `$5007`). `nes.cartridgeNotes` says what they play. */
+  voices: VoiceState[];
+  /** How many cycles ago the clock beat that fades and ends their notes. */
+  beat_cycle: number;
+  /** Where its recording would have the speaker (`$5011`). */
+  level: number;
+  /** Whether that follows what the program reads from `$8000` to `$BFFF` (`$5010`). */
+  listens: boolean;
+  /** Whether the end of a recording may interrupt. */
+  end_interrupts: boolean;
+  /** Whether one has ended, and nobody has read that. */
+  ended: boolean;
+  tall: boolean;
+  /** Whether the video chip shows anything. */
+  showing: boolean;
+  /** Whether it thinks that a picture is being drawn. */
+  drawing: boolean;
+  /** The line it has counted to. */
+  line: number;
+  /** How many reads it has heard in that line. */
+  reads: number;
+  last_address: number;
+  /** How often that was read in a row, if it is in a screen. */
+  same: number;
+  /** How many cycles ago that was. */
+  quiet_for: number;
+  /** Where on its screen the tile is that is being read, from the top left. */
+  tile: number;
+  /** The line of its own picture that the split is at. */
+  split_line: number;
+  /** The column and line of the split's picture that this tile is from, if it is in the split. */
+  split_tile: [number, number] | null;
+}
 
 /** The MMC2, or the MMC4, which has the same registers. */
 export interface Mmc2State {

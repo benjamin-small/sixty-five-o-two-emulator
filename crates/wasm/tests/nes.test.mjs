@@ -98,8 +98,9 @@ test("the type definitions list every field", () => {
   };
   const roots = after(deepRoots, 600);
   roots.busWrite(0x4015, 0);
-  const { ppu, apu, copier, controller1, cartridge, sound } = roots;
-  const { kind: _1, ...mmc1 } = cartridge.board;
+  const { kind: _5, ...mmc5 } = new Nes(cartridge(5)).board;
+  const { ppu, apu, copier, controller1, cartridge: inside, sound } = roots;
+  const { kind: _1, ...mmc1 } = inside.board;
   const { kind: _2, ...mmc3 } = after(nightTrain, 60).board;
   const { kind: _3, ...namco108 } = dxrom.board;
   const { kind: _4, ...mmc2 } = punchBoard.board;
@@ -108,8 +109,8 @@ test("the type definitions list every field", () => {
     BackgroundState: ppu.background, ApuState: apu, VoiceState: apu.voices[0],
     FadeState: apu.voices[0].fade, SlideState: apu.slides[0], RegisterWrite: apu.writes[0],
     SoundState: sound, FilterState: sound.filters[0], RecordingState: apu.recording, CopierState: copier, ControllerState: controller1,
-    ButtonsState: controller1.buttons, CartridgeState: cartridge,
-    Mmc1State: mmc1, Mmc3State: mmc3, Namco108State: namco108, Mmc2State: mmc2, BankWindow: roots.programWindows()[0],
+    ButtonsState: controller1.buttons, CartridgeState: inside,
+    Mmc1State: mmc1, Mmc3State: mmc3, Namco108State: namco108, Mmc2State: mmc2, Mmc5State: mmc5, BankWindow: roots.programWindows()[0],
     Switch: roots.switches[0], NesState: Object.fromEntries(PARTS.map((name) => [name, true])),
     OtherAccess: { address: 0, value: 0, is_write: false },
   };
@@ -172,6 +173,39 @@ test("reads and sets every board's registers", () => {
   }
   // Until a program has said, its wires decide.
   assert.equal(new Nes(cartridge(71)).board.second_screen, null);
+});
+
+test("says what an MMC5 does, and lets a script change it", () => {
+  const nes = new Nes(cartridge(5));
+  const { kind, ...chip } = nes.board;
+  const board = {
+    kind, ...chip, program_mode: 1, protect: [2, 1], extra_mode: 2, screens: 0b11_01_10_00, program_banks: [1, 0x82, 3, 4, 5],
+    picture_banks: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0x3ff], tall: true, line: 77, factors: [12, 30],
+  };
+  nes.change({ cartridge: { ...nes.cartridge, board } });
+  assert.deepEqual(nes.board, board);
+  assert.deepEqual([nes.screens, nes.mirroring], [[0, 2, 1, 4], "Chosen"]);
+  assert.deepEqual([nes.peek(0x5205), nes.peek(0x5206)], [360 & 0xff, 360 >> 8]);
+  assert.deepEqual(nes.registerAt(0x5205), { reads: 360 & 0xff, answers: 0xff, stored: 12 });
+  // Sprites and the background each have their own.
+  nes.busWrite(0x5120, 5);
+  nes.busWrite(0x5128, 6);
+  const first = (windows) => windows[0].bank;
+  assert.deepEqual([first(nes.pictureWindows()), first(nes.backgroundWindows())], [5, 6]);
+  nes.busWrite(0x2000, 0);
+  assert.deepEqual(nes.backgroundWindows(), nes.pictureWindows());
+  // Its memory can hold a program's data.
+  nes.busWrite(0x5c00, 0x42);
+  assert.deepEqual([nes.peek(0x5c00), nes.cartridge.extra_screens[0]], [0x42, 0x42]);
+});
+
+test("gives some of a cartridge's chip, in view or not", () => {
+  const nes = new Nes(cartridge(2));
+  const { prg_rom } = nes.cartridge;
+  assert.deepEqual(nes.peekChip("ProgramRom", 0x14000, 64), prg_rom.slice(0x14000, 0x14040));
+  assert.equal(nes.peekChip("ProgramRom", prg_rom.length - 3, 10).length, 3);
+  assert.equal(nes.peekChip("PictureRom", 0xffffffff, 10).length, 0);
+  assert.throws(() => nes.peekChip("Disk", 0, 1), /no chip called "Disk"/);
 });
 
 test("says which screen is where", () => {
@@ -407,6 +441,43 @@ test("says what each voice plays, or why it is silent", () => {
   assert.deepEqual(others[0], { hertz: null, volume: 0, holds: false, slides_to: null, silent: "Off" });
 });
 
+test("plays the voices an MMC5 adds, and says what they play", () => {
+  const nes = new Nes(cartridge(5));
+  assert.deepEqual(nes.voices.map(({ name }) => name), [
+    "Pulse 1", "Pulse 2", "Triangle", "Noise", "Recording", "Pulse 3", "Pulse 4", "Recording 2",
+  ]);
+  for (const [address, value] of [[0x5015, 3], [0x5000, 0xbf], [0x5002, 253], [0x5003, 0], [0x5011, 200]]) nes.busWrite(address, value);
+  nes.run(1);
+  const [pulse3, pulse4, ...others] = nes.cartridgeNotes;
+  assert.deepEqual({ ...pulse3, hertz: Math.round(pulse3.hertz) }, { hertz: 440, volume: 15, holds: true, slides_to: null, silent: null });
+  assert.deepEqual([pulse4.silent, others], ["Over", []]);
+  assert.deepEqual(nes.notes.map(({ silent }) => silent), ["Off", "Off", "Off", "Off"]);
+  const ahead = nes.wavesAhead(10, 1_000);
+  assert.deepEqual(ahead.map((wave) => Math.max(...wave)).slice(5), [15, 0, 200]);
+  assert.deepEqual(nes.muted.length, 8);
+  assert.deepEqual(nes.apu.writes.map(({ address }) => address), [0x5015, 0x5000, 0x5002, 0x5003, 0x5011]);
+  assert.equal(nes.registerAt(0x5010).answers, 0x81);
+  const { listens, level, voices } = nes.board;
+  assert.deepEqual([listens, level, voices.length], [false, 200, 2]);
+  assert.deepEqual(holdingANote().cartridgeNotes, []);
+});
+
+test("splits the picture as an MMC5 is told, and keeps that in a saved state", () => {
+  const nes = busyMmc5();
+  for (const [address, value] of [[0x5104, 1], [0x5200, 0xca], [0x5201, 100], [0x5202, 1]]) nes.busWrite(address, value);
+  // The next picture takes it from its first line.
+  nes.runFrame();
+  nes.run(9000);
+  const { split, split_scroll: scroll, split_bank: bank, split_line: line, line: counted } = nes.board;
+  assert.deepEqual([split, scroll, bank, line], [0xca, 100, 1, (100 + counted) % 240]);
+  const later = nes.clone();
+  later.change({ cartridge: nes.cartridge });
+  assert.deepEqual(later.board, nes.board);
+  // The program can't read the chip's memory now, but anyone may look.
+  assert.deepEqual(nes.extraScreens, nes.cartridge.extra_screens);
+  assert.deepEqual([nes.extraScreens.length, holdingANote().extraScreens.length], [1024, 0]);
+});
+
 test("shows each voice's wave with sound off, and stays where it is", () => {
   const nes = holdingANote();
   nes.run(1);
@@ -475,12 +546,28 @@ test("listening leaves the machine and its past alone", () => {
 
 test("refuses a file it can't run, and says why", () => {
   assert.throws(() => new Nes(new Uint8Array(5)), /not an NES cartridge/);
-  assert.throws(() => new Nes(cartridge(5)), /5/);
+  assert.throws(() => new Nes(cartridge(13)), /13/);
   assert.throws(() => new Nes(cartridge(2).slice(0, 5000)), /cut short/);
 });
 
+/** One with an MMC5 that uses all it has: memory among the program, tall sprites, and each kind of screen. */
+function busyMmc5() {
+  const nes = new Nes(cartridge(5));
+  nes.run(60_000);
+  const orders = [[0x5102, 2], [0x5103, 1], [0x5104, 2], [0x5105, 0xe4], [0x5114, 1], [0x5128, 9], [0x5203, 100], [0x5204, 0x80],
+    [0x5015, 3], [0x5000, 0x8f], [0x5003, 1], [0x5010, 0x81], [0x2000, 0x20], [0x2001, 0x1e]];
+  for (const [address, value] of orders) nes.busWrite(address, value);
+  nes.runFrame();
+  nes.run(9000);
+  assert.ok(nes.board.drawing);
+  return nes;
+}
+
 test("no single edit can crash the machine", () => {
-  const start = after(nightTrain, 60);
+  for (const start of [after(nightTrain, 60), busyMmc5()]) tryEdits(start);
+});
+
+function tryEdits(start) {
   start.run(9000);
   start.change({ sound: { enabled: true } });
   function* edits(object, value) {
@@ -511,7 +598,7 @@ test("no single edit can crash the machine", () => {
         const name = JSON.stringify({ [part]: Object.keys(edit) }) + ` = ${value}`;
         assert.doesNotThrow(() => nes.run(31_000), name);
         assert.doesNotThrow(
-          () => [nes.beam(), nes.livePicture(), nes.programWindows(), nes.pictureWindows()],
+          () => [nes.beam(), nes.livePicture(), nes.programWindows(), nes.pictureWindows(), nes.backgroundWindows()],
           name,
         );
         nes.free();
@@ -520,7 +607,7 @@ test("no single edit can crash the machine", () => {
     }
   }
   assert.ok(tried > 200, `${tried} edits tried`);
-});
+}
 
 test("runs far faster than the real one", () => {
   const nes = after(nightTrain, 60);

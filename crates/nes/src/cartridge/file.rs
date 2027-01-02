@@ -91,7 +91,11 @@ impl Cartridge {
             // The old format is vague about memory, and games were seldom
             // harmed by having some that wasn't there.
             let banks = if has_junk { 1 } else { header[8].max(1) };
-            prg_ram = banks as usize * 8 * KB;
+            prg_ram = match mapper {
+                // Some games have more, and this is the most that any had.
+                5 => 64 * KB,
+                _ => banks as usize * 8 * KB,
+            };
             chr_ram = if chr_len == 0 { 8 * KB } else { 0 };
         }
         if prg_len == 0 {

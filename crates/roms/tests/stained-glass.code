@@ -1,0 +1,13 @@
+1:E000-E0E5 code
+1:E0E6-E0F5 data
+1:E0F6-E176 code
+1:E177-E18A data
+1:E18B-E1A9 code
+1:E1AA-E409 data
+1:E40A-E451 code
+1:E452-E45D data
+1:E45E-E4E5 code
+1:E4E6-E64D data
+1:E64E-E6E8 code
+1:E6E9-E7B5 data
+1:FFFA-FFFF data

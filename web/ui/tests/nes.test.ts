@@ -1,7 +1,7 @@
-import { type BoardState, type ButtonsState, C64, Nes, programs } from "emu6502-wasm";
+import { type BankWindow, type BoardState, type ButtonsState, C64, Nes, programs } from "emu6502-wasm";
 import { beforeEach, expect, test } from "vitest";
 import { describeRange, describeStop, readRange } from "../src/lib/breakpoints";
-import { describeBoard, describeScreens, dotsOf, findChoices, findUses, mapChips, UNUSED } from "../src/lib/cartridge";
+import { describeBoard, describeChip, describeScreens, dotsOf, findChoices, findUses, mapChips, shapesIn, UNUSED, viewsOf } from "../src/lib/cartridge";
 import { describeChips } from "../src/lib/chips";
 import { COMPUTERS, cyclesLeft } from "../src/lib/computers";
 import { commands, greeting } from "../src/lib/console";
@@ -411,7 +411,7 @@ test("runs someone's own cartridge", async () => {
 });
 
 test("says what every kind of cartridge does", async () => {
-  for (const mapper of [0, 1, 2, 3, 4, 7, 9, 10, 11, 34, 66, 71, 118, 119, 206]) {
+  for (const mapper of [0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 34, 66, 71, 118, 119, 206]) {
     const bytes = new Uint8Array(16 + 0x8000 + 0x2000);
     bytes.set([0x4e, 0x45, 0x53, 0x1a, 2, 1, (mapper & 15) << 4, mapper & 0xf0]);
     expect(await machine.openFile(file("mine.nes", bytes)), `mapper ${mapper}`).toBe(true);
@@ -453,6 +453,105 @@ test("says which screens a game chose, one by one", async () => {
   expect(describeScreens(nes)).toBe("Only the first");
 });
 
+/** Tell the cartridge several things, as a program would. */
+const order = (...orders: [number, number][]) => orders.forEach(([address, value]) => nes.busWrite(address, value));
+
+test("shows what sprites and the background each see", async () => {
+  await openBoard(5, {});
+  expect(viewsOf(nes).map(({ who }) => who)).toEqual(["The processor", "The video chip"]);
+  order([0x5120, 9], [0x5128, 17], [0x2000, 0x20]);
+  const [, sprites, background] = viewsOf(nes);
+  expect([sprites, background].map(({ who, windows }) => [who, windows.map(({ bank }) => bank)])).toEqual([
+    ["Sprites", [9, 1, 2, 3, 4, 5, 6, 7]], ["The background", [17, 9, 10, 11, 17, 9, 10, 11]],
+  ]);
+  const said = type("banks").map(({ seen_by, addresses, bank }) => `${seen_by} ${addresses} ${bank}`);
+  expect(said).toContain("sprites 0000-03FF 9 of 0-63");
+  expect(said).toContain("background 0000-03FF 17 of 0-63");
+  // Only the window that was switched is fresh.
+  pass(1);
+  order([0x5121, 30]);
+  const fresh = (windows: BankWindow[]) => mapChips(nes, windows, nes.switches)[0].windows.filter(({ isFresh }) => isFresh).map(({ bank }) => bank);
+  expect(fresh(viewsOf(nes)[1].windows)).toContain(30);
+  expect(fresh(viewsOf(nes)[2].windows)).not.toContain(30);
+  // The shapes are each's own too.
+  nes.change({ cartridge: { ...nes.cartridge, chr_rom: Uint8Array.from({ length: 0x10000 }, (_, at) => at >> 10) } });
+  const drawnWith = (windows: BankWindow[]) => [...shapesIn(nes, windows)].filter((_, at) => at % 0x400 === 0);
+  expect(drawnWith(viewsOf(nes)[2].windows)).toEqual([17, 9, 10, 11, 17, 9, 10, 11]);
+});
+
+test("shows few shapes as often as the video chip sees them", async () => {
+  await openBoard(0, {});
+  nes.change({ cartridge: { ...nes.cartridge, chr_rom: Uint8Array.from({ length: 0x1000 }, (_, at) => at >> 10) } });
+  const shapes = shapesIn(nes, nes.pictureWindows());
+  expect(shapes.length).toBe(0x2000);
+  expect([...shapes]).toEqual([...nes.peekPictureRange(0, 0x2000)]);
+});
+
+test("finds the uses of one or the other", () => {
+  nes.change({ ppu: { control: 0, sprites: new Uint8Array(256).fill(0xff) } });
+  for (let at = 0x2000; at < 0x3000; at++) nes.pokePicture(at, 0);
+  const sprites = nes.ppu.sprites;
+  sprites.set([100, 0x44, 0x03, 50]);
+  nes.change({ ppu: { sprites } });
+  expect([findUses(nes, "sprites")[0], findUses(nes, "sprites")[0x44]]).toEqual([UNUSED, 7]);
+  expect([findUses(nes, "background")[0], findUses(nes, "background")[0x44]]).toEqual([0, UNUSED]);
+});
+
+test("maps memory that is among the program", async () => {
+  await openBoard(5, {});
+  order([0x5114, 0x02]);
+  const ram = mapChips(nes, nes.programWindows(), nes.switches).find(({ chip }) => chip === "ProgramRam")!;
+  expect(ram.windows.map(({ start, bank }) => [start, bank])).toEqual([[0x6000, 0], [0x8000, 2], [0xa000, 0], [0xc000, 0]]);
+  expect(ram.banks).toHaveLength(8);
+});
+
+test("says what an MMC5 is up to", async () => {
+  await openBoard(5, { line: 57, drawing: true, target: 120, enabled: true, factors: [12, 30], extra_mode: 2, screens: 0b11_01_10_00 });
+  const text = (name: string) => describeBoard(nes).find((fact) => fact.name === name)?.text;
+  expect(text("Line")).toBe("57 of the picture, interrupts at 120");
+  expect(text("Multiplier")).toBe("12 × 30 = 360");
+  expect(text("Its memory")).toBe("Data");
+  expect(text("Waiting")).toBeUndefined();
+  expect(describeScreens(nes)).toBe("Chosen one by one: first, the chip's, second, one tile");
+  await openBoard(5, { drawing: false, target: 120, enabled: false, interrupting: true });
+  expect(text("Line")).toBe("Between two pictures, won't interrupt at 120");
+  expect(text("Waiting")).toBeUndefined();
+  await openBoard(5, { target: 240, enabled: true, interrupting: true });
+  expect(text("Line")).toBe("Between two pictures, no interrupt");
+  expect(text("Waiting")).toBe("The interrupt for reaching its line");
+});
+
+test("says what an MMC5 puts in the picture by itself", async () => {
+  await openBoard(5, { extra_mode: 2, split: 0x8a, fill_tile: 0x25, screens: 0b11_01_10_00 });
+  const text = (name: string) => describeChip(nes).find((fact) => fact.name === name)?.text;
+  expect(text("Screens")).toBe("first, the chip's, second, one tile (25)");
+  // Its memory is for data, so there is no picture to put beside the other.
+  expect(text("Split")).toBe("None");
+  const others = () => viewsOf(nes).map(({ others }) => others);
+  expect(others()).toEqual([[], []]);
+
+  await openBoard(5, { extra_mode: 0, split: 0x8a, split_scroll: 100, split_bank: 2 });
+  expect(text("Split")).toBe("Columns 0 to 9, starting at line 100, bank 2");
+  expect(others()).toEqual([[], [0x2000]]);
+  await openBoard(5, { extra_mode: 0, split: 0xca, split_bank: 1 });
+  expect(text("Split")).toBe("Columns 10 to 31, starting at line 0, bank 1");
+  await openBoard(5, { extra_mode: 0, split: 0x81 });
+  expect(text("Split")).toBe("Column 0, starting at line 0, bank 0");
+  await openBoard(5, { extra_mode: 0, split: 0x80 });
+  expect(text("Split")).toBe("On, but no column wide");
+
+  // Each tile picks a bank with six bits, and two are for its colors.
+  await openBoard(5, { extra_mode: 1, tall: true, split: 0 });
+  const extra_screens = new Uint8Array(1024).fill(0x41, 0, 480).fill(0xc3, 480, 960).fill(2, 960);
+  nes.change({ cartridge: { ...nes.cartridge, extra_screens } });
+  const [, sprites, background] = viewsOf(nes);
+  expect([sprites.others, background.others]).toEqual([[], [0x1000, 0x3000]]);
+  const [map] = mapChips(nes, background.windows, [], background.others);
+  const inView = map.banks.filter(({ use }) => use).map(({ number }) => number);
+  expect(inView).toEqual(expect.arrayContaining([4, 5, 6, 7, 12, 13, 14, 15]));
+  expect(mapChips(nes, background.windows, []).find(({ chip }) => chip === map.chip)!.banks[12].use).toBe("");
+});
+
 test("maps shapes in ROM and in memory apart", async () => {
   await openBoard(119, { banks: [0, 2, 0x41, 5, 6, 7, 0, 1] });
   const maps = mapChips(nes, nes.pictureWindows(), nes.switches);
@@ -470,10 +569,10 @@ test("maps shapes in ROM and in memory apart", async () => {
 
 test("names a board it doesn't have, and what was running goes on", async () => {
   const bytes = bundled("deep-roots").file.slice();
-  bytes[6] = (bytes[6] & 0x0f) | 0x50; // Mapper 5, the MMC5
+  bytes[6] = (bytes[6] & 0x0f) | 0xd0; // Mapper 13, which one game had
   const { computer } = machine;
   expect(await machine.openFile(file("castle.nes", bytes))).toBe(false);
-  expect(machine.problem).toMatch(/castle\.nes can't be used: .*mapper 5/);
+  expect(machine.problem).toMatch(/castle\.nes can't be used: .*mapper 13/);
   expect(machine.computer).toBe(computer);
   expect(await machine.openFile(file("empty.nes", new Uint8Array(3)))).toBe(false);
   expect(machine.computer).toBe(computer);

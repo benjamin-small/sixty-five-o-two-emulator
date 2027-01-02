@@ -38,7 +38,10 @@ dmc_dma_during_read4: dma_2007_read dma_2007_write dma_4016_read double_2007_rea
 instr_misc/rom_singles: 01-abs_x_wrap 02-branch_wrap 03-dummy_reads 04-dummy_reads_apu
 instr_test-v5/rom_singles: 01-basics 02-implied 03-immediate 04-zero_page 05-zp_xy 06-absolute 07-abs_xy 08-ind_x 09-ind_y 10-branches 11-stack 12-jmp_jsr 13-rts 14-rti 15-brk 16-special
 instr_timing/rom_singles: 1-instr_timing 2-branch_timing
+exram: mmc5exram
 mmc3_test_2/rom_singles: 1-clocking 2-details 3-A12_clocking 4-scanline_timing 5-MMC3 6-MMC3_alt
+mmc5test: mmc5test
+mmc5test_v2: mmc5test
 oam_read: oam_read
 oam_stress: oam_stress
 ppu_open_bus: ppu_open_bus

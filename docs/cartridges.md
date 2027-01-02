@@ -20,7 +20,7 @@ for some of them, and the cartridge for the rest:
 |---|---|
 | `$0000`–`$1FFF` | The console: 2 KB of memory, which shows up four times |
 | `$2000`–`$401F` | The console: the video chip, [sound](sound.md), copying sprites, and controllers |
-| `$4020`–`$5FFF` | The cartridge, though most leave it empty |
+| `$4020`–`$5FFF` | The cartridge, though most leave it empty. The [MMC5](#a-chip-with-a-bit-of-everything) has its registers here |
 | `$6000`–`$7FFF` | The cartridge: extra memory, if it has any |
 | `$8000`–`$FFFF` | The cartridge: the program |
 
@@ -119,11 +119,66 @@ puts those two shapes in its picture wherever it wants the change, and the proce
 With a game on this board, the **Cartridge** panel lists both banks for each half, under
 **The picture picks**. These changes aren't in **Latest switches**, as no instruction made them.
 
+## A chip with a bit of everything
+
+The MMC5 is the largest chip that Nintendo put in cartridges, and *Castlevania III* is the best known of some
+twenty games that have it. It does all of the above, each a little better, and more:
+
+- **Banks of four sizes.** A program chooses how finely to divide itself up, and its shapes too. Memory can show
+  among the program, so code can be unpacked there and then run.
+- **Shapes for sprites, and others for the background.** The video chip has room for 512, which both have to share.
+  This chip swaps them twice in every line, so each can have its own.
+- **Four screens, in any order.** Each of the four places can show one of the console's two, the chip's own memory,
+  or a single tile everywhere.
+- **Interrupts at a line.** The program names the line, and doesn't have to count down to it.
+- **Multiplying.** The processor can't. Here a program stores two numbers, and reads the result.
+- **Colors and shapes for each tile.** The console has one set of colors for every four tiles, and 256 shapes for the
+  background. With this, each tile picks its own colors, and its shape from over 16,000.
+- **A second picture beside the first.** The chip splits the picture from top to bottom, and fills one side from its own
+  memory. That side goes up or down by itself, a row of tiles at a time. Nintendo's boards leave the lines within a tile to the
+  video chip.
+- **Three more voices:** two pulses like the console's, and one for recordings.
+
+Nobody tells the chip what the video chip is doing. It is on the same wires, so it listens. At the
+end of each line the video chip reads one address three times in a row, and does so nowhere else. That is how the
+chip knows that a line has begun. It counts the reads after that, and so it knows which are for sprites.
+
+It also overhears what a program tells the video chip at `$2000`, as it has to know how large sprites are.
+
+The colors for each tile come from the same trick. For every tile the video chip asks four questions: which tile it
+is, what colors it has, and then for its shape in two halves. The chip notes which place the first question is about. It
+looks that place up in its own memory, and answers the other three from there. The video chip never
+finds out.
+
+With a game on this board, the **Cartridge** panel has two lists once the two differ: **Sprites see** and **The
+background sees**. The **Tiles** panel lets you switch between them. Under **The chip itself** is the rest of what it is
+up to: what its memory is for, where the picture is split, and which line it has counted to. The **Sound** panel has its voices
+below the console's.
+
+One thing isn't known. The first tiles of a picture's top line are read before the chip can have
+noticed that a picture began. Ours leaves those two or three to the console. Most televisions hid that line.
+
+### See the MMC5 at work
+
+[Stained Glass](../roms/stained-glass) is a cartridge of ours that isn't a game. It shows what this chip adds.
+
+1. Open [Stained Glass](https://benjamin-small.github.io/sixty-five-o-two-emulator/#view=inside&program=stained-glass).
+   Every pane of the window has its own color. Scroll down the **Cartridge** panel to **The chip itself**, which says why:
+   its memory has colors and shapes for each tile.
+2. Click the screen and press X, which is A on the controller. Now the console is alone, and the colors run into each
+   other. **Latest switches** fills up, as `show_third` has to change the background's bank three times in every picture.
+   Press X again, and all of that is over.
+3. The chip also splits the picture. The story is on columns 20 to 31, and the line it starts at goes up by 8, a row
+   of letters. Open the console and type `watch story_line`. It pauses at the instruction that moves the whole story.
+4. Type `delete story_line`, and then `poke help 0`, which does the same as the button. Type `break next_third` and
+   `continue`. Nothing calls that routine: the chip interrupted, at the last line of a third of the window.
+5. Type `delete next_third` and `continue`. Then open the **Sound** panel, and turn the sound on. The organ's upper parts
+   are **Pulse 3** and **Pulse 4**, which are in the cartridge. Press **Only this** beside **Triangle** to hear the console's part alone.
+
 ## The boards
 
 The chips sat on a small circuit board, and games are grouped by which one they
-used. Sixteen are emulated, from NROM, which switches nothing, to the MMC3 of Super Mario
-Bros. 3. [The list of boards](../crates/facts/text/boards.md) has what each can do, what a program
+used. Seventeen are emulated, from NROM, which switches nothing, to the MMC5. [The list of boards](../crates/facts/text/boards.md) has what each can do, what a program
 tells it, bit by bit, and games that used it.
 
 On the page, rest the pointer on the board's name in the **Cartridge** panel, on a bank, or on an
@@ -162,4 +217,5 @@ JavaScript, `nes.programWindows()` says what is in view and `nes.switches` what
 changed. On the page, `nes` in the browser's own console is the running machine.
 
 To write a cartridge of your own, start with
-[Deep Roots' source](../roms/deep-roots) or [Night Train's](../roms/night-train).
+[Deep Roots' source](../roms/deep-roots), [Night Train's](../roms/night-train) or [Stained
+Glass's](../roms/stained-glass), which is the shortest.

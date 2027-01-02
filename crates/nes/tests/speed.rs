@@ -45,17 +45,18 @@ const WORST: [(u16, u8); 10] = [
 #[test]
 #[ignore = "a measurement"]
 fn seconds_of_nes_time_in_a_second() {
-    // Turn everything on, then go round in a loop.
+    // Turn everything on, then go round in a loop. Every board starts with its last 8 KB in view,
+    // at $E000.
     let mut program = vec![0; 0x8000];
     let code = [
         0x2C, 0x02, 0x20, 0x10, 0xFB, // BIT $2002, until the picture ends
         0x2C, 0x02, 0x20, 0x10, 0xFB, // and again
         0xA9, 0x1E, 0x8D, 0x01, 0x20, // LDA #$1E, STA $2001
-        0xE6, 0x10, 0x9D, 0x00, 0x03, 0x4C, 0x0F, 0x80, // INC, STA, JMP
+        0xE6, 0x10, 0x9D, 0x00, 0x03, 0x4C, 0x0F, 0xE0, // INC, STA, JMP
     ];
-    program[..code.len()].copy_from_slice(&code);
-    program[0x7FFC..0x7FFE].copy_from_slice(&[0x00, 0x80]);
-    for (name, board) in [("NROM", 0), ("MMC1", 1), ("MMC3", 4)] {
+    program[0x6000..][..code.len()].copy_from_slice(&code);
+    program[0x7FFC..0x7FFE].copy_from_slice(&[0x00, 0xE0]);
+    for (name, board) in [("NROM", 0), ("MMC1", 1), ("MMC3", 4), ("MMC5", 5)] {
         let board = Board::new(board).unwrap();
         let mut nes = Nes::new(Cartridge::new(
             board,

@@ -5,7 +5,7 @@ import { effects, plural, summarize } from "./ahead";
 import {
   describeCondition, describeMaker, describePlace, describeRange, promise, readCondition, readRange, WHENS, type When,
 } from "./breakpoints";
-import { describeScreens, sizeInWords } from "./cartridge";
+import { describeScreens, sizeInWords, viewsOf } from "./cartridge";
 import { describe } from "./computers";
 import { entryAt, heardAt, heldBy, ledTo, parseAddress, registerAt } from "./explain";
 import { decimal, hex2, hex4, parseHex } from "./hex";
@@ -262,10 +262,10 @@ export function commands(machine: Machine): Command[] {
       name: "banks", summary: "NES only: which bank of each of the cartridge's chips is where",
       run(_, { say }) {
         const nes = cartridgeOf(machine);
-        const row = (who: string) => ({ start, size, chip, bank, fixed }: BankWindow) => {
-          const count = nes.chipSizes[chip] / size;
+        const row = (who: string, { start, size, chip, bank, fixed }: BankWindow) => {
+          const count = Math.ceil(nes.chipSizes[chip] / size);
           return {
-            seen_by: who,
+            seen_by: who.replace("The ", "").toLowerCase(),
             addresses: `${hex4(start)}-${hex4(start + size - 1)}`,
             chip: CHIPS[chip],
             bank: count > 1 ? `${bank} of 0-${count - 1}` : "all of it",
@@ -273,10 +273,7 @@ export function commands(machine: Machine): Command[] {
           };
         };
         say(`Its board is ${nes.boardName}. Its screens: ${describeScreens(nes).toLowerCase()}.`);
-        return [
-          ...nes.programWindows().map(row("processor")),
-          ...nes.pictureWindows().map(row("video chip")),
-        ];
+        return viewsOf(nes).flatMap(({ who, windows }) => windows.map((window) => row(who, window)));
       },
     },
     {

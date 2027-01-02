@@ -105,7 +105,7 @@ fn a_cartridge_can_lose_its_chips() {
     survives(|nes| nes.cartridge.prg_ram = vec![0; 5]);
     survives(|nes| nes.cartridge.wiring = Mirroring::FourScreens);
     survives(|nes| nes.cartridge.most_switches = 0);
-    for mapper in [0, 1, 2, 3, 4, 7, 9, 10, 11, 34, 66, 71, 118, 119, 206] {
+    for mapper in [0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 34, 66, 71, 118, 119, 206] {
         survives(|nes| nes.cartridge.board = Board::new(mapper).unwrap());
     }
 }

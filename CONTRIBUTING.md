@@ -8,8 +8,9 @@ list. Open a pull request with just the proposal if you want feedback before
 building. Typos, docs and small fixes can skip this.
 
 With Claude Code, run `/openspec-propose "your idea"`. With Codex, use
-`$openspec-propose`. By hand, copy the shape of an existing change. Node.js 22
-or newer is needed for the OpenSpec tool:
+`$openspec-propose`. By hand, copy the shape of one in
+`openspec/changes/archive`, where finished changes go once `openspec/specs` says
+what they added. Node.js 22 or newer is needed for the OpenSpec tool:
 
 ```sh
 npx @fission-ai/openspec@2.4.2 list

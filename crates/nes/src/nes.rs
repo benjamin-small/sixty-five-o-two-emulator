@@ -9,7 +9,7 @@ use emu6502_machine::{
 };
 
 use crate::apu::{self, Apu};
-use crate::cartridge::{Cartridge, Switch, Window};
+use crate::cartridge::{Board, Cartridge, Mmc5, Switch, Window};
 use crate::controller::Controller;
 use crate::palette::PALETTE;
 use crate::ppu::{Ppu, HEIGHT, WIDTH};
@@ -121,9 +121,29 @@ impl Nes {
         self.cartridge.program_windows()
     }
 
-    /// What the video chip can see of the cartridge now, in address order.
+    /// What the video chip can see of the cartridge now, in address order. On the
+    /// MMC5 this is what sprites see.
     pub fn picture_windows(&self) -> Vec<Window> {
         self.cartridge.picture_windows()
+    }
+
+    /// The same for the background, which only the MMC5 can make different. It doesn't if a program
+    /// switched the picture on where the chip couldn't hear it.
+    pub fn background_windows(&self) -> Vec<Window> {
+        match &self.cartridge.board {
+            Board::Mmc5(chip) if self.ppu.is_showing() && !chip.showing => self.picture_windows(),
+            _ => self.cartridge.background_windows(),
+        }
+    }
+
+    /// How high each voice's wave is right now, in the order of [`Machine::voices`]. Those in the
+    /// cartridge come after the sound chip's.
+    pub fn levels(&self) -> Levels {
+        let chip = match &self.cartridge.board {
+            Board::Mmc5(chip) => Some(&**chip),
+            _ => None,
+        };
+        with_cartridge(self.apu.levels(), chip)
     }
 
     fn read_at(&mut self, address: u16, cycle: u64) -> u8 {
@@ -134,6 +154,7 @@ impl Nes {
             0x4015 => return self.apu.read_status() | self.bus & 0x20,
             0x4016 => self.bus & 0xE0 | self.controller1.read(cycle),
             0x4017 => self.bus & 0xE0 | self.controller2.read(cycle),
+            0x5000..=0xFFFF => self.cartridge.read(address, self.bus),
             _ => self.peek(address),
         };
         self.bus = value;
@@ -146,26 +167,34 @@ impl Nes {
         if let Some(index) = register_index(address) {
             self.last_stores[index] = value;
         }
+        let sound_write = RegisterWrite {
+            cycle,
+            instruction: by.map(|(instruction, _)| instruction),
+            instruction_bank: by.and_then(|(_, bank)| bank),
+            address,
+            value,
+        };
         match address {
             0x0000..=0x1FFF => self.ram[address as usize & 0x7FF] = value,
-            0x2000..=0x3FFF => self.ppu.write(&mut self.cartridge, address, value),
+            0x2000..=0x3FFF => {
+                self.cartridge.hear_store(address, value);
+                self.ppu.write(&mut self.cartridge, address, value);
+            }
             0x4014 => self.copier.page = Some(value),
             0x4016 => {
                 self.controller1.set_looking(value & 1 != 0);
                 self.controller2.set_looking(value & 1 != 0);
             }
             0x4000..=0x4017 => {
-                self.apu.remember(RegisterWrite {
-                    cycle,
-                    instruction: by.map(|(instruction, _)| instruction),
-                    instruction_bank: by.and_then(|(_, bank)| bank),
-                    address,
-                    value,
-                });
+                self.apu.remember(sound_write);
                 self.apu.write(address, value);
             }
-            0x4018..=0x5FFF => {}
-            0x6000..=0xFFFF => {
+            0x4018..=0x4FFF => {}
+            0x5000..=0xFFFF => {
+                let has_voices = matches!(self.cartridge.board, Board::Mmc5(_));
+                if has_voices && address <= 0x5015 {
+                    self.apu.remember(sound_write);
+                }
                 let (instruction, instruction_bank) = self.instruction;
                 for (was, window) in self.cartridge.write(address, value, cycle) {
                     self.cartridge.remember(Switch {
@@ -302,7 +331,8 @@ impl Machine for Nes {
     /// gives the same result.
     fn tick(&mut self) -> BusCycle {
         self.apu.tick();
-        self.sound.hear(self.apu.levels(), apu::mix);
+        self.cartridge.tick();
+        self.sound.hear(self.levels(), apu::mix);
         for _ in 0..DOTS_BEFORE {
             self.ppu.tick(&mut self.cartridge);
         }
@@ -323,12 +353,13 @@ impl Machine for Nes {
     }
 
     /// Press the reset button. Memory, the picture and the cartridge stay as
-    /// they are.
+    /// they are, except that an MMC5 puts some of its registers back.
     fn reset(&mut self) {
         self.cpu.reset();
         self.ppu.reset();
         self.apu.reset();
         self.copier = Copier::default();
+        self.cartridge.reset();
         // The chips have dropped these.
         for address in [0x2005, 0x2006, 0x4014, 0x4015] {
             if let Some(index) = register_index(address) {
@@ -344,8 +375,8 @@ impl Machine for Nes {
             0x4015 => self.apu.peek_status() | self.bus & 0x20,
             0x4016 => self.bus & 0xE0 | self.controller1.peek(),
             0x4017 => self.bus & 0xE0 | self.controller2.peek(),
-            0x4000..=0x5FFF => self.bus,
-            0x6000..=0xFFFF => self.cartridge.peek(address).unwrap_or(self.bus),
+            0x4000..=0x4FFF => self.bus,
+            0x5000..=0xFFFF => self.cartridge.peek(address).unwrap_or(self.bus),
         }
     }
 
@@ -355,14 +386,19 @@ impl Machine for Nes {
     ///
     /// For the sound chip it changes the number the chip keeps. A new pitch, volume
     /// or shape is heard at once. It can't start or stop a note: a poke to `$4011`
-    /// or `$4017` isn't heard, and one to `$4015` does nothing. To do more, change
+    /// or `$4017` isn't heard, and one to `$4015`, or an MMC5's `$5015`, does nothing. To do more, change
     /// the chips' fields, or use [`bus_write`](Machine::bus_write).
     fn poke(&mut self, address: u16, value: u8) {
         match address {
             0x0000..=0x1FFF => self.ram[address as usize & 0x7FF] = value,
             0x2000..=0x3FFF => match address & 7 {
-                0 => self.ppu.control = value,
-                1 => self.ppu.mask = value,
+                register @ 0..=1 => {
+                    match register {
+                        0 => self.ppu.control = value,
+                        _ => self.ppu.mask = value,
+                    }
+                    self.cartridge.hear_store(address, value);
+                }
                 2 => {
                     self.ppu.vblank = value & 0x80 != 0;
                     self.ppu.sprite_zero_hit = value & 0x40 != 0;
@@ -386,8 +422,8 @@ impl Machine for Nes {
             }
             0x4010..=0x4013 => self.apu.recording.registers[address as usize - 0x4010] = value,
             0x4017 => self.apu.frame_control = value,
-            0x4014..=0x5FFF => {}
-            0x6000..=0xFFFF => {
+            0x4014..=0x4FFF => {}
+            0x5000..=0xFFFF => {
                 self.cartridge.poke(address, value);
             }
         }
@@ -411,18 +447,27 @@ impl Machine for Nes {
         address >= 0x0800
     }
 
-    /// The video and sound chips show something else than what was written.
+    /// The video and sound chips show something else than what was written, and so
+    /// does an MMC5. Its memory shows it.
     fn shows_writes(&self, address: u16) -> bool {
-        !(0x2000..0x6000).contains(&address)
+        !(0x2000..0x5C00).contains(&address)
     }
 
     /// Reading what is finished or asking to interrupt clears it, and the
-    /// controllers and the video chip's memory go on to the next.
+    /// controllers and the video chip's memory go on to the next. An MMC5 notices
+    /// when the processor reads where to go at the end of a picture.
     fn read_changes(&self, read: u16, shown: u16) -> bool {
         let register = |address: u16| match address {
             0x2000..=0x3FFF => 0x2000 | address & 7,
             _ => address,
         };
+        if let Board::Mmc5(chip) = &self.cartridge.board {
+            match shown {
+                0x5010 => return read == 0x5010 || chip.listens && read & 0xC000 == 0x8000,
+                0x5204 => return matches!(read, 0x5204 | 0xFFFA | 0xFFFB),
+                _ => {}
+            }
+        }
         matches!(register(read), 0x2002 | 0x2007 | 0x4015..=0x4017)
             && register(read) == register(shown)
     }
@@ -447,17 +492,28 @@ impl Machine for Nes {
         Some(&mut self.sound)
     }
 
+    /// The sound chip's, and then those in the cartridge if it has any.
     fn voices(&self) -> &[SoundVoice] {
-        &apu::VOICES
+        match &self.cartridge.board {
+            Board::Mmc5(_) => &apu::VOICES_WITH_MMC5,
+            _ => &apu::VOICES,
+        }
     }
 
     fn levels_ahead(&self, apart: u32, count: usize) -> Vec<Levels> {
         let mut apu = self.apu.clone();
+        let mut chip = match &self.cartridge.board {
+            Board::Mmc5(chip) => Some(chip.clone()),
+            _ => None,
+        };
         let mut ahead = Vec::new();
         for _ in 0..count {
-            ahead.push(apu.levels());
+            ahead.push(with_cartridge(apu.levels(), chip.as_deref()));
             for _ in 0..apart {
                 apu.tick();
+                if let Some(chip) = &mut chip {
+                    chip.tick_sound();
+                }
                 if apu.recording.wants_byte() {
                     let byte = self.peek(apu.recording.address);
                     apu.recording.take(byte);
@@ -467,7 +523,9 @@ impl Machine for Nes {
         ahead
     }
 
-    /// The register of the video chip, or of the sound chip and what shares its addresses.
+    /// The register of the video chip, or of the sound chip and what shares its addresses. Of the
+    /// cartridges' chips, only the MMC5 has any that can be read, so only its are here. For the
+    /// others see [`Board::register_at`].
     ///
     /// ```
     /// use emu6502_nes::cartridge::{Board, Cartridge, Mirroring};
@@ -482,6 +540,20 @@ impl Machine for Nes {
     /// assert_eq!((copy.reads, copy.stored), (None, Some(0x02)));
     /// ```
     fn register_at(&self, address: u16) -> Option<Register> {
+        if let (Board::Mmc5(_), 0x5000..=0x5BFF) = (&self.cartridge.board, address) {
+            let answers = match address {
+                0x5010 => 0x81,
+                0x5015 => 0x03,
+                0x5204 => 0xC0,
+                0x5205 | 0x5206 => 0xFF,
+                _ => 0,
+            };
+            return Some(Register {
+                reads: (answers != 0).then(|| self.peek(address)),
+                answers,
+                stored: Some(self.cartridge.board.register_at(address)?),
+            });
+        }
         let last = self.last_stores[register_index(address)?];
         let (answers, stored) = match address {
             0x2000..=0x3FFF => match address & 7 {
@@ -527,6 +599,14 @@ impl Machine for Nes {
             frame: self.ppu.frame,
         })
     }
+}
+
+/// The levels of the sound chip's voices, with those of an MMC5 after them.
+fn with_cartridge(mut levels: Levels, chip: Option<&Mmc5>) -> Levels {
+    if let Some(chip) = chip {
+        levels[apu::VOICES.len()..].copy_from_slice(&chip.levels());
+    }
+    levels
 }
 
 /// Where a register is in [`Nes::last_stores`].

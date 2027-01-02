@@ -84,10 +84,39 @@ see: idea/nothing, nes/cartridge, nes/cartridge-memory
 The console leaves these addresses to the cartridge, and this one has nothing here.
 
 Everything from 4020 on is the cartridge's. Most put their program at 8000 and more memory, if they
-have any, at 6000. A few have registers or memory from 4020 to 5FFF, such as those that played extra
-voices.
+have any, at 6000. A few have registers or memory from 4020 to 5FFF, such as the MMC5.
 
 Reading here gives whatever was on the wires before.
+
+## The cartridge's chip
+
+```fact
+id: nes/cartridge-chip
+at: nes The cartridge's chip
+see: board/mmc5, nes/chip-memory, idea/chip-register
+```
+
+Registers of a chip in the cartridge, which few games have here. A program sets them by storing numbers.
+
+On most boards the chip listens where the program is. The MMC5 does so down here, and the console
+leaves these addresses alone. Three of its registers can also be read.
+
+Between them there are gaps, where nothing listens.
+
+## The chip's own memory
+
+```fact
+id: nes/chip-memory
+at: nes The chip's own memory
+see: mmc5/memory-use, mmc5/screens, board/mmc5, nes/cartridge-memory
+```
+
+1 KB of memory inside the chip itself, apart from any other that the cartridge has.
+
+It can be one more screen for the video chip, or memory for the program. It can even hold code. 5104
+says which.
+
+While it is for the picture, a program can't read it, and gets whatever was on the wires before.
 
 ## Cartridge memory
 
@@ -325,7 +354,7 @@ People call this "mirroring".
 
 ```fact
 id: nes/line-counter
-see: board/mmc3, idea/irq, nes/video-chip
+see: board/mmc3, mmc5/line, idea/irq, nes/video-chip
 guide: cartridges.md#a-chip-that-counts-lines
 ```
 

@@ -3,9 +3,10 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use emu6502_nes::apu::{Apu, Fade, Recording, Slide, Voice};
+use emu6502_nes::apu::Apu;
+use emu6502_nes::apu::{Fade, Note, Recording, Silence, Slide, Voice};
 use emu6502_nes::cartridge::{
-    Board, Cartridge, Chip, Mirroring, Mmc1, Mmc2, Mmc3, Namco108, Switch, Window,
+    Board, Cartridge, Chip, Mirroring, Mmc1, Mmc2, Mmc3, Mmc5, Namco108, Switch, Window,
 };
 use emu6502_nes::ppu::{Background, LineSprite, Ppu, SpriteSearch, HEIGHT, WIDTH};
 use emu6502_nes::{Buttons, Controller, Copier, Nes};
@@ -58,8 +59,8 @@ pub fn switches(cartridge: &Cartridge) -> JsValue {
     to_js(&switches.map(OneSwitch).collect::<Vec<_>>())
 }
 
-/// What each voice plays, or why it is silent.
-pub fn notes(apu: &Apu) -> JsValue {
+/// What each of some voices plays, or why it is silent.
+pub fn notes(notes: impl Iterator<Item = Result<Note, Silence>>) -> JsValue {
     #[derive(Default, Serialize)]
     struct NoteState {
         hertz: Option<f32>,
@@ -68,7 +69,7 @@ pub fn notes(apu: &Apu) -> JsValue {
         slides_to: Option<f32>,
         silent: Option<String>,
     }
-    let notes = (0..apu.voices.len()).map(|voice| match apu.note(voice) {
+    let notes = notes.map(|note| match note {
         Ok(note) => NoteState {
             hertz: note.hertz,
             volume: note.volume,
@@ -341,6 +342,50 @@ enum BoardState {
     Mmc4(#[serde(with = "Mmc2State")] Mmc2),
     Txsrom(#[serde(with = "Mmc3State")] Mmc3),
     Tqrom(#[serde(with = "Mmc3State")] Mmc3),
+    Mmc5(#[serde(with = "boxed_mmc5")] Box<Mmc5>),
+}
+
+/// Its fields are described in `emu6502_nes::cartridge::Mmc5`.
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Mmc5")]
+struct Mmc5State {
+    program_mode: u8,
+    picture_mode: u8,
+    protect: [u8; 2],
+    extra_mode: u8,
+    screens: u8,
+    fill_tile: u8,
+    fill_colors: u8,
+    program_banks: [u8; 5],
+    picture_banks: [u16; 12],
+    picture_numbers: [u8; 12],
+    background_last: bool,
+    high_bits: u8,
+    target: u8,
+    enabled: bool,
+    interrupting: bool,
+    factors: [u8; 2],
+    split: u8,
+    split_scroll: u8,
+    split_bank: u8,
+    #[serde(with = "two_voices")]
+    voices: [Voice; 2],
+    beat_cycle: u16,
+    level: u8,
+    listens: bool,
+    end_interrupts: bool,
+    ended: bool,
+    tall: bool,
+    showing: bool,
+    drawing: bool,
+    line: u8,
+    reads: u16,
+    last_address: u16,
+    same: u8,
+    quiet_for: u8,
+    tile: u16,
+    split_line: u8,
+    split_tile: Option<(u8, u8)>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -465,6 +510,18 @@ mod block {
     }
 }
 
+mod boxed_mmc5 {
+    use super::*;
+
+    pub fn serialize<S: Serializer>(chip: &Mmc5, to: S) -> Result<S::Ok, S::Error> {
+        Mmc5State::serialize(chip, to)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Box<Mmc5>, D::Error> {
+        Mmc5State::deserialize(from).map(Box::new)
+    }
+}
+
 /// A ROM, which copies of the machine share.
 mod rom {
     use super::*;
@@ -494,5 +551,6 @@ mod switch_list {
 
 row!(loaded, LineSprite, "LineSpriteState", 8);
 row!(voices, Voice, "VoiceState", 4);
+row!(two_voices, Voice, "VoiceState", 2);
 row!(slides, Slide, "SlideState", 2);
 optional!(chosen_mirroring, Mirroring, "MirroringName");

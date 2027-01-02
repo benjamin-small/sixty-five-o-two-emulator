@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use emu6502_nes::cartridge::Cartridge;
 use emu6502_nes::machine::Machine;
-use emu6502_nes::{Nes, CYCLES_PER_SECOND};
+use emu6502_nes::{Buttons, Nes, CYCLES_PER_SECOND};
 
 fn suites() -> PathBuf {
     std::env::var_os("EMU6502_TEST_SUITES").map_or_else(
@@ -222,6 +222,63 @@ fn every_board_passes_the_test_for_cartridge_makers() {
             });
         }
     });
+}
+
+/// Quietust's programs for the MMC5. They report with a picture, and there is no console's picture
+/// to compare with. So a person has looked at each of these beside the program's source, and the
+/// numbers are to notice when one changes.
+///
+/// `mmc5test_v2` says which banks of shapes sprites, the background and the program get. Its
+/// buttons change the sprites' size, which half of the shapes each uses, the order in which it
+/// chooses banks, and whether a screen is filled. `mmc5test` has a bar at ten lines that it asks for,
+/// and `mmc5exram` runs from the chip's own memory.
+#[test]
+#[ignore = "needs scripts/fetch-test-suites.sh"]
+fn the_mmc5_draws_what_a_person_has_checked() {
+    let none = Buttons::default();
+    let begin = Buttons {
+        start: true,
+        ..none
+    };
+    let a = Buttons { a: true, ..none };
+    let b = Buttons { b: true, ..none };
+    let right = Buttons {
+        right: true,
+        ..none
+    };
+    let up = Buttons { up: true, ..none };
+    for (program, pictures) in [
+        ("mmc5test/mmc5test", vec![(none, 0x7E1A_BCE8)]),
+        (
+            "mmc5test_v2/mmc5test",
+            vec![
+                (none, 0x52A8_123D),
+                (begin, 0x24EE_2CA4),
+                (a, 0xE36F_1006),
+                (b, 0xDA44_B394),
+                (right, 0x3D16_D16D),
+                (right, 0xE735_CF2A),
+                (up, 0x9806_8162),
+                (begin, 0xF36B_FBCC),
+            ],
+        ),
+        (
+            "exram/mmc5exram",
+            vec![(none, 0xFC58_D4A2), (none, 0x7F4E_2C8A)],
+        ),
+    ] {
+        let mut nes = start(&format!("nes/{program}.nes"));
+        for (number, (buttons, expected)) in pictures.into_iter().enumerate() {
+            nes.controller1.buttons = buttons;
+            (0..3).for_each(|_| _ = nes.run_frame(|_| false));
+            nes.controller1.buttons = none;
+            (0..37).for_each(|_| _ = nes.run_frame(|_| false));
+            let checksum = nes.ppu.picture.iter().fold(0xCBF2_9CE4_u32, |sum, &color| {
+                (sum ^ u32::from(color)).wrapping_mul(0x0100_0193)
+            });
+            assert_eq!(checksum, expected, "picture {number} of {program}");
+        }
+    }
 }
 
 /// How far the sound swings from its middle, for each stretch of this many
