@@ -98,14 +98,12 @@ pub fn protected(program: &[u8]) -> Pc {
         limit: 0x7FF,
     };
     cpu.control[0] |= 1;
-    for segment in &mut cpu.segments {
-        *segment = Segment {
-            selector: DATA,
-            base: 0,
-            limit: 0xFFFF_FFFF,
-            rights: Rights(0xC93),
-        };
-    }
+    cpu.segments.fill(Segment {
+        selector: DATA,
+        base: 0,
+        limit: 0xFFFF_FFFF,
+        rights: Rights(0xC93),
+    });
     cpu.segments[1].selector = CODE;
     cpu.segments[1].rights = Rights(0xC9B);
     cpu.ip = 0x7520;
