@@ -19,6 +19,7 @@ const count = (what: string) => ({ name: "count", shape: "str", desc: `How many 
 /** What the other computers' commands are about, for those that mean nothing on a PC. */
 const NOT_HERE: Record<string, string> = {
   tick: "One instruction is the smallest step of this PC. Type step.",
+  speed: "Choose a PC's speed with Speed on the page. Its chips keep time by it, so it only has a few.",
   source: "There is only source for the programs of the C64 and the NES so far.",
   uses: "Nothing looks for what uses an address in a PC's programs yet. To catch it when it happens: break ds:0080 read",
   blocks: "Nothing finds the routines of a PC's programs yet. To read the code: dis",

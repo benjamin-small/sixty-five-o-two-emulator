@@ -102,6 +102,16 @@ export function commands(machine: Machine): Command[] {
     },
     ...others,
     {
+      name: "speed", summary: "Choose how fast it runs, as the page's Speed does, or say how fast that is",
+      optional: [{ name: "speed", shape: "str", desc: "Clock cycles a second, as an ordinary number, or real" }],
+      run([text], { say }) {
+        if (text !== undefined) machine.speed = readSpeed(text, machine.realTime);
+        const isReal = machine.speed >= machine.realTime;
+        say(isReal ? "It runs as fast as a real one." : `It runs at ${describeSpeed(machine.speed, machine.realTime)}.`);
+        return [];
+      },
+    },
+    {
       name: "jump", short: "j", summary: "Carry on from another address",
       required: [address], completes: "address",
       run([to]) {
@@ -527,16 +537,6 @@ export function moving(machine: Shown, { registers, where }: Moving): Command[] 
       run() {
         machine.pause();
         return registers();
-      },
-    },
-    {
-      name: "speed", summary: "Choose how fast it runs, as the page's Speed does, or say how fast that is",
-      optional: [{ name: "speed", shape: "str", desc: "Clock cycles a second, as an ordinary number, or real" }],
-      run([text], { say }) {
-        if (text !== undefined) machine.speed = readSpeed(text, machine.realTime);
-        const isReal = machine.speed >= machine.realTime;
-        say(isReal ? "It runs as fast as a real one." : `It runs at ${describeSpeed(machine.speed, machine.realTime)}.`);
-        return [];
       },
     },
   ];

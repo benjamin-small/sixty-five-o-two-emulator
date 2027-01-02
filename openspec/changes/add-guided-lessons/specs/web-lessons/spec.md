@@ -28,6 +28,10 @@ A lesson SHALL show one step: what to do, and once it is done, what happened. It
 - **WHEN** someone goes to the next step without doing this one
 - **THEN** the next step is shown, with a way to set it up
 
+#### Scenario: Reading ahead to the end
+- **WHEN** someone goes through all the steps and does none of them
+- **THEN** no step says that it is done, and the lesson isn't marked as finished
+
 ### Requirement: Pointing at things
 A lesson SHALL be able to bring something on the page into view and mark it, and to show a routine or variable by name. It SHALL work in every view and at every size, without covering what it points to.
 

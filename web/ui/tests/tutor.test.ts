@@ -79,6 +79,32 @@ test("a step that is skipped leaves the machine, and the next can be made ready"
   expect(machine.look.where).toBe("read_controls");
 });
 
+test("reading ahead to the end finishes nothing, until someone does the last step", async () => {
+  const { desk: it, machine, tutor } = desk();
+  await it.startLesson(LESSON);
+  for (let step = 1; step < LESSON.steps.length; step++) tutor.next();
+  machine.hurry(() => false, 1e5);
+  expect([tutor.isLast, tutor.isReady, tutor.isDone, tutor.finished]).toEqual([true, false, false, []]);
+  machine.restart();
+  machine.hurry(() => false, 1e5);
+  expect([tutor.isDone, tutor.finished]).toEqual([false, []]);
+  machine.pause();
+  expect(tutor.isDone).toBe(false);
+  machine.resume();
+  expect([tutor.isDone, tutor.finished]).toEqual([true, ["stop-a-game"]]);
+});
+
+test("coming back to a fresh game does no step by itself", async () => {
+  const { machine, tutor } = desk();
+  await tutor.open(LESSON, 6);
+  machine.start(bundled("pellet-eater"));
+  machine.breakpoints = [];
+  machine.speed = machine.realTime;
+  machine.start(bundled("turnip-patrol"));
+  machine.hurry(() => false, 1e5);
+  expect([tutor.isHere, tutor.isDone, tutor.finished]).toEqual([true, false, []]);
+});
+
 test("looking back changes nothing, and the step goes on where it was", async () => {
   const { desk: it, machine, tutor, page } = desk();
   page.view = "split";
@@ -272,6 +298,16 @@ test("pointing at what this view lacks goes to the lesson's view", async () => {
   expect(page.view).toBe("play");
   tutor.point(thingNamed("registers")!);
   expect([page.view, tutor.pointed, tutor.said]).toEqual(["split", thingNamed("registers"), "Registers is in view and marked."]);
+});
+
+test("pointing at a button that only a debugger window has goes to one", async () => {
+  const { tutor, page } = desk();
+  for (const name of ["back", "over", "out"]) {
+    await tutor.open(LESSON);
+    page.view = "play";
+    tutor.point(thingNamed(name)!);
+    expect([page.view, tutor.pointed], name).toEqual(["split", thingNamed(name)]);
+  }
 });
 
 test("a name shows its routine or its bytes", async () => {

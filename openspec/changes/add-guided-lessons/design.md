@@ -156,6 +156,10 @@ every change. If a byte is different and the clock hasn't moved, somebody change
 already so when a step begins counts too, or nobody could finish it. The tests make sure that this
 doesn't happen in ours.
 
+On the page that only goes for a step that is ready. After skipping one, or in a game that has just
+started again, what the step asks for may be so without anyone doing it: reading ahead to the end
+would finish the lesson. There it has to stop being so first.
+
 Once a step is done it stays done, whatever happens next.
 
 *Turned down:* **watching the page's buttons**, as there are several ways to do everything. **Moving on by itself** when a step is done: it takes the text away while

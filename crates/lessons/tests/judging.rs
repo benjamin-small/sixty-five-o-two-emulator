@@ -22,6 +22,7 @@ fn counter() -> FlatMachine {
 fn find(name: &str) -> Option<Place> {
     let (first, last) = match name {
         "count" => (0x10, 0x10),
+        "beside" => (0x11, 0x11),
         "main" => (0x0600, 0x0608),
         "load" => (0x0610, 0x0612),
         _ => return None,
@@ -239,6 +240,28 @@ fn pausing_for_a_byte_says_which() {
     assert!(!app.run(100), "that was for an instruction");
     app.debugger.add(Breakpoint::new(0x10, When::Changed));
     assert!(app.run(100));
+}
+
+#[test]
+fn pausing_for_one_of_several_bytes_is_not_for_all_of_them() {
+    let several = Breakpoint {
+        last: 0x1F,
+        ..Breakpoint::new(0x10, When::Written)
+    };
+    for (check, expected) in [("paused for count", true), ("paused for beside", false)] {
+        let mut app = App::new(&[check]);
+        app.debugger.add(several);
+        assert_eq!(app.run(100), expected, "{check}");
+        assert_eq!(app.debugger.breakpoints[0].hits, 1);
+    }
+}
+
+#[test]
+fn going_back_is_not_pausing_for_a_byte() {
+    let mut app = App::new(&["paused for count", "went back"]);
+    app.debugger.add(Breakpoint::new(0x10, When::Written));
+    assert!(!app.run(100), "nobody went back");
+    assert!(!app.back());
 }
 
 #[test]

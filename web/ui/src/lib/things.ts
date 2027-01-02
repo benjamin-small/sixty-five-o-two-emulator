@@ -11,6 +11,8 @@ export interface Thing {
   panel: PanelName;
   /** Where it is, as a selector. */
   at: string;
+  /** Whether only a debugger window has it, though the panel is in Play too. */
+  inWindow?: true;
 }
 
 /** The box that a panel is in, and something in there. */
@@ -25,11 +27,11 @@ export const THINGS = {
 
   run: control("run", "Pause", "Resume"),
   restart: control("restart", "Restart"),
-  back: control("back", "Back"),
+  back: { ...control("back", "Back"), inWindow: true },
   cycle: control("cycle", "Cycle"),
   instruction: control("instruction", "Instruction"),
-  over: control("over", "Over"),
-  out: control("out", "Out"),
+  over: { ...control("over", "Over"), inWindow: true },
+  out: { ...control("out", "Out"), inWindow: true },
   frame: control("frame", "Frame"),
   speed: control("speed", "Speed"),
 

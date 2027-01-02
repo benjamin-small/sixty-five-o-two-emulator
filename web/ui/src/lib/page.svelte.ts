@@ -224,6 +224,11 @@ export class Page {
     return this.#machine instanceof Machine ? this.#machine : null;
   }
 
+  /** Whether that is the machine which shows. */
+  isOn(machine: Shown): boolean {
+    return this.#machine === machine;
+  }
+
   /** Show another machine. The view, and how its panes are arranged, stay as they are. */
   turnOn(machine: Shown): void {
     if (machine === this.#machine) return;

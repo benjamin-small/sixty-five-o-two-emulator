@@ -2,7 +2,7 @@
 
 use alloc::vec::Vec;
 
-use emu6502_machine::{Breakpoint, Condition, Debugger, Machine, Subject, When};
+use emu6502_machine::{Breakpoint, Condition, Debugger, Machine, Pause, Subject, When};
 
 use crate::Check;
 
@@ -44,6 +44,12 @@ impl Place {
         self.bank.is_none() || self.bank == machine.bank_at(self.first)
     }
 
+    /// Whether an address is part of it, in the bank that shows there now.
+    fn has<M: Machine + ?Sized>(&self, machine: &M, address: u16) -> bool {
+        let shows = self.bank.is_none() || self.bank == machine.bank_at(address);
+        shows && (self.first..=self.last).contains(&address)
+    }
+
     /// Whether a breakpoint could be for the bank that it is in.
     fn suits(&self, breakpoint: &Breakpoint) -> bool {
         breakpoint.bank.is_none() || self.bank.is_none() || breakpoint.bank == self.bank
@@ -61,9 +67,7 @@ pub struct Watched {
     pub by_hand: bool,
     /// For a bank: which one showed as the step began.
     pub bank: Option<u16>,
-    /// For a byte to pause for: how often breakpoints have, as of last time.
-    pub hits: u32,
-    /// Whether one of them was the last thing that happened.
+    /// For a byte to pause for: whether that was the last thing that happened.
     pub paused_for: bool,
 }
 
@@ -99,7 +103,6 @@ impl Attempt {
             value: None,
             by_hand: false,
             bank: None,
-            hits: 0,
             paused_for: false,
         };
         Self {
@@ -194,20 +197,14 @@ impl Attempt {
                 paused && find(name).is_some_and(has)
             }
             Check::PausedFor(name) => {
-                let Some(place) = find(name) else {
-                    return false;
-                };
-                let is_for = |it: &&Breakpoint| {
-                    let overlaps = it.first <= place.last && place.first <= it.last;
-                    it.when != When::Run && overlaps && place.suits(it)
-                };
-                let breakpoints = debugger.breakpoints.iter().filter(is_for);
-                let hits = breakpoints.map(|it| it.hits).sum();
-                match clock {
-                    Clock::Begins | Clock::Still => {}
-                    Clock::Moved => watched.paused_for = hits > watched.hits,
+                // What it paused for before the step began doesn't count.
+                if clock == Clock::Moved {
+                    let is_for = |it: Place| match debugger.last_pause {
+                        Some(Pause::Touched { touch, .. }) => it.has(machine, touch.address),
+                        _ => false,
+                    };
+                    watched.paused_for = find(name).is_some_and(is_for);
                 }
-                watched.hits = hits;
                 paused && watched.paused_for
             }
             Check::WaitingAt(name) => is_waiting(debugger, find(name)),

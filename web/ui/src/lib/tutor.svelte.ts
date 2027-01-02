@@ -53,6 +53,8 @@ export class Tutor {
   #attempt: Attempt | null = null;
   /** The computer that the attempt is about. Another one means that the program started again. */
   #tried: object | null = null;
+  /** Whether what the step asks for has to stop being so first, as nobody did it here. */
+  #isSoAnyway = false;
   /** Goes up whenever the machine is set up, so that an earlier one that isn't finished gives up. */
   #turn = 0;
 
@@ -68,9 +70,9 @@ export class Tutor {
     return this.lessons.find((lesson) => lesson.id === id) ?? null;
   }
 
-  /** Whether the program that the lesson is about runs. */
+  /** Whether the program that the lesson is about is on. */
   get isHere(): boolean {
-    return this.lesson !== null && this.#machine.program?.id === this.lesson.program;
+    return this.lesson !== null && this.#page.isOn(this.#machine) && this.#machine.program?.id === this.lesson.program;
   }
 
   /** Whether the step that shows is done. */
@@ -137,7 +139,7 @@ export class Tutor {
 
   /** Try the step that shows, from how things are now. */
   #begin(): void {
-    const { show, done } = this.lesson!.steps[this.step];
+    const { show } = this.lesson!.steps[this.step];
     for (const name of show) {
       const thing = thingNamed(name);
       if (thing) this.#page.show(thing.panel);
@@ -145,9 +147,16 @@ export class Tutor {
     this.#mark();
     this.said = "";
     this.done = this.done.with(this.step, false);
-    this.#attempt = new Attempt(done);
-    this.#tried = this.#machine.computer;
+    this.#try(!this.isReady);
     this.#look();
+  }
+
+  /** Watch the machine from now on, for the step that it is at. */
+  #try(isSoAnyway: boolean): void {
+    this.#attempt?.free();
+    this.#attempt = new Attempt(this.lesson!.steps[this.trying].done);
+    this.#tried = this.#machine.computer;
+    this.#isSoAnyway = isSoAnyway;
   }
 
   /** Point to what the step that shows is about. */
@@ -159,9 +168,13 @@ export class Tutor {
   #look(): void {
     const { lesson } = this;
     if (!lesson || !this.#attempt || this.#attempt.done || !this.isHere) return;
-    if (this.#tried !== this.#machine.computer) {
-      this.#attempt = new Attempt(lesson.steps[this.trying].done);
-      this.#tried = this.#machine.computer;
+    // A program that has just started may be as the step wants it, without anyone doing it.
+    if (this.#tried !== this.#machine.computer) this.#try(true);
+    if (this.#isSoAnyway) {
+      const now = new Attempt(lesson.steps[this.trying].done);
+      this.#isSoAnyway = this.#judge(now);
+      now.free();
+      if (this.#isSoAnyway) return;
     }
     if (!this.#judge(this.#attempt)) return;
     this.done = this.done.with(this.trying, true);
@@ -301,12 +314,17 @@ export class Tutor {
   /** Bring something into view and mark it. If this view doesn't have it, the lesson's does. */
   point(thing: Thing): void {
     const { lesson } = this;
-    if (!this.#page.has(thing.panel) && lesson) this.#page.view = lesson.view as ViewId;
+    if (!this.#has(thing) && lesson) this.#page.view = lesson.view as ViewId;
     this.#page.show(thing.panel);
     this.pointed = thing;
     this.asked++;
     const name = thing.words[0];
-    this.said = this.#page.has(thing.panel) ? `${name} is in view and marked.` : `${name} isn't here now.`;
+    this.said = this.#has(thing) ? `${name} is in view and marked.` : `${name} isn't here now.`;
+  }
+
+  /** Whether this view has it. */
+  #has({ panel, inWindow }: Thing): boolean {
+    return this.#page.has(panel) && (!inWindow || this.#page.layout.isWindow);
   }
 
   /** Show a routine in the code, or a variable in memory. */

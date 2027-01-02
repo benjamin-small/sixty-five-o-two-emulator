@@ -177,9 +177,10 @@ export class Desk {
       }
       this.question = null;
       const last = this.pc;
+      // First, so that a lesson doesn't take this for someone's own pause.
+      this.page.turnOn(pc);
       this.machine.pause();
       this.machine.input.releaseAll();
-      this.page.turnOn(pc);
       this.pc = pc;
       last?.free();
       return true;
@@ -195,7 +196,7 @@ export class Desk {
 
   /** Whether the program that the open lesson is about isn't on. */
   get isAway(): boolean {
-    return this.tutor.lesson !== null && (this.pc !== null || !this.tutor.isHere);
+    return this.tutor.lesson !== null && !this.tutor.isHere;
   }
 
   /** Take a lesson from its first step. Returns whether it has started. */
