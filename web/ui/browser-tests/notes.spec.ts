@@ -137,6 +137,21 @@ test("all of them are in a list, to go to, change and remove", async ({ page }) 
   await expect(list(page)).toBeFocused();
 });
 
+test("undoing leaves what another tab did in the meantime", async ({ page, context }) => {
+  await openMine(page);
+  await nameLine(page, "0813", "draw_player");
+  await code(page).getByRole("button", { name: "Name or comment" }).click();
+  await press(page, "All of yours (1)");
+  await press(page, "Remove draw_player");
+  const other = await context.newPage();
+  await openMine(other);
+  await nameLine(other, "0810", "again");
+  await other.close();
+  await expect(dialog(page).getByRole("listitem")).toContainText(["again"]);
+  await press(page, "Undo");
+  await expect(dialog(page).getByRole("listitem")).toContainText(["again", "draw_player"]);
+});
+
 test("a file of them can be saved and opened, and one with a mistake changes nothing", async ({ page }) => {
   await openMine(page);
   await nameLine(page, "0813", "draw_player");

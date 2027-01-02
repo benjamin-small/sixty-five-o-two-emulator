@@ -35,7 +35,7 @@ interface Showing {
   /** Which banks those are. */
   banks: string;
   labels: Label[];
-  /** Labels inside the program, lowest address first. */
+  /** Labels inside the program where something starts, lowest address first. */
   routines: Label[];
   variables: Label[];
   byAddress: Map<number, Label>;
@@ -125,7 +125,8 @@ export class Names {
     const showing = {
       banks: key,
       labels,
-      routines: labels.filter(({ address }) => this.inProgram(address)),
+      // A line that someone named is still part of the routine that the program has there.
+      routines: labels.filter((label) => this.inProgram(label.address) && (this.#starts !== null || !this.#own.includes(label as Note) || this.#given.some((it) => isAt(it, placeOf(label))))),
       // Someone can name code and variables anywhere.
       variables: labels.filter((label) => (this.#own.includes(label as Note) ? !label.code : !this.inProgram(label.address))),
       byAddress: new Map(labels.map((label) => [label.address, label])),
@@ -241,10 +242,11 @@ export class Names {
 
   /**
    * The address with this name, and its bank if others have something else there.
-   * If several banks use the name, the one that is showing counts.
+   * If several banks use the name, the one that is showing counts. Or ask for the one in a certain bank.
    */
-  locate(name: string): Place | null {
+  locate(name: string, inBank: number | null = null): Place | null {
     const places = this.#byName.get(name.trim().toLowerCase())?.map(placeOf) ?? [];
+    if (inBank !== null) return places.find(({ bank }) => bank === null || bank === inBank) ?? null;
     return places.find((place) => this.isShowing(place)) ?? places[0] ?? null;
   }
 
@@ -301,6 +303,8 @@ export class Names {
 
   /** An address by how far into its routine it is: `pull+6`. Or nothing, if it isn't in one. */
   offset(address: number): string {
+    const own = this.at(address);
+    if (own && this.inProgram(address)) return own;
     const start = this.routineStart(address);
     if (start === null) return "";
     return start === address ? this.at(start) : `${this.at(start)}+${(address - start).toString(16).toUpperCase()}`;
@@ -317,8 +321,11 @@ export class Names {
       if (routines[middle].address <= address) low = middle + 1;
       else high = middle;
     }
-    const start = routines[low - 1];
-    if (!start || this.#startAfter(start.address) <= address) return null;
+    const near = routines[low - 1];
+    if (!near || this.#startAfter(near.address) <= address) return null;
+    // That can be a line inside a routine, if the routine has a name as well.
+    const real = this.#startBefore(address);
+    const start = (real !== null && real < near.address && this.#now.byAddress.get(real)) || near;
     if (!this.#cartridge) return start.address;
     // What is in one bank has no part in another.
     const isFar = this.#cartridge.bankAt(address) !== this.#cartridge.bankAt(start.address);
@@ -330,11 +337,18 @@ export class Names {
     return Array.from(this.#starts?.() ?? []).find((it) => it > address) ?? Infinity;
   }
 
+  /** Where the routine at an address starts, if that is known without names. */
+  #startBefore(address: number): number | null {
+    return Array.from(this.#starts?.() ?? []).findLast((it) => it <= address) ?? null;
+  }
+
   /** The first and last address of the routine an address is in, up to the next one. */
   routineAt(address: number): { first: number; last: number } | null {
     const first = this.routineStart(address);
     if (first === null) return null;
-    const next = this.#now.routines.find((it) => it.address > first)?.address ?? this.#end;
+    // Without names of its own, what someone named further on can be a line of the same one.
+    const isKnown = this.#startBefore(first) === first;
+    const next = (isKnown ? undefined : this.#now.routines.find((it) => it.address > first)?.address) ?? this.#end;
     return { first, last: Math.min(next, this.#startAfter(first), this.#windowEnd(first)) - 1 };
   }
 

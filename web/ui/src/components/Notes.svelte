@@ -4,7 +4,7 @@
   import { tick, untrack } from "svelte";
   import type { Machine } from "../lib/machine.svelte";
   import { placeOf } from "../lib/names";
-  import { placeName } from "../lib/notebook";
+  import { placeName, undo } from "../lib/notebook";
   import type { Noting, Page } from "../lib/page.svelte";
   import { download } from "../lib/download";
   import Dialog from "./Dialog.svelte";
@@ -22,8 +22,8 @@
   let problem = $state("");
   /** What just happened, in the list. */
   let done = $state("");
-  /** Everything as it was before that, to put it back. */
-  let before: Note[] | null = $state.raw(null);
+  /** Everything as it was before and after that, to take it back. */
+  let change: { before: Note[]; after: Note[] } | null = $state.raw(null);
   /** Whether someone came from the list, to go back there. */
   let fromList = false;
   /** What to tell a screen reader once the dialog has closed. */
@@ -60,7 +60,7 @@
     page.noting = null;
     fromList = false;
     done = "";
-    before = null;
+    change = null;
   }
 
   function save() {
@@ -80,7 +80,7 @@
   function backToList(what = "") {
     fromList = false;
     done = what;
-    before = null;
+    change = null;
     page.noting = "all";
   }
 
@@ -97,8 +97,9 @@
   }
 
   async function remove(note: Note) {
-    before = machine.notes;
-    machine.setNotes(machine.notes.filter((it) => it !== note));
+    const before = machine.notes;
+    machine.setNotes(before.filter((it) => it !== note));
+    change = { before, after: machine.notes };
     done = `Removed ${note.name || `the comment at ${placeName(note)}`}.`;
     problem = "";
     await tick();
@@ -110,14 +111,14 @@
     const [file] = input.files ?? [];
     if (!file) return;
     problem = done = "";
-    const last = machine.notes;
+    const before = machine.notes;
     const { launch } = machine.names;
     try {
       const text = await file.text();
       // Something else may have started in the meantime.
       if (machine.names.launch !== launch) return;
       const { names, comments } = machine.addNotes(text);
-      before = last;
+      change = { before, after: machine.notes };
       done = `Opened ${file.name}, with ${count(names, "name")} and ${count(comments, "comment")}.`;
     } catch (error) {
       problem = `Nothing was added. ${(error as Error).message}`;
@@ -187,14 +188,14 @@
     {/if}
     <div class="done">
       <p role="status">{done}</p>
-      {#if before}
+      {#if change}
         <button
           class="small"
           bind:this={undoButton}
           onclick={() => {
-            machine.setNotes(before!);
-            before = null;
-            done = "Everything is as it was.";
+            machine.setNotes(undo(machine.notes, change!.before, change!.after));
+            change = null;
+            done = "Undone.";
           }}>Undo</button>
       {/if}
     </div>

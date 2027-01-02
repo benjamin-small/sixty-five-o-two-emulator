@@ -394,8 +394,14 @@ function explainName(machine: Machine, address: number, bank: number | null = nu
     return from(label.code ? "idea/routine" : "idea/code", { title: name, says: [`It is at ${hex4(address)}, in bank ${bank}`] });
   }
   const isRoutine = label.code ?? false;
-  const size = isRoutine ? names.routineAt(address)!.last + 1 - address : (label.size ?? names.sizeOf(address));
-  const says = [size === 1 ? `It is at ${hex4(address)}` : `It is ${size.toLocaleString("en")} bytes from ${hex4(address)}`];
+  // Outside the program, nothing says where it ends.
+  const routine = isRoutine ? names.routineAt(address) : null;
+  const isInside = routine !== null && routine.first !== address;
+  const size = !isRoutine ? (label.size ?? names.sizeOf(address)) : routine && !isInside ? routine.last + 1 - address : 1;
+  const says = [
+    isInside ? `It is at ${hex4(address)}, in ${names.at(routine.first)}`
+    : size === 1 ? `It is at ${hex4(address)}` : `It is ${size.toLocaleString("en")} bytes from ${hex4(address)}`,
+  ];
   if (!isRoutine && machine.readable) {
     const bytes = computer.peekRange(address, Math.min(size, MOST_BYTES, 0x10000 - address));
     says.push(`It holds ${bytes.length === 1 ? decimal(bytes[0]) : Array.from(bytes, hex2).join(" ")}${size > bytes.length ? " and more" : ""}`);

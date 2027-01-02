@@ -195,6 +195,7 @@ called `volume`, every instruction that uses it says so, and the breakpoints, th
 
 - **Your names count for more** than those of a program that has its own. Remove one, and the old name is back. The
   source stays as it was written, and says beside a line what you call it.
+- **A line in the middle of a routine** can have a name as well. It is still part of that routine.
 - **They are for that file.** Your browser keeps them and has them again the next time you open it, whatever
   it is called by then. They aren't sent anywhere.
 - **All of yours**, in the same window, lists them. **Save to a file** writes them as text, to keep or to give to

@@ -255,6 +255,7 @@ bytes it has.
 ```
 
 For one bank of a cartridge, the bank goes in front of the address: `3:8123 draw_player code`.
+Its name then brings the bank along, as in `break draw_player`. A condition can't use it, as that reads whichever bank shows.
 [The web page](debugging.md#write-down-what-you-find) saves the same kind of file, and the `.labels` files of our own
 programs are of that kind too. If a line can't be read, `debug` says which one and why, and doesn't start.
 

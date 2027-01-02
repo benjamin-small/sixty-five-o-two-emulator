@@ -21,6 +21,30 @@ export const isAt = (it: { address: number; bank?: number | null }, { address, b
 export const inOrder = (notes: Note[]): Note[] =>
   notes.filter(({ name, comment }) => name || comment).sort((one, other) => one.address - other.address || (one.bank ?? -1) - (other.bank ?? -1));
 
+/** Whether both say the same, also if one of them was kept in the meantime. */
+const isSameNote = (one: Note | undefined, other: Note | undefined) =>
+  one === other || (one !== undefined && other !== undefined && one.name === other.name && one.comment === other.comment
+    && Boolean(one.code) === Boolean(other.code) && (one.size ?? null) === (other.size ?? null));
+
+/**
+ * Take back what a change did, by what there was before and after it. Whatever is different by
+ * now, as another tab can change things too, stays as it is.
+ */
+export function undo(now: Note[], before: Note[], after: Note[]): Note[] {
+  const [notes, old, made] = [now, before, after].map((all) => new Map(all.map((it) => [placeName(it), it])));
+  for (const place of new Set([...old.keys(), ...made.keys()])) {
+    const was = old.get(place);
+    if (isSameNote(was, made.get(place)) || !isSameNote(notes.get(place), made.get(place))) continue;
+    notes.delete(place);
+    if (!was) continue;
+    // Two places can't have the same name.
+    const isTaken = was.name && [...notes.values()].some((it) => it.name.toLowerCase() === was.name.toLowerCase() && isSameBank(it.bank, was.bank));
+    const { code, size, ...rest } = was;
+    notes.set(place, isTaken ? { ...rest, name: "" } : was);
+  }
+  return [...notes.values()];
+}
+
 /**
  * Keeps the names and comments that people give, for each file they open. Each is under a number
  * worked out from its file, so that they are found again whatever the file is called.

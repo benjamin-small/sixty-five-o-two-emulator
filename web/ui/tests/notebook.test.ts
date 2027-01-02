@@ -2,8 +2,10 @@ import { programs, readNotes } from "emu6502-wasm";
 import { beforeEach, expect, test } from "vitest";
 import { Machine } from "../src/lib/machine.svelte";
 import { Names } from "../src/lib/names";
-import { Notebook } from "../src/lib/notebook";
+import { readCondition, readRange } from "../src/lib/breakpoints";
+import { Notebook, undo } from "../src/lib/notebook";
 import { Page } from "../src/lib/page.svelte";
+import { usedHere } from "../src/lib/uses";
 import { bundled } from "./bundled";
 
 // Loads at $0801 and is 16 bytes long.
@@ -77,6 +79,40 @@ test("a name doesn't reach into a routine without one", () => {
   expect(names.whereIs(0x0807, [])).toBe("draw");
   expect(names.whereIs(0x080a, [])).toBe("");
   expect(names.routineAt(0x0806)).toEqual({ first: 0x0805, last: 0x0808 });
+});
+
+test("a line named inside a routine is still in that routine", () => {
+  const names = new Names(LABELS, prg).with([note(0x0807, "halfway", { code: true })]);
+  expect(names.routineAt(0x0808)).toEqual({ first: 0x0805, last: 0x0808 });
+  expect(names.whereIs(0x0808, [])).toBe("main");
+  expect(names.offset(0x0808)).toBe("main+3");
+  // It is known by its own name, though.
+  expect(names.offset(0x0807)).toBe("halfway");
+  expect(names.at(0x0807)).toBe("halfway");
+  // A routine that someone calls something else is still one.
+  expect(names.with([note(0x0805, "go", { code: true })]).routineAt(0x0806)?.first).toBe(0x0805);
+});
+
+test("the same goes for a program without names", () => {
+  const routines = () => [0x0803, 0x0809];
+  const names = new Names([], prg, null, routines).with([note(0x0803, "draw", { code: true }), note(0x0805, "halfway", { code: true })]);
+  expect(names.routineAt(0x0806)).toEqual({ first: 0x0803, last: 0x0808 });
+  expect(names.offset(0x0806)).toBe("draw+3");
+  // Until the routine has a name, the one inside it is the best there is.
+  expect(names.with([note(0x0805, "halfway", { code: true })]).offset(0x0806)).toBe("halfway+1");
+});
+
+test("a bank in front of a name has to be one that has it", () => {
+  const cartridge = { count: 4, bankAt: (address: number) => (address < 0xc000 ? 0 : 3) };
+  const names = new Names([], new Uint8Array(16), cartridge).with([
+    note(0x8000, "first", { bank: 0 }), note(0x8010, "last", { bank: 0 }), note(0x8100, "first", { bank: 1 }), note(0x8200, "end", { bank: 1 }),
+  ]);
+  expect(readRange(names, "first-last")).toEqual({ first: 0x8000, last: 0x8010, bank: 0 });
+  expect(readRange(names, "first-8020")).toEqual({ first: 0x8000, last: 0x8020, bank: 0 });
+  expect(readRange(names, "1:first")).toEqual({ first: 0x8100, last: 0x8100, bank: 1 });
+  expect(readRange(names, "1:first-end")).toEqual({ first: 0x8100, last: 0x8200, bank: 1 });
+  expect(() => readRange(names, "2:first")).toThrow("'first' is at 0:8000, not in bank 2.");
+  expect(() => readRange(names, "first-end")).toThrow("'first' is at 0:8000 and 'end' at 1:8200, which are never there together.");
 });
 
 // Keeping them
@@ -174,6 +210,42 @@ test("a name inside a routine doesn't cut its graph in two", () => {
   machine.write({ address: inside, bank: null }, { name: "next_one", comment: "" });
   expect(page.routine.start).toBe(start);
   expect(page.routine.blocks.length).toBe(blocks.length);
+});
+
+test("a name inside a routine hides none of what the routine uses", () => {
+  const page = new Page(machine);
+  machine.pause();
+  const start = at("move_raider");
+  page.goToCode(start);
+  const used = () => usedHere(machine, page, start)!.map(({ name }) => name);
+  const before = used();
+  expect(before.length).toBeGreaterThan(1);
+  machine.write({ address: page.routine.blocks[1].start, bank: null }, { name: "next_one", comment: "" });
+  expect(used()).toEqual(before);
+});
+
+test("a condition can't be about one bank", () => {
+  machine.start(bundled("deep-roots"));
+  machine.pause();
+  const bank = machine.bankAt(0x8000)!;
+  machine.write({ address: 0x8000, bank }, { name: "signature", comment: "" });
+  expect(() => readCondition(machine, "signature = 42")).toThrow(
+    `'signature' is only in bank ${bank}, and a condition reads whichever bank shows. To do that, use its address, 8000.`,
+  );
+  expect(readCondition(machine, "8000 = 42").subject).toBe(0x8000);
+});
+
+test("undoing leaves what changed since", () => {
+  const [one, two, three] = [note(1, "one"), note(2, "two"), note(3, "three")];
+  expect(undo([two], [one, two], [two])).toEqual([two, one]);
+  // Another tab added one, and changed another.
+  expect(undo([two, three], [one, two], [two])).toEqual([two, three, one]);
+  const changed = note(1, "uno");
+  expect(undo([changed], [one], [])).toEqual([changed]);
+  expect(undo([changed, three], [], [one, three])).toEqual([changed]);
+  // Or it took the name that would come back.
+  const other = note(9, "One");
+  expect(undo([other], [{ ...one, comment: "first" }], [])).toEqual([other, note(1, "", { comment: "first" })]);
 });
 
 test("whether the browser keeps them is about the program that is on", () => {
