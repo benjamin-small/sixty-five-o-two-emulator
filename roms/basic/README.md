@@ -47,7 +47,7 @@ console, and enter a sum.
 The original is one file for an assembler of the time, and could build BASIC for six
 machines. We converted it to `ca65`, kept only the Commodore parts, and split it by
 subject. Before changing anything else, we built both and got the same 8,769 bytes.
-The [design notes](../../openspec/changes/add-basic/design.md) have the details.
+The [design notes](../../openspec/changes/archive/2027-01-02-add-basic/design.md) have the details.
 
 ## What we changed
 
