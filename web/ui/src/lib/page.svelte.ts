@@ -127,7 +127,7 @@ export class Page {
     this.#machine.steady;
     return (this.#lastListing = layOut(this.#machine.computer, this.#machine.names, this.#lastListing));
   });
-  #lastRoutine: (Routine & { names: Names; banks: string; text: string }) | undefined;
+  #lastRoutine: (Routine & { launch: object; banks: string; text: string }) | undefined;
   /**
    * The routine that the graph is of: the one that the chosen line is in, or else the processor.
    * While a program runs it stays the same, as nobody could follow that. The same object until
@@ -137,7 +137,7 @@ export class Page {
     const { starts, kinds, names, banks } = this.listing;
     this.#machine.steady;
     const { computer, running } = this.#machine;
-    const last = this.#lastRoutine?.names === names && this.#lastRoutine.banks === banks ? this.#lastRoutine : undefined;
+    const last = this.#lastRoutine?.launch === names.launch && this.#lastRoutine.banks === banks ? this.#lastRoutine : undefined;
     let start = last?.start ?? 0;
     // Data is nothing to stay at.
     if (!last || last.blocks.length === 0 || !running || this.code.line !== null) {
@@ -148,13 +148,13 @@ export class Page {
       const address = last?.addresses.has(place) ? place : row;
       const found = isCode ? computer.routineAt(address) : row;
       if (found !== address || !last?.addresses.has(address)) start = found;
-      if (!isCode) return (this.#lastRoutine = { start, blocks: [], addresses: new Set(), names, banks, text: "" });
+      if (!isCode) return (this.#lastRoutine = { start, blocks: [], addresses: new Set(), launch: names.launch, banks, text: "" });
     }
     const blocks = computer.blocks(start, MOST_BLOCKS);
     const text = JSON.stringify(blocks.map(({ lines, ways }) => [lines.map(({ address, text }) => `${address} ${text}`), ways]));
     if (last?.start === start && last.text === text) return last;
     const addresses = new Set(blocks.flatMap(({ lines }) => lines.map(({ address }) => address)));
-    return (this.#lastRoutine = { start, blocks, addresses, names, banks, text });
+    return (this.#lastRoutine = { start, blocks, addresses, launch: names.launch, banks, text });
   });
   /** The instructions that name each address, lowest first. */
   uses: Map<number, Use[]> = $derived.by(() => {
@@ -450,9 +450,11 @@ export class Page {
    */
   keepUp(): void {
     const { names, running, look } = this.#machine;
-    if (names !== this.#names) {
-      if (names.program !== this.#names.program) this.watched = [];
-      this.#names = names;
+    const before = this.#names;
+    // Someone who names something is still looking at the same program.
+    this.#names = names;
+    if (names.launch !== before.launch) {
+      if (names.program !== before.program) this.watched = [];
       this.#back = this.#forward = [];
       this.code = START;
       this.shapes = null;

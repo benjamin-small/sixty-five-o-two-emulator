@@ -59,11 +59,11 @@ export class Layout {
         while (address < ALL && kinds[address] !== START && kinds[address] !== DATA);
         continue;
       }
-      // A name starts a new row, so that it can stand beside its bytes. So does
+      // A name or a comment starts a new row, so that it can stand beside its bytes. So does
       // a multiple of $100, to get back to round numbers.
       const end = Math.min(address + ACROSS, address - (address % PAGE) + PAGE);
       do address++;
-      while (address < end && kinds[address] !== START && !names.at(address));
+      while (address < end && kinds[address] !== START && !names.at(address) && !names.comment(address));
     }
     this.starts = Uint16Array.from(starts);
     this.lines = Uint32Array.from(lines);
@@ -156,7 +156,7 @@ export function named({ address, bytes, text }: Line, names: Names): ListingLine
     address,
     label: names.at(address),
     bytes,
-    text: names.inProgram(address) ? withNames(text, names) : text,
+    text: withNames(text, names, names.inProgram(address)),
   };
 }
 
@@ -169,9 +169,12 @@ export function targetOf({ text }: Line): number | null {
   return digits === undefined ? null : parseInt(digits, 16);
 }
 
-/** `JSR $148D` as `JSR copy_behind`. */
-function withNames(text: string, names: Names): string {
-  return text.replace(ADDRESS, (digits, hex) => names.at(parseInt(hex, 16)) || digits);
+/** `JSR $148D` as `JSR copy_behind`. Other programs don't use this one's variables, but what someone names is so everywhere. */
+function withNames(text: string, names: Names, isOurs: boolean): string {
+  return text.replace(ADDRESS, (digits, hex) => {
+    const address = parseInt(hex, 16);
+    return (isOurs || names.isOwn(address)) && names.at(address) ? names.at(address) : digits;
+  });
 }
 
 /** Which flag each branch looks at, and what that has to be for it to jump. */

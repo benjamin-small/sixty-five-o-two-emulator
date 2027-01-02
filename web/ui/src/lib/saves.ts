@@ -33,8 +33,15 @@ export class Saves {
   }
 }
 
-/** The same for the same bytes, and different for any others, near enough. */
 function keyOf(file: Uint8Array): string {
+  return `emu6502 saved memory ${numberOf(file)}`;
+}
+
+/**
+ * What tells a file from others: how long it is, and a number worked out from its bytes. It is the
+ * same for the same bytes, and different for any others, near enough.
+ */
+export function numberOf(file: Uint8Array): string {
   // This is FNV-1a, twice over with different starts.
   let [one, two] = [0x811c9dc5, 0x01234567];
   for (const byte of file) {
@@ -42,5 +49,5 @@ function keyOf(file: Uint8Array): string {
     two = Math.imul(two ^ byte, 0x01000193);
   }
   const hex = (value: number) => (value >>> 0).toString(16).padStart(8, "0");
-  return `emu6502 saved memory ${file.length} ${hex(one)}${hex(two)}`;
+  return `${file.length} ${hex(one)}${hex(two)}`;
 }
