@@ -96,8 +96,10 @@ fn expected(nes: &Nes, scrolled: (usize, usize)) -> Vec<u8> {
                     y => y % 256,
                 };
                 let (column, row) = (column % 32, y / 8);
+                // Which of a tile's eight lines this is, only the video chip says.
+                let within = (scrolled.1 + line) % 8;
                 let tile = usize::from(own[row * 32 + column]);
-                let at = usize::from(chip.split_bank) * 4 * KB + tile * 16 + y % 8;
+                let at = usize::from(chip.split_bank) * 4 * KB + tile * 16 + within;
                 let colors = colors(own[0x3C0 + row / 4 * 8 + column / 4], column, row);
                 picture.push(dot(shapes, at, across, colors));
                 continue;

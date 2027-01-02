@@ -70,7 +70,8 @@ pub struct Mmc5 {
     /// the column.
     pub split: u8,
     /// The line of its own picture that the split starts at (`$5201`). From 240 on it starts with what
-    /// is below the tiles, drawn as if it were tiles.
+    /// is below the tiles, drawn as if it were tiles. The video chip picks the line within each tile, so
+    /// the lowest three bits should be the same as those of its own scrolling.
     pub split_scroll: u8,
     /// The split's bank of shapes, of 4 KB (`$5202`).
     pub split_bank: u8,
@@ -315,12 +316,11 @@ impl Mmc5 {
         if self.reader() != Reader::Background {
             return None;
         }
+        // Which of a tile's eight lines this is, the video chip says, even in the split. The chip could
+        // do that too, but Nintendo never connected those three wires.
         let within = usize::from(address) % BANK;
-        if let Some((_, line)) = self.split_tile {
-            // It has its own line too, which may be another line of the tile.
-            return Some(
-                usize::from(self.split_bank) * BANK + (within & !7 | usize::from(line & 7)),
-            );
+        if self.split_tile.is_some() {
+            return Some(usize::from(self.split_bank) * BANK + within);
         }
         let more = memory.get(usize::from(self.tile))?;
         let bank = usize::from(self.high_bits & 3) << 6 | usize::from(more & 0x3F);
