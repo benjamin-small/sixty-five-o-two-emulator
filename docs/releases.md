@@ -13,7 +13,7 @@ not on crates.io, so people install from the tag.
 ## 0.5.0, graphs, names of your own, and DOS programs on the page
 
 See any routine as a picture of where it can go, write down what you work out about a program, and
-run DOS programs in the browser.
+run and debug DOS programs in the browser.
 
 [Open the page](https://benjamin-small.github.io/sixty-five-o-two-emulator/) and
 a game is already running. There is nothing to install.
@@ -37,20 +37,23 @@ a game is already running. There is nothing to install.
 - **Open your own**: a program with the files it needs, or its whole folder. They stay on your computer.
 - **Choose how fast the PC is.** There are four speeds, as old games often count on a slow one.
 - **Download what a program saved.** The page lists the files that it made or changed.
+- **Look inside one.** Split and Inside work for DOS programs too: breakpoints, steps forwards and back, registers and
+  memory that you can change, and the console. **Requests** lists in words what the program asked DOS for, and can
+  pause right before it asks that again.
 
-[Programs for DOS](dos.md) is the guide.
+[Programs for DOS](dos.md) is the guide. In it, you find out [why a boat turns](dos.md#debug-it-on-the-web-page) in
+Keeper's Light.
 
 ### More from the command line and from code
 
 - In `emu6502 debug`, and in the page's console, `blocks` prints a routine's graph, and `name` and `note` write
   names and comments. `emu6502 debug --names` starts with a file of them, such as one that the page saved.
-- Rust and JavaScript can do all of this too. The PC has a JavaScript package of its own, in
+- Rust and JavaScript can do all of this too. For JavaScript, the PC has a JavaScript package of its own, in
   [`crates/wasm-pc`](../crates/wasm-pc/README.md).
 
 ### What doesn't work yet
 
-- **You can't look inside a DOS program on the page.** It only has the Play view there. `emu6502 debug` can, but
-  without names, comments or a graph.
+- **For DOS programs there is no graph**, list of routines or source yet, and you can't name things in them.
 - **DOS programs have no sound or mouse**, and 32-bit ones, such as most large games from 1993 on, don't run.
 - **No light gun on the NES.** *Duck Hunt* starts, but can't be played.
 - **Other kinds of NES cartridge** than the sixteen that run, such as the MMC5. The page names any that it can't run.
@@ -85,8 +88,9 @@ If you use the library, change the tag in your `Cargo.toml`:
 emu6502-machine = { git = "https://github.com/benjamin-small/sixty-five-o-two-emulator", tag = "v0.5.0" }
 ```
 
-One thing may stop your code from working. In Rust, code that builds a `CodeMap`, or the PC's `Moment`, by naming
-every field has to name the new one too: `known_places` and `asked`. Nothing changed for JavaScript.
+One thing may stop your code from working. In Rust, code that builds one of these by naming every field has to name
+the new ones too: `CodeMap` has `known_places`, and for the PC, `Call` has `frame`, `Moment` has `asked` and `ran`, and
+`DosProgram` has `id` and `title`. What JavaScript had before is unchanged.
 
 ## 0.4.0, a debugger that explains itself, and DOS programs
 
