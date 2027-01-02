@@ -40,5 +40,5 @@ Each step starts with a failing test.
 
 - [x] 4.1 Update the guide to cartridges, `docs/testing.md`, `docs/architecture.md` and the README, saying what has no
       public test
-- [ ] 4.2 The validation commands in `AGENTS.md`, and all the full suites. Full speed in all three browsers with an MMC5
+- [x] 4.2 The validation commands in `AGENTS.md`, and all the full suites. Full speed in all three browsers with an MMC5
 - [ ] 4.3 A person has played a game they own on this board, *Castlevania III* if they have it
