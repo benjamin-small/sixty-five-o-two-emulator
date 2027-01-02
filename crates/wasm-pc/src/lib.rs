@@ -623,6 +623,15 @@ impl JsPc {
         to_js(&lines.collect::<Vec<_>>())
     }
 
+    /// The program's latest instructions, up to 64 of them, last one last. They are as they are in
+    /// memory now, if the program has changed them since.
+    #[wasm_bindgen(js_name = recentInstructions, unchecked_return_type = "Line[]")]
+    pub fn recent_instructions(&self, count: usize) -> JsValue {
+        let ran = self.debugger.ran.latest(count);
+        let lines = ran.into_iter().map(|at| Line::at(&self.it, at));
+        to_js(&lines.collect::<Vec<_>>())
+    }
+
     /// An address as programs name it.
     fn place(&self, address: u32, segment: Option<u16>) -> Option<Address> {
         if let Some(segment) = segment {

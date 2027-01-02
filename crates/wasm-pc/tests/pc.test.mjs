@@ -380,6 +380,17 @@ test("gives a program its arguments, and says what it printed", () => {
   assert.match(pc.text().join("\n"), /3/);
 });
 
+test("says which instructions just ran, and after going back too", () => {
+  const pc = running(...WRITER);
+  assert.deepEqual(pc.recentInstructions(3), []);
+  for (let step = 0; step < 3; step++) pc.stepInstruction();
+  const ran = pc.recentInstructions(2);
+  assert.deepEqual(ran.map(({ address }) => address), [START + 2, START + 4]);
+  assert.deepEqual(ran[1], pc.disassemble(START + 4, 1)[0]);
+  pc.back();
+  assert.deepEqual(pc.recentInstructions(9).map(({ address }) => address), [START, START + 2]);
+});
+
 test("code is read in the segment that it runs in", () => {
   const pc = running(0xe9, 0x00, 0x00, 0x90); // JMP to the next one
   const [jump, nop] = pc.disassemble(START, 2);

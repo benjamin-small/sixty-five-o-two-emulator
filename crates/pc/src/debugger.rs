@@ -5,10 +5,11 @@
 use alloc::collections::VecDeque;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
+use core::fmt;
 
 use emu6502_x86::{Instruction, Mnemonic, Operand};
 
-use crate::pc::Flow;
+use crate::pc::{Flow, BIOS_SEGMENT};
 use crate::{Address, Condition, Event, Pc, Request, Stop};
 
 /// What has to happen for a breakpoint to pause the PC.
@@ -219,6 +220,60 @@ pub enum Pause {
     },
 }
 
+/// How many instructions [`Ran`] remembers.
+pub const MOST_RAN: usize = 64;
+
+/// The latest instructions that ran, up to [`MOST_RAN`].
+///
+/// This only has where they are. So if a program has changed its own code since, reading what is
+/// there now gives the new code.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Ran {
+    /// A ring: the next one goes over the oldest.
+    places: [Address; MOST_RAN],
+    /// How many are in it. From then on, one size more than where the next one goes.
+    count: usize,
+}
+
+impl Ran {
+    /// Up to this many of them, latest last.
+    pub fn latest(&self, count: usize) -> Vec<Address> {
+        let count = count.min(MOST_RAN).min(self.count);
+        let first = self.count - count;
+        let places = (first..self.count).map(|at| self.places[at % MOST_RAN]);
+        places.collect()
+    }
+
+    /// Note one more.
+    #[inline(always)]
+    pub fn add(&mut self, at: Address) {
+        self.places[self.count % MOST_RAN] = at;
+        self.count += 1;
+        // Once it is full, all that matters is where the next one goes.
+        if self.count == 2 * MOST_RAN {
+            self.count = MOST_RAN;
+        }
+    }
+}
+
+impl Default for Ran {
+    fn default() -> Self {
+        Self {
+            places: [Address::default(); MOST_RAN],
+            count: 0,
+        }
+    }
+}
+
+impl fmt::Debug for Ran {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let places = self.latest(MOST_RAN);
+        f.debug_list()
+            .entries(places.iter().map(|it| it.to_string()))
+            .finish()
+    }
+}
+
 /// How many calls to remember. A program that never returns from some would add more and more.
 const MOST_CALLS: usize = 1000;
 
@@ -240,6 +295,8 @@ pub struct Debugger {
     pub asked: VecDeque<Asked>,
     /// The most of those to keep: 100, unless you change it. With 0 it keeps none.
     pub most_asked: usize,
+    /// The program's instructions that ran lately. What DOS and the BIOS do isn't here.
+    pub ran: Ran,
 
     /// Where the instruction in progress is.
     at: Address,
@@ -260,6 +317,7 @@ impl Default for Debugger {
             goal: None,
             asked: VecDeque::new(),
             most_asked: 100,
+            ran: Ran::default(),
             at: Address::default(),
             touches: Vec::new(),
             is_asking: false,
@@ -338,7 +396,10 @@ impl Debugger {
             match event {
                 Event::Stopped(_) | Event::Waiting(_) => break,
                 Event::Repeats | Event::Idle => {}
-                _ => _ = self.note_calls(pc, event, flow, stack),
+                _ => {
+                    self.note_ran(event);
+                    self.note_calls(pc, event, flow, stack);
+                }
             }
         }
         self.left_at = stack_of(pc);
@@ -368,6 +429,7 @@ impl Debugger {
                 continue;
             }
 
+            self.note_ran(event);
             let returned = self.note_calls(pc, event, flow, stack);
             let next = pc.cpu.next_address();
             let arrived = self.has_arrived(next, returned);
@@ -437,12 +499,22 @@ impl Debugger {
     }
 
     /// Carry on from another moment, giving up on any step.
-    pub(crate) fn follow(&mut self, calls: Vec<Call>, asked: VecDeque<Asked>, pc: &Pc) {
+    pub(crate) fn follow(&mut self, calls: Vec<Call>, asked: VecDeque<Asked>, ran: Ran, pc: &Pc) {
         self.calls = calls;
         self.asked = asked;
+        self.ran = ran;
         self.left_at = stack_of(pc);
         self.touches.clear();
         self.goal = None;
+    }
+
+    /// Note the instruction that just ended, if that is what it was.
+    #[inline(always)]
+    fn note_ran(&mut self, event: Event) {
+        // The few instructions in the BIOS only pass the timer's interrupt on.
+        if matches!(event, Event::Done) && self.at.segment != BIOS_SEGMENT {
+            self.ran.add(self.at);
+        }
     }
 
     /// Note what the program asked for, and how it went.

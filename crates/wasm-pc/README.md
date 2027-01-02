@@ -51,6 +51,7 @@ pc.cpu;                                              // all of them
 pc.change({ cpu: { eax: 5, flags: { carry: true } } });
 pc.breakpoints = [{ when: "asked", interrupt: 0x21, number: 0x3d }]; // when it opens a file
 pc.asked;                                            // what it asked of DOS and the BIOS, in words
+pc.recentInstructions(10);                           // what just ran, last one last
 pc.files;                                            // its files, and which it changed
 pc.readFile("GAME.SAV");
 pc.missingHardware();                                // what it tried to use that isn't here
