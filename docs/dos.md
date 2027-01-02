@@ -29,6 +29,7 @@ $ emu6502 run crates/roms/dos/COUNT.EXE --folder . -- README.md
 |---|---|
 | `KEEPER.EXE` | Ours. A game: light the way home for boats at night |
 | `COUNT.EXE` | Ours. Counts the lines, words and bytes of a file |
+| `CROSSING.COM` | Ours. Goes to protected mode and back, as large games did. [Its guide](../roms/crossing) shows that in the debugger |
 | `SORT.EXE` | Sorts lines. `/R` turns the order around, and `/+3` starts at the third letter |
 | `FIND.EXE` | Prints the lines with some text in them, as in `FIND "apple" FRUIT.TXT` |
 | `DEBUG.COM` | A debugger from 1983, with a small assembler |
@@ -110,6 +111,34 @@ $ emu6502 trace crates/roms/dos/COUNT.EXE --requests --folder . -- NOPE.TXT
 0752:0054  DOS 09      print text: "That file cannot be read.\r\n"  ->  done
 0752:0059  DOS 4C      end the program: code 1  ->  the program ended with code 1
 ```
+
+## Look inside a 32-bit game
+
+Most large games from 1993 on are 32-bit programs. DOS can't run those by itself, so they bring a **DOS extender**, such as
+DOS/4GW, which starts first and then loads the game. [Crossing](../roms/crossing) shows on a small scale what it does.
+
+Give `emu6502` the game's whole folder. This is the free first episode of *DOOM*:
+
+```sh
+emu6502 screen DOOM.EXE --folder . --seconds 12 --png doom.png
+```
+
+In `debug`, you begin in the extender. `start` runs on to the game itself:
+
+```
+$ emu6502 debug DOOM.EXE --folder .
+> start
+| DOS/4GW Professional Protected Mode Run-time  Version 1.95
+| Copyright (c) Rational Systems, Inc. 1990-1993
+This is where the 32-bit program begins.
+AX=0000 BX=0000 CX=0000 DX=0000 ESP=00214DF0 BP=0000 SI=0170 DI=0000
+DS=0178 ES=0028 SS=0178 CS=0170 GS=0020 EIP=00188B48 --I------ protected
+0170:00188B48  EB 78                JMP 00188BC2
+```
+
+It compares what is there with the file, and says so if it can't tell. From there on, `break dos 3d` stops when the game opens a
+file. That happens in the extender, so you are also told which instruction of the game it is for, and `calls`
+lists how the game got there.
 
 ## See its screen
 
@@ -254,7 +283,9 @@ game just before it asks that again. You can also type `dos 3d` as a breakpoint,
   debugger. Inside has those for the C64 and the NES.
 - **Pictures larger than 640 × 480**, which cards from 1990 on had. A program that asks for one is told no.
 - **How fast the card is.** Drawing takes no longer than using any other memory.
-- **32-bit programs**, such as most large games from 1993 on. `emu6502` runs them, with the DOS extender that they bring. The page can't yet, and refuses the ones it recognizes.
+- **32-bit programs on the page.** `emu6502` [runs them](#look-inside-a-32-bit-game), and the page refuses the ones it recognizes.
+- **Every 32-bit program.** *DOOM* runs, and nobody has tried many others. Some need pictures larger than ours, or sound. One that switches tasks, or
+  starts a virtual 8086, stops and says so.
 - **Starting another program.** So `DEBUG` can assemble, run and look at small programs, but `DEBUG HELLO.EXE`
   stops. Use `emu6502 debug` for that.
 - **Folders.** All files are in one, on drive C.

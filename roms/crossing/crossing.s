@@ -96,7 +96,7 @@ to_protected:
     or al, 1                    # This bit is the switch.
     mov cr0, eax
     .byte 0xEA                  # JMP CODE:in_protected. This gives CS its entry in the table,
-    .word in_protected   # and that one says: 32-bit code.
+    .word in_protected          # and that one says: 32-bit code.
     .word CODE
 .code32
 in_protected:
@@ -113,7 +113,7 @@ in_protected:
 to_real:
     cli
     .byte 0xEA                  # JMP CODE_16:leaving. Real mode is 16-bit code, and has to begin
-    .long leaving        # in a segment that is too.
+    .long leaving               # in a segment that is too.
     .word CODE_16
 .code16
 leaving:

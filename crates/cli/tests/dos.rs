@@ -546,3 +546,18 @@ fn a_program_that_switches_tasks_is_stopped_with_the_address() {
     assert!(error.contains("0742:010E"), "{error}");
     assert_eq!(json(&["run", &file, "--json"])["stop"], "task_switch");
 }
+
+/// The guide to Crossing shows parts of the recorded session, and what the program prints.
+#[test]
+fn the_guide_to_crossing_is_true() {
+    let guide = fs::read_to_string(in_project("roms/crossing/README.md")).unwrap();
+    let guide = guide.replace("\r\n", "\n");
+    let session = include_str!("debug-session-crossing.txt").replace('\r', "");
+    let blocks = guide.split("```\n").filter(|block| block.starts_with("> "));
+    assert_eq!(blocks.clone().count(), 4);
+    for block in blocks {
+        assert!(session.contains(block), "{block}");
+    }
+    let printed = text(&["run", &tool("CROSSING.COM")]);
+    assert!(guide.contains(&printed), "{printed}");
+}
