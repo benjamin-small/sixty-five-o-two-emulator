@@ -257,7 +257,7 @@
     onpointerover={point}
   >
     <div class="whole" style:height="{layout.rows * tall}px" style:padding-top="{first * tall}px" role="presentation">
-      {#each rows as { row, address, label, bytes, text, isName, isCode, target, within, now, ran, stop, note, users } (row)}
+      {#each rows as { row, address, label, bytes, text, isName, isCode, target, within, now, ran, stop, note, users, comment } (row)}
         {#if isName}
           <!-- The line under it says this too, to those who hear it. -->
           <div class="name" role="presentation" aria-hidden="true" data-line={address}>
@@ -271,7 +271,7 @@
           </div>
         {:else}
         <div
-          class={["line", { now, data: !isCode, over: page.over !== null && row === layout.rowOf(page.over) }]}
+          class={["line", { now, data: !isCode, commented: isCode && comment, over: page.over !== null && row === layout.rowOf(page.over) }]}
           role="option"
           id="{id}-{row}"
           aria-selected={row === chosen}
@@ -290,14 +290,13 @@
               > {hexes(bytes.subarray(within + 1))}{:else}{hexes(bytes)}{/if}</span
           >
           {#if !isCode}
-            <span class="text" data-explain="byte">{text}</span>
+            <span class="text" data-explain="byte">{text}{#if comment}<span class="comment" title={comment}>  ; {comment}</span>{/if}</span>
           {:else}
             <span
-              class={["text", { names: goes(row, target), alone: !note && !(now && exactly) }]}
+              class={["text", { names: goes(row, target), alone: !note && !comment && !(now && exactly) }]}
             ><Assembly {text} {target} marked={page.isMarked(target)} does={goes(row, target) ? "Click to go there" : undefined} /></span>
           {/if}
-          {#if now && exactly}<span class="note" title={exactly} data-explain="debugger/note"><mark><span class="whose">{exactly.slice(0, exactly.lastIndexOf("+"))}</span>{exactly.slice(exactly.lastIndexOf("+"))}</mark></span>
-          {:else if isCode && note}<span class="note" data-explain="debugger/note">{note}</span>{/if}
+          {#if isCode && (comment || note || (now && exactly))}<span class="note">{#if now && exactly}<span title={exactly} data-explain="debugger/note"><mark><span class="whose">{exactly.slice(0, exactly.lastIndexOf("+"))}</span>{exactly.slice(exactly.lastIndexOf("+"))}</mark></span>{" "}{/if}{#if note && !(now && exactly)}<span data-explain="debugger/note">{note}</span>{" "}{/if}{#if comment}<span class="comment" title={comment}>; {comment}</span>{/if}</span>{/if}
         </div>
         {/if}
       {/each}
@@ -442,6 +441,10 @@
     text-overflow: ellipsis;
   }
 
+  .comment {
+    color: var(--text);
+  }
+
   .ran {
     align-self: stretch;
     margin: 2px 0;
@@ -504,10 +507,21 @@
     box-shadow: inset 0 0 0 1px var(--muted);
   }
 
+  /* Without much room, a comment begins where its instruction ends, to show more of it. */
+  @container (max-width: 48rem) {
+    .line.commented {
+      grid-template-columns: 1.375rem 0.1875rem 2.25rem 4.5ch 9ch minmax(0, max-content) minmax(0, 1fr);
+    }
+  }
+
   /* The instruction says the same as its bytes. */
   @container (max-width: 34rem) {
     .line:not(.data) {
       grid-template-columns: 1.375rem 0.1875rem 2.25rem 4.5ch minmax(0, 24ch) minmax(14ch, 1fr);
+    }
+
+    .line.commented {
+      grid-template-columns: 1.375rem 0.1875rem 2.25rem 4.5ch minmax(0, max-content) minmax(0, 1fr);
     }
 
     /* The instruction says that name as well. */
@@ -521,6 +535,10 @@
   @container (max-width: 24rem) {
     .line:not(.data) {
       grid-template-columns: 1.375rem 0.1875rem 2.25rem 4.5ch minmax(17ch, 24ch) minmax(0, 1fr);
+    }
+
+    .line.commented {
+      grid-template-columns: 1.375rem 0.1875rem 2.25rem 4.5ch minmax(0, max-content) minmax(0, 1fr);
     }
 
     .data .bytes {

@@ -149,6 +149,17 @@ c64.run(1_000_000).hit;   // { breakpoint, address, from, to, by }
 each has stopped the C64 in `hits`. To change one, set the whole list again.
 `parseCondition(text, labels)` reads a condition with names in it.
 
+## Names and comments
+
+`readNotes(text)` reads a file of names and comments, one to a line, as the web
+page saves them. `writeNotes(notes)` makes the text of one. `checkName(name)`
+says why someone can't use a name, if they can't.
+
+```js
+readNotes("0049 raider_spot 12 ; which turnip each is after");
+// [{ address: 0x49, name: "raider_spot", code: false, size: 12, comment: "which turnip each is after" }]
+```
+
 ## Code and data
 
 Memory doesn't say which bytes are instructions. `findCode()` works it out by

@@ -106,6 +106,9 @@ enum Command {
         /// for each second of a C64's time. With 0, there is no going back
         #[arg(long, value_name = "COUNT", default_value_t = 120)]
         copies: usize,
+        /// Use the names and comments in this file, such as one that the web page saved
+        #[arg(long, value_name = "FILE")]
+        names: Option<PathBuf>,
         #[command(flatten)]
         dos: dos::DosArgs,
     },
@@ -338,28 +341,34 @@ fn dispatch(command: Command, mut out: impl Write) -> Result<(), Box<dyn Error>>
             program,
             machine,
             copies,
+            names,
             dos,
         } => {
             let input = io::stdin().lock();
             if dos::is_dos(&program.file) {
+                if names.is_some() {
+                    return Err("--names is only for 6502 programs".into());
+                }
                 dos::check_places(&program)?;
                 dos::check_machine(&machine)?;
                 let session = dos::Session::start_paused(&program.file, &dos)?;
                 return dos::debug::Debugger::new(session, copies).run(input, &mut out);
             }
             dos.check_unused()?;
+            let names = names.as_deref().map(program::read_notes).transpose()?;
+            let names = names.unwrap_or_default();
             match machine.kind(&program) {
                 MachineKind::Flat => {
                     let target = program::start_flat(&program, &machine)?;
-                    debug::Debugger::new(target, copies).run(input, &mut out)?;
+                    debug::Debugger::new(target, copies, names).run(input, &mut out)?;
                 }
                 MachineKind::C64 => {
                     let target = program::start_c64(&program, &machine)?;
-                    debug::Debugger::new(target, copies).run(input, &mut out)?;
+                    debug::Debugger::new(target, copies, names).run(input, &mut out)?;
                 }
                 MachineKind::Nes => {
                     let target = program::start_nes(&program, &machine)?;
-                    debug::Debugger::new(target, copies).run(input, &mut out)?;
+                    debug::Debugger::new(target, copies, names).run(input, &mut out)?;
                 }
             }
         }

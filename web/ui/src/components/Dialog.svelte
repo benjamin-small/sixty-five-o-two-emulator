@@ -19,7 +19,10 @@
 <dialog
   bind:this={dialog}
   aria-labelledby={id}
-  {onclose}
+  onclose={() => {
+    // The browser says so a little later, and by then it may be open again.
+    if (!dialog.open) onclose?.();
+  }}
   onclick={(event) => {
     if (event.target === dialog) dialog.close();
   }}

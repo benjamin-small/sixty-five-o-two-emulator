@@ -180,6 +180,30 @@ would change too fast to read.
 
 Drag the background to look around, or use **−**, **Fit** and **+** above it.
 
+## Write down what you find
+
+The page's own programs come with names. A file of your own is only addresses, and the way to understand it
+is to give them names, one at a time, as you work out what they are for.
+
+Choose a line and press **N** to name it, or **;** to write a comment. The pencil above the code does both, and the
+one in **Memory** is for the chosen byte. On a name in **Variables** or **Routines**, the same keys work.
+
+![A small program with names and comments of its own](names.png)
+
+This is [`examples/note-c64.prg`](../examples/note-c64.prg), which plays a few notes and came without any names. Once D418 is
+called `volume`, every instruction that uses it says so, and the breakpoints, the console and its conditions take the name too.
+
+- **Your names count for more** than those of a program that has its own. Remove one, and the old name is back. The
+  source stays as it was written, and says beside a line what you call it.
+- **A line in the middle of a routine** can have a name as well. It is still part of that routine.
+- **They are for that file.** Your browser keeps them and has them again the next time you open it, whatever
+  it is called by then. They aren't sent anywhere.
+- **All of yours**, in the same window, lists them. **Save to a file** writes them as text, to keep or to give to
+  someone else, and **Open a file** adds those in one to yours. Each line has an address, a name and what it
+  is, and a comment: `0813 draw_player code ; once a picture`. [`emu6502 debug --names`](cli.md#debug) reads it too.
+- **In a cartridge with banks**, a name is for the bank that was there when you gave it. `3:8123` in that list, or in a file, is
+  8123 in bank 3. What is always in view has no number.
+
 ## What else there is
 
 - **What uses this?** Choose a line of code and press **X**, and **Uses** lists every
@@ -253,7 +277,7 @@ Click the code or Tab to it, and letters work too, most of them the ones that
 **Shift+O** steps out, **T** is one clock cycle and **F** finishes the picture.
 **B** adds a breakpoint or removes it, **U** runs to the chosen line, and **G**
 goes to a name or address. **X** shows what uses the thing that the chosen line names, and
-**Shift+X** what uses the line itself. Space changes between the code and its graph. They all work in the source
+**Shift+X** what uses the line itself. **N** names the line, and **;** writes a comment on it. Space changes between the code and its graph. They all work in the source
 and the graph too.
 
 The arrow keys, Page Up, Page Down, Home and End choose a line. In the graph, left and right go to the block

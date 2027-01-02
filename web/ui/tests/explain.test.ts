@@ -168,6 +168,20 @@ describe("Looking something up", () => {
     expect(explain(machine, { kind: "name", at: 0x0400 })!.entry.id).toBe("c64/screen-memory");
   });
 
+  test("code that someone named says where it is, in the program or not", () => {
+    machine.start(bundled("turnip-patrol"));
+    machine.pause();
+    // Where the C64 starts, in its ROM, and a line inside a routine
+    const inside = machine.names.find("move_raider")! + 2;
+    machine.setNotes([
+      { address: inside, name: "next_one", code: true, comment: "" },
+      { address: 0xfce2, name: "switch_on", code: true, comment: "" },
+    ]);
+    const about = (at: number) => explain(machine, { kind: "name", at })!.now;
+    expect(about(0xfce2)).toEqual({ title: "switch_on", says: ["It is at FCE2"] });
+    expect(about(inside)).toEqual({ title: "next_one", says: [`It is at ${hex4(inside)}, in move_raider`] });
+  });
+
   test("of two names for one address, it is the one that was asked about", () => {
     machine.start(bundled("turnip-patrol"));
     const at = machine.names.find("grow_turnip")!;
@@ -250,7 +264,7 @@ describe("Looking something up", () => {
    */
   test("no tooltip explains anything", () => {
     const NAMES = ["Remove", "Mute", "Only this", "Back to where you were", "Forward again", "Smaller", "Larger"];
-    const CUT_OFF = ["why || undefined", "exactly"];
+    const CUT_OFF = ["why || undefined", "exactly", "comment", "yours", "machine.names.comment(address)"];
     const files = import.meta.glob<string>("../src/**/*.svelte", { query: "?raw", import: "default", eager: true });
     for (const [file, text] of Object.entries(files)) {
       // Those of components, such as a dialog's, are something else.

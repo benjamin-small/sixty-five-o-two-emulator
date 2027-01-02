@@ -39,14 +39,14 @@ Each step starts with a failing test.
 
 ## 4. Fourth pull request: names and comments of your own
 
-- [ ] 4.1 Naming and commenting in the code, the graph and the variables, kept for each file
-- [ ] 4.2 Saving them to a text file and opening one
-- [ ] 4.3 `name` and `note` in `emu6502 debug` and the console, and `--names` to read a file
-- [ ] 4.4 Names for one bank of a cartridge
+- [x] 4.1 Naming and commenting in the code, the graph and the variables, kept for each file
+- [x] 4.2 Saving them to a text file and opening one
+- [x] 4.3 `name` and `note` in `emu6502 debug` and the console, and `--names` to read a file
+- [x] 4.4 Names for one bank of a cartridge
 
 ## 5. For each pull request
 
-- [ ] 5.1 Update `docs/debugging.md` with a new picture, the list of keys, `docs/console.md`, `docs/cli.md` and `docs/architecture.md`
-- [ ] 5.2 Run the validation commands in `AGENTS.md`
-- [ ] 5.3 Look at Inside and Split in every browser, light and dark, at 1024, 1280 and 1600 wide, at phone size, and with a screen reader's names
+- [x] 5.1 Update `docs/debugging.md` with a new picture, the list of keys, `docs/console.md`, `docs/cli.md` and `docs/architecture.md`
+- [x] 5.2 Run the validation commands in `AGENTS.md`
+- [x] 5.3 Look at Inside and Split in every browser, light and dark, at 1024, 1280 and 1600 wide, at phone size, and with a screen reader's names
 - [ ] 5.4 A person has found something out with it

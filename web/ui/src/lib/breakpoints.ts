@@ -2,8 +2,9 @@ import type { Breakpoint, Condition, Goal, NewBreakpoint } from "emu6502-wasm";
 import { parseCondition } from "emu6502-wasm";
 import { hex2, hex4, parseHex } from "./hex";
 import { named } from "./listing";
+import { isSameBank, placeName } from "./notebook";
 import type { Machine, Stop } from "./machine.svelte";
-import type { Names } from "./names";
+import type { Names, Place } from "./names";
 
 export type When = Breakpoint["when"];
 
@@ -53,27 +54,31 @@ export function stopsAt({ breakpoints, computer }: Machine, first: number, last 
  * a number before it, as in `3:8123`, it is only about that bank.
  */
 export function readRange(names: Names, text: string): Range {
-  const [, inBank, rest] = /^\s*(\d{1,3}):(.*)$/.exec(text) ?? [];
-  if (inBank !== undefined) {
-    const bank = Number(inBank);
-    if (bank >= names.bankCount) {
-      const has = names.bankCount > 0 ? `It has banks 0 to ${names.bankCount - 1}.` : "Nothing here is divided into banks.";
-      throw new Error(`'${text.trim()}' asks for bank ${bank}. ${has}`);
-    }
-    return { ...readRange(names, rest), bank };
+  const [, inBank, rest = text] = /^\s*(\d{1,3}):(.*)$/.exec(text) ?? [];
+  const bank = inBank === undefined ? null : Number(inBank);
+  if (bank !== null && bank >= names.bankCount) {
+    const has = names.bankCount > 0 ? `It has banks 0 to ${names.bankCount - 1}.` : "Nothing here is divided into banks.";
+    throw new Error(`'${text.trim()}' asks for bank ${bank}. ${has}`);
   }
-  const only = names.locate(text);
-  if (only && only.bank !== null) return { first: only.address, last: only.address, bank: only.bank };
-  const read = (part: string) => {
-    const found = names.locate(part)?.address ?? parseHex(part, 4);
-    if (found !== null) return found;
+  const read = (part: string): Place => {
+    const found = names.locate(part, bank);
+    if (found) return { address: found.address, bank: bank ?? found.bank };
+    const elsewhere = names.locate(part);
+    if (elsewhere) throw new Error(`'${part.trim()}' is at ${placeName(elsewhere)}, not in bank ${bank}.`);
+    const address = parseHex(part, 4);
+    if (address !== null) return { address, bank };
     const kinds = names.all().length > 0 ? "a name or a" : "a";
     throw new Error(`'${part.trim()}' is not ${kinds} hexadecimal address from 0000 to FFFF.`);
   };
-  const [first, last = first, ...more] = text.split("-").map(read);
+  const parts = rest.split("-");
+  const [first, last = first, ...more] = parts.map(read);
   if (more.length > 0) throw new Error(`'${text}' has more than a first and a last address.`);
-  if (first > last) throw new Error(`${text} ends before it starts.`);
-  return { first, last };
+  if (!isSameBank(first.bank, last.bank)) {
+    throw new Error(`'${parts[0].trim()}' is at ${placeName(first)} and '${parts[1].trim()}' at ${placeName(last)}, which are never there together.`);
+  }
+  if (first.address > last.address) throw new Error(`${text} ends before it starts.`);
+  const only = first.bank ?? last.bank;
+  return { first: first.address, last: last.address, ...(only === null ? {} : { bank: only }) };
 }
 
 /** The place a breakpoint watches: a name if it has one, or addresses. */
@@ -85,6 +90,12 @@ export function describeRange(names: Names, { first, last, bank = null }: Range)
 
 /** Read a condition such as `lives < 2`, where names work too. */
 export function readCondition({ names }: Machine, text: string): Condition {
+  // It reads whatever shows at the time.
+  const what = text.split(/[=<>!]/)[0].trim();
+  const place = names.locate(what);
+  if (place && place.bank !== null) {
+    throw new Error(`'${what}' is only in bank ${place.bank}, and a condition reads whichever bank shows. To do that, use its address, ${hex4(place.address)}.`);
+  }
   try {
     return parseCondition(text, names.labels());
   } catch (error) {

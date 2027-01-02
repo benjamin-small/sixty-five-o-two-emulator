@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { isSame } from "../lib/breakpoints";
+  import { pressOnName } from "../lib/code-keys";
   import { hex2, hex4, parseHex } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
   import type { Variable } from "../lib/names";
@@ -20,15 +21,15 @@
   /** The byte being changed, and in which row, as a byte can be in two. */
   let editing: string | null = $state(null);
 
+  const named = $derived(machine.names.variables());
+  // Once one of those has a name, it is among the rest.
   const added: Variable[] = $derived(
-    page.watched.map((address) => ({
+    page.watched.filter((address) => !named.some((it) => it.address === address)).map((address) => ({
       address,
       name: machine.names.at(address) || hex4(address),
       size: machine.names.sizeOf(address),
     })),
   );
-  const named = $derived(machine.names.variables());
-
   /** What the box asks for that isn't in the list yet, if it is anything. */
   const missing = $derived.by(() => {
     const address = machine.names.find(wanted) ?? parseHex(wanted, 4);
@@ -135,7 +136,7 @@
             page.about = address;
             page.showByte(address);
           }}
-          onkeydown={(event) => event.key.toLowerCase() === "x" && page.askUses(address)}
+          onkeydown={(event) => pressOnName(page, event, address)}
           onpointerenter={() => (page.pointed = address)}
           onpointerleave={() => (page.pointed = null)}>{name}</button>
         <span class="address">{hex4(address)}</span>

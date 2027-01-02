@@ -76,6 +76,9 @@
           ? { ...word, address, kind: names.isRoutine(address) ? ("routine" as const) : ("variable" as const) }
           : { ...word, address: null };
       });
+      // What the code says about it, as the source can't be changed.
+      const own = shown && names.isOwn(shown.address) ? `called ${names.at(shown.address)}` : "";
+      const comment = shown ? names.comment(shown.address) : "";
       const made = shown ? computer.disassemble(shown.address, 1)[0].text.replace("*", "").slice(0, 3) : "";
       const about = aboutWords(words, made);
       return {
@@ -83,6 +86,7 @@
         words: words.map((word, index) => ({ ...word, about: about[index], at: word.address ?? shown?.address })),
         stop: stopsOf(here),
         stopsAt: here.find((it) => it.first === it.last)?.first,
+        yours: [own, comment].filter(Boolean).join(": "),
         changed: isChanged ? `${Array.from(memory!.subarray(0, MOST_CHANGED), hex2).join(" ")}${memory!.length > MOST_CHANGED ? " …" : ""}` : "",
       };
     });
@@ -269,7 +273,7 @@
       onpointerleave={leave}
     >
       <div class="whole" style:height="{count * tall}px" style:padding-top="{first * tall}px" role="presentation">
-        {#each rows as { line, words, stop, changed } (line)}
+        {#each rows as { line, words, stop, changed, yours } (line)}
           <div
             class={["line", { now: isAt(now, line), over: isAt(overLine, line) }]}
             role="option"
@@ -283,7 +287,7 @@
             <Stop {stop} />
             <span class="number">{line}</span>
             <!-- On one line, as spaces show. -->
-            <span class="text">{#each words as { text, kind, address, about, at }, index (index)}{#if address !== null}<span class={[kind, { marked: page.isMarked(address) }]} data-name={address} data-explain={about} data-at={at} data-called={text}>{text}</span>{:else if about}<span class={kind} data-explain={about} data-at={about === "instruction" || about === "operand" ? at : undefined}>{text}</span>{:else}<span class={kind}>{text}</span>{/if}{/each}{#if changed}<span class="changed" data-explain="debugger/changed">now {changed}</span>{/if}</span>
+            <span class="text">{#each words as { text, kind, address, about, at }, index (index)}{#if address !== null}<span class={[kind, { marked: page.isMarked(address) }]} data-name={address} data-explain={about} data-at={at} data-called={text}>{text}</span>{:else if about}<span class={kind} data-explain={about} data-at={about === "instruction" || about === "operand" ? at : undefined}>{text}</span>{:else}<span class={kind}>{text}</span>{/if}{/each}{#if changed}<span class="changed" data-explain="debugger/changed">now {changed}</span>{/if}{#if yours}<span class="yours" title={yours} data-explain="debugger/notes">{yours}</span>{/if}</span>
           </div>
         {/each}
       </div>
@@ -416,6 +420,13 @@
     padding: 0 0.3em;
     border-radius: 4px;
     background: var(--lit);
+  }
+
+  .yours {
+    margin-left: 2ch;
+    padding: 0 0.3em;
+    border-radius: 4px;
+    background: var(--sunken);
   }
 
   .now {

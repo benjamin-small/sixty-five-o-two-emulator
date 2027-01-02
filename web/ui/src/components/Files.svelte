@@ -1,5 +1,6 @@
 <script lang="ts">
   import { DOS_PROGRAMS } from "../lib/dos-programs";
+  import { download as save } from "../lib/download";
   import type { PcMachine } from "../lib/pc.svelte";
 
   /** `onstart` is called when a program has started, so that its screen gets the keyboard. */
@@ -33,12 +34,7 @@
   function download(name: string) {
     const bytes = machine.computer.readFile(name);
     if (!bytes) return;
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([bytes as BlobPart]));
-    link.download = name;
-    link.click();
-    // Not at once, as some browsers only begin to read it after this.
-    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    save(new Blob([bytes as BlobPart]), name);
     machine.took(name, bytes);
   }
 
