@@ -86,6 +86,7 @@ export abstract class Runner<C extends Runnable, Stop> {
   #clock = new Clock();
   #time: () => number;
   #painters = new Set<(panels: boolean) => void>();
+  #watchers = new Set<() => void>();
   #lookedAt = 0;
   #steadyAt = 0;
   #refreshes = 0;
@@ -162,6 +163,11 @@ export abstract class Runner<C extends Runnable, Stop> {
 
   /** Stop running, and give up on a step that isn't finished. */
   protected halt(): void {
+    this.#halt();
+    this.happened();
+  }
+
+  #halt(): void {
     this.running = false;
     this.goal = null;
     this.computer.forgetGoal();
@@ -169,7 +175,8 @@ export abstract class Runner<C extends Runnable, Stop> {
   }
 
   resume(): void {
-    this.halt();
+    // Nobody paused it, if it was running.
+    this.#halt();
     this.#clock.restart();
     this.#ahead = 0;
     this.running = !this.lockedUp;
@@ -177,6 +184,19 @@ export abstract class Runner<C extends Runnable, Stop> {
     this.beforeRunning();
     this.stop = null;
     this.beforeRunningOn();
+    this.happened();
+  }
+
+  /**
+   * Run on as fast as this computer can, until something pauses it or there is no need to go
+   * on, but for no more than this many cycles. Nobody sees what happens on the way.
+   */
+  hurry(isEnough: () => boolean, most: number): void {
+    for (let left = most; this.running && left > 0 && !isEnough(); ) left -= this.#runSome(this.chunk);
+    if (!this.running) this.hush();
+    this.#clock.restart();
+    this.#ahead = 0;
+    this.lookNow();
   }
 
   /**
@@ -190,10 +210,12 @@ export abstract class Runner<C extends Runnable, Stop> {
     for (let done = 0; done < count && !this.lockedUp && !this.stop; done++) {
       if (step === "frame") {
         this.stepFrame();
+        this.happened();
         continue;
       }
       const result = this.during(() => (step === "cycle" ? this.computer.run(1) : this.computer.stepInstruction()));
       this.checkStop(result as ReturnType<C["run"]>);
+      this.happened();
     }
     this.#showStep();
   }
@@ -273,12 +295,9 @@ export abstract class Runner<C extends Runnable, Stop> {
     if (wasRunning) {
       let owed = this.#clock.advance(now, this.pace) - this.#ahead;
       while (owed > 0) {
-        const result = this.computer.run(Math.min(owed, this.chunk));
-        const { cycles } = result;
+        const cycles = this.#runSome(Math.min(owed, this.chunk));
         owed -= cycles;
         this.#ran += cycles;
-        this.ranOn(cycles);
-        this.checkStop(result as ReturnType<C["run"]>);
         if (!this.running) break;
         if (owed > 0 && this.#time() - started > LONGEST_WORK_MS) {
           this.#lost += owed;
@@ -300,6 +319,15 @@ export abstract class Runner<C extends Runnable, Stop> {
     if (stopped || idle || (due && this.running)) this.lookNow(now);
     else this.#paint(false);
     this.#busy = this.#time() - started > BUSY_MS;
+  }
+
+  /** Run some cycles of many, and see whether that gave a reason to pause. Returns how many it ran. */
+  #runSome(cycles: number): number {
+    const result = this.computer.run(cycles);
+    this.ranOn(result.cycles);
+    this.checkStop(result as ReturnType<C["run"]>);
+    this.happened();
+    return result.cycles;
   }
 
   /** Once a second, work out how much of the wanted speed we managed. */
@@ -355,6 +383,22 @@ export abstract class Runner<C extends Runnable, Stop> {
     this.computer.takeSamples();
   }
 
+  // Watching
+
+  /**
+   * Call something after everything that the machine does and everything that is done to it, before
+   * it goes on. A step that takes a while counts once, when it ends.
+   */
+  onHappening(watcher: () => void): () => void {
+    this.#watchers.add(watcher);
+    return () => this.#watchers.delete(watcher);
+  }
+
+  protected happened(): void {
+    if (this.goal) return;
+    for (const watcher of this.#watchers) untrack(watcher);
+  }
+
   // Showing
 
   /** Call something on every refresh, and say if the panels are due too. */
@@ -373,6 +417,7 @@ export abstract class Runner<C extends Runnable, Stop> {
       this.#steadyAt = now;
     }
     this.#lookedAt = now;
+    this.happened();
     this.#paint(true);
   }
 

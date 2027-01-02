@@ -383,6 +383,7 @@ export function mended(kept: unknown, usual: Group): Group | null {
     const base: Partial<Card> = {};
     if (typeof it.id === "string" && it.id && !ids.has(it.id)) ids.add((base.id = it.id));
     if (isSize(it.grow)) base.grow = it.grow;
+    if (isSize(it.besideLesson)) base.besideLesson = it.besideLesson;
     if (Array.isArray(it.parts) && (it.way === "across" || it.way === "down")) {
       return [{ ...base, way: it.way, parts: it.parts.flatMap(read), ...(it.sized === true ? { sized: true } : {}) }];
     }

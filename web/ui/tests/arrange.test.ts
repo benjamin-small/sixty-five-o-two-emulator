@@ -3,7 +3,7 @@ import { between, canShare, cardAt, evened, folded, givesOf, isPointless, leastO
 import { Arrangements } from "../src/lib/arrangements";
 import { cardsOf, isGroup, VIEWS, viewOn, type Group, type PanelName, type Part, type Setting } from "../src/lib/views";
 
-const C64: Setting = { computer: "c64", hasSource: true, isWide: false };
+const C64: Setting = { computer: "c64", hasSource: true, hasLesson: false, isWide: false };
 const WIDE: Setting = { ...C64, isWide: true };
 const NES: Setting = { ...C64, computer: "nes" };
 
@@ -118,7 +118,7 @@ test("a boundary goes back to the shares it usually has, or to the middle betwee
 });
 
 test("a height someone chose for a pane that fits its contents is forgotten when put back", () => {
-  const column = VIEWS.split.body.parts[1] as Group;
+  const column = VIEWS.split.body.parts.at(-1) as Group;
   const registers = column.parts[0].id!;
   const next = resized(VIEWS.split.body, column.id!, { [registers]: { height: 6 } });
   expect(cardAt(next, registers)!.height).toBe(6);
@@ -151,7 +151,7 @@ test("folding the source beside the code leaves the code where it is", () => {
 
 test("a tab can go into another card, to a place among its tabs", () => {
   const next = move(usual(), { panel: "stack" }, { into: idOf(usual(), "routines"), at: 1 });
-  expect(cardWith(next, "stack").panels).toEqual(["routines", "stack", "variables"]);
+  expect(cardWith(next, "stack").panels).toEqual(["lesson", "routines", "stack", "variables"]);
   expect(cardWith(next, "calls").panels).toEqual(["calls"]);
   isSound(next);
 });
@@ -177,7 +177,7 @@ test("an order chosen on an NES leaves the C64's alone, and the other way round 
 test("a panel can have a pane of its own on any side of another", () => {
   const next = move(usual(), { panel: "map" }, { beside: idOf(usual(), "ran"), side: "above" });
   expect(drawn(next)).toBe(
-    "[routines+variables {code+graph+source next [bytes+sprites+line+sound+bus+chips+cartridge+tiles+lookup here+uses+breakpoints]} {screen registers stack+calls map ran}]",
+    "[lesson+routines+variables {code+graph+source next [bytes+sprites+line+sound+bus+chips+cartridge+tiles+lookup here+uses+breakpoints]} {screen registers stack+calls map ran}]",
   );
   expect([cardWith(next, "map").grow, cardWith(next, "ran").grow]).toEqual([1, 1]);
   isSound(next);
@@ -261,7 +261,7 @@ test("after any moves at all, every panel is still there once, and the usual arr
   for (const view of ["split", "inside"] as const) {
     let body = VIEWS[view].body;
     for (let step = 0; step < 400; step++) {
-      const setting: Setting = { computer: pick(["c64", "nes"]), hasSource: pick([true, false]), isWide: pick([true, false]) };
+      const setting: Setting = { computer: pick(["c64", "nes"]), hasSource: pick([true, false]), hasLesson: pick([true, false]), isWide: pick([true, false]) };
       const now = viewOn(view, setting, body).body;
       const cards = cardsOf(now);
       const [from, to] = [pick(cards), pick(cards)];

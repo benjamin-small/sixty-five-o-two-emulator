@@ -1,5 +1,5 @@
 import { type Block, type ChipName, programs, type Use } from "emu6502-wasm";
-import { readAddress, writeAddress } from "./address";
+import { type Place as Whereabouts, readAddress, writeAddress } from "./address";
 import { cardAt, evened, folded, isPointless, moved, resized, titleOf, type Moved, type Place as PanePlace } from "./arrange";
 import { keyOf, type Arrangements } from "./arrangements";
 import { Machine } from "./machine.svelte";
@@ -98,6 +98,8 @@ export class Page {
   busiestFirst = $state(false);
   /** Whether there is room for the code and its source beside each other. */
   isWide = $state(false);
+  /** Whether someone is taking a lesson, which then has a pane. */
+  hasLesson = $state(false);
   /** Whether there is room for panes side by side. In one column they are always where they usually are. */
   hasRoom = $state(true);
   /** How someone has arranged the panes of each view, if they have. */
@@ -251,7 +253,7 @@ export class Page {
   }
 
   get #setting(): Setting {
-    return { computer: this.#machine.kind, hasSource: Boolean(this.#six?.program), isWide: this.isWide };
+    return { computer: this.#machine.kind, hasSource: Boolean(this.#six?.program), hasLesson: this.hasLesson, isWide: this.isWide };
   }
 
   // The code panel
@@ -559,6 +561,12 @@ export class Page {
     if (this.filling !== card.id) this.#filling = null;
   }
 
+  /** Whether this view has a panel, be it behind a tab. */
+  has(panel: PanelName): boolean {
+    const { bar, top, body, foot } = this.layout;
+    return [...bar, ...top, ...cardsOf(body), ...foot].some(({ panels }) => panels.includes(panel));
+  }
+
   /** Open a tab. It is open in the other views too, if they have it in one. */
   openTab(card: Card, panel: PanelName): void {
     this.#open[this.#keyOf(card)] = panel;
@@ -751,6 +759,11 @@ export class Page {
 
   /** The address that brings someone back here. */
   get address(): string {
-    return writeAddress({ view: this.view, program: this.#programId, ...(this.usualPanes ? { usualPanes: true } : {}) });
+    return writeAddress(this.whereabouts);
+  }
+
+  /** The same, in parts. */
+  get whereabouts(): Whereabouts {
+    return { view: this.view, program: this.#programId, ...(this.usualPanes ? { usualPanes: true } : {}) };
   }
 }

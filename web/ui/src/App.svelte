@@ -17,8 +17,12 @@
   import Here from "./components/Here.svelte";
   import Graph from "./components/Graph.svelte";
   import Keys from "./components/Keys.svelte";
+  import Learn from "./components/Learn.svelte";
+  import Lesson from "./components/Lesson.svelte";
+  import LessonBar from "./components/LessonBar.svelte";
   import Line from "./components/Line.svelte";
   import LookUp from "./components/LookUp.svelte";
+  import Mark from "./components/Mark.svelte";
   import MemoryMap from "./components/MemoryMap.svelte";
   import MemoryRibbon from "./components/MemoryRibbon.svelte";
   import Next from "./components/Next.svelte";
@@ -51,7 +55,7 @@
 
   let { desk }: { desk: Desk } = $props();
   // svelte-ignore state_referenced_locally
-  const { machine, page } = desk;
+  const { machine, page, tutor } = desk;
   /** What is on: that C64 or NES, or a PC in front of it. */
   const current = $derived(desk.current);
 
@@ -73,6 +77,7 @@
   const barFits = new MediaQuery("(min-width: 40rem) and (min-height: 30rem)");
   let picker: Picker;
   let about: About;
+  let learn: Learn;
   let keys: Keys;
   let consoleButton: HTMLButtonElement | undefined = $state();
   let consoleOpen = $state(false);
@@ -108,6 +113,13 @@
     picker.close();
     await tick();
     screen?.focus();
+  }
+
+  /** On a phone, from wherever the lesson pointed to. */
+  async function backToLesson() {
+    page.show("lesson");
+    await tick();
+    document.querySelector('[data-panels~="lesson"]')?.scrollIntoView({ block: "start", behavior: current.calm ? "auto" : "smooth" });
   }
 
   function closeConsole() {
@@ -167,7 +179,7 @@
   onpagehide={() => machine.keepMemory()}
   onbeforeunload={closing}
   onhashchange={goToAddress}
-  onstorage={({ key }) => (page.takeKept(key), machine.takeNotes(key))}
+  onstorage={({ key }) => (page.takeKept(key), machine.takeNotes(key), tutor.takeKept(key))}
   onkeydowncapture={keyDown}
   ondragover={dragOver}
   ondragleave={(event) => {
@@ -180,7 +192,8 @@
 <svelte:document onvisibilitychange={() => document.hidden && machine.sound.hush()} />
 
 {#snippet panel(name: PanelName)}
-  {#if name === "screen"}
+  {#if name === "lesson"}<Lesson {desk} />
+  {:else if name === "screen"}
     {#if desk.pc}{#key desk.pc}<PcScreen bind:this={screen} machine={desk.pc} fit={wide} />{/key}
     {:else}<Screen bind:this={screen} {machine} {page} fit={wide} />{/if}
   {:else if name === "files"}
@@ -219,7 +232,7 @@
 {/snippet}
 
 {#snippet box(card: Card)}
-  <div class={["box", { deck: !card.panels.includes("screen") }]}>
+  <div class={["box", { deck: !card.panels.includes("screen") }]} data-panels={card.panels.join(" ")}>
     {#if card.tabs}
       <Tabs panels={card.panels} {panel} open={page.tab(card)} onopen={(name) => page.openTab(card, name)} running={current.running} />
     {:else}
@@ -245,6 +258,7 @@
       <button data-explain="debugger/views" aria-pressed={page.view === id} onclick={() => (page.view = id as ViewId)}>{name}</button>
     {/each}
   </div>
+  <button class="learn" data-explain="debugger/lesson" onclick={() => learn.open()} aria-haspopup="dialog">Learn</button>
   <button
     class="toggle"
     data-explain="debugger/console"
@@ -274,11 +288,17 @@
 </div>
 
 <Console machine={current} open={consoleOpen} onclose={closeConsole} />
-<Notices machine={desk.current} />
+<Notices machine={desk.current}>
+  {#if tutor.lesson && !wide}<LessonBar {tutor} onback={backToLesson} />{/if}
+</Notices>
+<!-- Said as it happens, wherever the keyboard is. -->
+<p class="unseen" role="status">{tutor.said}</p>
+<Mark {tutor} scrolls={!wide} calm={current.calm} />
 <Explain machine={current} />
 <Picker bind:this={picker} {desk} onstart={started} />
 <Questions {desk} onstart={started} />
 <About bind:this={about} />
+<Learn bind:this={learn} {desk} />
 <Keys bind:this={keys} pc={desk.pc !== null} />
 <Notes {machine} {page} />
 

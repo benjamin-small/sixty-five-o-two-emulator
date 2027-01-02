@@ -224,6 +224,21 @@ them all. Most are also in `emu6502 debug`, which does the same in a terminal.
 
 In a program with names, `poke lives 9` is all it takes to cheat.
 
+## Lesson: learn by doing
+
+```fact
+id: debugger/lesson
+see: debugger/run, debugger/breakpoint, debugger/back
+```
+
+Has you do something to a running game, one step at a time, and says what happened.
+
+It goes by what the machine does, not by what you press. So every way to do a step is as good, by mouse, by key or in
+the console. Words with a line under them show where something is.
+
+It never stops you from doing anything else. Starting a step again starts the game again too, and does the steps before
+that one for you, so it always leads to the same place.
+
 ## Panes
 
 ```fact

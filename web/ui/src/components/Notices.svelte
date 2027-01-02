@@ -1,8 +1,9 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import type { Machine } from "../lib/machine.svelte";
   import type { PcMachine } from "../lib/pc.svelte";
 
-  let { machine }: { machine: Machine | PcMachine } = $props();
+  let { machine, children }: { machine: Machine | PcMachine; /** What else to show there, under the rest. */ children?: Snippet } = $props();
 
   // A PC says why its program ended beside its files.
   const isJammed = $derived(machine.lockedUp && !("ending" in machine));
@@ -39,6 +40,7 @@
       </div>
     {/if}
   </div>
+  {@render children?.()}
 </div>
 
 <style>
