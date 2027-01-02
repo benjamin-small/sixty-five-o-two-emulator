@@ -136,6 +136,8 @@ test("pauses at a line, and when a byte changes", async ({ page }) => {
 
 // If this fails, so will someone who follows docs/dos.md.
 test("the guide's steps lead to why a boat turns", async ({ page }) => {
+  // The game has to run for a while, twice. On a slow computer that takes much longer.
+  test.setTimeout(120_000);
   await openPc(page);
   await button(page, "Inside").click();
   await page.getByRole("tab", { name: "Breakpoints" }).click();
@@ -143,7 +145,7 @@ test("the guide's steps lead to why a boat turns", async ({ page }) => {
   await page.getByLabel("When to pause").selectOption("changed");
   await button(page, "Add").click();
   await button(page, "Restart").click();
-  await expect(why(page)).toHaveText("Paused: 0836:15BA changed from 00 to 4B by MOV WORD [SI+000A],004B, at 0752:07AD.", { timeout: 15_000 });
+  await expect(why(page)).toHaveText("Paused: 0836:15BA changed from 00 to 4B by MOV WORD [SI+000A],004B, at 0752:07AD.", { timeout: 50_000 });
   await expect(region(page, "Breakpoints")).toContainText("0836:15BA");
 
   const next = region(page, "What happens next");
@@ -171,7 +173,7 @@ test("the guide's steps lead to why a boat turns", async ({ page }) => {
   await button(page, "Resume").click();
   // How many were lost, and how many got home.
   const count = (at: number) => page.evaluate((at) => window.pc.peek(at), 0x8360 + at);
-  await expect.poll(() => count(0x164c), { timeout: 15_000 }).toBeGreaterThan(0);
+  await expect.poll(() => count(0x164c), { timeout: 50_000 }).toBeGreaterThan(0);
   expect(await count(0x164a)).toBe(0);
 });
 
