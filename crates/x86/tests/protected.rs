@@ -916,8 +916,9 @@ fn a_16_bit_stack_wraps_and_leaves_the_rest_of_esp() {
     assert_eq!(machine.cpu.registers[4], 0x1234_FFFC);
 }
 
-/// With 16-bit addresses, FFFF is followed by 0 even in a larger segment. The recordings of a real
-/// chip show it for all of these but `SGDT` and `LGDT`, which they don't have.
+/// With 16-bit addresses, FFFF is followed by 0. The recordings of a real chip show it, though
+/// only in segments of 64 KB, and they have no `SGDT` or `LGDT`. We take it to be the same in a
+/// larger segment and for those two.
 #[test]
 fn the_second_part_of_a_value_can_be_back_at_the_start() {
     const START: u32 = 0x20_0000;

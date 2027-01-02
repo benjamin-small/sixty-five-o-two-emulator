@@ -470,8 +470,8 @@ impl Cpu {
             & memory.size.mask()
     }
 
-    /// The offset of a value's second part, some bytes after the first. A real chip starts again
-    /// at 0 after the last offset that the address size has, even if the segment goes on.
+    /// The offset of a value's second part, some bytes after the first. After the last offset that
+    /// the address size has, a real chip starts again at 0.
     fn after(&self, line: &Instruction, offset: u32, bytes: u32) -> u32 {
         offset.wrapping_add(bytes) & line.memory.size.mask()
     }
