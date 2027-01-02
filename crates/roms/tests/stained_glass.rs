@@ -14,8 +14,8 @@ use emu6502_roms::STAINED_GLASS;
 /// Tiles across and down. The rest of each row is for the story.
 const WINDOW: (usize, usize) = (20, 28);
 const STORY_ROWS: usize = 30;
-/// Pictures for each line that the story goes up.
-const STORY_PACE: u64 = 6;
+/// Pictures for each row that the story goes up.
+const STORY_PACE: u64 = 48;
 
 struct Glass(Nes);
 
@@ -242,7 +242,7 @@ fn the_line_below_changes_with_the_help() {
     assert_eq!(line(&glass), with_help);
 }
 
-/// The whole story goes by, a line at a time, without anything being written but where it starts.
+/// The whole story goes by, a row at a time, without anything being written but where it starts.
 /// It doesn't matter who colors the window.
 #[test]
 fn the_story_goes_up_by_itself() {
@@ -258,10 +258,10 @@ fn the_story_goes_up_by_itself() {
         let whole = glass.story();
         assert!(whole.iter().flatten().any(|&color| color != 0x0F));
         let memory = glass.0.cartridge.extra_screens.clone();
-        for line in 0..STORY_ROWS * 8 {
+        for row in 0..STORY_ROWS {
             let story = glass.story();
             for y in 0..240 {
-                assert!(story[y] == whole[(y + line) % 240], "line {line}, {y} down");
+                assert!(story[y] == whole[(y + row * 8) % 240], "row {row}, {y} down");
             }
             (0..STORY_PACE).for_each(|_| glass.frame());
         }

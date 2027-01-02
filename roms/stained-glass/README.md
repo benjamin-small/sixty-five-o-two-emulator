@@ -66,6 +66,9 @@ The chip splits the picture from top to bottom. To the right of the 20th column,
 picture of its own, which starts from a line of its own. So the story is written into the chip's memory once.
 After that, `move_story` changes the line, and everything moves.
 
+It goes up by a row of letters at a time. The chip only picks the row. Which of a letter's eight lines to draw
+is left to the video chip, on every board that Nintendo made.
+
 The story is exactly as tall as the screen, and goes round and round.
 
 The chip's memory has room for one screen. The window's glass and the story share it: of every row of 32
@@ -124,6 +127,7 @@ Things to try:
 
 1. Change a letter in `glass.s`, and a pane is made of other glass.
 2. Write a story of your own. It has 30 lines of ten letters.
-3. Change `ldx #11` in `next_third` to `ldx #1`. What goes wrong, and only without help?
-4. Make the sun go down, by changing the palette a little at a time.
-5. Give the organ a fourth part, on one of the console's pulses.
+3. Add 1 instead of 8 in `move_story`. Why does every letter roll around by itself?
+4. Change `ldx #11` in `next_third` to `ldx #1`. What goes wrong, and only without help?
+5. Make the sun go down, by changing the palette a little at a time.
+6. Give the organ a fourth part, on one of the console's pulses.

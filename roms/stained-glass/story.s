@@ -4,9 +4,13 @@
 ; The MMC5 answers for the screen from the 21st column on, with a picture from its own memory.
 ; That has a line of its own to start from. So the story is written once, and then one store
 ; moves it all.
+;
+; It goes up by a whole row of letters. Nintendo's boards leave it to the video chip which of a
+; tile's eight lines is drawn, so anything between two rows would only roll each letter within
+; itself.
 
 STORY_ROWS = 30
-STORY_PACE = 6                  ; Pictures for each line that it goes up
+STORY_PACE = 48                 ; Pictures for each row that it goes up
 
 ; The window has the first 20 tiles of every row of the chip's memory, and this has the rest.
 write_story:
@@ -42,19 +46,21 @@ write_story:
         bpl :-
         rts
 
-; Go up one line, or stay. It is as tall as the screen, so it follows itself around.
+; Go up one row, or stay. It is as tall as the screen, so it follows itself around.
 move_story:
-        ldx story_line
         dec story_wait
         bpl @show
         lda #STORY_PACE - 1
         sta story_wait
-        inx
-        cpx #STORY_ROWS * 8
+        lda story_line
+        clc
+        adc #8
+        cmp #STORY_ROWS * 8
         bne :+
-        ldx #0
-:       stx story_line
-@show:  stx SPLIT_LINE
+        lda #0
+:       sta story_line
+@show:  lda story_line
+        sta SPLIT_LINE
         rts
 
 story:

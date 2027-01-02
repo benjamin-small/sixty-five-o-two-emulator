@@ -7,7 +7,7 @@ pressed:        .res 1          ; Held down now, but not in the last picture
 help:           .res 1          ; HELP or NO_HELP. A changes it
 
 story_line:     .res 1          ; The line of the story at the top of the screen
-story_wait:     .res 1          ; Pictures until it goes up by one
+story_wait:     .res 1          ; Pictures until it goes up by a row
 
 third:          .res 1          ; The third of the window that comes next, without help
 
