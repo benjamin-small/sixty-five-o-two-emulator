@@ -146,7 +146,8 @@ impl JsNes {
     }
 
     /// What the board's register holds that hears a store to an address, of what a program last told it. A
-    /// program can't read these. `undefined` if nothing there keeps any.
+    /// program can't read these, except for three of the MMC5's, which then say something else: see
+    /// `registerAt`. `undefined` if nothing there keeps any.
     #[wasm_bindgen(js_name = boardRegister)]
     pub fn board_register(&self, address: u16) -> Option<u8> {
         self.it.machine.cartridge.board.register_at(address)
@@ -185,10 +186,38 @@ impl JsNes {
         state::windows(self.it.machine.program_windows())
     }
 
-    /// What the video chip can see of the cartridge now, in address order.
+    /// What the video chip can see of the cartridge now, in address order. On the MMC5 this is what
+    /// sprites see.
     #[wasm_bindgen(js_name = pictureWindows, unchecked_return_type = "BankWindow[]")]
     pub fn picture_windows(&self) -> JsValue {
         state::windows(self.it.machine.picture_windows())
+    }
+
+    /// The same for the background. Only the MMC5 can make that different, while sprites are tall.
+    #[wasm_bindgen(js_name = backgroundWindows, unchecked_return_type = "BankWindow[]")]
+    pub fn background_windows(&self) -> JsValue {
+        state::windows(self.it.machine.background_windows())
+    }
+
+    /// Some bytes of one of the cartridge's chips, whether they are in view or not. It stops where the chip
+    /// does.
+    #[wasm_bindgen(js_name = peekChip)]
+    pub fn peek_chip(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "ChipName")] chip: &str,
+        offset: u32,
+        length: u32,
+    ) -> Result<Vec<u8>, JsError> {
+        let cartridge = &self.it.machine.cartridge;
+        let bytes: &[u8] = match chip {
+            "ProgramRom" => &cartridge.prg_rom,
+            "ProgramRam" => &cartridge.prg_ram,
+            "PictureRom" => &cartridge.chr_rom,
+            "PictureRam" => &cartridge.chr_ram,
+            _ => return Err(error(format!("a cartridge has no chip called \"{chip}\""))),
+        };
+        let here = bytes.iter().skip(offset as usize).take(length as usize);
+        Ok(here.copied().collect())
     }
 
     /// The latest times a window changed, oldest first.
@@ -214,7 +243,8 @@ impl JsNes {
 
     /// Which screen shows in each of the four places: the two on top, then the
     /// two below them. The console has 0 and 1, and a cartridge can have memory
-    /// for 2 and 3.
+    /// for 2 and 3. On the MMC5, 2 is the chip's own memory, and 4 is one tile
+    /// everywhere.
     #[wasm_bindgen(getter, unchecked_return_type = "number[]")]
     pub fn screens(&self) -> Vec<JsValue> {
         let screens = self.it.machine.cartridge.screens();
@@ -238,6 +268,9 @@ impl JsNes {
 
     /// Look at several bytes as the video chip sees them: shapes from 0,
     /// screens from `0x2000` and colors from `0x3f00`. Never changes anything.
+    ///
+    /// On the MMC5, which shapes those are depends on what is being drawn just then. For those of sprites or
+    /// of the background, use the windows and `peekChip`.
     #[wasm_bindgen(js_name = peekPictureRange)]
     pub fn peek_picture_range(&self, address: u16, length: u32) -> Vec<u8> {
         let Nes { ppu, cartridge, .. } = &self.it.machine;

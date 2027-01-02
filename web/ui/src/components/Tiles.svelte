@@ -1,6 +1,6 @@
 <script lang="ts">
   import { palette } from "emu6502-wasm";
-  import { dotsOf, findUses, SHAPE, sizeInWords, UNUSED } from "../lib/cartridge";
+  import { dotsOf, findUses, SHAPE, shapesIn, sizeInWords, UNUSED, viewsOf } from "../lib/cartridge";
   import { hex2, hex4 } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
@@ -19,6 +19,14 @@
   let canvas: HTMLCanvasElement;
   let pointed: number | null = $state(null);
 
+  /** Whose shapes to show, where sprites have others than the background. */
+  let ofSprites = $state(false);
+  const views = $derived.by(() => {
+    machine.steady;
+    return viewsOf(nes).slice(1);
+  });
+  const areApart = $derived(views.length > 1);
+
   /** The bank someone chose. Without one, whatever is in view. */
   const bank = $derived(page.shapes);
   const size = $derived(bank?.size ?? 2 * SET);
@@ -27,16 +35,14 @@
   const height = $derived((Math.min(size, SET) / SHAPE / ACROSS) * 8);
 
   function read(): Uint8Array {
-    if (!bank) return nes.peekPictureRange(0, size);
-    const { chr_rom, chr_ram } = nes.cartridge;
-    return (bank.chip === "PictureRom" ? chr_rom : chr_ram).subarray(bank.offset, bank.offset + bank.size);
+    return bank ? nes.peekChip(bank.chip, bank.offset, bank.size) : shapesIn(nes, views[areApart && !ofSprites ? 1 : 0].windows);
   }
 
   $effect(() => {
     machine.steady;
     const shapes = read();
     // Shapes in a bank that isn't in view have no colors yet.
-    const uses = bank ? null : findUses(nes);
+    const uses = bank ? null : findUses(nes, !areApart ? "both" : ofSprites ? "sprites" : "background");
     const chosen = nes.peekPictureRange(0x3f00, 0x20);
     const picture = new ImageData(width, height);
     const paper = getComputedStyle(canvas).backgroundColor.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0];
@@ -107,6 +113,13 @@
       onpointerleave={() => (pointed = null)}
     ></canvas>
   </div>
+  {#if !bank && areApart}
+    <p class="uses">
+      <button class="small" data-explain="mmc5/background-shapes" aria-pressed={!ofSprites} onclick={() => (ofSprites = false)}>Background</button>
+      <button class="small" data-explain="mmc5/sprite-shapes" aria-pressed={ofSprites} onclick={() => (ofSprites = true)}>Sprites</button>
+      Each has its own here
+    </p>
+  {/if}
   {#if !bank}
     <p class="uses">
       <Named name="Background" about={{ id: "nes/background" }} /> from <Named name={uses.background} about={{ id: "nes/2000" }} />,

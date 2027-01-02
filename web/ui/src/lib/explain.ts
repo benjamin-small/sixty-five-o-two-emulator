@@ -1,6 +1,6 @@
 import { type BankWindow, describeNow, type Entry, type Line } from "emu6502-wasm";
 import { describeIfNext, describeNext, onCopyAt, plural } from "./ahead";
-import { describeBoard, describeScreens } from "./cartridge";
+import { describeBoard, describeScreens, viewsOf } from "./cartridge";
 import { COLORS } from "./chips";
 import { nameOf } from "./computers";
 import { decimal, hex2, hex4 } from "./hex";
@@ -62,6 +62,9 @@ const areaAt = ({ computer }: Machine, address: number) =>
 
 /** The entry for what a program reads at an address. */
 export function entryAt(machine: Machine, address: number): Entry | null {
+  // On the MMC5, which has registers that can be read, each has its own.
+  const register = machine.computer.registerAt(address) ? heardAt(machine, address) : null;
+  if (register) return register;
   const id = theLibrary()?.facts.at(nameOf(machine.computer), areaAt(machine, address), address)?.id;
   return id ? entryOf(id) : null;
 }
@@ -166,13 +169,14 @@ export function heldBy(machine: Machine, { bits, places }: Entry, at?: number): 
   return places.flatMap(({ computer: on, area, first, last, by }): Held[] => {
     if (on !== nameOf(computer) || last - first === 0xffff) return [];
     if (at !== undefined && (at < first || at > last || (at - first) % by !== 0)) return [];
-    if (nes?.boardName === area) {
+    // A few of the MMC5's can be read, and then say something else.
+    if (nes?.boardName === area && nes.registerAt(first)?.reads == null) {
       const value = nes.boardRegister(first);
       return value === undefined ? [] : [{ address: first, value, bits: value, told: null, canRead: false, isBoard: true }];
     }
     // The chips repeat their registers, and someone may mean any of those.
     const address = at ?? first;
-    return areaAt(machine, address) === area ? [{ address, ...registerAt(machine, address, bits), isBoard: false }] : [];
+    return nes?.boardName === area || areaAt(machine, address) === area ? [{ address, ...registerAt(machine, address, bits), isBoard: false }] : [];
   });
 }
 
@@ -386,7 +390,7 @@ function explainByte(machine: Machine, address: number): Explanation | null {
     ...(entry.id === "memory/stack" || entry.id === "c64/0001" ? entryNow(machine, entry) : []),
   ];
   const about = from(entry.id, nowOf(machine, says), register?.bits ?? null);
-  return about && { ...about, links: nearer([heard], about.links, address) };
+  return about && { ...about, links: nearer([heard === entry ? null : heard], about.links, address) };
 }
 
 /** How many of a variable's bytes there is room to say. */
@@ -461,8 +465,7 @@ function entryNow(machine: Machine, { id, places, bits }: Entry, at = places[0]?
 function bankNow({ nes }: Machine, subject: Extract<Subject, { kind: "bank" }> | null): string[] {
   if (!nes) return [];
   const chip = subject?.chip ?? "ProgramRom";
-  const sees = chip === "ProgramRom" || chip === "ProgramRam" ? "The processor" : "The video chip";
-  const windows = [...nes.programWindows(), ...nes.pictureWindows()].filter((it) => it.chip === chip);
+  const windows = viewsOf(nes).flatMap(({ who, sees, windows }) => windows.map((it) => ({ ...it, seen: `${who} ${sees}` }))).filter((it) => it.chip === chip);
   // Another cartridge may have come since, without that chip.
   if (windows.length === 0) return [];
   const count = Math.ceil(nes.chipSizes[chip] / windows[0].size);
@@ -470,5 +473,5 @@ function bankNow({ nes }: Machine, subject: Extract<Subject, { kind: "bank" }> |
     start === (subject?.start ?? start) && offset / size === (subject?.number ?? offset / size),
   );
   if (about.length === 0) return [`Bank ${subject!.number} of 0 to ${count - 1} isn't in view`];
-  return about.map(({ start, bank, fixed }) => `${sees} sees bank ${bank} of 0 to ${count - 1} at ${hex4(start)}${fixed && count > 1 ? ", which always stays" : ""}`);
+  return about.map(({ start, bank, fixed, seen }) => `${seen} bank ${bank} of 0 to ${count - 1} at ${hex4(start)}${fixed && count > 1 ? ", which always stays" : ""}`);
 }

@@ -1,4 +1,4 @@
-import type { BankWindow, ChipName, MirroringName, Nes, Switch } from "emu6502-wasm";
+import type { BankWindow, ChipName, MirroringName, Mmc5State, Nes, Switch } from "emu6502-wasm";
 import type { Fact } from "./chips";
 import { COMPUTERS } from "./computers";
 
@@ -13,11 +13,41 @@ const SCREENS: Record<MirroringName, string> = {
 };
 
 const ORDER = ["first", "second", "third", "fourth"];
+/** On the MMC5, a place can also show the chip's own memory, or one tile everywhere. */
+const ORDER_ON_MMC5 = ["first", "second", "the chip's", "", "one tile"];
 
 /** The same for a console, with which is where if the game chose each. */
-export function describeScreens({ mirroring, screens }: Nes): string {
-  const chosen = mirroring === "Chosen" ? `: ${screens.map((screen) => ORDER[screen]).join(", ")}` : "";
+export function describeScreens({ mirroring, screens, boardName }: Nes): string {
+  const order = boardName === "MMC5" ? ORDER_ON_MMC5 : ORDER;
+  const chosen = mirroring === "Chosen" ? `: ${screens.map((screen) => order[screen]).join(", ")}` : "";
   return SCREENS[mirroring] + chosen;
+}
+
+/** Someone who looks at the cartridge, and what they see of it. */
+export interface View {
+  who: string;
+  /** `see` or `sees`. */
+  sees: string;
+  windows: BankWindow[];
+}
+
+/** The processor, then the video chip. Sprites and the background come apart if they see different shapes. */
+export function viewsOf(nes: Nes): View[] {
+  const [sprites, background] = [nes.pictureWindows(), nes.backgroundWindows()];
+  const isSame = sprites.length === background.length && sprites.every((it, index) => it.offset === background[index].offset && it.chip === background[index].chip);
+  return [
+    { who: "The processor", sees: "sees", windows: nes.programWindows() },
+    ...(isSame
+      ? [{ who: "The video chip", sees: "sees", windows: sprites }]
+      : [{ who: "Sprites", sees: "see", windows: sprites }, { who: "The background", sees: "sees", windows: background }]),
+  ];
+}
+
+/** The shapes that some windows show, one after another. */
+export function shapesIn(nes: Nes, windows: BankWindow[]): Uint8Array {
+  const shapes = new Uint8Array(windows.reduce((all, { size }) => all + size, 0));
+  for (const { start, size, chip, offset } of windows) shapes.set(nes.peekChip(chip, offset, size), start);
+  return shapes;
 }
 
 /** `16 KB`, or bytes for less than one. */
@@ -35,7 +65,22 @@ export function describeBoard(nes: Nes): Fact[] {
     facts.push({ name: "Counter", about: { id: "nes/line-counter" }, text: board.enabled ? `${lines}, then it interrupts` : `${lines}, but it won't interrupt` });
     if (board.interrupting) facts.push({ name: "Waiting", about: { id: "nes/line-counter" }, text: "The interrupt for having counted its lines" });
   }
+  if (board.kind === "Mmc5") facts.push(...describeMmc5(board));
   return facts;
+}
+
+/** What an MMC5's memory is for, by `extra_mode`. */
+const MEMORY_USES = ["A screen", "Colors and shapes for each tile", "Data", "Data that can't change"];
+
+function describeMmc5({ extra_mode, drawing, line, target, enabled, interrupting, factors: [one, other] }: Mmc5State): Fact[] {
+  // No picture has more lines, and 0 means none.
+  const stops = target > 0 && target < 240 ? `${enabled ? "interrupts" : "won't interrupt"} at ${target}` : "no interrupt";
+  return [
+    { name: "Its memory", about: { id: "mmc5/memory-use" }, text: MEMORY_USES[extra_mode] },
+    { name: "Line", about: { id: "mmc5/line" }, text: `${drawing ? `${line} of the picture` : "Between two pictures"}, ${stops}` },
+    ...(interrupting && enabled ? [{ name: "Waiting", about: { id: "mmc5/line-state" }, text: "The interrupt for reaching its line" }] : []),
+    { name: "Multiplier", about: { id: "mmc5/multiply" }, text: `${one} × ${other} = ${one * other}` },
+  ];
 }
 
 /** A half of the shapes that the picture itself can switch between two banks. */
@@ -120,7 +165,8 @@ export function mapChips(nes: Nes, windows: BankWindow[], switches: Switch[]): C
       }),
       windows: here.map((window) => ({
         ...window,
-        isFresh: fresh.some((it) => it.window.chip === chip && it.window.start === window.start),
+        // Sprites and the background can have a window each at the same place.
+        isFresh: fresh.some((it) => it.window.chip === chip && it.window.start === window.start && it.window.offset === window.offset),
       })),
     };
   });
@@ -145,10 +191,18 @@ export const UNUSED = 0xff;
 /**
  * Which of the eight sets of colors each of the 512 shapes is drawn with, going
  * by the screens and the sprites. Where several are, the last one counts.
+ *
+ * If sprites have other shapes than the background, say whose these are.
  */
-export function findUses(nes: Nes): Uint8Array {
+export function findUses(nes: Nes, whose: "sprites" | "background" | "both" = "both"): Uint8Array {
   const { control, sprites } = nes.ppu;
   const uses = new Uint8Array(512).fill(UNUSED);
+  if (whose !== "sprites") findInScreens(nes, control, uses);
+  if (whose !== "background") findInSprites(control, sprites, uses);
+  return uses;
+}
+
+function findInScreens(nes: Nes, control: number, uses: Uint8Array) {
   const background = control & 0x10 ? 256 : 0;
   const [ACROSS, SCREEN, COLORS] = [32, 0x400, 0x3c0];
   const screens = nes.peekPictureRange(0x2000, 4 * SCREEN);
@@ -160,6 +214,9 @@ export function findUses(nes: Nes): Uint8Array {
       uses[background + screens[screen + place]] = (colors >> corner) & 3;
     }
   }
+}
+
+function findInSprites(control: number, sprites: Uint8Array, uses: Uint8Array) {
   const isTall = (control & 0x20) !== 0;
   for (let at = 0; at < sprites.length; at += 4) {
     const [line, shape, attributes] = sprites.subarray(at, at + 3);
@@ -172,5 +229,4 @@ export function findUses(nes: Nes): Uint8Array {
       uses[(control & 0x08 ? 256 : 0) + shape] = set;
     }
   }
-  return uses;
 }

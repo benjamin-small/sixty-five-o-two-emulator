@@ -753,3 +753,341 @@ Picks the bank for the window that 8000 named, and for shapes also which chip.
 | 0-5 | Bank | Which piece to show, counted in 8 KB for the program and 1 KB for the shapes |
 
 There are 8 KB of memory, so eight pieces of it.
+
+## MMC5
+
+```fact
+id: board/mmc5
+at: nes MMC5
+see: mmc5/screens, mmc5/line, mmc5/program-size, nes/cartridge-chip, board/mmc3
+guide: cartridges.md#the-boards
+```
+
+The largest chip that Nintendo put in cartridges. It changes how much the console can show.
+
+It switches the program and the shapes in pieces of four sizes, and sprites can have other shapes than
+the background. It has 1 KB of memory of its own, which can be one more screen. It knows which line is
+being drawn, and it multiplies.
+
+*Castlevania III* has it, and so do some twenty more, many of them war games with large maps.
+
+Nobody tells it about the picture. It listens to what the video chip reads, and works out from that
+where a line begins and whether a shape is for a sprite.
+
+Its registers are from 5000 to 5206, where most cartridges have nothing. So a store there is for the
+chip, and one in the program's addresses only matters if there is memory.
+
+Ours can't do all of it yet. Three things are missing: colors and shapes for each tile, a second
+picture beside the first, and the chip's own voices.
+
+## MMC5: how large the program's pieces are
+
+```fact
+id: mmc5/program-size
+at: nes MMC5, 5100
+see: mmc5/program, mmc5/last-program, nes/window, board/mmc5
+```
+
+Says how the program's 32 KB of addresses are divided up.
+
+| Bits | Name | What they do |
+|---|---|---|
+| 0-1 | Sizes | 0 is one piece of 32 KB, and 1 is two of 16 KB. 2 is one of 16 KB and then two of 8 KB. 3 is four of 8 KB |
+
+Small pieces let a program swap a little and keep the rest. In large ones, it needs fewer stores.
+
+The banks are always counted in pieces of 8 KB. So a larger piece leaves out the lowest bits of its
+bank's number.
+
+## MMC5: how large the pieces of shapes are
+
+```fact
+id: mmc5/shape-size
+at: nes MMC5, 5101
+see: mmc5/sprite-shapes, mmc5/background-shapes, nes/shapes, board/mmc5
+```
+
+Says how many shapes are switched at once.
+
+| Bits | Name | What they do |
+|---|---|---|
+| 0-1 | Size | 0 is 8 KB, 1 is 4 KB, 2 is 2 KB and 3 is 1 KB |
+
+1 KB is 64 shapes. With pieces that small a game can change one enemy, and leave everything else.
+
+A piece listens to the last of the registers for its addresses, and counts banks in its own size. So
+the same number leads to other shapes when this changes.
+
+## MMC5: the lock on its memory
+
+```fact
+id: mmc5/protect
+at: nes MMC5, 5102
+at: nes MMC5, 5103
+see: nes/cartridge-memory, nes/saved-memory, board/mmc5
+```
+
+Keeps the cartridge's memory as it is, unless both halves of the lock are open.
+
+| Bits | Name | What they do |
+|---|---|---|
+| 0-1 | Key | 2 in 5102 and 1 in 5103 let the program write. Anything else doesn't |
+
+When the power goes, the processor stores nonsense for a moment. It is unlikely to get both of these
+right first, so saved games stay whole.
+
+## MMC5: what its own memory is for
+
+```fact
+id: mmc5/memory-use
+at: nes MMC5, 5104
+see: nes/chip-memory, mmc5/screens, board/mmc5
+```
+
+Picks one of four uses for the 1 KB inside the chip.
+
+| Bits | Name | What they do |
+|---|---|---|
+| 0-1 | Use | 0 is one more screen. 1 is colors and shapes for each tile. 2 is memory like any other. 3 is the same, but nothing can be stored there |
+
+With 0 or 1 it is for the picture, and the program can't read it. It can only store there while a
+picture is being drawn. At other times the byte is lost.
+
+With 2 or 3 it is for the program, and a screen that shows it is empty.
+
+## MMC5: which screen goes where
+
+```fact
+id: mmc5/screens
+at: nes MMC5, 5105
+see: mmc5/memory-use, mmc5/fill-tile, nes/screens, board/mmc5
+```
+
+Says what shows in each of the four places for a screen, one by one.
+
+| Bits | Name | What they do |
+|---|---|---|
+| 6-7 | Below right | The same four choices |
+| 4-5 | Below left | The same four choices |
+| 2-3 | Top right | The same four choices |
+| 0-1 | Top left | 0 and 1 are the console's own screens, 2 is the chip's memory, and 3 is one tile everywhere |
+
+On simple boards a wire decides, and there are only two ways. Here a program can have three
+different screens, or the same one in all four places.
+
+## MMC5: the tile that fills a screen
+
+```fact
+id: mmc5/fill-tile
+at: nes MMC5, 5106
+see: mmc5/fill-colors, mmc5/screens, nes/background
+```
+
+Which tile shows in all 960 places of a screen that is filled.
+
+| Bits | Name | What they do |
+|---|---|---|
+| 0-7 | Tile | Its number among the background's shapes |
+
+It takes one store, where drawing a screen takes about a thousand. A game can use it to have the
+whole screen change or go blank at once.
+
+## MMC5: the colors of a filled screen
+
+```fact
+id: mmc5/fill-colors
+at: nes MMC5, 5107
+see: mmc5/fill-tile, mmc5/screens, nes/colors
+```
+
+Which colors the tile has that fills a screen.
+
+| Bits | Name | What they do |
+|---|---|---|
+| 0-1 | Colors | Which of the background's four sets |
+
+The chip answers for the whole screen with this, so all of it has the same colors.
+
+## MMC5: which memory shows at 6000
+
+```fact
+id: mmc5/memory
+at: nes MMC5, 5113
+see: nes/cartridge-memory, mmc5/program, mmc5/protect, board/mmc5
+```
+
+Picks 8 KB of the cartridge's memory, for 6000 to 7FFF.
+
+| Bits | Name | What they do |
+|---|---|---|
+| 0-3 | Bank | Which 8 KB of memory show at 6000 |
+
+A cartridge has up to 64 KB of it, on one chip or two. Bit 2 picks the chip. With only one, half of
+the numbers lead to nothing.
+
+## MMC5: which program
+
+```fact
+id: mmc5/program
+at: nes MMC5, 5114
+at: nes MMC5, 5115
+at: nes MMC5, 5116
+see: mmc5/last-program, mmc5/program-size, nes/bank, board/mmc5
+```
+
+Picks what shows in a piece of the program's addresses: a bank of the program, or of memory.
+
+| Bits | Name | What they do |
+|---|---|---|
+| 7 | ROM | 1 shows the program, and 0 shows memory |
+| 0-6 | Bank | Which 8 KB. A larger piece leaves out the lowest bits |
+
+5114 is for 8000, 5115 for A000 and 5116 for C000, if all pieces have 8 KB. A piece of 16 KB at 8000
+listens to 5115. Those that aren't needed do nothing.
+
+Memory here is a good place for code that a program unpacks or writes for itself.
+
+## MMC5: which program at the end
+
+```fact
+id: mmc5/last-program
+at: nes MMC5, 5117
+see: mmc5/program, mmc5/program-size, memory/vectors, board/mmc5
+```
+
+Picks the bank in the last piece of the program's addresses, up to FFFF.
+
+| Bits | Name | What they do |
+|---|---|---|
+| 0-6 | Bank | Which 8 KB. A larger piece leaves out the lowest bits |
+
+This one can't be memory. The processor looks here for where to begin, so there has to be a program.
+
+When the console is switched on it shows the last bank, and the reset button brings that back.
+
+## MMC5: shapes for sprites
+
+```fact
+id: mmc5/sprite-shapes
+at: nes MMC5, 5120
+at: nes MMC5, 5121
+at: nes MMC5, 5122
+at: nes MMC5, 5123
+at: nes MMC5, 5124
+at: nes MMC5, 5125
+at: nes MMC5, 5126
+at: nes MMC5, 5127
+see: mmc5/background-shapes, mmc5/shape-size, mmc5/high-bits, nes/sprite
+```
+
+Which shapes sprites are made of, in eight pieces of 1 KB. While sprites are small, the background has
+these too.
+
+| Bits | Name | What they do |
+|---|---|---|
+| 0-7 | Shapes | The lower bits of the bank's number. 5130 has two more |
+
+5120 is for the first 64 shapes, 5121 for the next 64, and so on. A larger piece only listens to the
+last register for its addresses.
+
+## MMC5: shapes for the background
+
+```fact
+id: mmc5/background-shapes
+at: nes MMC5, 5128
+at: nes MMC5, 5129
+at: nes MMC5, 512A
+at: nes MMC5, 512B
+see: mmc5/sprite-shapes, mmc5/shape-size, mmc5/high-bits, nes/background
+```
+
+Which shapes the background is made of, while sprites are tall.
+
+| Bits | Name | What they do |
+|---|---|---|
+| 0-7 | Shapes | The lower bits of the bank's number. 5130 has two more |
+
+The video chip has room for 512 shapes, which sprites and the background have to share. With these,
+each gets its own, as the chip swaps them in the middle of every line.
+
+There are only four, for 4 KB. Both halves of the background's shapes are the same.
+
+With small sprites nothing listens to these. The chip overhears from 2000 how large sprites are.
+
+## MMC5: the highest bits for shapes
+
+```fact
+id: mmc5/high-bits
+at: nes MMC5, 5130
+see: mmc5/sprite-shapes, mmc5/background-shapes
+```
+
+Two more bits for the next bank of shapes that a program chooses.
+
+| Bits | Name | What they do |
+|---|---|---|
+| 0-1 | Highest | Bits 8 and 9 of the bank's number |
+
+Each register for shapes takes these along at the moment that it is stored. So changing this later
+does nothing to those.
+
+With 1 KB at a time, 8 bits only reach 256 KB. This lets a game have up to a megabyte.
+
+## MMC5: the line to interrupt at
+
+```fact
+id: mmc5/line
+at: nes MMC5, 5203
+see: mmc5/line-state, nes/line-counter, idea/irq, board/mmc5
+guide: cartridges.md#a-chip-that-counts-lines
+```
+
+Which line of the picture to interrupt at.
+
+| Bits | Name | What they do |
+|---|---|---|
+| 0-7 | Line | From 1 to 239. With 0, or with more than there are lines, it never does |
+
+The MMC3 counts down, so a program has to work out how many lines are left. Here it just names the
+line, and that stays the same in every picture.
+
+The chip finds the lines by listening. At the end of each one the video chip reads the same address
+several times in a row, and it does so nowhere else.
+
+## MMC5: where the picture is
+
+```fact
+id: mmc5/line-state
+at: nes MMC5, 5204
+see: mmc5/line, nes/line-counter, idea/irq, board/mmc5
+```
+
+Lets the chip interrupt, and says whether the line has come.
+
+| Bits | Name | What they do |
+|---|---|---|
+| 7 | Interrupt | Storing 1 lets it interrupt, and 0 doesn't. Reading gives 1 once the picture has reached the line |
+| 6 | Drawing | Reading gives 1 while a picture is being drawn |
+
+Reading it also clears bit 7, and ends the interrupt. Until then the chip goes on asking.
+
+It notices the line even if it may not interrupt. So a program can also wait for bit 7 by reading this
+over and over.
+
+## MMC5: multiplying
+
+```fact
+id: mmc5/multiply
+at: nes MMC5, 5205
+at: nes MMC5, 5206
+see: board/mmc5, asl
+```
+
+Store two numbers here, and read what they make.
+
+| Bits | Name | What they do |
+|---|---|---|
+| 0-7 | Number | One of the two numbers. Reading gives half of the result, the lower 8 bits at 5205 and the higher at 5206 |
+
+The processor can't multiply. A program has to add and shift its way there, which takes over a hundred
+cycles. Here the result is ready by the next instruction.

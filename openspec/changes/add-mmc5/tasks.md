@@ -4,19 +4,19 @@ Each step starts with a failing test.
 
 ## 1. First pull request: banks, screens and lines
 
-- [ ] 1.1 The cartridge hears each cycle, reads, writes from `$5000` up, and what programs tell the video chip, with
+- [x] 1.1 The cartridge hears each cycle, reads, writes from `$5000` up, and what programs tell the video chip, with
       every test and picture we have unchanged, and measured to be about as fast
-- [ ] 1.2 Banks of the program in all four sizes, memory among them, and its protection
-- [ ] 1.3 Files: 64 KB of memory for the older format, what the file says for the newer, and saving it
-- [ ] 1.4 Banks of shapes in all four sizes, in two sets, and `background_windows()`. `mmc5test_v2` with a checksum
+- [x] 1.2 Banks of the program in all four sizes, memory among them, and its protection
+- [x] 1.3 Files: 64 KB of memory for the older format, what the file says for the newer, and saving it
+- [x] 1.4 Banks of shapes in all four sizes, in two sets, and `background_windows()`. `mmc5test_v2` with a checksum
       of each picture that a person has looked at
-- [ ] 1.5 The chip's memory in each of its four uses, as a screen, as data and as code, with `exram`. Fill mode
-- [ ] 1.6 The line counter, with `mmc5test` and our own cartridges: every line, no move between pictures, and each way a count
+- [x] 1.5 The chip's memory in each of its four uses, as a screen, as data and as code, with `exram`. Fill mode
+- [x] 1.6 The line counter, with `mmc5test` and our own cartridges: every line, no move between pictures, and each way a count
       ends. Break each on purpose to see its test fail
-- [ ] 1.7 The multiplier, all pairs
-- [ ] 1.8 The reset button, switching off and on, and going back in time
-- [ ] 1.9 JavaScript, `emu6502 cartridge` and `banks`, and the Cartridge and Tiles panels
-- [ ] 1.10 An explanation for each register in this part
+- [x] 1.7 The multiplier, all pairs
+- [x] 1.8 The reset button, switching off and on, and going back in time
+- [x] 1.9 JavaScript, `emu6502 cartridge` and `banks`, and the Cartridge and Tiles panels
+- [x] 1.10 An explanation for each register in this part
 
 ## 2. Second pull request: what other games use
 

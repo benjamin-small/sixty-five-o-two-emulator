@@ -1,6 +1,6 @@
 <script lang="ts">
   import { describeMaker } from "../lib/breakpoints";
-  import { findChoices, mapChips, sizeInWords, type ChipMap, type Window } from "../lib/cartridge";
+  import { findChoices, mapChips, sizeInWords, viewsOf, type ChipMap, type Window } from "../lib/cartridge";
   import { hex4 } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
@@ -14,18 +14,18 @@
   const ROOM = 20;
   let width = $state(0);
 
-  /** Both sides of the console, each with what it sees of the cartridge. */
+  /** Each side of the console, with what it sees of the cartridge. */
   const sides = $derived.by(() => {
     machine.look;
     machine.steady;
     const { switches } = nes;
-    return [
-      { who: "The processor", chips: mapChips(nes, nes.programWindows(), switches) },
-      { who: "The video chip", chips: mapChips(nes, nes.pictureWindows(), switches) },
-    ].map(({ who, chips }) => ({
-      who,
-      chips: chips
-        .filter(({ chip }) => chip !== "ProgramRam")
+    return viewsOf(nes).map(({ who, sees, windows }) => ({
+      who: `${who} ${sees}`,
+      chips: mapChips(nes, windows, switches)
+        // Most have it in one place only, which is said below.
+        .filter(({ chip, windows }) => chip !== "ProgramRam" || windows.some(({ start }) => start >= 0x8000))
+        // The program comes before memory that is among it.
+        .sort((one, other) => Number(one.chip === "ProgramRam") - Number(other.chip === "ProgramRam"))
         .map((map) => ({ ...map, map, oneRow: map.banks.length <= ONE_ROW })),
     }));
   });
@@ -59,8 +59,13 @@
     return `${index * top},0 ${(index + 1) * top},0 ${(bank + 1) * bottom},100 ${bank * bottom},100`;
   }
 
-  function goToBank({ chip, bankSize }: ChipMap, number: number) {
+  /** Where a bank shows, if it does. */
+  const windowOf = ({ bankSize, windows }: ChipMap, number: number) => windows.find(({ offset }) => offset === number * bankSize);
+
+  function goToBank(map: ChipMap, number: number) {
+    const { chip, bankSize } = map;
     if (chip === "ProgramRom") page.goToBank(number);
+    else if (chip === "ProgramRam") page.showByte(windowOf(map, number)!.start);
     else page.showShapes({ chip, offset: number * bankSize, size: bankSize });
   }
 
@@ -80,10 +85,10 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="scrolls" role="group" aria-label="What is in the cartridge" tabindex="0">
     {#each sides as { who, chips }, side (who)}
-      {#each chips as { map, oneRow, chip, bankSize, banks, windows } (chip)}
+      {#each chips as { map, oneRow, chip, bankSize, banks, windows }, place (chip)}
         <div class="top">
-          <h3>{who} sees</h3>
-          {#if side === 0}<button class="explains address" data-explain="board" data-opens>{nes.boardName} board</button>{/if}
+          <h3>{who}</h3>
+          {#if side === 0 && place === 0}<button class="explains address" data-explain="board" data-opens>{nes.boardName} board</button>{/if}
         </div>
         <div class="map" bind:clientWidth={width}>
           <div class="windows">
@@ -118,8 +123,9 @@
                 data-explain="bank"
                 data-chip={chip}
                 data-number={number}
-                data-does="Click to show it"
-                onclick={() => goToBank(map, number)}>{width / (oneRow ? banks.length : ONE_ROW) >= ROOM ? number : ""}</button>
+                data-does={chip === "ProgramRam" && use !== "now" ? undefined : "Click to show it"}
+                aria-disabled={chip === "ProgramRam" && use !== "now"}
+                onclick={() => (chip !== "ProgramRam" || use === "now") && goToBank(map, number)}>{width / (oneRow ? banks.length : ONE_ROW) >= ROOM ? number : ""}</button>
             {/each}
           </div>
           <p class="about">

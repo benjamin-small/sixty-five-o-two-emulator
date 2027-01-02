@@ -775,6 +775,8 @@ Every shape that the NES can draw with now. Its whole picture is put together fr
 Each is 8 dots wide and 8 high. A shape has no colors of its own: the picture says which to use, so one shape can
 look different in two places.
 
+With an MMC5, sprites can have other shapes than the background. Then you can switch between the two.
+
 ## Sound: what each voice plays
 
 ```fact

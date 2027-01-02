@@ -55,7 +55,7 @@ fn seconds_of_nes_time_in_a_second() {
     ];
     program[..code.len()].copy_from_slice(&code);
     program[0x7FFC..0x7FFE].copy_from_slice(&[0x00, 0x80]);
-    for (name, board) in [("NROM", 0), ("MMC1", 1), ("MMC3", 4)] {
+    for (name, board) in [("NROM", 0), ("MMC1", 1), ("MMC3", 4), ("MMC5", 5)] {
         let board = Board::new(board).unwrap();
         let mut nes = Nes::new(Cartridge::new(
             board,
