@@ -21,7 +21,8 @@ crates/wasm             |                      |
 
 Each layer depends only on the ones below it. The C64 and the NES know nothing of
 each other. `crates/facts` stands beside them: it knows only the processor, and only
-`crates/cli` and `crates/wasm` use it.
+`crates/cli` and `crates/wasm` use it. `crates/lessons` does too: it knows only `crates/machine`, and only
+`crates/wasm` uses it so far.
 
 The PC shares nothing with the computers above but the apps:
 
@@ -229,6 +230,22 @@ The command line carries the text with it. The WebAssembly doesn't: the page fet
 their own once it has started, and hands it to `Facts`. An app can add entries of its own the
 same way.
 
+## The lessons
+
+`crates/lessons` has our lessons, in Markdown files that read well by themselves. [Writing a lesson](lessons.md) shows
+what one looks like. The crate reads them and judges steps. It knows nothing of the C64, the NES or our games.
+
+An `Attempt` is someone's try at one step. An app has it look at the machine as the step begins, and after everything
+the app runs or changes. It says whether all of the step's checks are true. They are about the machine and not about clicks, so a new layout can't break a lesson,
+and the console counts as much as a button.
+
+Two things only the app knows: whether the machine is running and how fast, and where a name in the program is. It passes
+those in. To tell a person's change from the program's, `Attempt` compares memory and the clock. If a byte is different and
+no time has passed, someone outside did that.
+
+To get ready for a step, the app starts the program again and does the steps before it. As the same start always gives the
+same result, there is nothing to save, and it works after a game is built again.
+
 ## The web page
 
 `crates/wasm` turns the C64 and the NES into JavaScript classes. Most methods are the same in
@@ -276,6 +293,10 @@ the trees in the browser.
 Anything on the page that can be explained has a `data-explain` attribute that says what it is
 about, such as `flag/z`. One component, `Explain.svelte`, listens for the whole page and shows the
 card. So a pane can move, fold or build its lines anew, and nothing has to be set up again.
+
+A lesson has a pane that is there only while one is open. `Tutor` in `src/lib/tutor.svelte.ts` knows the lesson and the step.
+`Machine` tells it after everything that happens, with `onHappening`. What a lesson can point to is listed once, in
+`src/lib/things.ts`. `Mark.svelte` draws a frame around it, over the page and not in it, so nothing makes room or cuts it off.
 
 Things that move, such as the memory map, redraw on every
 refresh. Panels meant for reading change at most four times a second at full

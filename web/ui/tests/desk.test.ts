@@ -1,3 +1,4 @@
+import { lessons } from "emu6502-wasm";
 import * as api from "emu6502-wasm-pc";
 import { expect, test } from "vitest";
 import { Desk } from "../src/lib/desk.svelte";
@@ -28,6 +29,18 @@ test("a DOS program pauses the other computer, and that one goes on afterwards",
   expect([machine.running, it.current.title, it.pc?.running]).toEqual([false, "Keeper's Light", true]);
   it.showMachine();
   expect([machine.running, it.pc, it.current]).toEqual([true, null, machine]);
+});
+
+test("a DOS program does no step of a lesson, and the lesson goes on afterwards", async () => {
+  const { desk: it, machine } = desk();
+  const { tutor } = it;
+  await tutor.open(lessons()[0], 1);
+  expect(await it.startListed(DOS_PROGRAMS[0])).toBe(true);
+  expect([machine.running, it.isAway, tutor.isHere, tutor.isDone, tutor.said]).toEqual([false, true, false, false, ""]);
+  it.showMachine();
+  expect([machine.running, it.isAway, tutor.isDone]).toEqual([true, false, false]);
+  machine.pause();
+  expect(tutor.isDone).toBe(true);
 });
 
 test("an address leads to a DOS program and away from it", async () => {

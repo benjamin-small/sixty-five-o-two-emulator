@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { cardsOf, isGroup, stacked, TABS, VIEWS, viewOn, type Card, type Part, type Setting } from "../src/lib/views";
 
-const C64: Setting = { computer: "c64", hasSource: true, isWide: false };
+const C64: Setting = { computer: "c64", hasSource: true, hasLesson: false, isWide: false };
 const NES: Setting = { ...C64, computer: "nes" };
 
 /** Every card of a view, wherever it is. */
@@ -42,9 +42,9 @@ test("stacked on a phone, the screen comes first, its controls next, then the pr
     expect(order[1].panels).toEqual(["controls"]);
     expect(order.flatMap((card) => card.panels).sort()).toEqual(panels(id).sort());
   }
-  expect(stacked(VIEWS.play)[2].panels).toContain("processor");
+  expect(stacked(viewOn("play", C64))[2].panels).toContain("processor");
   for (const id of ["split", "inside"] as const) {
-    expect(stacked(VIEWS[id]).slice(2, 6).map(({ panels }) => panels[0])).toEqual(["status", "registers", "next", "code"]);
+    expect(stacked(viewOn(id, C64)).slice(2, 6).map(({ panels }) => panels[0])).toEqual(["status", "registers", "next", "code"]);
   }
 });
 
@@ -123,6 +123,19 @@ test("without source, the code and its graph have all that room", () => {
   for (const id of ["split", "inside"] as const) {
     for (const isWide of [true, false]) {
       expect(codeIn(id, { ...C64, hasSource: false, isWide })).toMatchObject([{ panels: ["code", "graph"], tabs: true }]);
+    }
+  }
+});
+
+test("a lesson has a pane only while there is one, at the left, and on a phone after the controls", () => {
+  for (const computer of ["c64", "nes", "pc"] as const) {
+    for (const id of Object.keys(VIEWS) as (keyof typeof VIEWS)[]) {
+      const setting: Setting = { ...C64, computer };
+      const has = (setting: Setting) => cardsOf(viewOn(id, setting).body).some(({ panels }) => panels.includes("lesson"));
+      expect([has(setting), has({ ...setting, hasLesson: true })], `${computer} ${id}`).toEqual([false, true]);
+      const view = viewOn(id, { ...setting, hasLesson: true });
+      expect(stacked(view)[2].panels[0]).toBe("lesson");
+      if (id !== "play") expect(cardsOf(view.body)[0].panels[0]).toBe("lesson");
     }
   }
 });

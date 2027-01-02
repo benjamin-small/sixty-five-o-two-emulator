@@ -1,10 +1,13 @@
-import { readAddress } from "./address";
+import type { Lesson } from "emu6502-wasm";
+import { readAddress, writeAddress } from "./address";
 import { type Chosen, clashing, isDosProgram, leftOut, sortOut } from "./dos-files";
 import { DOS_PROGRAMS, type Listed } from "./dos-programs";
 import type { Machine } from "./machine.svelte";
 import type { Page } from "./page.svelte";
 import { fetchPc, type PcLaunch, PcMachine, type PcPackage } from "./pc.svelte";
 import type { Store } from "./saves";
+import { Tutor } from "./tutor.svelte";
+import type { ViewId } from "./views";
 
 /** Files with more than one program among them, until someone says which to start. */
 export interface Question {
@@ -20,6 +23,7 @@ export interface Question {
 export class Desk {
   readonly machine: Machine;
   readonly page: Page;
+  readonly tutor: Tutor;
   /** The PC, while that is on. */
   pc: PcMachine | null = $state.raw(null);
   /** What is being fetched for a PC, or nothing. */
@@ -39,6 +43,7 @@ export class Desk {
   constructor(machine: Machine, page: Page, store: Store | null = null, fetch = fetchPc) {
     this.machine = machine;
     this.page = page;
+    this.tutor = new Tutor(machine, page, store);
     this.#store = store;
     this.#fetch = fetch;
   }
@@ -172,9 +177,10 @@ export class Desk {
       }
       this.question = null;
       const last = this.pc;
+      // First, so that a lesson doesn't take this for someone's own pause.
+      this.page.turnOn(pc);
       this.machine.pause();
       this.machine.input.releaseAll();
-      this.page.turnOn(pc);
       this.pc = pc;
       last?.free();
       return true;
@@ -186,11 +192,49 @@ export class Desk {
     }
   }
 
+  // Lessons
+
+  /** Whether the program that the open lesson is about isn't on. */
+  get isAway(): boolean {
+    return this.tutor.lesson !== null && !this.tutor.isHere;
+  }
+
+  /** Take a lesson from its first step. Returns whether it has started. */
+  async startLesson(lesson: Lesson): Promise<boolean> {
+    return this.#teach(() => {
+      this.page.view = lesson.view as ViewId;
+      return this.tutor.open(lesson);
+    });
+  }
+
+  /** Get the machine ready for the step that shows, whatever is on now. */
+  async setUpStep(): Promise<boolean> {
+    return this.#teach(() => this.tutor.setUp());
+  }
+
+  /** Do that step, whatever is on now. */
+  async showStep(): Promise<boolean> {
+    return this.#teach(() => this.tutor.showMe());
+  }
+
+  async #teach(act: () => Promise<void>): Promise<boolean> {
+    if (!(await this.mayLeave())) return false;
+    this.showMachine();
+    await act();
+    return true;
+  }
+
   // The page's address
 
   /** Show what an address such as `#view=play&program=keepers-light` asks for. */
   async open(hash: string): Promise<void> {
-    const { program } = readAddress(hash);
+    const place = readAddress(hash);
+    const { program } = place;
+    const lesson = this.tutor.find(place.lesson ?? null);
+    if (lesson && (program ?? lesson.program) === lesson.program) return this.#openLesson(lesson, place.step! - 1, hash);
+    // With another program, it waits for someone to go back to it.
+    if (lesson) void this.tutor.open(lesson, place.step! - 1, true);
+    else if (program) this.tutor.close();
     const listed = DOS_PROGRAMS.find(({ id }) => id === program);
     if (listed) {
       this.page.open(hash);
@@ -205,9 +249,21 @@ export class Desk {
     this.page.open(hash);
   }
 
+  async #openLesson(lesson: Lesson, step: number, hash: string): Promise<void> {
+    const { tutor, page } = this;
+    const last = Math.min(step, lesson.steps.length - 1);
+    const isOpen = tutor.lesson === lesson && tutor.step === last && !this.isAway;
+    if (!isOpen && this.pc && !(await this.mayLeave())) return;
+    this.showMachine();
+    page.open(hash);
+    if (!new URLSearchParams(hash.replace(/^#/, "")).has("view")) page.view = lesson.view as ViewId;
+    if (!isOpen) await tutor.open(lesson, step);
+  }
+
   /** The address that brings someone back here. */
   get address(): string {
-    return this.page.address;
+    const { lesson, step } = this.tutor;
+    return writeAddress({ ...this.page.whereabouts, ...(lesson ? { lesson: lesson.id, step: step + 1 } : {}) });
   }
 }
 

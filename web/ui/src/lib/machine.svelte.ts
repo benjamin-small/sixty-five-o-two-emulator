@@ -69,6 +69,8 @@ interface Launch {
   program: Program | null;
   /** A whole `.prg` or `.nes` file. */
   file: Uint8Array | null;
+  /** Whether it is for a lesson, which starts with nothing saved and leaves alone what someone has. */
+  isForLesson?: true;
 }
 
 /** The C64 or NES on the page, and everything about how it is being run. */
@@ -161,6 +163,17 @@ export class Machine extends Runner<Computer, Stop> {
   /** Run a bundled program. */
   start(program: Program): void {
     this.#begin({ title: program.name, mode: program.controls, computer: program.computer, program, file: program.file });
+  }
+
+  /**
+   * Start a bundled program for a lesson: at real speed, with no breakpoints, and with an empty
+   * battery if it has one. What someone saved stays as it is, whatever happens here.
+   */
+  startForLesson(program: Program, isPaused: boolean): void {
+    const { name, controls, computer, file } = program;
+    this.#begin({ title: name, mode: controls, computer, program, file, isForLesson: true });
+    this.speed = this.realTime;
+    if (isPaused) this.pause();
   }
 
   /** Start the computer as if it had just been switched on. */
@@ -261,7 +274,7 @@ export class Machine extends Runner<Computer, Stop> {
     this.#launch = launch;
     this.#roms = roms;
     this.#saved = saved;
-    this.keepsMemory = this.nes?.savedMemory() ? this.#saves.store !== null : null;
+    this.keepsMemory = this.nes?.savedMemory() && !launch.isForLesson ? this.#saves.store !== null : null;
     this.#knownCode = computer.knownCode;
     this.notes = this.#notebook.load(launch.file);
     this.keepsNotes = this.#notebook.keeps(launch.file);
@@ -290,13 +303,16 @@ export class Machine extends Runner<Computer, Stop> {
     return { computer, saved: null };
   }
 
-  #insert({ file }: Launch) {
+  #insert(launch: Launch) {
+    const { file, isForLesson } = launch;
     const computer = new Nes(file!);
     // What was saved last can be newer than what the browser has. The same
     // cartridge may have been read from a disk again, so go by what is in it.
     const isRunning = this.nes && hasSameBytes(this.#launch.file!, file!);
-    const latest = isRunning ? this.nes!.savedMemory() : undefined;
-    const saved = latest ? null : this.#saves.load(file!);
+    // A lesson has a battery of its own, for as long as it isn't set up again.
+    const goesOn = isRunning && (isForLesson ? launch === this.#launch : !this.#launch.isForLesson);
+    const latest = goesOn ? this.nes!.savedMemory() : undefined;
+    const saved = latest || isForLesson ? null : this.#saves.load(file!);
     if (latest ?? saved) computer.restoreMemory((latest ?? saved)!);
     return { computer, saved };
   }
@@ -510,7 +526,7 @@ export class Machine extends Runner<Computer, Stop> {
 
   /** Have the browser keep what the cartridge's battery would, if that is new. */
   keepMemory(): void {
-    const memory = this.nes?.savedMemory();
+    const memory = this.#launch.isForLesson ? undefined : this.nes?.savedMemory();
     if (!memory || this.#saved?.every((byte, index) => byte === memory[index])) return;
     this.keepsMemory = this.#saves.keep(this.#launch.file!, memory);
     if (this.keepsMemory) this.#saved = memory;
@@ -553,6 +569,7 @@ export class Machine extends Runner<Computer, Stop> {
   set breakpoints(list: Iterable<NewBreakpoint | number>) {
     this.computer.breakpoints = list;
     this.steady++;
+    this.happened();
   }
 
   /** Add one. It replaces any for the same thing at the same place. */
@@ -616,7 +633,8 @@ export class Machine extends Runner<Computer, Stop> {
 
   /** While running, the next refresh shows it. */
   #showChange(): void {
-    if (!this.running) this.lookNow();
+    if (this.running) this.happened();
+    else this.lookNow();
   }
 
   // The same from the panels, which pause so that you can see what you did.

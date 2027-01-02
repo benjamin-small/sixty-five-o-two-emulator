@@ -237,6 +237,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "emu6502-lessons"
+version = "0.5.0"
+dependencies = [
+ "emu6502-machine",
+]
+
+[[package]]
 name = "emu6502-machine"
 version = "0.5.0"
 dependencies = [
@@ -278,6 +285,7 @@ dependencies = [
  "emu6502-c64",
  "emu6502-facts",
  "emu6502-js",
+ "emu6502-lessons",
  "emu6502-nes",
  "emu6502-roms",
  "js-sys",

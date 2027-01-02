@@ -18,6 +18,7 @@ crate-type = ["cdylib", "rlib"]
 emu6502-c64 = { path = "../c64" }
 emu6502-facts = { path = "../facts" }
 emu6502-js = { path = "../js" }
+emu6502-lessons = { path = "../lessons" }
 emu6502-nes = { path = "../nes" }
 emu6502-roms = { path = "../roms" }
 console_error_panic_hook = "0.1"

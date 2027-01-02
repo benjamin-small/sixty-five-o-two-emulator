@@ -1,0 +1,14 @@
+[package]
+name = "emu6502-lessons"
+description = "Lessons that someone takes on a running 6502 machine, and how to tell that a step is done"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+emu6502-machine = { path = "../machine" }

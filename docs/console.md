@@ -197,12 +197,14 @@ Several have a one-letter short form, shown in brackets.
 |---|---|
 | `step [count]` (`s`) | Pause, then run one instruction or several |
 | `tick [count]` (`t`) | Pause, then run one clock cycle or several, and list them |
+| `frame [count]` | Pause, then run to the end of the picture, or of several |
 | `over` (`o`) | Pause, then run one instruction, or a whole routine if it calls one |
 | `out` | Pause, then run until the current routine returns |
 | `until <address>` (`u`) | Pause, then run to an address |
 | `back [count]` | Pause, then go back one instruction or several |
 | `continue` (`c`) | Carry on. You can keep typing while it runs |
 | `pause` | Pause |
+| `speed [cycles]` | How fast it runs, in clock cycles a second. `speed real` is as fast as a real one |
 | `jump <address>` (`j`) | Carry on from another address |
 | `reset` | Press the computer's reset button. A C64 goes to its prompt, and an NES game starts over |
 | `regs` (`r`) | Registers, flags and the next instruction |

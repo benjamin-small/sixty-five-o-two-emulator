@@ -19,6 +19,7 @@ import type { Place } from "./names";
 import { placeName } from "./notebook";
 import type { Field } from "./page.svelte";
 import { loadSource, offsetOf } from "./source";
+import { describeSpeed } from "./speed";
 import { describeVoices, describeWrites, writesOf } from "./sound-chip";
 import { stackEntries } from "./stack";
 import { DOES } from "./uses";
@@ -100,6 +101,16 @@ export function commands(machine: Machine): Command[] {
       },
     },
     ...others,
+    {
+      name: "speed", summary: "Choose how fast it runs, as the page's Speed does, or say how fast that is",
+      optional: [{ name: "speed", shape: "str", desc: "Clock cycles a second, as an ordinary number, or real" }],
+      run([text], { say }) {
+        if (text !== undefined) machine.speed = readSpeed(text, machine.realTime);
+        const isReal = machine.speed >= machine.realTime;
+        say(isReal ? "It runs as fast as a real one." : `It runs at ${describeSpeed(machine.speed, machine.realTime)}.`);
+        return [];
+      },
+    },
     {
       name: "jump", short: "j", summary: "Carry on from another address",
       required: [address], completes: "address",
@@ -467,6 +478,19 @@ export function moving(machine: Shown, { registers, where }: Moving): Command[] 
       },
     },
     {
+      name: "frame", summary: "Pause, then finish the picture, or several",
+      optional: [count("pictures")],
+      async run(words, { signal }) {
+        machine.pause();
+        for (let left = readCount(words[0], 1); left > 0 && !machine.lockedUp && !signal.aborted; left--) {
+          machine.step("frame");
+          if (machine.stop) break;
+          if (left > 1) await new Promise((next) => setTimeout(next));
+        }
+        return registers();
+      },
+    },
+    {
       name: "over", short: "o", summary: "Run one instruction, or a whole routine if it calls one",
       run(_, { say }) {
         machine.stepOver();
@@ -662,6 +686,13 @@ export function readCount(text: string | undefined, usual: number): number {
   if (text === undefined) return usual;
   if (!/^\d+$/.test(text)) throw new Error(`'${text}' is not a count, such as 10.`);
   return Number(text);
+}
+
+/** A speed in cycles a second. Nothing here runs faster than a real one. */
+function readSpeed(text: string, realTime: number): number {
+  const speed = text === "real" ? realTime : /^\d+$/.test(text) ? Number(text) : 0;
+  if (speed === 0) throw new Error(`'${text}' is not a speed. Use cycles a second, such as 20000, or real.`);
+  return Math.min(speed, realTime);
 }
 
 export function readLength(text: string | undefined, usual: number): number {

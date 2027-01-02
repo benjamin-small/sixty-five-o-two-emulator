@@ -201,6 +201,9 @@ pub struct Debugger {
     /// Which bytes are instructions. It notes what runs, and
     /// [`CodeMap::find`] works out the rest.
     pub code: CodeMap,
+    /// Why [`run`](Self::run) last came back, for whoever looks later. Going
+    /// back forgets it.
+    pub last_pause: Option<Pause>,
 
     /// For each address, a bit for each [`When`] some breakpoint has there.
     flags: Vec<u8>,
@@ -270,6 +273,7 @@ impl Debugger {
         let cpu = machine.cpu();
         self.left_at = (cpu.cycles, cpu.sp);
         self.left_between = cpu.is_between_instructions();
+        self.last_pause = Some(result.1);
         result
     }
 
@@ -397,6 +401,7 @@ impl Debugger {
 
     /// Carry on from another moment, giving up on any step.
     pub(crate) fn follow(&mut self, trail: Trail) {
+        self.last_pause = None;
         self.calls = trail.calls;
         self.doing = trail.doing;
         self.left_at = trail.left_at;

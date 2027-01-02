@@ -44,7 +44,7 @@
   let pressed = false;
   /** Whether focus is only being given back, which asks for nothing. */
   let returning = false;
-  /** Whether the last key was one that goes from thing to thing. Others can move focus too, as when a dialog closes. */
+  /** Whether the last thing used was a key that goes from thing to thing. Others can move focus too, as when a dialog closes. */
   let going = true;
 
   // Not needed for the first picture. If they don't come, asking for one says so.
@@ -151,6 +151,7 @@
   }
 
   function down(event: PointerEvent) {
+    going = false;
     if (cardAt(event.target)) return;
     done = at = thingAt(event.target);
     leave();

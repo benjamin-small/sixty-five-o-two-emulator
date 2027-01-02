@@ -226,7 +226,7 @@
 
   .inBar .speed {
     display: flex;
-    flex: 0 1 15rem;
+    flex: 0 1 17.5rem;
     align-items: center;
     gap: 0.5rem;
   }
@@ -264,10 +264,10 @@
     min-width: 4rem;
   }
 
-  /* As wide as anything it says, so that nothing moves. */
+  /* As wide as anything it says, so that the slider stays where it is under a mouse. */
   .inBar output {
     order: 2;
-    min-width: 6.75rem;
+    min-width: 9.75rem;
     text-align: left;
     white-space: nowrap;
   }

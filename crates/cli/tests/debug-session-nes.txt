@@ -425,3 +425,9 @@ See also: nes/4003, nes/pulse, nes/triangle
 Right now: 4002 holds 1C, which is 28 in decimal.
 4006 holds 00.
 400A holds 39, which is 57 in decimal.
+> frame
+A=08 X=00 Y=00 SP=FD ---I--
+C037  4C 37 C0  JMP $C037
+> frame 3
+A=08 X=00 Y=00 SP=FD ---I--
+In the middle of JMP. Next: read address high byte

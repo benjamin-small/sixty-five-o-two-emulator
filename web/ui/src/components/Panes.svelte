@@ -226,7 +226,7 @@
   {#if isGroup(part)}
     <div class={["group", part.way, { shut: as }]} data-part style={size(part, way)}>{@render inside(part, as)}</div>
   {:else if as}
-    <div class={["pane", "folded", as]} data-part data-card={part.id} style={size(part, way)} style:--folded="{FOLDED}rem" {@attach markLong}
+    <div class={["pane", "folded", as]} data-part data-card={part.id} data-panels={part.panels.join(" ")} style={size(part, way)} style:--folded="{FOLDED}rem" {@attach markLong}
       onwheel={(event) => {
         // A mouse's wheel only turns up and down.
         if (as === "flat") event.currentTarget.scrollLeft += event.deltaY;
@@ -247,6 +247,7 @@
       class={["pane", { filling: isFilling, hides: page.filling && !isFilling }]}
       data-part
       data-card={part.id}
+      data-panels={part.panels.join(" ")}
       style={size(part, way)}
       {@attach (givesOf(part) === "fit" || part.panels.includes("screen")) && watch(part)}
     >
@@ -348,6 +349,11 @@
     min-height: 0;
     overflow: hidden;
     background: var(--surface);
+  }
+
+  /* A list is as high as its pane, as the rest of it would be cut off and out of reach. */
+  .pane :global(.rows) {
+    min-height: 0;
   }
 
   /* The picture can shrink, but what is under it can't. */

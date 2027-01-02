@@ -2,6 +2,7 @@
 // largest chip that a cartridge can have, in every browser.
 import { expect, test } from "@playwright/test";
 import { file, open, openBusy, VIEWS } from "./helpers";
+import { controls, mark, openStep } from "./lessons";
 import { SLOWDOWN, speed } from "./slowly";
 
 // Without a graphics card, Safari's engine takes so long to draw that a small computer falls
@@ -30,6 +31,17 @@ for (const view of ["split", "inside"] as const) {
     await graph.getByLabel("Go to a routine").fill("think");
     await page.keyboard.press("Enter");
     await expect.poll(() => graph.getByRole("group").count()).toBeGreaterThan(20);
+    expect(Math.abs((await speed(page)) - 1)).toBeLessThan(0.02);
+  });
+}
+
+// The third looks up a name after everything that the machine does, and the frame follows what it is around.
+for (const step of [1, 3]) {
+  test(`step ${step} of a lesson keeps real speed on a computer ${SLOWDOWN} times slower`, async ({ page }) => {
+    await openStep(page, step);
+    await page.getByRole("slider", { name: "Speed" }).press("End");
+    if (step === 3) await controls(page).getByRole("button", { name: "Resume", exact: true }).click();
+    await expect(mark(page)).toBeVisible();
     expect(Math.abs((await speed(page)) - 1)).toBeLessThan(0.02);
   });
 }

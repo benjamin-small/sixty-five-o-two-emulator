@@ -120,6 +120,22 @@ macro_rules! shared_methods {
                 to_js(&RunResult::new(ran, finished))
             }
 
+            // Lessons
+
+            /// Look at the machine for someone's try at a step of a lesson, and say whether that is
+            /// done. Call it as the step begins, and after everything you do to the machine.
+            ///
+            /// `find` gets a name from the program, and returns where that is, or `null`.
+            pub fn judge(
+                &self,
+                attempt: &mut JsAttempt,
+                #[wasm_bindgen(unchecked_param_type = "Now")] now: JsValue,
+                #[wasm_bindgen(unchecked_param_type = "(name: string) => Spot | null | undefined")]
+                find: &Function,
+            ) -> Result<bool, JsValue> {
+                attempt.look(&self.it, &self.debugger, now, find)
+            }
+
             // Going back
 
             /// Go back one instruction, or several, to exactly how things were then.

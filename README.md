@@ -24,6 +24,9 @@ That is Turnip Patrol, our own C64 game. The page also has:
 - **Night Train**, an NES game whose cartridge counts lines to split the picture in five
 - **Stained Glass**, an NES picture with an organ, which shows what the largest of Nintendo's cartridge chips adds
 
+New to all this? Press **Learn** on the page. The first lesson takes about five minutes. You stop a
+running game, and watch the processor do one thing.
+
 The [source of them all](roms) is there to read. [The hardware inside a
 cartridge](docs/cartridges.md) explains what the NES games are up to, and
 [How the NES makes sound](docs/sound.md) how they play. [The C64's sound chip](docs/sound-c64.md) has
@@ -125,6 +128,7 @@ The page also has [a console of its own](docs/console.md), where you can type
 | `crates/c64` | The Commodore 64: video chip, timers, keyboard, joysticks |
 | `crates/nes` | The NES: video chip, controllers, and the hardware in cartridges |
 | `crates/facts` | What each instruction, flag, register, address and cartridge board is for, in plain words |
+| `crates/lessons` | Lessons to take on a running game, and how to tell that a step is done |
 | `crates/x86` | A 386, the processor of a PC, and a disassembler |
 | `crates/pc` | A PC that runs DOS programs: memory, a screen, keys, a timer, DOS, files, and a debugger |
 | `crates/roms` | The free system ROMs the C64 starts with, our games, BASIC, and some DOS programs |
@@ -156,6 +160,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 - [Writing programs in BASIC](docs/basic.md)
 - [Programs for DOS](docs/dos.md)
 - [Writing an explanation](docs/explanations.md), such as what a flag is for
+- [Writing a lesson](docs/lessons.md)
 - [Command line tool](docs/cli.md)
 - [JavaScript API](crates/wasm/README.md)
 - [The web page](web/ui/README.md)

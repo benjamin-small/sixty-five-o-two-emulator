@@ -231,6 +231,27 @@ nes.registerAt(0x4017).answers;           // 0x1f: the other bits are what was l
 write one. The words can have `` `code` `` in them, and `spans` takes them apart for showing.
 You can add [entries of your own](../../docs/explanations.md) to the text.
 
+## Lessons
+
+`lessons()` has ours as plain objects, and `readLesson(text)` reads one of [your own](../../docs/lessons.md). Show the
+words however you like. An `Attempt` is someone's try at a step, and `judge` says whether it is done:
+
+```js
+import { Attempt, lessons } from "./pkg/emu6502_wasm.js";
+
+const step = lessons()[0].steps[1];       // "Stop it"
+step.task;                                // paragraphs, each a list of pieces: words, bold, code or link
+step.commands;                            // ["pause"], which does it
+
+const attempt = new Attempt(step.done);
+const now = { running: false, speed: 985248, realSpeed: 985248 };   // only you know these
+const find = (name) => null;              // where a name in the program is, if you have any
+c64.judge(attempt, now, find);            // true
+```
+
+Call `judge` as the step begins, and after everything you run or change. What it looks at is public too, such as
+`attempt.steps` and `attempt.done`.
+
 ## The NES
 
 An `Nes` has the same methods, and is made from a cartridge's file:

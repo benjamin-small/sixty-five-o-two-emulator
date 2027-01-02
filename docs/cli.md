@@ -175,7 +175,7 @@ lists them.
 
 To go by routines instead of instructions, use `over` to run a whole routine as
 one step, `out` to finish the one you are in, and `until <address>` to run to a
-place. `calls` shows which calls led to where you are. `step` and `tick` with a
+place. `frame` runs to the end of the picture, on a computer that draws one. `calls` shows which calls led to where you are. `step` and `tick` with a
 count stop early at a breakpoint.
 
 `next` says what the next instruction will do, without doing it: what it reads and

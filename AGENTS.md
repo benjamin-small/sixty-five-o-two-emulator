@@ -19,7 +19,7 @@ to learn, so clarity matters more than speed.
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo build -p emu6502-cpu -p emu6502-machine -p emu6502-c64 -p emu6502-nes -p emu6502-roms -p emu6502-facts -p emu6502-x86 -p emu6502-pc --target wasm32-unknown-unknown
+cargo build -p emu6502-cpu -p emu6502-machine -p emu6502-c64 -p emu6502-nes -p emu6502-roms -p emu6502-facts -p emu6502-lessons -p emu6502-x86 -p emu6502-pc --target wasm32-unknown-unknown
 OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@2.4.2 validate --all --strict
 ```
 
@@ -38,12 +38,12 @@ cargo test --release -p emu6502-x86 --test test386 -- --ignored
 cargo test --release -p emu6502-pc --test games -- --ignored
 ```
 
-If you changed `crates/wasm`, `crates/wasm-pc`, `crates/js`, `crates/facts`, `web/ui`, or a library crate's public fields:
+If you changed `crates/wasm`, `crates/wasm-pc`, `crates/js`, `crates/facts`, `crates/lessons`, `web/ui`, or a library crate's public fields:
 
 ```sh
 wasm-pack build crates/wasm --target web
 wasm-pack build crates/wasm-pc --target web
-node --test crates/wasm/tests/api.test.mjs crates/wasm/tests/nes.test.mjs crates/wasm/tests/facts.test.mjs crates/wasm-pc/tests/pc.test.mjs
+node --test crates/wasm/tests/api.test.mjs crates/wasm/tests/nes.test.mjs crates/wasm/tests/facts.test.mjs crates/wasm/tests/lessons.test.mjs crates/wasm-pc/tests/pc.test.mjs
 cd web/ui && pnpm install && pnpm check && pnpm test && pnpm test:browser
 ```
 

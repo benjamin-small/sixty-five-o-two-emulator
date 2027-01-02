@@ -1,6 +1,7 @@
 import type { ComputerName } from "./computers";
 
 export type PanelName =
+  | "lesson"
   | "screen" | "processor" | "ribbon" | "controls"
   | "strip" | "status" | "next" | "registers"
   | "code" | "graph" | "source" | "calls" | "ran"
@@ -21,6 +22,7 @@ const LEADING: PanelName[] = ["cartridge", "tiles", "sound"];
 
 /** What a panel's tab says, for those that can be in one. */
 export const TABS: Partial<Record<PanelName, string>> = {
+  lesson: "Lesson",
   code: "Code",
   graph: "Graph",
   source: "Source",
@@ -50,6 +52,7 @@ export const TABS: Partial<Record<PanelName, string>> = {
 
 /** The entry that says what each of those panels is for. */
 export const ABOUT: Partial<Record<PanelName, string>> = {
+  lesson: "debugger/lesson",
   code: "debugger/code",
   graph: "debugger/graph",
   source: "debugger/source",
@@ -91,6 +94,8 @@ export interface Card {
   beside?: number[];
   /** Its share of the spare room in its group. Without one, it fits its contents. */
   grow?: number;
+  /** That share while a lesson is open, unless someone has chosen sizes for the group. */
+  besideLesson?: number;
   /** Its height in rems, once someone has chosen one for a card that fits its contents. */
   height?: number;
   /** Whether someone has folded it, so that only its title shows. */
@@ -106,6 +111,7 @@ export interface Group {
   parts: Part[];
   /** As for a card. */
   grow?: number;
+  besideLesson?: number;
   /** Whether someone has chosen the sizes in it, which then stay the same on every computer. */
   sized?: true;
 }
@@ -140,6 +146,8 @@ export interface Setting {
   computer: ComputerName | "pc";
   /** Whether what runs has source to show. */
   hasSource: boolean;
+  /** Whether someone is taking a lesson. */
+  hasLesson: boolean;
   /** Whether there is room for panels that could be in tabs to be beside each other. */
   isWide: boolean;
 }
@@ -164,10 +172,10 @@ export function apart({ id, panels, beside = [] }: Card, shown = panels): Card[]
 
 /** Part of a view as it should be, or null if nothing is left of it. */
 function fitted(part: Part, setting: Setting): Part | null {
-  const { computer, hasSource, isWide } = setting;
+  const { computer, hasSource, hasLesson, isWide } = setting;
   const leads = (panel: PanelName) => computer === "nes" && LEADING.includes(panel);
   if (!isGroup(part)) {
-    const panels = part.panels.filter((panel) => (ONLY_ON[panel] ?? computer) === computer && (hasSource || panel !== "source"));
+    const panels = part.panels.filter((panel) => (ONLY_ON[panel] ?? computer) === computer && (hasSource || panel !== "source") && (hasLesson || panel !== "lesson"));
     if (panels.length === 0) return null;
     const { beside, tabs, ...card } = part;
     if (beside && isWide && !part.folded) {
@@ -183,6 +191,8 @@ function fitted(part: Part, setting: Setting): Part | null {
   const parts = part.parts.flatMap((inner) => {
     const fits = fitted(inner, setting);
     if (!fits) return [];
+    const { besideLesson } = inner;
+    if (hasLesson && besideLesson && !part.sized) return { ...fits, grow: besideLesson };
     // What makes this computer different gets more height.
     const isTaller = part.way === "down" && !part.sized && cardsOf(fits).some(({ panels }) => panels.some(leads));
     return isTaller ? { ...fits, grow: (fits.grow ?? 0) + MORE_ROOM } : fits;
@@ -191,7 +201,7 @@ function fitted(part: Part, setting: Setting): Part | null {
 }
 
 /** What comes after the screen and the controls in one column. The rest follows, in the view's order. */
-const FIRST: PanelName[] = ["status", "processor", "registers", "next", "code"];
+const FIRST: PanelName[] = ["lesson", "status", "processor", "registers", "next", "code"];
 
 /**
  * A view as one column: the controls, the screen, the processor, then the rest.
@@ -224,7 +234,7 @@ export const VIEWS: Record<ViewId, View> = numbered({
     isWindow: false,
     bar: CONTROLS,
     top: [],
-    body: { way: "down", parts: [{ panels: ["screen"] }, { panels: ["processor", "ribbon"] }] },
+    body: { way: "down", parts: [{ panels: ["screen"] }, { panels: ["lesson"] }, { panels: ["processor", "ribbon"] }] },
     foot: [],
   },
   split: {
@@ -233,9 +243,11 @@ export const VIEWS: Record<ViewId, View> = numbered({
     body: {
       way: "across",
       parts: [
+        { panels: ["lesson"], grow: 0.7 },
         {
           way: "down",
           grow: 1,
+          besideLesson: 0.9,
           parts: [
             { panels: ["screen"], grow: 6 },
             { panels: ["bytes", "map", "sprites", "cartridge", "tiles", "sound", "lookup"], tabs: true, grow: 3 },
@@ -244,6 +256,7 @@ export const VIEWS: Record<ViewId, View> = numbered({
         {
           way: "down",
           grow: 1,
+          besideLesson: 1.45,
           parts: [
             { panels: ["registers"] },
             { panels: ["code", "graph", "source"], tabs: true, grow: 6 },
@@ -260,7 +273,7 @@ export const VIEWS: Record<ViewId, View> = numbered({
     body: {
       way: "across",
       parts: [
-        { panels: ["routines", "variables"], tabs: true, grow: 4 },
+        { panels: ["lesson", "routines", "variables"], tabs: true, grow: 4, besideLesson: 5.5 },
         {
           way: "down",
           grow: 14,
@@ -299,7 +312,7 @@ export const VIEWS: Record<ViewId, View> = numbered({
 export const PC_VIEWS: Record<ViewId, View> = numbered({
   play: {
     ...VIEWS.play,
-    body: { way: "down", parts: [{ panels: ["screen"] }, { panels: ["files"] }] },
+    body: { way: "down", parts: [{ panels: ["screen"] }, { panels: ["lesson"] }, { panels: ["files"] }] },
   },
   split: {
     ...VIEWS.split,
@@ -307,6 +320,7 @@ export const PC_VIEWS: Record<ViewId, View> = numbered({
     body: {
       way: "across",
       parts: [
+        { panels: ["lesson"], grow: 0.7 },
         {
           way: "down",
           grow: 1,
@@ -334,6 +348,7 @@ export const PC_VIEWS: Record<ViewId, View> = numbered({
     body: {
       way: "across",
       parts: [
+        { panels: ["lesson"], grow: 6 },
         {
           way: "down",
           grow: 15,

@@ -1175,3 +1175,68 @@ export interface TextSpan {
   kind: "words" | "code" | "title";
   text: string;
 }
+
+/** Something to do on a running machine, in steps. */
+export interface Lesson {
+  id: string;
+  title: string;
+  /** The id of the program it is about. */
+  program: string;
+  /** The app's view to take it in. */
+  view: string;
+  /** About how long it takes. */
+  minutes: number;
+  /** Whether the program waits for the first step, or is already running. */
+  startsPaused: boolean;
+  /** What to say before the first step. */
+  intro: LessonSpan[][];
+  steps: LessonStep[];
+}
+
+/** One thing to do in a lesson. Its text is in paragraphs, and those are in pieces. */
+export interface LessonStep {
+  title: string;
+  /** What to do. */
+  task: LessonSpan[][];
+  /** What it is about, by the app's names for things. The first matters most. */
+  show: string[];
+  /** Commands for a debugger that do it, in order. */
+  commands: string[];
+  /** What has to be so, all at the same time. For `new Attempt`. */
+  done: string[];
+  /** More help, to give one at a time to those who ask. */
+  hints: LessonSpan[][];
+  /** Whether letting the program run is all there is to do. */
+  waits: boolean;
+  /** What to say once it is done. */
+  after: LessonSpan[][];
+}
+
+/** A piece of a lesson's text that looks the same all through. */
+export type LessonSpan =
+  | { kind: "words"; text: string }
+  /** Something that the app shows, such as a button. */
+  | { kind: "bold"; text: string }
+  /** An instruction, or a name in the program. */
+  | { kind: "code"; text: string }
+  /** `to` starts from the folder that the lesson's file is in. */
+  | { kind: "link"; text: string; to: string };
+
+/** What only the app knows, for judging a step. */
+export interface Now {
+  /** Whether the machine runs by itself. */
+  running: boolean;
+  /** How fast it does or would, in clock cycles a second. */
+  speed: number;
+  /** How fast a real one is. */
+  realSpeed: number;
+}
+
+/** Where something with a name is. */
+export interface Spot {
+  first: number;
+  /** For a routine, this is its last instruction. */
+  last: number;
+  /** The bank that it is in, if others can show there. */
+  bank?: number | null;
+}

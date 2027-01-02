@@ -7,7 +7,7 @@ context: |
   plainly and explain 6502 terms the first time they appear.
 
   Rules every change must keep (see docs/architecture.md):
-  - Library crates (cpu, machine, c64, nes, x86, pc) are no_std with no runtime dependencies.
+  - Library crates (cpu, machine, c64, nes, facts, lessons, x86, pc) are no_std with no runtime dependencies.
     They never do I/O, read a clock or start threads. Apps do that.
   - All emulator state is public, documented, and changeable between cycles.
     Our own apps get no access that others lack.
