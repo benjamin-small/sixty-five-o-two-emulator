@@ -25,6 +25,7 @@ mod c64;
 mod console;
 mod debug;
 mod facts;
+mod lessons;
 mod nes;
 mod notes;
 mod shared;
@@ -39,6 +40,7 @@ use state::to_js;
 use wasm_bindgen::prelude::*;
 
 pub use c64::{key_for_character, JsC64};
+pub use lessons::{lessons, read_lesson, JsAttempt};
 pub use nes::JsNes;
 pub use notes::{check_name, read_notes, write_notes};
 

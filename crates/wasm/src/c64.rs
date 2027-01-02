@@ -4,13 +4,14 @@ use emu6502_c64::machine::cpu::NextAccess;
 use emu6502_c64::machine::{ByteKind, CodeMap, Debugger, Goal, History, Moment};
 use emu6502_c64::{Key, Machine, Roms, C64};
 use emu6502_roms::open_roms;
-use js_sys::{Reflect, Uint8Array};
+use js_sys::{Function, Reflect, Uint8Array};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::Clamped;
 
 use crate::console::{Console, Filmed, Picture};
 use crate::debug::{self, RunResult};
+use crate::lessons::JsAttempt;
 use crate::shared::shared_methods;
 use crate::state::{self, to_js, AheadState, CycleState};
 use crate::{error, Line};

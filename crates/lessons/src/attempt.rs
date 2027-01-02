@@ -4,7 +4,7 @@ use alloc::vec::Vec;
 
 use emu6502_machine::{Breakpoint, Condition, Debugger, Machine, Subject, When};
 
-use crate::{Check, Step};
+use crate::Check;
 
 /// What only the app knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,8 +92,8 @@ pub struct Attempt {
 }
 
 impl Attempt {
-    /// One that hasn't begun.
-    pub fn new(step: &Step) -> Self {
+    /// One that hasn't begun, for a step's [`done`](crate::Step::done).
+    pub fn new(done: &[Check]) -> Self {
         let watch = |check: &Check| Watched {
             check: check.clone(),
             value: None,
@@ -103,7 +103,7 @@ impl Attempt {
             paused_for: false,
         };
         Self {
-            checks: step.done.iter().map(watch).collect(),
+            checks: done.iter().map(watch).collect(),
             done: false,
             steps: 0,
             ticks: 0,

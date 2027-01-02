@@ -911,6 +911,23 @@ fn debug_answers_about_a_c64s_sound_as_in_the_session_shared_with_the_web_page()
 }
 
 #[test]
+fn frame_finishes_pictures() {
+    let note = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/note-c64.prg");
+    let output = emu6502(
+        &["debug", note, "--machine", "c64"],
+        "frame\nline\nframe 2\nline\nbreak c04c\nframe 9\n",
+    );
+    let output = String::from_utf8(output.stdout).unwrap();
+    // The video chip has done the last cycle of the last line.
+    let ends = output.matches("Line 311, cycle 63 of 63.").count();
+    assert_eq!(ends, 2, "{output}");
+    assert!(output.contains("Breakpoint."), "{output}");
+
+    let output = debug(&program("frameless.bin", &[0xEA]), "frame\n");
+    assert!(output.contains("This machine has no picture."), "{output}");
+}
+
+#[test]
 fn voices_are_only_for_machines_with_sound() {
     let output = debug(&program("raw.bin", &[0xEA]), "voices\n");
     assert!(

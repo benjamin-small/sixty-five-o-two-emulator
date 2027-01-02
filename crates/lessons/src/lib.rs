@@ -36,7 +36,7 @@
 //! let now = Now { running: false, speed: 1_000_000, real_speed: 1_000_000 };
 //! let find = |name: &str| (name == "lives").then(|| Place::from(0x10));
 //!
-//! let mut attempt = Attempt::new(&lesson.steps[0]);
+//! let mut attempt = Attempt::new(&lesson.steps[0].done);
 //! assert!(!attempt.look(&machine, &debugger, now, find));
 //! machine.poke(0x10, 9);
 //! assert!(attempt.look(&machine, &debugger, now, find));

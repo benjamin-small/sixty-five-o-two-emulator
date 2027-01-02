@@ -169,7 +169,7 @@ its debugger, whether it is running and how fast, and a way to look up names:
 
 ```rust
 let lesson = Lesson::read(text)?;               // or one of Lesson::ours()
-let mut attempt = Attempt::new(&lesson.steps[0]);
+let mut attempt = Attempt::new(&lesson.steps[0].done);
 attempt.look(&machine, &debugger, now, find);   // how things are as the step begins
 // after everything the app does:
 if attempt.look(&machine, &debugger, now, find) { /* it is done */ }

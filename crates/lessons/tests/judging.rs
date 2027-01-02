@@ -1,6 +1,6 @@
 //! Telling that a step is done, on machines with small programs.
 
-use emu6502_lessons::{Attempt, Lesson, Now, Place, Step};
+use emu6502_lessons::{Attempt, Check, Lesson, Now, Place};
 use emu6502_machine::cpu::{BusCycle, Cpu};
 use emu6502_machine::{
     Activity, Breakpoint, Debugger, FlatMachine, Goal, History, Machine, Region, When,
@@ -30,14 +30,10 @@ fn find(name: &str) -> Option<Place> {
     Some(Place { first, last, bank })
 }
 
-/// A step that is done when all of these are so.
-fn step(checks: &[&str]) -> Step {
-    let done: String = checks.iter().map(|it| format!("done: {it}\n")).collect();
-    let text = format!(
-        "# Test\n```lesson\nid: test\nprogram: counter\nview: split\nminutes: 1\n```\n\
-         ## Step\nDo it.\n```step\ndo: step\n{done}```\n"
-    );
-    Lesson::read(&text).unwrap().steps.remove(0)
+/// Someone who has yet to make all of these so.
+fn attempt(checks: &[&str]) -> Attempt {
+    let checks: Vec<Check> = checks.iter().map(|it| it.parse().unwrap()).collect();
+    Attempt::new(&checks)
 }
 
 const REAL: u32 = 1_000_000;
@@ -63,7 +59,7 @@ impl App {
                 speed: REAL,
                 real_speed: REAL,
             },
-            attempt: Attempt::new(&step(checks)),
+            attempt: attempt(checks),
         };
         app.look();
         app
@@ -251,7 +247,7 @@ fn having_paused_for_a_byte_before_is_not_enough() {
     app.debugger.add(Breakpoint::new(0x10, When::Changed));
     app.run(100);
     // The next step begins there, and then it pauses for something else.
-    app.attempt = Attempt::new(&step(&["paused for count"]));
+    app.attempt = attempt(&["paused for count"]);
     assert!(!app.look());
     app.debugger.breakpoints[0].enabled = false;
     assert!(!app.step());
@@ -311,12 +307,12 @@ fn going_back_is_noticed() {
 fn the_speed_is_what_the_app_says() {
     let mut app = App::new(&["speed real"]);
     assert!(app.attempt.done, "it was all along");
-    app.attempt = Attempt::new(&step(&["speed real"]));
+    app.attempt = attempt(&["speed real"]);
     app.now.speed = 999;
     assert!(!app.look());
     app.now.speed = REAL;
     assert!(app.look());
-    app.attempt = Attempt::new(&step(&["speed under 40000"]));
+    app.attempt = attempt(&["speed under 40000"]);
     app.now.speed = 40_000;
     assert!(!app.look());
 }
@@ -384,9 +380,9 @@ fn a_bank_can_be_asked_for() {
     };
     let debugger = Debugger::default();
     let mut machine = Switcher(counter());
-    let mut is_three = Attempt::new(&step(&["bank at 9000 = 3"]));
-    let mut changed = Attempt::new(&step(&["bank at 9000 changed"]));
-    let mut nothing = Attempt::new(&step(&["bank at 0000 changed"]));
+    let mut is_three = attempt(&["bank at 9000 = 3"]);
+    let mut changed = attempt(&["bank at 9000 changed"]);
+    let mut nothing = attempt(&["bank at 0000 changed"]);
     let mut look = |machine: &Switcher| {
         [&mut is_three, &mut changed, &mut nothing].map(|it| it.look(machine, &debugger, now, find))
     };
@@ -412,9 +408,9 @@ fn a_place_in_another_bank_is_not_what_shows_there() {
     let mut machine = Switcher(counter());
     machine.poke(0x8000, 1);
     machine.cpu_mut().jump_to(0x8000);
-    let mut at = Attempt::new(&step(&["paused at there"]));
-    let mut byte = Attempt::new(&step(&["there > 0"]));
-    let mut waiting = Attempt::new(&step(&["waiting at there"]));
+    let mut at = attempt(&["paused at there"]);
+    let mut byte = attempt(&["there > 0"]);
+    let mut waiting = attempt(&["waiting at there"]);
     let elsewhere = Breakpoint {
         bank: Some(1),
         ..Breakpoint::new(0x8000, When::Run)

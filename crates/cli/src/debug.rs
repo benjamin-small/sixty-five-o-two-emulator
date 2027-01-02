@@ -22,6 +22,7 @@ const HELP: &str = "\
 Moving:
   step [count]          run one instruction, or several   (s)
   tick [count]          run one clock cycle, or several   (t)
+  frame [count]         run until the picture is finished, or several
   over                  run one instruction, or a whole routine if it calls one (o)
   out                   run until this routine returns
   until <address>       run to an address, or once around (u)
@@ -193,6 +194,19 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
                 }
                 lines.push(format::registers(self.target.machine.cpu()));
                 Ok(lines.join("\n"))
+            }
+            ("frame", _) => {
+                for _ in 0..count(arguments.first(), 1)? {
+                    let Some(screen) = self.target.machine.screen() else {
+                        return Err("This machine has no picture.".into());
+                    };
+                    self.debugger.goal = Some(Goal::Frame(screen.frame));
+                    let pause = self.go(CONTINUE_LIMIT);
+                    if pause != Pause::Arrived {
+                        return Ok(self.explain(pause));
+                    }
+                }
+                Ok(self.position())
             }
             ("over" | "o", _) => {
                 let goal = self.debugger.over(self.target.machine.as_ref());

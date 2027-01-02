@@ -40,11 +40,38 @@ const address = (name: string) => machine.names.find(name)!;
 
 test("has the commands agreed on", () => {
   expect(commands(machine).map(({ name }) => name)).toEqual([
-    "step", "tick", "over", "out", "until", "back", "continue", "pause", "jump", "reset",
+    "step", "tick", "frame", "over", "out", "until", "back", "continue", "pause", "speed", "jump", "reset",
     "regs", "next", "explain", "mem", "dis", "source", "uses", "blocks", "stack", "calls", "hot", "names", "name", "note",
     "banks", "switches", "voices", "writes", "line", "sprites",
     "set", "poke", "break", "watch", "off", "on", "delete",
   ]);
+});
+
+test("frame finishes pictures, unless something stops it first", async () => {
+  const PICTURE = 63 * 312;
+  await type("frame");
+  const { vic, cpu } = machine.c64;
+  expect([machine.running, vic.line, vic.cycle]).toEqual([false, 311, 63]);
+  await type("frame 5");
+  expect(machine.computer.cpu.cycles - cpu.cycles).toBe(5 * PICTURE);
+  await type("break wait_for_frame");
+  await type("frame 5");
+  expect(machine.computer.cpu.cycles - cpu.cycles).toBeLessThan(7 * PICTURE);
+  expect(machine.stop).toMatchObject({ reason: "breakpoint" });
+});
+
+test("speed slows the machine down, and back to real", async () => {
+  await type("speed 20000");
+  expect([machine.speed, machine.running]).toEqual([20000, true]);
+  await type("speed");
+  expect(said.at(-1)).toBe("It runs at 20,000 cycles a second.");
+  await type("speed real");
+  expect(machine.speed).toBe(machine.realTime);
+  await type("speed 99999999");
+  expect(machine.speed).toBe(machine.realTime);
+  expect(said.at(-1)).toBe("It runs as fast as a real one.");
+  await expect(type("speed 0")).rejects.toThrow("'0' is not a speed. Use cycles a second, such as 20000, or real.");
+  await expect(type("speed fast")).rejects.toThrow("'fast' is not a speed.");
 });
 
 /** What was explained, as words, because the command line tool cuts it into lines. */
@@ -128,6 +155,13 @@ test("answers about sound as `emu6502 debug` does", async () => {
     const result = await type(command);
     if (command.startsWith("explain")) expect(words(said), command).toEqual(words(reply));
     if (command === "continue") untilPaused(1);
+    if (command.startsWith("frame")) {
+      const { a, x, y, sp, flags, next } = result as Row;
+      expect(`A=${a} X=${x} Y=${y} SP=${sp} ${flags}`, command).toBe(reply[0]);
+      const isPartway = reply[1].startsWith("In the middle");
+      if (isPartway) expect(next, command).toBe(`partway through ${reply[1].match(/of (\w+)\./)![1]}`);
+      else expect(reply[1], command).toContain(next);
+    }
     if (command !== "voices") continue;
     const voices = reply.slice(0, 5);
     const writes = reply.slice(6);
@@ -481,7 +515,7 @@ test("short names do the same", () => {
   const names: string[] = [];
   register({ registerCommand: ({ name }) => names.push(name) }, machine);
   expect(names.filter((name) => name.length === 1).sort()).toEqual(["b", "c", "d", "j", "m", "n", "o", "r", "s", "t", "u"]);
-  expect(names).toHaveLength(37 + 11);
+  expect(names).toHaveLength(39 + 11);
 });
 
 test("Tab offers what fits", () => {

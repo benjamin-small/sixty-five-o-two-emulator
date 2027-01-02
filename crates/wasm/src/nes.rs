@@ -5,12 +5,14 @@ use emu6502_c64::machine::{ByteKind, Debugger, Goal, History, Moment};
 use emu6502_nes::cartridge::{Board, Cartridge};
 use emu6502_nes::machine::Machine;
 use emu6502_nes::{Nes, CYCLES_PER_SECOND};
+use js_sys::Function;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::Clamped;
 
 use crate::console::{Console, Filmed, Picture};
 use crate::debug::{self, RunResult};
+use crate::lessons::JsAttempt;
 use crate::shared::shared_methods;
 use crate::state::{self, to_js, AheadState, CycleState};
 use crate::{error, Line};
