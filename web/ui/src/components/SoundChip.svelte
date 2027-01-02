@@ -24,6 +24,8 @@
   /** How many writes to list while they fly by. */
   const FEW = 12;
   const LOUDEST = 15;
+  /** How many of the voices are only there with an MMC5. Their names are longer. */
+  const MMC5_VOICES = 3;
   /** What gives an NES's voices their waves and their volumes. The triangle's is always the same. The last three are an MMC5's. */
   const OWN: About[] = [{ id: "mmc5/pulse", at: 0x5000 }, { id: "mmc5/pulse", at: 0x5004 }];
   const WAVES: About[] = [{ id: "nes/4000", at: 0x4000 }, { id: "nes/4000", at: 0x4004 }, { id: "nes/triangle" }, { id: "nes/400e" }, { id: "nes/4010" }, ...OWN, { id: "mmc5/recording", at: 0x5011 }];
@@ -73,7 +75,7 @@
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="scrolls" role="group" aria-label="What each voice plays" tabindex="0">
-    <ul>
+    <ul class={{ long: voices.length > NES_VOICES.length - MMC5_VOICES }}>
       {#each voices as { name, note, pitch, volume, level, words, highest, path, now, isMuted, isAlone, isSilent }, index (name)}
         <li class={["voice", { muted: isMuted, silent: isSilent, curved: isC64 }]} aria-label={name}>
           <h3><Named {name} about={{ id: isC64 ? "c64/voice" : NES_VOICES[index] }} /></h3>
@@ -151,6 +153,10 @@
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+
+  .long {
+    --longer: 1rem;
   }
 
   .voice {
@@ -333,7 +339,7 @@
   /* Inside has little height for it, so only what fits on one line. Chips, beside it, has the words. */
   @container (max-width: 32.99rem) {
     :global(.wide) .brief .voice {
-      grid-template: "name wave note buttons" / 4.25rem 1fr minmax(1.75rem, auto) auto;
+      grid-template: "name wave note buttons" / calc(4.25rem + var(--longer, 0rem)) 1fr minmax(1.75rem, auto) auto;
       margin-bottom: 0.25rem;
     }
 
@@ -359,7 +365,7 @@
   /* Room for the volume too, and the buttons in words. */
   @container (min-width: 33rem) {
     .voice {
-      grid-template: "name wave note volume buttons" ". words words words words" / 4.5rem 1fr 5.75rem 4rem auto;
+      grid-template: "name wave note volume buttons" ". words words words words" / calc(4.5rem + var(--longer, 0rem)) 1fr 5.75rem 4rem auto;
       margin-bottom: 0.25rem;
     }
 

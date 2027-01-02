@@ -123,8 +123,11 @@ The chip counts the tiles in each line. On one side of a given column it answers
 or down by its own amount, and shapes from a bank of its own.
 
 **One thing isn't known.** The first two tiles of a line are read at the end of the line before. For the top line of the picture, that happens before the chip
-has noticed that a picture began. Ours draws those two as if there were no split. Most televisions hid
-that line.
+has noticed that a picture began, and it only notices during the third. Ours draws those three as if there were no split, and the first two without
+colors and shapes of their own. Most televisions hid that line.
+
+The split counts its own lines. It takes the first from `$5201` when a picture begins, so a change in the middle of a picture
+waits for the next.
 
 ## Sound
 

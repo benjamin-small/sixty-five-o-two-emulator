@@ -120,12 +120,15 @@ function describePlaces({ screens }: Nes, { fill_tile }: Mmc5State): string {
   return places.includes("one tile") ? `${places} (${hex2(fill_tile)})` : places;
 }
 
-/** `Left of column 10, from line 100, bank 2`. */
+/** `Columns 0 to 9, starting at line 100, bank 2`. */
 function describeSplit(board: Mmc5State): string {
   const { split, split_scroll, split_bank } = board;
   if (!ownPicture(board).isSplit) return "None";
-  const [column, isRight] = [split & 31, (split & 0x40) !== 0];
-  return `${isRight ? `From column ${column} on` : `Left of column ${column}`}, from line ${split_scroll}, bank ${split_bank}`;
+  const column = split & 31;
+  const [first, last] = split & 0x40 ? [column, 31] : [0, column - 1];
+  if (last < first) return "On, but no column wide";
+  const columns = first === last ? `Column ${first}` : `Columns ${first} to ${last}`;
+  return `${columns}, starting at line ${split_scroll}, bank ${split_bank}`;
 }
 
 /** A half of the shapes that the picture itself can switch between two banks. */

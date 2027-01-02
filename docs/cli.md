@@ -354,7 +354,7 @@ emu6502 sound game.nes --seconds 10 --wav out.wav
 | `--wav <file>` | The file to save it in |
 | `--seconds <count>` | How many seconds of the machine's time to run, up to an hour. Default: 10 |
 | `--rate <count>` | How many samples to save for each second. Default: 48000 |
-| `--mute <voices>` | Voices to leave out: `pulse-1`, `pulse-2`, `triangle`, `noise` or `recording` on an NES, and `voice-1`, `voice-2` or `voice-3` on a C64, with commas between |
+| `--mute <voices>` | Voices to leave out: `pulse-1`, `pulse-2`, `triangle`, `noise` or `recording` on an NES, with `pulse-3`, `pulse-4` and `recording-2` too if its cartridge has an MMC5, and `voice-1`, `voice-2` or `voice-3` on a C64, with commas between |
 
 To hear one voice alone, mute the rest: `--mute pulse-1,pulse-2,noise,recording` leaves the
 triangle. Nobody presses any buttons, so a game plays only what it plays by itself.

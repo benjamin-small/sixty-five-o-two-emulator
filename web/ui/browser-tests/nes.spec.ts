@@ -141,11 +141,10 @@ test("shows what an MMC5 does by itself, and plays its voices", async ({ page })
     for (const [address, value] of orders) nes.busWrite(address, value);
     nes.run(3);
   });
-  await page.getByRole("button", { name: /^Step/ }).first().click();
   await expect(panel(page).getByRole("heading", { name: "The chip itself" })).toBeVisible();
-  await expect(panel(page)).toContainText("From column 20 on, from line 30, bank 3");
+  await expect(panel(page)).toContainText("Columns 20 to 31, starting at line 30, bank 3");
   await expect(panel(page)).toContainText("Colors and shapes for each tile");
-  await expect(panel(page)).toContainText(/The chip itself puts \d+ more pieces? of 4 KB in the picture/);
+  await expect(panel(page)).toContainText(/The chip itself picks \d+ pieces? of 4 KB for the picture/);
   await page.getByRole("tab", { name: "Sound" }).click();
   const sound = page.getByRole("region", { name: "Sound", exact: true });
   await expect(sound.getByRole("heading", { level: 3 })).toHaveText(["Pulse 1", "Pulse 2", "Triangle", "Noise", "Recording", "Pulse 3", "Pulse 4", "Recording 2", "Latest writes"]);

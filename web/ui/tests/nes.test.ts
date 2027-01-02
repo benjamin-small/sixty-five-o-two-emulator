@@ -523,10 +523,14 @@ test("says what an MMC5 puts in the picture by itself", async () => {
   expect(others()).toEqual([[], []]);
 
   await openBoard(5, { extra_mode: 0, split: 0x8a, split_scroll: 100, split_bank: 2 });
-  expect(text("Split")).toBe("Left of column 10, from line 100, bank 2");
+  expect(text("Split")).toBe("Columns 0 to 9, starting at line 100, bank 2");
   expect(others()).toEqual([[], [0x2000]]);
   await openBoard(5, { extra_mode: 0, split: 0xca, split_bank: 1 });
-  expect(text("Split")).toBe("From column 10 on, from line 0, bank 1");
+  expect(text("Split")).toBe("Columns 10 to 31, starting at line 0, bank 1");
+  await openBoard(5, { extra_mode: 0, split: 0x81 });
+  expect(text("Split")).toBe("Column 0, starting at line 0, bank 0");
+  await openBoard(5, { extra_mode: 0, split: 0x80 });
+  expect(text("Split")).toBe("On, but no column wide");
 
   // Each tile picks a bank with six bits, and two are for its colors.
   await openBoard(5, { extra_mode: 1, tall: true, split: 0 });

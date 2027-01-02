@@ -140,7 +140,7 @@
             <button class="explains" data-explain={EXPLAINED[chip]} data-opens>{NAMES[chip]}, {sizeInWords(banks.length * bankSize)}{banks.length > 1 ? ` in ${banks.length} banks of ${sizeInWords(bankSize)}` : ""}</button>
           </p>
           {#if others > 0}
-            <p class="about"><button class="explains" data-explain="mmc5/tiles" data-opens>The chip itself puts {others} more {others === 1 ? "piece" : "pieces"} of 4 KB in the picture</button></p>
+            <p class="about"><button class="explains" data-explain="mmc5/tiles" data-opens>The chip itself picks {others} {others === 1 ? "piece" : "pieces"} of 4 KB for the picture</button></p>
           {/if}
         </div>
         {#if side === 1 && choices.length > 0}

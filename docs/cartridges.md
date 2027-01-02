@@ -132,6 +132,11 @@ twenty games that have it. It does all of the above, each a little better, and m
   or a single tile everywhere.
 - **Interrupts at a line.** The program names the line, and doesn't have to count down to it.
 - **Multiplying.** The processor can't. Here a program stores two numbers, and reads the result.
+- **Colors and shapes for each tile.** The console has one set of colors for every four tiles, and 256 shapes for the
+  background. With this, each tile picks its own colors, and its shape from over 16,000.
+- **A second picture beside the first.** The chip splits the picture from top to bottom, and fills one side from its own
+  memory. That side goes up or down by itself.
+- **Three more voices:** two pulses like the console's, and one for recordings.
 
 Nobody tells the chip what the video chip is doing. It is on the same wires, so it listens. At the
 end of each line the video chip reads one address three times in a row, and does so nowhere else. That is how the
@@ -139,11 +144,18 @@ chip knows that a line has begun. It counts the reads after that, and so it know
 
 It also overhears what a program tells the video chip at `$2000`, as it has to know how large sprites are.
 
-With a game on this board, the **Cartridge** panel has two lists once the two differ: **Sprites see** and **The
-background sees**. The **Tiles** panel lets you switch between them.
+The colors for each tile come from the same trick. For every tile the video chip asks four questions: which tile it
+is, what colors it has, and then for its shape in two halves. The chip notes which place the first question is about. It
+looks that place up in its own memory, and answers the other three from there. The video chip never
+finds out.
 
-Three things are still missing: colors and shapes for each tile, a second picture beside the first, and the chip's
-own voices. Games that use those run, but parts of them look wrong or stay silent.
+With a game on this board, the **Cartridge** panel has two lists once the two differ: **Sprites see** and **The
+background sees**. The **Tiles** panel lets you switch between them. Under **The chip itself** is the rest of what it is
+up to: what its memory is for, where the picture is split, and which line it has counted to. The **Sound** panel has its voices
+below the console's.
+
+One thing isn't known. The first tiles of a picture's top line are read before the chip can have
+noticed that a picture began. Ours leaves those two or three to the console. Most televisions hid that line.
 
 ## The boards
 
