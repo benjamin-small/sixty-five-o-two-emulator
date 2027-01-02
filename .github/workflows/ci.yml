@@ -40,11 +40,12 @@ jobs:
       - run: cargo build -p emu6502-cpu -p emu6502-machine -p emu6502-c64 -p emu6502-nes -p emu6502-roms -p emu6502-facts -p emu6502-lessons -p emu6502-x86 -p emu6502-pc --target wasm32-unknown-unknown
       - name: Bundled games and BASIC match their source
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends cc65
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends cc65 clang
           ./scripts/build-games.sh
+          ./scripts/build-dos.sh
           git add --intent-to-add crates/roms
           git diff --exit-code crates/roms || {
-            echo "::error::The files in crates/roms don't match the source in roms. Run ./scripts/build-games.sh and commit what it changes."
+            echo "::error::The files in crates/roms don't match the source in roms. Run ./scripts/build-games.sh or ./scripts/build-dos.sh, and commit what it changes."
             exit 1
           }
       - uses: actions/setup-node@v7

@@ -120,6 +120,22 @@ impl Cpu {
         (selector & ENTRY != 0 && at + 7 <= limit).then(|| base.wrapping_add(at))
     }
 
+    /// What a selector means: the entry for it in the program's tables, whether or not the program
+    /// may use it. `None` if there is none. This only looks, with `peek` for the bytes at the
+    /// addresses that the program uses.
+    pub fn descriptor(&self, selector: u16, peek: impl Fn(u32) -> u8) -> Option<Descriptor> {
+        let address = self.entry_address(selector)?;
+        Some(Descriptor::read(address, peek))
+    }
+
+    /// The gate that an interrupt goes through in protected mode, if the program's table has room
+    /// for one. This only looks, in the same way.
+    pub fn gate(&self, interrupt: u8, peek: impl Fn(u32) -> u8) -> Option<Descriptor> {
+        let Table { base, limit } = self.interrupt_table;
+        let at = interrupt as u32 * 8;
+        (at + 7 <= limit as u32).then(|| Descriptor::read(base.wrapping_add(at), peek))
+    }
+
     fn entry<B: Bus + ?Sized>(
         &mut self,
         bus: &mut B,

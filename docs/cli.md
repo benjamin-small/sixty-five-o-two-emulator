@@ -89,6 +89,12 @@ emu6502 run crates/roms/dos/COUNT.EXE --folder . -- README.md
 `--max-cycles` counts instructions here, and is 1 billion unless you say. An address is `0752:001A`, `ds:0080`, an
 offset in the program's code such as `001A`, or `$` and one number.
 
+While 32-bit code runs, offsets have up to eight digits, such as `0170:00188B48` or `ds:esi`, and the registers end with
+`protected`. The number of a segment then stands for an entry in the program's own table, so an address from one mode
+isn't one in the other. `$` and a number always means the same. An address that is in no segment we know of is shown like that
+too. `disasm` lists what DOS loads. In a game with a DOS extender, that is the extender: `start` in
+`debug` goes to the game itself, and `dis` lists it from there.
+
 What the program prints goes to standard output. In a terminal, bytes that would command it, such as escape
 codes, are shown as a PC's screen shows them. Everything `emu6502` has to say about it goes to standard
 error. The code that a program ends with is printed there. It isn't a failure of `emu6502`, so that ends with 0.
@@ -100,6 +106,7 @@ In `debug`, what the program prints has `| ` in front. The commands are those be
 |---|---|
 | `break dos 3d` | Stop before the program asks DOS for that. Without a number, for anything |
 | `break int 10` | The same for another interrupt |
+| `start` | Run to where 32-bit code begins, and say whether that is the program in the file or may be part of its DOS extender |
 | `type [text]`, `key <text>` | Type for the program, with Enter or without |
 | `files` | The files that are open, and all that there are |
 | `areas` | What each part of memory is for |
@@ -396,15 +403,16 @@ For a DOS program, `run --json` prints one object:
 
 | Field | Meaning |
 |---|---|
-| `stop` | `finished`, `unknown_request`, `unknown_mode`, `fault`, `protected_mode`, `shutdown`, `halted`, `no_more_input`, `address` or `instruction_limit` |
+| `stop` | `finished`, `unknown_request`, `unknown_mode`, `fault`, `task_switch`, `virtual_8086`, `shutdown`, `halted`, `no_more_input`, `address` or `instruction_limit` |
 | `message` | The same in words |
 | `exit_code` | The code that the program ended with, or `null` |
 | `instructions` | How many it ran |
-| `registers` | `eax` to `esp`, `eip`, the segments `cs` to `gs`, and `flags`, each true or false |
+| `registers` | `eax` to `esp`, `eip`, the segments `cs` to `gs`, `protected`, which is true in protected mode, and `flags`, each true or false |
 | `printed` | What it printed |
 | `files` | Files that it made, changed or deleted: `name`, `bytes` and `change` |
 
-An `address` is an object with `segment`, `offset` and `linear`, the two as one number. `disasm --json` and `trace
+An `address` is an object with `segment`, `offset` and `linear`, the two as one number. In protected mode, `segment` is
+the number that the program uses for it. `disasm --json` and `trace
 --json` print one object per line, with `address`, `bytes` and `text`. `trace` adds `instruction`, how many ran
 before it, and `registers`. `trace --requests --json` has `address`, `request`, `interrupt`, `number`, `description`, `worked` and `result`.
 

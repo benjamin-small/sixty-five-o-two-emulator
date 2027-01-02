@@ -22,12 +22,13 @@ export interface RunResult {
 export interface Stopped {
   /**
    * It ended, it asked for something or chose a mode of the screen that isn't here, an
-   * instruction couldn't be done, it is a 32-bit program, a real PC would restart, it waits
-   * for an interrupt that won't come, or its input has ended.
+   * instruction couldn't be done, it switches to another task or to virtual 8086 mode, which
+   * aren't here, a real PC would restart, it waits for an interrupt that won't come, or its
+   * input has ended.
    */
   reason:
     | "finished" | "unknown_request" | "unknown_mode" | "fault"
-    | "protected_mode" | "shutdown" | "halted" | "no_more_input";
+    | "task_switch" | "virtual_8086" | "shutdown" | "halted" | "no_more_input";
   /** That in words. */
   message: string;
   /** What it ended with. 0 usually means that all went well. */
@@ -54,6 +55,12 @@ export interface Asked {
   /** The instruction that asked, and its segment. */
   from: number;
   from_segment: number;
+  /**
+   * The instruction in 32-bit code that it was for, and its segment. A DOS extender asks for that code, so `from` is in
+   * the extender then. Null if the program asked by itself.
+   */
+  for_program: number | null;
+  for_program_segment: number | null;
   interrupt: number;
   number: number | null;
   name: string;
@@ -161,9 +168,9 @@ export interface Call {
   interrupt: number | null;
 }
 
-/** Where a step that isn't finished will end. */
+/** Where a step that isn't finished will end. `"wide"` is where 32-bit code begins. */
 export interface Goal {
-  kind: "instruction" | "address" | "over" | "out";
+  kind: "instruction" | "address" | "wide" | "over" | "out";
   /** The address it is going to, if it is known. */
   address: number | null;
 }
@@ -325,6 +332,8 @@ export interface KeyboardState {
   /** What port 60h gives. */
   code: number;
   is_full: boolean;
+  /** Whether the next number written to port 60h switches address line 20. */
+  switches_line_20: boolean;
   /** The tick at which it sends the next one, or null if there is none. */
   next: number | null;
   /** Whether someone may press a key at any time. */
@@ -359,6 +368,8 @@ export interface Access {
   from: number;
   to: number;
   is_write: boolean;
+  /** Whether the processor did it to find a page in the program's tables. Then the address is where the byte really is. */
+  for_pages: boolean;
 }
 
 /** One instruction, ready to print. */

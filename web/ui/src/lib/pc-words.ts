@@ -112,7 +112,9 @@ const MOST_USES = 4;
 
 function usesOf({ accesses }: Ahead): Use[] {
   const uses: Use[] = [];
-  for (const { address, from, to, is_write } of accesses) {
+  for (const { address, from, to, is_write, for_pages } of accesses) {
+    // The processor does those by itself, at no address of the program's.
+    if (for_pages) continue;
     const last = uses.at(-1);
     if (last && last.isWrite === is_write && last.address + last.to.length === address && last.to.length < LARGEST) {
       last.from.push(from);

@@ -66,10 +66,22 @@ impl Remembered {
         if self.rows.is_empty() {
             self.rows = vec![Row::EMPTY; ROWS];
         }
-        let address = board.memory.resolve(cpu.next_address()) as usize;
+        // The end of the segment comes before any question of pages. Near it, each byte has to be
+        // asked about.
+        let last = cpu.ip.checked_add(LONGEST as u32 - 1);
+        if last.is_none_or(|last| last > cpu.segments[1].limit) {
+            let row = &mut self.rows[0];
+            row.made_from = None;
+            row.line = cpu.fetch_instruction(board);
+            return row.line.as_ref().map_err(|fault| *fault);
+        }
+        let linear = cpu.next_address();
+        let physical = cpu.translate(board, linear, false)?;
+        let address = board.memory.resolve(physical) as usize;
         let row = &mut self.rows[address % ROWS];
-        let is_inside = cpu.ip <= cpu.segments[1].limit.saturating_sub(LONGEST as u32);
-        let is_plain = is_inside && !is_video(address as u32);
+        // The next page can be somewhere else.
+        let is_on_page = !cpu.has_pages() || linear & 0xFFF <= 0x1000 - LONGEST as u32;
+        let is_plain = is_on_page && !is_video(address as u32);
         let bytes = board
             .memory
             .bytes

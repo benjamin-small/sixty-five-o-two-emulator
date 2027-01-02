@@ -74,12 +74,12 @@ test("says why files can't run, and what runs goes on", async () => {
   expect([it.pc, machine.running]).toEqual([null, true]);
 });
 
-test("a program that turns out to be 32-bit says so when it stops", async () => {
+test("a program that turns out to be 32-bit runs on", async () => {
   const { desk: it } = desk();
   // MOV EAX,CR0; OR AL,1; MOV CR0,EAX: switch to protected mode
   await it.openFiles([chosen("late.com", 0x0f, 0x20, 0xc0, 0x0c, 0x01, 0x0f, 0x22, 0xc0, 0xf4)]);
   it.pc!.step("instruction", 3);
-  expect(it.pc!.ending).toBe("LATE.COM is a 32-bit program, and only 16-bit ones run here so far.");
+  expect([it.pc!.ending, it.pc!.computer.currentInstruction()]).toEqual(["", 0x7420 + 0x108]);
 });
 
 test("a program whose name DOS can't have is the reason there is none", async () => {

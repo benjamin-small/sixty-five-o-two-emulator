@@ -11,7 +11,7 @@ type Page = [u8; SIZE];
 ///
 /// Copying one is quick and takes little room: both copies use the same pages, and get
 /// their own only of what they change after that. This is what makes it cheap to keep many
-/// moments of a PC, with its 8 MB of memory and all its files.
+/// moments of a PC, with its 16 MB of memory and all its files.
 #[derive(Clone, Default)]
 pub struct Pages {
     pages: Vec<Arc<Page>>,

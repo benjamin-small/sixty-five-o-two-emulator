@@ -131,10 +131,10 @@ test("says why a program stopped, in words and by name", () => {
   assert.deepEqual([reason, address, segment], ["unknown_request", START + 3, 0x742]);
   assert.match(message, /INT 67/);
   assert.equal(request.interrupt, 0x67);
-  // MOV EAX,CR0; INC AX; MOV CR0,EAX
-  const big = running(0x0f, 0x20, 0xc0, 0x40, 0x0f, 0x22, 0xc0);
+  // MOV EAX,CR0; INC AX; MOV CR0,EAX; INT 21, without a table for protected mode
+  const big = running(0x0f, 0x20, 0xc0, 0x40, 0x0f, 0x22, 0xc0, 0xcd, 0x21);
   big.run(1000);
-  assert.equal(big.stopped.reason, "protected_mode");
+  assert.equal(big.stopped.reason, "shutdown");
 });
 
 test("lists what the program asked for", () => {

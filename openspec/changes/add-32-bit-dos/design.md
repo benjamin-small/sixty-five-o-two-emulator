@@ -129,11 +129,13 @@ pub struct Address {
     pub segment: u16, // or a selector
     pub offset: u32,
     pub base: u32,    // where the segment began
+    pub is_wide: bool, // whether it was a 32-bit segment
 }
 ```
 
 `linear()` is `base + offset`, always. `Address::real(segment, offset)` makes one as before. A call that was made in real mode still shows its right place
-once the program is in protected mode.
+once the program is in protected mode. `is_wide` came while building it: it says how code there is decoded, how many digits an offset has, and
+where it starts over.
 
 Offsets are shown with four digits, and with eight where the segment is 32-bit: `0742:0100` and `0170:00401A2C`.
 
@@ -174,6 +176,15 @@ can't be written. All else passed the first time. The prototype's runs of *DOOM*
 steps, the same changes of mode and the same pictures.
 
 None of these is a real chip. `docs/testing.md` will say that plainly.
+
+### What building the PC added
+
+- **An address knows whether its segment is 32-bit.** The same bytes are other instructions then, so an address alone has to be enough to list code.
+- **Translating can be looked at.** `Cpu::physical`, `Cpu::descriptor` and `Cpu::gate` answer without marking anything as used. `Bus::uses` tells an app which
+  addresses a program uses before pages change them, which watching a byte needs. What the processor reads to find a page has no such address, and says so.
+- **An interrupt in 32-bit code isn't over because the stack is back where it was.** DOS/4GW takes the return address off the program's stack, keeps it and puts
+  it back at the end. Going by the stack alone, a request looked finished three instructions in, and nobody could say who asked. So such a call is over when its own code runs again.
+- ***DOOM*'s title is compared with its own data**, dot for dot. That is better than DOSBox's picture, as nothing that could share our mistakes draws it.
 
 ### Crossing
 

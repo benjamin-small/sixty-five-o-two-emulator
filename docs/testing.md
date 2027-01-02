@@ -134,6 +134,8 @@ cargo llvm-cov --workspace --summary-only
 - **What a PC's screen shows**, in ten modes, compared with [pictures](../crates/pc/tests/pictures) that this emulator made itself. So they show
   when something changes, not that it was right to begin with. Claude checked them by eye, and nothing has compared them with a real
   PC or with DOSBox, which only confirms the card's memory, registers and colors.
+- **The PC in protected mode.** [Crossing](../roms/crossing), our 32-bit program, must print the same in DOSBox, and so must a program that
+  switches address line 20 off and on. Tests step over, into and out of each change of mode, and take every step of it back.
 - **Microsoft's DOS tools, against DOSBox.** 18 runs of `SORT`, `FIND`, `MASM`, `LINK` and our own `COUNT` must
   print the same, end with the same code and make the same files. See [DOS programs in DOSBox](#dos-programs-in-dosbox).
 - **Keeper's Light**, our DOS game. Tests press its keys, read its variables by name, and check its rules, that it is as fast
@@ -141,7 +143,8 @@ cargo llvm-cov --workspace --summary-only
   own files. It plays 4,000 turns and writes down how they go, with checksums of 40 pictures, and must write the same in DOSBox. That
   leaves out words, whose letters each PC has its own shapes for.
 - **The command line tool**, by running the real program. That includes writing, assembling, linking and
-  running a DOS program, and a [recorded session](../crates/cli/tests/debug-session-dos.txt) of debugging one.
+  running a DOS program, and recorded sessions of debugging [one](../crates/cli/tests/debug-session-dos.txt) and
+  [another that changes the mode](../crates/cli/tests/debug-session-crossing.txt).
 
 The JavaScript API and the web page have tests of their own, which need the
 tools in [`web/ui`](../web/ui/README.md):
@@ -226,7 +229,7 @@ VICE. Its code is under the GPL, and we don't read or copy it.
 
 `./scripts/dosbox/make-references.sh` runs the cases in
 [`cases.txt`](../crates/pc/tests/tools/cases.txt) in DOSBox 0.74-3 and keeps what came out. It takes a few
-seconds, and needs Docker. Run it after adding a case or changing `roms/dos` or `roms/keepers-light`, never to
+seconds, and needs Docker. Run it after adding a case or changing `roms/dos`, `roms/keepers-light` or `roms/crossing`, never to
 make a test pass. We only run DOSBox. Its code is under the GPL, and we don't read or copy it.
 
 One thing is left out of the comparison: how much memory MASM says is free, as that depends on what
@@ -330,6 +333,11 @@ cargo test --release -p emu6502-x86 --test test386 -- --ignored
   The 44,926 lines that it prints at the end are the same as in the reference that comes with it.
 - **Two free games for DOS**, [stetris](https://github.com/dalf/stetris) and [nasm-tetris](https://github.com/Arkowski24/nasm-tetris) (both
   MIT). One is in text and one in graphics. Each runs for ten seconds of its own time with keys pressed, and must keep moving.
+- **The free first episode of *DOOM* 1.9**, a 32-bit game from 1995 with the extender DOS/4GW in it. It comes as a DOS program that unpacks
+  itself, and our PC runs that first. Its title must be the picture in the game's own data, dot for dot, and its demo must play for ten
+  seconds. The debugger must pause where the game begins, name the game's own instruction for each read of its data, and go back
+  to the start through all of it. The title must also show with **[DOS/32A](https://dos32a.narechk.net)** in the place of DOS/4GW.
+- **A tool that comes with DOS/32A**, which must print what it does in DOSBox. Only its first line differs, as our PC has no mouse.
 
 On Windows, run the script from Git Bash.
 
@@ -337,8 +345,8 @@ On Windows, run the script from Git Bash.
 
 **No real chip.** Nobody has published recordings of one in protected mode, as far as we know, and test386.asm was made
 for emulators and, by its own words, never tried on real hardware. So what we have is Intel's manual, read by us and by its
-author. Where both got something wrong, no test here would notice. Real programs will help to find such mistakes, once
-the PC can run them.
+author. Where both got something wrong, no test here would notice. *DOOM* and two extenders run, which would show a large
+mistake. But they use only a part: no pages, no outer rings and no tasks.
 
 ## Speed
 

@@ -7,7 +7,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use core::fmt;
 
-use emu6502_x86::{Instruction, Mnemonic, Operand};
+use emu6502_x86::{Instruction, Mnemonic, Operand, Size};
 
 use crate::pc::{Flow, BIOS_SEGMENT};
 use crate::{Address, Condition, Event, Pc, Request, Stop};
@@ -128,6 +128,9 @@ pub struct Call {
 pub struct Asked {
     /// The instruction that asked.
     pub from: Address,
+    /// The instruction in 32-bit code that it was for. A DOS extender asks for that code, in real
+    /// mode, so `from` is in the extender then. `None` if the program asked by itself.
+    pub for_program: Option<Address>,
     /// What it asked for.
     pub request: Request,
     /// That in words, as [`Request::describe`] had it then.
@@ -145,6 +148,8 @@ pub enum Goal {
     Instruction,
     /// The instruction at an address, whenever it is about to run.
     Address(u32),
+    /// The first instruction in a 32-bit segment.
+    Wide,
     /// The next instruction of the same routine, or of its caller.
     Over {
         /// How many calls there were when it began.
@@ -338,6 +343,16 @@ struct Wanted {
     requests: bool,
 }
 
+impl Call {
+    /// Whether it can be over, now that the stack is where it was before the call. An interrupt in
+    /// 32-bit code goes to a DOS extender, and some keep the return address elsewhere. So that
+    /// is only over when its own code runs again.
+    fn may_be_over(&self, pc: &Pc) -> bool {
+        let is_call = matches!(self.kind, CallKind::Near | CallKind::Far);
+        is_call || !self.from.is_wide || pc.cpu.cs() == self.from.segment && pc.cpu.is_protected()
+    }
+}
+
 impl Debugger {
     /// Add a breakpoint. It replaces one for the same thing at the same place.
     pub fn add(&mut self, breakpoint: Breakpoint) {
@@ -371,7 +386,7 @@ impl Debugger {
         let stack = stack_of(pc);
         if stack != self.left_at {
             // Moved by hand, so all we can say is which calls it is now past.
-            self.drop_calls_past(stack);
+            self.drop_calls_past(pc, stack);
         }
         if !pc.repeats {
             self.touches.clear();
@@ -435,7 +450,8 @@ impl Debugger {
             self.note_ran(event);
             let returned = self.note_calls(pc, event, flow, stack);
             let next = pc.cpu.next_address();
-            let arrived = self.has_arrived(next, returned);
+            let is_wide = pc.cpu.segments[1].rights.is_wide();
+            let arrived = self.has_arrived(next, is_wide, returned);
             let mut pause = arrived.then_some(Pause::Arrived);
             let may_be_there = (wanted.runs.0..=wanted.runs.1).contains(&next);
             if may_be_there || wanted.touches || wanted.requests {
@@ -477,6 +493,15 @@ impl Debugger {
         self.run(pc, max_ticks)
     }
 
+    /// Run until 32-bit code is about to. In a game that a DOS extender loads, that is where the game
+    /// itself begins. [`WideStart`](crate::WideStart) can tell whether it is.
+    ///
+    /// If that takes more than `max_ticks`, call [`run`](Self::run) to go on.
+    pub fn run_to_32_bit(&mut self, pc: &mut Pc, max_ticks: u64) -> (u64, Pause) {
+        self.goal = Some(Goal::Wide);
+        self.run(pc, max_ticks)
+    }
+
     /// The goal for [`step_over`](Self::step_over), if it began now.
     pub fn over(&self, pc: &Pc) -> Goal {
         let line = pc.next_instruction();
@@ -484,7 +509,7 @@ impl Debugger {
             Flow::of(line.mnemonic),
             Flow::NearCall | Flow::FarCall | Flow::Interrupt
         );
-        let back = pc.next_address().plus(line.length as u16).linear();
+        let back = pc.next_address().plus(line.length.into()).linear();
         Goal::Over {
             depth: self.calls.len(),
             back: calls.then_some(back),
@@ -515,7 +540,7 @@ impl Debugger {
     #[inline(always)]
     fn note_ran(&mut self, event: Event) {
         // The few instructions in the BIOS only pass the timer's interrupt on.
-        if matches!(event, Event::Done) && self.at.segment != BIOS_SEGMENT {
+        if matches!(event, Event::Done) && self.at.base != (BIOS_SEGMENT as u32) << 4 {
             self.ran.add(self.at);
         }
     }
@@ -555,9 +580,11 @@ impl Debugger {
         if request.is_from_chip() || pc.stopped.is_some() || self.most_asked == 0 {
             return;
         }
-        let from = pc.asked_from();
+        let (from, for_program) = (pc.asked_from(), self.asked_for());
         let last = self.asked.back_mut();
-        let last = last.filter(|last| (last.from, last.request) == (from, request));
+        let last = last.filter(|last| {
+            (last.from, last.for_program, last.request) == (from, for_program, request)
+        });
         if let Some(last) = last {
             if last.result.is_none() {
                 return; // The program still waits for it.
@@ -575,6 +602,7 @@ impl Debugger {
         }
         self.asked.push_back(Asked {
             from,
+            for_program,
             request,
             description: request.describe(pc),
             result: None,
@@ -582,12 +610,23 @@ impl Debugger {
         });
     }
 
+    /// The `INT` in 32-bit code that what runs now is for, if it hasn't returned yet. DOS
+    /// extenders do those, in real mode. The routine for a chip isn't for the code that the chip
+    /// interrupted.
+    pub fn asked_for(&self) -> Option<Address> {
+        let calls = self.calls.iter().rev();
+        calls
+            .take_while(|call| !matches!(call.kind, CallKind::Interrupt(_)))
+            .find(|call| matches!(call.kind, CallKind::Asked(_)) && call.from.is_wide)
+            .map(|call| call.from)
+    }
+
     /// Note what one tick did to the bytes that somebody is watching.
     fn note_touches(&mut self, pc: &mut Pc) {
         let Some(notes) = &mut pc.memory.notes else {
             return;
         };
-        for access in notes.drain(..) {
+        for access in notes.drain(..).filter(|access| !access.for_pages) {
             let address = access.address;
             let mut enabled = self.breakpoints.iter().filter(|it| it.enabled);
             if !enabled.any(|it| it.contains(address)) {
@@ -623,18 +662,24 @@ impl Debugger {
         let now = stack_of(pc);
         let count = self.calls.len();
         if now != before && count > 0 {
-            if now.segment != before.segment {
-                self.drop_calls_past(now);
+            if now.base != before.base {
+                self.drop_calls_past(pc, now);
             } else {
                 // Which calls it went past, counting up from where it was, as the stack can wrap
-                // around. The upper half of what a distance can be means that it went down.
-                let up = now.offset.wrapping_sub(before.offset);
+                // around.
+                let up = before.distance_to(now);
                 let is_past = |call: &Call| {
-                    let distance = call.stack.offset.wrapping_sub(before.offset);
-                    up < 0x8000 && call.stack.segment == now.segment && distance <= up
+                    let distance = before.distance_to(call.stack);
+                    call.stack.base == now.base
+                        && (0..=up).contains(&distance)
+                        && call.may_be_over(pc)
                 };
                 while self.calls.last().is_some_and(is_past) {
                     self.calls.pop();
+                }
+                let is_elsewhere = |call: &Call| call.stack.base != now.base;
+                if up > 0 && self.calls.last().is_some_and(is_elsewhere) {
+                    self.drop_calls_past(pc, now);
                 }
             }
         }
@@ -661,17 +706,10 @@ impl Debugger {
             }
         }
         let back = match kind {
-            // What it will return to is on the stack.
-            CallKind::Interrupt(_) => {
-                let word = |at| pc.peek_word(stack_of(pc).plus(at).linear());
-                Address {
-                    offset: word(0),
-                    segment: word(2),
-                }
-            }
+            CallKind::Interrupt(interrupt) => self.back_from(pc, interrupt, stack),
             _ => {
                 let length = pc.instruction_at(self.at).length;
-                self.at.plus(length as u16)
+                self.at.plus(length.into())
             }
         };
         self.calls.push(Call {
@@ -684,23 +722,71 @@ impl Debugger {
         });
     }
 
-    /// Forget the calls whose return addresses the stack is past.
-    fn drop_calls_past(&mut self, stack: Address) {
-        let is_past =
-            |call: &Call| call.stack.segment == stack.segment && stack.offset >= call.stack.offset;
-        while self.calls.last().is_some_and(is_past) {
-            self.calls.pop();
+    /// Where the routine that has just been called for an interrupt will return to. That is on
+    /// the stack, below where that was before.
+    fn back_from(&self, pc: &Pc, interrupt: u8, before: Address) -> Address {
+        let stack = stack_of(pc);
+        let word = |at| pc.peek_word(stack.plus(at).linear());
+        if !pc.cpu.is_protected() {
+            return Address::real(word(2), word(0));
         }
+        let gate = pc.cpu.gate(interrupt, |address| pc.peek(address));
+        let size = gate.map_or(Size::Word, |gate| gate.gate_size());
+        let number = |place| match size {
+            Size::Dword => word(place * 4) as u32 | (word(place * 4 + 2) as u32) << 16,
+            _ => word(place * 2) as u32,
+        };
+        // The address, its segment and the flags are there, and some errors put a code on top. A
+        // routine in another ring has a stack of its own. That has the old one's place too, behind the flags.
+        let has_code = if stack.segment == before.segment {
+            stack.distance_to(before) == 4 * size.bytes() as i32
+        } else {
+            let old = (before.offset & size.mask(), before.segment);
+            (number(3), number(4) as u16) != old
+        };
+        let place = has_code as u32;
+        let (offset, selector) = (number(place), number(place + 1) as u16);
+        if selector == self.at.segment {
+            return Address { offset, ..self.at };
+        }
+        match pc.cpu.descriptor(selector, |address| pc.peek(address)) {
+            Some(entry) => Address::in_segment(&entry.segment(selector), offset),
+            None => Address::real(selector, offset as u16),
+        }
+    }
+
+    /// Forget the calls whose return addresses the stack is past, and those that came after them.
+    ///
+    /// The number in SS doesn't tell stacks apart, as it means something else in the other mode.
+    /// So this goes by where they start. A routine that changes the mode can also return on
+    /// what has another start by then, and is still the same place in memory.
+    fn drop_calls_past(&mut self, pc: &Pc, stack: Address) {
+        let mut keep = self.calls.len();
+        for (index, call) in self.calls.iter().enumerate().rev() {
+            let is_same = call.stack.base == stack.base;
+            let is_past = if is_same {
+                stack.offset >= call.stack.offset
+            } else {
+                stack.linear() == call.stack.linear()
+            };
+            if is_past && call.may_be_over(pc) {
+                keep = index;
+            } else if is_same && !is_past {
+                break;
+            }
+        }
+        self.calls.truncate(keep);
     }
 
     /// Whether the goal has been reached, now that an instruction has ended.
     #[inline(always)]
-    fn has_arrived(&mut self, next: u32, returned_now: bool) -> bool {
+    fn has_arrived(&mut self, next: u32, is_wide: bool, returned_now: bool) -> bool {
         let now = self.calls.len();
         match &mut self.goal {
             None => false,
             Some(Goal::Instruction) => true,
             Some(Goal::Address(address)) => next == *address,
+            Some(Goal::Wide) => is_wide,
             // Interrupts add a call of their own, so they don't end it early.
             Some(Goal::Over {
                 depth, back: None, ..
@@ -789,10 +875,7 @@ impl Debugger {
 /// Where the last thing on the stack is.
 #[inline(always)]
 fn stack_of(pc: &Pc) -> Address {
-    Address {
-        segment: pc.cpu.ss(),
-        offset: pc.cpu.sp(),
-    }
+    Address::in_segment(&pc.cpu.segments[2], pc.cpu.stack_at(0))
 }
 
 /// Which interrupt an instruction calls.

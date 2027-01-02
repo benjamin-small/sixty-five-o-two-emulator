@@ -4,8 +4,8 @@ use alloc::vec::Vec;
 
 use crate::Pages;
 
-/// How much memory a PC has here: 8 MB.
-pub const MEMORY: usize = 8 << 20;
+/// How much memory a PC has here: 16 MB.
+pub const MEMORY: usize = 16 << 20;
 
 /// Where the BIOS is, from here up to 1 MB. Programs can't write there.
 const BIOS: u32 = 0xF_0000;
@@ -14,14 +14,20 @@ const MEGABYTE: u32 = 0x10_0000;
 /// A byte that was read or written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Access {
-    /// Where it is.
+    /// Its address, as the program used it.
     pub address: u32,
+    /// Where it is in memory. That is only another place while the program has pages, or while
+    /// [line 20](Memory::wraps) is off.
+    pub physical: u32,
     /// Its value before.
     pub from: u8,
     /// Its value after. The same as before for a read.
     pub to: u8,
     /// Whether it was written.
     pub is_write: bool,
+    /// Whether the processor did it to find a page in the program's tables, and to mark it as used.
+    /// The program has no part in that, so `address` is where the byte really is, like `physical`.
+    pub for_pages: bool,
 }
 
 /// A PC's memory. What the video card answers for isn't in here, but in its
@@ -30,8 +36,9 @@ pub struct Access {
 pub struct Memory {
     /// All of it, by address.
     pub bytes: Pages,
-    /// Whether addresses from 1 MB up lead back to 0, as on the first PCs. Programs could
-    /// reach a little past 1 MB with a high segment, and some counted on this.
+    /// Whether address line 20 is off, so that addresses from 1 MB up lead back to 0, as on the
+    /// first PCs. Programs could reach a little past 1 MB with a high segment, and some counted
+    /// on this. One that wants the memory above switches the line on.
     pub wraps: bool,
     /// While this has a list, every byte that a program or DOS reads or writes is added to
     /// it. Reading an instruction to run it doesn't count.
@@ -49,7 +56,8 @@ impl Default for Memory {
 }
 
 impl Memory {
-    /// The address that an address leads to, which is another one if it wraps.
+    /// The address that an address leads to, which is another one if it wraps. Pages come before
+    /// this, and [`Pc::physical`](crate::Pc::physical) does both.
     #[inline(always)]
     pub fn resolve(&self, address: u32) -> u32 {
         if self.wraps {

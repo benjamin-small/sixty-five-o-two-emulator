@@ -404,6 +404,7 @@ struct KeyboardState {
     sending: VecDeque<u8>,
     code: u8,
     is_full: bool,
+    switches_line_20: bool,
     #[serde(with = "moment")]
     next: u64,
     is_live: bool,

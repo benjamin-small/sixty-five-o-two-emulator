@@ -4,7 +4,7 @@ use alloc::collections::{BTreeSet, VecDeque};
 use alloc::vec::Vec;
 use core::fmt;
 
-use emu6502_x86::{Bus, Cpu, Flags, Instruction, Mnemonic, Operand, Size, Tick};
+use emu6502_x86::{Bus, Cpu, Flags, Instruction, Mnemonic, Operand, Rights, Segment, Size, Tick};
 
 use crate::bios::Bios;
 use crate::board::{board, is_video};
@@ -16,9 +16,21 @@ use crate::{
     Timer, Video, MEMORY,
 };
 
-/// The segment where the BIOS is. Interrupt `n` leads to offset `n`, unless a program changes
-/// that.
+/// The segment where the BIOS is. Interrupt `n` leads to offset `n`, and those that nothing uses
+/// all lead to `FF`, unless a program changes that.
 pub const BIOS_SEGMENT: u16 = 0xF000;
+
+/// Where the interrupts that nothing uses lead.
+const NOTHING: u8 = 0xFF;
+
+/// Where an interrupt leads at first, in the BIOS's segment. On a real PC too, those that
+/// nothing uses share one address. That is how a program finds one that is free.
+pub(crate) const fn routine_of(interrupt: u8) -> u8 {
+    match interrupt {
+        0x60..=0x66 | 0x68..=0x6F | 0x78..=0xFF => NOTHING,
+        _ => interrupt,
+    }
+}
 
 /// How many instructions a PC runs in a second unless an app says otherwise, about as many as a
 /// fast 486.
@@ -32,7 +44,7 @@ const TICKS_PER_SECOND: u64 = 20_000_000;
 pub struct Pc {
     /// The processor.
     pub cpu: Cpu,
-    /// 8 MB of memory. DOS programs reach the first 1 MB of it.
+    /// 16 MB of memory. In real mode, programs reach the first 1 MB of it.
     pub memory: Memory,
     /// The video card.
     pub video: Video,
@@ -98,9 +110,16 @@ pub enum Stop {
         /// The instruction.
         at: Address,
     },
-    /// The program has entered protected mode, in which the PC can't run programs yet.
-    ProtectedMode {
-        /// The instruction that did it.
+    /// The program, which is in protected mode, has the processor switch to another task. That isn't
+    /// emulated, and DOS programs hardly ever do it.
+    Task {
+        /// The instruction that did it, or that an interrupt came before.
+        at: Address,
+    },
+    /// The program switches to virtual 8086 mode, which is for running real-mode programs under
+    /// protection. That isn't emulated either.
+    Virtual {
+        /// The instruction that did it, or that an interrupt came before.
         at: Address,
     },
     /// The processor couldn't even call the routine for what went wrong. A real PC restarts.
@@ -137,12 +156,14 @@ impl fmt::Display for Stop {
                 };
                 write!(f, "the instruction at {at} {what}")
             }
-            Self::ProtectedMode { at } => {
-                write!(
-                    f,
-                    "the program enters protected mode at {at}, and can't go on there yet"
-                )
-            }
+            Self::Task { at } => write!(
+                f,
+                "the program switches to another task at {at}, which isn't there yet"
+            ),
+            Self::Virtual { at } => write!(
+                f,
+                "the program switches to virtual 8086 mode at {at}, which isn't there yet"
+            ),
             Self::Shutdown => {
                 f.write_str("the stack or the interrupts are so damaged that a PC would restart")
             }
@@ -279,24 +300,11 @@ impl Pc {
             return (event, flow);
         }
         let mut board = board!(self);
-        let at = self.cpu.ip;
         let line = self.remembered.next(&mut self.cpu, &mut board);
         let flow = line.map_or(Flow::Other, |line| Flow::of(line.mnemonic));
-        let (mut done, is_traced) = self.cpu.tick_before_trap(&mut board, line);
-        // After the switch, it would need a table of interrupts that may not be there yet.
-        if is_traced && !self.cpu.is_protected() {
-            done = match self.cpu.interrupt(&mut board, 1) {
-                Ok(()) => Tick::Interrupted(1),
-                Err(stop) => Tick::Stopped(stop),
-            };
-        }
+        let done = self.cpu.tick_with(&mut board, line);
         self.repeats = done == Tick::Repeats;
         let event = match done {
-            // The processor can go on from there, but the rest of the PC can't yet.
-            Tick::Done if self.cpu.is_protected() => {
-                self.steps += 1;
-                self.stop_at_switch(at)
-            }
             Tick::Done => {
                 self.steps += 1;
                 Event::Done
@@ -308,22 +316,20 @@ impl Pc {
             }
             // It only gets here if an app halted it by hand in between.
             Tick::Halted => Event::Idle,
-            Tick::Stopped(emu6502_x86::Stop::Shutdown) => self.stop(Stop::Shutdown),
-            Tick::Stopped(emu6502_x86::Stop::Task | emu6502_x86::Stop::Virtual) => {
-                self.stop_at_switch(at)
-            }
+            Tick::Stopped(stop) => self.stop_as(stop),
         };
         (event, flow)
     }
 
-    /// Stop at the instruction at this offset, as it has to do with protected mode.
+    /// Stop because the processor did.
     #[cold]
-    fn stop_at_switch(&mut self, offset: u32) -> Event {
-        let at = Address {
-            segment: self.cpu.cs(),
-            offset: offset as u16,
-        };
-        self.stop(Stop::ProtectedMode { at })
+    fn stop_as(&mut self, stop: emu6502_x86::Stop) -> Event {
+        let at = self.next_address();
+        self.stop(match stop {
+            emu6502_x86::Stop::Shutdown => Stop::Shutdown,
+            emu6502_x86::Stop::Task => Stop::Task { at },
+            emu6502_x86::Stop::Virtual => Stop::Virtual { at },
+        })
     }
 
     fn stop(&mut self, stop: Stop) -> Event {
@@ -348,8 +354,8 @@ impl Pc {
         }
         let interrupt = self.interrupts.take()?;
         let mut board = board!(self);
-        if self.cpu.interrupt(&mut board, interrupt).is_err() {
-            return Some(self.stop(Stop::Shutdown));
+        if let Err(stop) = self.cpu.interrupt(&mut board, interrupt) {
+            return Some(self.stop_as(stop));
         }
         self.cpu.ticks += 1;
         self.steps += 1;
@@ -454,10 +460,30 @@ impl Pc {
         self.video.picture(pictures)
     }
 
+    /// Where an address that the program uses really is in memory, or `None` if its page isn't
+    /// there.
+    ///
+    /// Only a program in protected mode that has switched pages on uses other addresses. All
+    /// others get the same one back, or one that is 1 MB lower if [line 20](Memory::wraps) is off.
+    /// Every address that other methods of the PC and its debugger take is one that the program
+    /// uses. [`memory`](Self::memory) has the others.
+    #[inline(always)]
+    pub fn physical(&self, address: u32) -> Option<u32> {
+        if !self.cpu.has_pages() {
+            return Some(self.memory.resolve(address));
+        }
+        let at = self
+            .cpu
+            .physical(address, |address| self.memory.peek(address))?;
+        Some(self.memory.resolve(at))
+    }
+
     /// Look at a byte, in memory or on the video card, without changing anything. Where there is
     /// nothing, every bit is 1.
     pub fn peek(&self, address: u32) -> u8 {
-        let at = self.memory.resolve(address);
+        let Some(at) = self.physical(address) else {
+            return 0xFF;
+        };
         if is_video(at) {
             self.video.peek(at)
         } else {
@@ -472,7 +498,9 @@ impl Pc {
 
     /// Change a byte, in memory, on the video card or even in the BIOS. Nothing else notices.
     pub fn poke(&mut self, address: u32, value: u8) {
-        let at = self.memory.resolve(address);
+        let Some(at) = self.physical(address) else {
+            return;
+        };
         if is_video(at) {
             self.video.poke(at, value);
         } else {
@@ -494,21 +522,36 @@ impl Pc {
 
     /// Read a byte as a program does, with all that this changes on the video card.
     pub fn bus_read(&mut self, address: u32) -> u8 {
-        board!(self).read(address)
+        match self.physical(address) {
+            Some(at) => board!(self, Some(address)).read(at),
+            None => 0xFF,
+        }
     }
 
     /// Read two bytes as a program does.
     pub fn bus_read_word(&mut self, address: u32) -> u16 {
+        if self.cpu.has_pages() {
+            let high = address.wrapping_add(1);
+            return u16::from_le_bytes([self.bus_read(address), self.bus_read(high)]);
+        }
         board!(self).read_word(address)
     }
 
     /// Write a byte as a program does. The BIOS keeps what it has.
     pub fn bus_write(&mut self, address: u32, value: u8) {
-        board!(self).write(address, value);
+        if let Some(at) = self.physical(address) {
+            board!(self, Some(address)).write(at, value);
+        }
     }
 
     /// Write two bytes as a program does.
     pub fn bus_write_word(&mut self, address: u32, value: u16) {
+        if self.cpu.has_pages() {
+            let [low, high] = value.to_le_bytes();
+            self.bus_write(address, low);
+            self.bus_write(address.wrapping_add(1), high);
+            return;
+        }
         board!(self).write_word(address, value);
     }
 
@@ -525,10 +568,31 @@ impl Pc {
     /// The request whose routine the processor has got to, if it is at one.
     #[inline(always)]
     pub fn arrived(&self) -> Option<Request> {
-        if self.cpu.segments[1].base != (BIOS_SEGMENT as u32) << 4 || self.cpu.ip > 0xFF {
+        let is_there = self.cpu.segments[1].base == (BIOS_SEGMENT as u32) << 4
+            && self.cpu.ip <= 0xFF
+            && !self.cpu.is_protected();
+        if !is_there {
             return None;
         }
-        Some(self.request(self.cpu.ip as u8))
+        let interrupt = match self.cpu.ip as u8 {
+            NOTHING => self.called_from_program(),
+            interrupt => interrupt,
+        };
+        Some(self.request(interrupt))
+    }
+
+    /// Which of the interrupts that share a routine led there. The instruction that called it
+    /// knows.
+    #[cold]
+    fn called_from_program(&self) -> u8 {
+        let from = self.asked_from();
+        let is_call = self.peek(from.linear()) == 0xCD;
+        let interrupt = self.peek(from.plus(1).linear());
+        if is_call && routine_of(interrupt) == NOTHING {
+            interrupt
+        } else {
+            NOTHING
+        }
     }
 
     fn request(&self, interrupt: u8) -> Request {
@@ -547,8 +611,11 @@ impl Pc {
     }
 
     /// What the next instruction asks for, if it is an `INT` that leads straight to DOS or the
-    /// BIOS.
+    /// BIOS. One in protected mode leads to the program's own routine instead.
     pub fn next_request(&self) -> Option<Request> {
+        if self.cpu.is_protected() {
+            return None;
+        }
         let line = self.next_instruction();
         let interrupt = match (line.mnemonic, line.operands[0]) {
             (Mnemonic::Interrupt, Operand::Number(interrupt, _)) => interrupt as u8,
@@ -556,7 +623,7 @@ impl Pc {
         };
         let entry = interrupt as u32 * 4;
         let leads_to = (self.peek_word(entry), self.peek_word(entry + 2));
-        (leads_to == (interrupt as u16, BIOS_SEGMENT)).then(|| self.request(interrupt))
+        (leads_to == (routine_of(interrupt) as u16, BIOS_SEGMENT)).then(|| self.request(interrupt))
     }
 
     /// Run until something other than plain instructions happens, for at most this many ticks.
@@ -575,12 +642,44 @@ impl Pc {
         None
     }
 
+    /// The segment that a number stands for now. In real mode, every number is one. In protected
+    /// mode the processor's tables say, and `None` means that they have none for it. If a segment
+    /// register has that number, it is what the program loaded into that.
+    pub fn segment(&self, selector: u16) -> Option<Segment> {
+        let mut loaded = self.cpu.segments.iter();
+        if let Some(segment) = loaded.find(|it| it.selector == selector && it.rights.is_segment()) {
+            return Some(*segment);
+        }
+        if !self.cpu.is_protected() {
+            return Some(Segment {
+                selector,
+                base: (selector as u32) << 4,
+                limit: 0xFFFF,
+                rights: Rights::REAL_MODE,
+            });
+        }
+        let entry = self
+            .cpu
+            .descriptor(selector, |address| self.peek(address))?;
+        entry.rights().is_segment().then(|| entry.segment(selector))
+    }
+
+    /// Continue at an address. If its number [isn't a segment](Self::segment) now, or that ends
+    /// before the address, this changes nothing and returns `false`.
+    #[must_use]
+    pub fn jump_to(&mut self, to: Address) -> bool {
+        let segment = self.segment(to.segment).filter(|it| to.offset <= it.limit);
+        if let Some(segment) = segment {
+            self.cpu.segments[1] = segment;
+            self.cpu.ip = to.offset;
+            self.cpu.halted = false;
+        }
+        segment.is_some()
+    }
+
     /// Where the next instruction is, as a program would name it.
     pub fn next_address(&self) -> Address {
-        Address {
-            segment: self.cpu.cs(),
-            offset: self.cpu.ip as u16,
-        }
+        Address::in_segment(&self.cpu.segments[1], self.cpu.ip)
     }
 
     /// The next instruction.
@@ -590,8 +689,19 @@ impl Pc {
 
     /// The instruction at any address.
     pub fn instruction_at(&self, address: Address) -> Instruction {
-        Instruction::read(address.offset as u32, Size::Word, |offset| {
-            self.peek((address.segment as u32) * 16 + (offset & 0xFFFF))
+        let size = if address.is_wide {
+            Size::Dword
+        } else {
+            Size::Word
+        };
+        Instruction::read(address.offset, size, |offset| {
+            let distance = offset.wrapping_sub(address.offset);
+            // In protected mode, a segment can be longer than 16-bit code usually reaches.
+            let linear = match self.cpu.is_protected() {
+                true => address.linear().wrapping_add(distance),
+                false => address.plus(distance).linear(),
+            };
+            self.peek(linear)
         })
     }
 

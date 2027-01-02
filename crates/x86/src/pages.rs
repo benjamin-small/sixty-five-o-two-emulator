@@ -100,9 +100,11 @@ impl Cpu {
         in_ring_3: bool,
     ) -> Result<u32, Fault> {
         let first_at = (self.control[3] & PAGE) + (linear >> 22) * 4;
+        bus.uses(None);
         let first = bus.read_dword(first_at);
         let second_at = (first & PAGE) + (linear >> 12 & 0x3FF) * 4;
         let second = if first & PRESENT != 0 {
+            bus.uses(None);
             bus.read_dword(second_at)
         } else {
             0
@@ -120,6 +122,7 @@ impl Cpu {
 
         let mut mark = |at, old, new| {
             if new != old {
+                bus.uses(None);
                 bus.write_dword(at, new);
             }
         };
@@ -132,6 +135,35 @@ impl Cpu {
             physical,
         };
         Ok(physical | linear & !PAGE)
+    }
+
+    /// Say which address is used next, if that isn't where it is.
+    fn tell<B: Bus + ?Sized>(&self, bus: &mut B, linear: u32) {
+        if self.has_pages() {
+            bus.uses(Some(linear));
+        }
+    }
+
+    /// Where an address that a program uses is in memory, or `None` if its page isn't there.
+    /// This only looks. It leaves no marks, and doesn't ask whether the program may use it. A page that
+    /// the processor remembers is where it was then, even if the tables have changed.
+    pub fn physical(&self, linear: u32, peek: impl Fn(u32) -> u8) -> Option<u32> {
+        if !self.has_pages() {
+            return Some(linear);
+        }
+        let within = linear & !PAGE;
+        let page = self.pages[(linear >> 12) as usize % REMEMBERED];
+        if page.linear & (PAGE | PRESENT) == linear & PAGE | PRESENT {
+            return Some(page.physical | within);
+        }
+        let entry = |table: u32, place: u32| {
+            let at = (table & PAGE) + (place & 0x3FF) * 4;
+            let entry = u32::from_le_bytes([0, 1, 2, 3].map(|byte| peek(at + byte)));
+            (entry & PRESENT != 0).then_some(entry)
+        };
+        let first = entry(self.control[3], linear >> 22)?;
+        let second = entry(first, linear >> 12)?;
+        Some(second & PAGE | within)
     }
 
     /// Forget the pages that are remembered, as loading CR3 does. Call it after changing the
@@ -172,6 +204,7 @@ impl Cpu {
             return self.read_two_pages(bus, linear, size);
         }
         let address = self.translate(bus, linear, false)?;
+        bus.uses(Some(linear));
         Ok(match size {
             Size::Byte => bus.read(address) as u32,
             Size::Word => bus.read_word(address) as u32,
@@ -192,6 +225,7 @@ impl Cpu {
             return self.write_two_pages(bus, linear, value, size);
         }
         let address = self.translate(bus, linear, true)?;
+        bus.uses(Some(linear));
         match size {
             Size::Byte => bus.write(address, value as u8),
             Size::Word => bus.write_word(address, value as u16),
@@ -209,7 +243,9 @@ impl Cpu {
     ) -> Result<u32, Fault> {
         let mut value = 0;
         for byte in 0..size.bytes() {
-            let address = self.translate(bus, linear.wrapping_add(byte), false)?;
+            let linear = linear.wrapping_add(byte);
+            let address = self.translate(bus, linear, false)?;
+            bus.uses(Some(linear));
             value |= (bus.read(address) as u32) << (byte * 8);
         }
         Ok(value)
@@ -226,7 +262,9 @@ impl Cpu {
         // If one of them can't be written, neither is.
         self.check_pages(bus, linear, size.bytes())?;
         for byte in 0..size.bytes() {
-            let address = self.translate(bus, linear.wrapping_add(byte), true)?;
+            let linear = linear.wrapping_add(byte);
+            let address = self.translate(bus, linear, true)?;
+            bus.uses(Some(linear));
             bus.write(address, (value >> (byte * 8)) as u8);
         }
         Ok(())
@@ -241,7 +279,9 @@ impl Cpu {
     ) -> Result<u32, Fault> {
         let mut value = 0;
         for byte in 0..size.bytes() {
-            let address = self.translate_inside(bus, linear.wrapping_add(byte), false)?;
+            let linear = linear.wrapping_add(byte);
+            let address = self.translate_inside(bus, linear, false)?;
+            self.tell(bus, linear);
             value |= (bus.read(address) as u32) << (byte * 8);
         }
         Ok(value)
@@ -255,6 +295,7 @@ impl Cpu {
         value: u8,
     ) -> Result<(), Fault> {
         let address = self.translate_inside(bus, linear, true)?;
+        self.tell(bus, linear);
         bus.write(address, value);
         Ok(())
     }

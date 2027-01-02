@@ -3,7 +3,8 @@
 # write in crates/pc/tests/tools/expected. A test in crates/pc runs the same in our own PC.
 # DEBUG isn't among them: what it prints in DOSBox 0.74-3 are only zeros, and it never ends.
 #
-# Run this after changing crates/pc/tests/tools/cases.txt, roms/dos or roms/keepers-light.
+# Run this after changing crates/pc/tests/tools/cases.txt, roms/dos, roms/keepers-light or
+# roms/crossing.
 # Needs Docker.
 #
 # Don't run it to make a failing test pass.
@@ -14,7 +15,8 @@ tests=crates/pc/tests/tools
 work="$(mktemp -d "$PWD/target/dosbox.XXXXXX")" # where Docker may read it
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/c"
-cp crates/roms/ms-dos/*.COM crates/roms/ms-dos/*.EXE "$tests"/files/* "$work/c/"
+cp crates/roms/ms-dos/*.COM crates/roms/ms-dos/*.EXE crates/roms/crossing/*.COM \
+  "$tests"/files/* "$work/c/"
 for file in roms/dos/*.asm roms/keepers-light/*.asm roms/keepers-light/*.inc; do
   awk '{ sub(/\r$/, ""); printf "%s\r\n", $0 }' "$file" \
     >"$work/c/$(basename "$file" | tr '[:lower:]' '[:upper:]')"
@@ -36,7 +38,8 @@ before="$(ls "$work/c")"
   done
   printf 'exit\r\n'
 } >"$work/c/RUN.BAT"
-printf '[dosbox]\nmachine=vgaonly\n[cpu]\ncycles=max\n[autoexec]\nmount c /work/c\nc:\nRUN.BAT\nexit\n' >"$work/dosbox.conf"
+# Without programs that hand out the memory above 1 MB, the BIOS says how much there is.
+printf '[dosbox]\nmachine=vgaonly\n[dos]\nxms=false\nems=false\n[cpu]\ncycles=max\n[autoexec]\nmount c /work/c\nc:\nRUN.BAT\nexit\n' >"$work/dosbox.conf"
 
 docker build --quiet --tag emu6502-dosbox scripts/dosbox >/dev/null
 docker run --rm --volume "$work:/work" --user "$(id -u):$(id -g)" --env HOME=/tmp \

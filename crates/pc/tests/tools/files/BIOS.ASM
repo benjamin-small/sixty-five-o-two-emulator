@@ -195,6 +195,7 @@ requests LABEL BYTE
         ASK     21h, 0800h, 0, 0, 0
         ASK     21h, 0B00h, 0, 0, 0
         ASK     12h, 0, 0, 0, 0                 ; how much memory there is
+        ASK     15h, 8800h, 0, 0, 0             ; how much memory is above 1 MB
         ASK     0, 0, 0, 0, 0
 
 message DB 'Pets: cat'

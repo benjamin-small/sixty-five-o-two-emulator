@@ -107,6 +107,9 @@ pub struct Keyboard {
     pub code: u8,
     /// Whether the program hasn't read that yet. The next one waits until it has.
     pub is_full: bool,
+    /// Whether the next number that the program writes to port 60h switches address line 20, which
+    /// this chip does too. Command D1h at port 64h asks for that.
+    pub switches_line_20: bool,
     /// The tick from which the next number can come.
     pub next: u64,
     /// Whether someone may press a key at any moment. Then a program that waits for one just
@@ -122,6 +125,7 @@ impl Default for Keyboard {
             held: Vec::new(),
             sending: VecDeque::new(),
             code: 0,
+            switches_line_20: false,
             is_full: false,
             next: u64::MAX,
             is_live: false,

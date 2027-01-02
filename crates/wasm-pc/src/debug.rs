@@ -36,6 +36,8 @@ impl From<Request> for RequestState {
 struct AskedState {
     from: u32,
     from_segment: u16,
+    for_program: Option<u32>,
+    for_program_segment: Option<u16>,
     interrupt: u8,
     number: Option<u8>,
     name: String,
@@ -48,6 +50,7 @@ pub fn asked_to_js<'a>(asked: impl Iterator<Item = &'a Asked>) -> JsValue {
     let asked = asked.cloned().map(|it| {
         let Asked {
             from,
+            for_program,
             request,
             description,
             result,
@@ -62,6 +65,8 @@ pub fn asked_to_js<'a>(asked: impl Iterator<Item = &'a Asked>) -> JsValue {
         AskedState {
             from: from.linear(),
             from_segment: from.segment,
+            for_program: for_program.map(|it| it.linear()),
+            for_program_segment: for_program.map(|it| it.segment),
             interrupt,
             number,
             name,
@@ -90,7 +95,8 @@ pub fn stop_to_js(stop: Option<Stop>) -> JsValue {
             Stop::Unknown { request, at } => ("unknown_request", Some(at), None, Some(request)),
             Stop::NoMode { at, .. } => ("unknown_mode", Some(at), None, None),
             Stop::Fault { at, .. } => ("fault", Some(at), None, None),
-            Stop::ProtectedMode { at } => ("protected_mode", Some(at), None, None),
+            Stop::Task { at } => ("task_switch", Some(at), None, None),
+            Stop::Virtual { at } => ("virtual_8086", Some(at), None, None),
             Stop::Shutdown => ("shutdown", None, None, None),
             Stop::Halted => ("halted", None, None, None),
             Stop::NoMoreInput => ("no_more_input", None, None, None),
@@ -454,6 +460,7 @@ pub fn goal_to_js(goal: Option<Goal>) -> JsValue {
         let (kind, address) = match goal {
             Goal::Instruction => ("instruction", None),
             Goal::Address(address) => ("address", Some(address)),
+            Goal::Wide => ("wide", None),
             Goal::Over { back, .. } => ("over", back),
             Goal::Out { back, .. } => ("out", Some(back)),
         };
@@ -478,6 +485,7 @@ pub fn ahead_to_js(pc: &Pc, ahead: Ahead) -> JsValue {
         from: u8,
         to: u8,
         is_write: bool,
+        for_pages: bool,
     }
     #[derive(Serialize)]
     struct AheadState {
@@ -494,6 +502,7 @@ pub fn ahead_to_js(pc: &Pc, ahead: Ahead) -> JsValue {
         from: it.from,
         to: it.to,
         is_write: it.is_write,
+        for_pages: it.for_pages,
     };
     to_js(&AheadState {
         takes_branch: ahead.takes_branch(),

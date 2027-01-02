@@ -7,6 +7,8 @@ use emu6502_x86::{Cpu, Flags};
 
 use crate::dos::records::parse;
 use crate::dos::{Piece, END, FAR_RETURN, FIRST, OLD_CALL, TABLES};
+use crate::pc::routine_of;
+use crate::wide::behind;
 use crate::{
     text, Address, Bios, Dos, Interrupts, Keyboard, Memory, Name, Pages, Pc, Timer, Video,
     BIOS_SEGMENT,
@@ -108,44 +110,17 @@ impl Header {
         let (count, list) = (word(6)? as usize, word(0x18)? as usize);
         let moved = (0..count).map(|index| {
             let at = list + index * 4;
-            Ok(Address {
-                offset: word(at)?,
-                segment: word(at + 2)?,
-            })
+            Ok(Address::real(word(at + 2)?, word(at)?))
         });
         Ok(Self {
             image: start..end,
             moved: moved.collect::<Result<_, _>>()?,
             least: word(0x0A)?,
             most: word(0x0C)?,
-            start: Address {
-                offset: word(0x14)?,
-                segment: word(0x16)?,
-            },
-            stack: Address {
-                offset: word(0x10)?,
-                segment: word(0x0E)?,
-            },
+            start: Address::real(word(0x16)?, word(0x14)?),
+            stack: Address::real(word(0x0E)?, word(0x10)?),
         })
     }
-}
-
-/// Where the second program in an `.EXE` begins, if there is one. Later systems put a small DOS
-/// program first, which only says what it needs, and their own behind it.
-fn behind(bytes: &[u8]) -> usize {
-    bytes.get(0x3C..0x40).map_or(0, |at| {
-        u32::from_le_bytes([at[0], at[1], at[2], at[3]]) as usize
-    })
-}
-
-/// Whether a file is an `.EXE` with a 32-bit program in it, as most large games from 1993 on are.
-///
-/// [`Pc::load`] takes those, as they bring what they need to run on DOS. But that switches the
-/// processor to protected mode, in which the PC can't run programs yet, so they stop there at the latest.
-#[must_use]
-pub fn is_32_bit(bytes: &[u8]) -> bool {
-    let new = behind(bytes);
-    bytes.starts_with(b"MZ") && bytes.get(new..new.saturating_add(2)) == Some(b"LE")
 }
 
 /// Whether it is an `.EXE`, by its first two letters. Or why it can't run here.
@@ -263,18 +238,16 @@ impl Pc {
         match header {
             Some(header) => {
                 for place in header.moved {
-                    let at = Address {
-                        segment: place.segment.wrapping_add(base),
-                        ..place
-                    };
+                    let segment = place.segment.wrapping_add(base);
+                    let at = Address::real(segment, place.offset as u16);
                     let value = self.peek_word(at.linear());
                     self.memory.poke_word(at.linear(), value.wrapping_add(base));
                 }
                 let [start, stack] = [header.start, header.stack];
                 self.cpu
-                    .jump_to(start.segment.wrapping_add(base), start.offset as u32);
+                    .jump_to(start.segment.wrapping_add(base), start.offset);
                 self.cpu.set_segment(2, stack.segment.wrapping_add(base));
-                self.cpu.set_sp(stack.offset);
+                self.cpu.set_sp(stack.offset as u16);
             }
             None => {
                 self.cpu.jump_to(PROGRAM, 0x100);
@@ -293,14 +266,8 @@ impl Pc {
         self.cpu.flags.set(Flags::INTERRUPTS, true);
         // A `.COM` counts from its notes, and an `.EXE` from its own start.
         let start = match is_exe {
-            true => Address {
-                segment: base,
-                offset: 0,
-            },
-            false => Address {
-                segment: PROGRAM,
-                offset: 0x100,
-            },
+            true => Address::real(base, 0),
+            false => Address::real(PROGRAM, 0x100),
         };
         Ok(Loaded {
             start,
@@ -329,16 +296,14 @@ impl Pc {
             started: self.dos.started,
             echoes: self.dos.echoes,
             program: PROGRAM,
-            transfer: Address {
-                segment: PROGRAM,
-                offset: 0x80,
-            },
+            transfer: Address::real(PROGRAM, 0x80),
             ..Dos::default()
         };
-        // Every interrupt leads into the BIOS, to an instruction that returns. When the
+        // Each interrupt leads into the BIOS, to an instruction that returns. When the
         // processor gets there, the PC does what was asked.
         for interrupt in 0..=0xFF_u32 {
-            self.memory.poke_word(interrupt * 4, interrupt as u16);
+            let routine = routine_of(interrupt as u8);
+            self.memory.poke_word(interrupt * 4, routine as u16);
             self.memory.poke_word(interrupt * 4 + 2, BIOS_SEGMENT);
             self.memory.poke(BIOS_SEGMENT as u32 * 16 + interrupt, 0xCF);
         }
@@ -399,10 +364,7 @@ impl Pc {
         let letter = |at: u16| tail.get(at as usize).copied().unwrap_or(b'\r');
         let first = parse(letter, true);
         let second = parse(|at| letter(at.saturating_add(first.len)), true);
-        let block = |offset| Address {
-            segment: PROGRAM,
-            offset,
-        };
+        let block = |offset| Address::real(PROGRAM, offset);
         self.put_block(block(0x5C), &first);
         self.put_block(block(0x6C), &second);
         // Whether their drives are there.

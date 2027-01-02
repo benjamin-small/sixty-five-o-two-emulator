@@ -3,7 +3,6 @@
 mod common;
 
 use common::{at, get, name, pc_with, put};
-use emu6502_pc::x86::Flags;
 use emu6502_pc::{
     Address, Asked, Breakpoint, CallKind, Cause, Condition, Debugger, Event, Goal, History, Key,
     Pause, Pc, Request, Stop, Subject, Touch, When,
@@ -20,7 +19,7 @@ fn condition(text: &str) -> Condition {
         let (segment, offset) = place.split_once(':')?;
         let number = |text| u16::from_str_radix(text, 16).ok();
         let (segment, offset) = (number(segment)?, number(offset)?);
-        Some(Address { segment, offset }.linear())
+        Some(Address::real(segment, offset).linear())
     };
     Condition::parse(text, find).unwrap()
 }
@@ -75,10 +74,7 @@ fn a_place_has_many_names() {
     let mut pc = pc_with(&[0xEA, 0x08, 0x00, 0x52, 0x07, 0, 0, 0, 0x90], "");
     let mut debugger = Debugger::default();
     debugger.add(Breakpoint::new(linear(0x108), When::Run));
-    let address = Address {
-        segment: 0x0752,
-        offset: 8,
-    };
+    let address = Address::real(0x0752, 8);
     let pause = debugger.run(&mut pc, PLENTY).1;
     assert_eq!(
         pause,
@@ -637,7 +633,7 @@ fn registers_and_flags_change_by_name() {
 }
 
 /// The offsets of the latest instructions that ran, last one last.
-fn just_ran(debugger: &Debugger, count: usize) -> Vec<u16> {
+fn just_ran(debugger: &Debugger, count: usize) -> Vec<u32> {
     let latest = debugger.ran.latest(count);
     latest.iter().map(|it| it.offset).collect()
 }
@@ -696,7 +692,7 @@ fn going_back_restores_what_just_ran() {
 #[test]
 fn a_call_says_where_its_return_address_is() {
     // What calls, SP before it, and SP after it.
-    let cases: [(&[u8], u16, u16); 6] = [
+    let cases: [(&[u8], u32, u32); 6] = [
         (&[0xE8, 0, 0], 0x1000, 0x0FFE),
         (&[0x66, 0xE8, 0, 0, 0, 0], 0xFFFE, 0xFFFA),
         (&[0x9A, 0x40, 0x01, 0x42, 0x07], 0x1000, 0x0FFC),
@@ -707,7 +703,7 @@ fn a_call_says_where_its_return_address_is() {
     ];
     for (program, before, after) in cases {
         let mut pc = pc_with(program, "");
-        pc.cpu.registers[4] = before.into();
+        pc.cpu.registers[4] = before;
         let mut debugger = Debugger::default();
         debugger.goal = Some(Goal::Instruction);
         debugger.run(&mut pc, PLENTY);
@@ -717,36 +713,8 @@ fn a_call_says_where_its_return_address_is() {
         assert_eq!(call.stack.offset, before, "{program:X?}");
         assert_eq!(call.frame.offset, after, "{program:X?}");
         assert_eq!(call.frame.segment, pc.cpu.ss());
-        assert_eq!(pc.peek_word(call.frame.linear()), call.back.offset);
+        assert_eq!(pc.peek_word(call.frame.linear()) as u32, call.back.offset);
     }
-}
-
-/// MOV EAX,CR0, OR AL,1, MOV CR0,EAX, and then to itself.
-const SWITCH: [u8; 10] = [0x0F, 0x20, 0xC0, 0x0C, 1, 0x0F, 0x22, 0xC0, 0xEB, 0xFE];
-
-#[test]
-fn a_program_can_be_rewound_to_right_before_the_switch_to_protected_mode() {
-    let mut pc = pc_with(&SWITCH, "");
-    let (mut debugger, mut history) = (Debugger::default(), History::default());
-    history.run(&mut debugger, &mut pc, 100);
-    assert_eq!(pc.stopped, Some(Stop::ProtectedMode { at: at(0x105) }));
-    assert_eq!(pc.cpu.ip, 0x108);
-    assert_eq!(history.back(&mut debugger, &mut pc, 1), 1);
-    assert_eq!((pc.cpu.ip, pc.stopped), (0x105, None));
-    assert!(!pc.cpu.is_protected());
-}
-
-/// The interrupt after each instruction would need a table that the program doesn't have yet.
-#[test]
-fn a_program_that_is_traced_stops_at_the_switch_too() {
-    let mut pc = pc_with(&SWITCH, "");
-    pc.tick();
-    pc.tick();
-    let stack = pc.cpu.sp();
-    pc.cpu.flags.set(Flags::TRAP, true);
-    let stop = Stop::ProtectedMode { at: at(0x105) };
-    assert_eq!(pc.tick(), Event::Stopped(stop));
-    assert_eq!((pc.cpu.ip, pc.cpu.sp()), (0x108, stack));
 }
 
 #[test]

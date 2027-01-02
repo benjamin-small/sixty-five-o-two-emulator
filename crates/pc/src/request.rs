@@ -391,6 +391,12 @@ const DOS: &[Row] = &[
         Gives::Nothing,
     ),
     (0x68, "finish writing a file", About::Handle, Gives::Nothing),
+    (
+        0xFF,
+        "is another DOS extender there?",
+        About::Nothing,
+        Gives::Nothing,
+    ),
 ];
 
 /// The requests of `INT 10h`.
@@ -486,6 +492,14 @@ const SYSTEM: &[Row] = &[
         Gives::Nothing,
     ),
 ];
+
+/// The requests of `INT 67h` that only ask.
+const EXTRA_MEMORY: &[Row] = &[(
+    0xDE,
+    "does another program hand out memory (VCPI)?",
+    About::Nothing,
+    Gives::Nothing,
+)];
 
 /// The requests of `INT 16h`.
 const KEYS: &[Row] = &[
@@ -617,6 +631,7 @@ impl Request {
             0x16 => KEYS,
             0x1A => CLOCK,
             0x21 => DOS,
+            0x67 => EXTRA_MEMORY,
             _ => &[],
         };
         let named = rows.iter().find(|row| row.0 == self.number);
@@ -691,10 +706,7 @@ impl Request {
 
     fn details(self, pc: &Pc, about: About) -> String {
         let cpu = &pc.cpu;
-        let data = Address {
-            segment: cpu.ds(),
-            offset: cpu.dx(),
-        };
+        let data = Address::real(cpu.ds(), cpu.dx());
         let handle = || match pc.dos.name_of(cpu.bx()) {
             Some(name) => format!("handle {}, {name}", cpu.bx()),
             None => format!("handle {}, which isn't open", cpu.bx()),
@@ -712,10 +724,7 @@ impl Request {
                 format!("{}, {how}", name(data))
             }
             About::NewName => {
-                let new = Address {
-                    segment: cpu.es(),
-                    offset: cpu.di(),
-                };
+                let new = Address::real(cpu.es(), cpu.di());
                 format!("{} to {}", name(data), name(new))
             }
             About::Handle => handle(),
@@ -756,7 +765,7 @@ impl Request {
             Gives::Piece => format!("at {:04X}", cpu.ax()),
             Gives::Place => {
                 let (segment, offset) = (cpu.es(), cpu.bx());
-                format!("at {}", Address { segment, offset })
+                format!("at {}", Address::real(segment, offset))
             }
             Gives::Position => format!("at {}", (cpu.dx() as u32) << 16 | cpu.ax() as u32),
             Gives::Version => format!("{}.{:02}", cpu.al(), cpu.ah()),

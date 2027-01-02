@@ -20,11 +20,18 @@ pub(crate) struct Board<'a> {
     pub tried_ports: &'a mut BTreeSet<u16>,
     pub now: u64,
     pub ticks_per_second: u64,
+    /// The address that the program uses for what comes next, if that isn't where it is.
+    pub linear: Option<u32>,
+    /// Whether what comes next is only the processor looking for a page.
+    pub for_pages: bool,
 }
 
 /// Borrow the parts of a PC that the processor is wired to, and leave the processor.
 macro_rules! board {
     ($pc:expr) => {
+        board!($pc, None)
+    };
+    ($pc:expr, $linear:expr) => {
         $crate::board::Board {
             memory: &mut $pc.memory,
             video: &mut $pc.video,
@@ -34,6 +41,8 @@ macro_rules! board {
             tried_ports: &mut $pc.tried_ports,
             now: $pc.cpu.ticks,
             ticks_per_second: $pc.ticks_per_second,
+            linear: $linear,
+            for_pages: false,
         }
     };
 }
@@ -97,20 +106,24 @@ impl Board<'_> {
     #[cold]
     #[inline(never)]
     fn note(&mut self, address: u32, len: u32, written: Option<u32>) {
+        let linear = self.linear.take();
+        let for_pages = core::mem::take(&mut self.for_pages);
         for offset in 0..len {
-            let address = self.memory.resolve(address.wrapping_add(offset));
-            let from = if is_video(address) {
-                self.video.peek(address)
+            let physical = self.memory.resolve(address.wrapping_add(offset));
+            let from = if is_video(physical) {
+                self.video.peek(physical)
             } else {
-                self.memory.peek(address)
+                self.memory.peek(physical)
             };
             let to = written.map_or(from, |value| (value >> (8 * offset)) as u8);
             if let Some(notes) = &mut self.memory.notes {
                 notes.push(Access {
-                    address,
+                    address: linear.map_or(physical, |it| it.wrapping_add(offset)),
+                    physical,
                     from,
                     to,
                     is_write: written.is_some(),
+                    for_pages,
                 });
             }
         }
@@ -215,6 +228,14 @@ impl Bus for Board<'_> {
         }
     }
 
+    #[inline(always)]
+    fn uses(&mut self, linear: Option<u32>) {
+        if self.memory.notes.is_some() {
+            self.linear = linear;
+            self.for_pages = linear.is_none();
+        }
+    }
+
     #[inline(never)]
     fn input(&mut self, port: u16) -> u8 {
         let (now, rate) = (self.now, self.ticks_per_second);
@@ -225,6 +246,7 @@ impl Bus for Board<'_> {
             0x40..=0x43 => self.timer.input(port, now, rate),
             0x60 | 0x64 => self.keyboard.input(port),
             0x61 => self.timer.read_speaker(now, rate),
+            0x92 => (!self.memory.wraps as u8) << 1,
             _ => self.video.input(port, now, rate).unwrap_or_else(|| {
                 self.tried_ports.insert(port);
                 0xFF
@@ -242,6 +264,18 @@ impl Bus for Board<'_> {
                 .timer
                 .output(port, value, self.now, self.ticks_per_second),
             0x61 => self.timer.speaker = value & 0x0F,
+            // The two ways to switch address line 20, both on bit 1.
+            0x92 => self.memory.wraps = value & 2 == 0,
+            0x60 if self.keyboard.switches_line_20 => {
+                self.keyboard.switches_line_20 = false;
+                self.memory.wraps = value & 2 == 0;
+            }
+            0x64 if value == 0xD1 => self.keyboard.switches_line_20 = true,
+            // What the chip has there now, for the program to read at port 60h.
+            0x64 if value == 0xD0 => {
+                self.keyboard.code = 0xDD | (!self.memory.wraps as u8) << 1;
+                self.keyboard.is_full = true;
+            }
             _ => {
                 if !self.video.output(port, value) {
                     self.tried_ports.insert(port);
