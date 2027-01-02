@@ -224,12 +224,14 @@ test("every part survives a round trip", () => {
 });
 const PARTS = ["cpu", "video", "timer", "interrupts", "keyboard"];
 
+const types = readFileSync(new URL("emu6502_wasm_pc.d.ts", pkg), "utf8");
+/** The fields that the type definitions give something, without those it has from another. */
+const fields = (name) => {
+  const body = types.match(new RegExp(`interface ${name} (?:extends \\w+ )?\\{([^}]*)\\}`))[1];
+  return [...body.matchAll(/^\s*(\w+)\??:/gm)].map((match) => match[1]).sort();
+};
+
 test("the type definitions list every field", () => {
-  const types = readFileSync(new URL("emu6502_wasm_pc.d.ts", pkg), "utf8");
-  const fields = (name) => {
-    const body = types.match(new RegExp(`interface ${name} \\{([^}]*)\\}`))[1];
-    return [...body.matchAll(/^\s*(\w+)\??:/gm)].map((match) => match[1]).sort();
-  };
   const pc = running(...WRITER);
   const ahead = pc.lookAhead();
   pc.breakpoints = [{ address: 1, condition: "ax = 1" }, { when: "asked" }];
@@ -252,6 +254,7 @@ test("the type definitions list every field", () => {
   calling.stepInstruction();
   assert.deepEqual(fields("Call"), Object.keys(calling.calls[0]).sort());
   assert.deepEqual([calling.calls[0].from, calling.calls[0].to, calling.calls[0].kind], [START, START + 3, "near"]);
+  assert.equal(calling.calls[0].stack - calling.calls[0].frame, 2);
 });
 
 test("keys go down and up, and text is typed", () => {
@@ -410,6 +413,10 @@ test("reads the code around a place", () => {
   assert.deepEqual(lines.map(({ target }) => target), [null, START, null, null]);
   assert.deepEqual([...lines[2].bytes], [0xea]);
   assert.deepEqual(pc.codeAround(2 ** 32 - 1, 5, 5), []);
+  assert.deepEqual(fields("CodeLine").sort(), [...Object.keys(lines[0]).filter((name) => !["address", "segment", "bytes", "text"].includes(name))].sort());
+  // CALL 0752:0000; and a jump too far for any.
+  const far = running(0x9a, 0x00, 0x00, 0x52, 0x07, 0x66, 0xe9, 0x00, 0x00, 0x01, 0x00);
+  assert.deepEqual(far.codeAround(START, 0, 2).map(({ target, target_segment }) => [target, target_segment]), [[0x7520, 0x752], [null, null]]);
   assert.deepEqual(pc.codeAround(START, 2 ** 32 - 1, 0, 0x742).length > 50, true);
 });
 

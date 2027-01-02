@@ -11,8 +11,8 @@ pub struct Row {
     pub address: Address,
     /// How many bytes it has.
     pub length: u8,
-    /// Whether it is an instruction. Otherwise they are the bytes between one and a place that is
-    /// known to start another.
+    /// Whether it is an instruction. Otherwise the processor can't decode them, or they are the bytes
+    /// between one and a place that is known to start another.
     pub is_code: bool,
 }
 
@@ -116,13 +116,14 @@ impl Pc {
                 segment,
                 offset: offset as u16,
             };
-            let length = self.instruction_at(address).length as u32;
+            let instruction = self.instruction_at(address);
+            let length = instruction.length as u32;
             let next = known.partition_point(|&it| it <= offset);
             let most = known.get(next).map_or(to, |&it| it.min(to)) - offset;
             let row = Row {
                 address,
                 length: length.min(most) as u8,
-                is_code: length <= most,
+                is_code: !instruction.is_invalid() && length <= most,
             };
             if !take(row) {
                 return;

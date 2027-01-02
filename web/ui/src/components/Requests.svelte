@@ -19,7 +19,7 @@
   <ol class="scrolls">
     {#each requests as { address, segment, where, interrupt, number, name, asked, result, times, pauses }, index (index)}
       <li>
-        <button class="from" data-explain="debugger/requests" data-does="Click to show it in the code" onclick={() => (machine.panels.remember(address, segment), page.goToCode(address))}>{where}</button>
+        <button class="from" data-explain="debugger/requests" data-does="Click to show it in the code" onclick={() => page.goToCode(address, null, segment)}>{where}</button>
         <span class="what">
           <span class="asked">{asked}</span>
           <span class="result">{result}{#if times}, {times}{/if}</span>

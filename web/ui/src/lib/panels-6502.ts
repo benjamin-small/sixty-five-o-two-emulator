@@ -176,7 +176,12 @@ export class Panels6502 implements Panels {
   colored = colored;
 
   targetOf(address: number) {
-    return targetOf(this.#machine.computer.disassemble(address, 1)[0]);
+    const target = targetOf(this.#machine.computer.disassemble(address, 1)[0]);
+    return target === null ? null : { address: target, segment: null };
+  }
+
+  whyNoCode() {
+    return "";
   }
 
   ranLately(address: number) {

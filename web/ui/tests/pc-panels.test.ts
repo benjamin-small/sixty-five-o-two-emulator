@@ -1,6 +1,6 @@
 import * as api from "emu6502-wasm-pc";
 import { beforeAll, describe, expect, test } from "vitest";
-import { pressInCode, toggle } from "../src/lib/code-keys";
+import { followJump, pressInCode, toggle } from "../src/lib/code-keys";
 import { loadLibrary } from "../src/lib/library.svelte";
 import { Machine } from "../src/lib/machine.svelte";
 import { Page } from "../src/lib/page.svelte";
@@ -187,7 +187,7 @@ describe("Code", () => {
     const page = new Page(pc);
     const first = page.listing;
     expect(page.listing).toBe(first);
-    page.code = { line: null, following: false, first: first.starts[first.rows - 10], above: 0 };
+    page.code = { line: null, following: false, first: first.starts[first.rows - 10], above: 0, segment: null };
     const second = page.listing;
     expect(second).not.toBe(first);
     expect(second.starts[second.rowOf(page.code.first)]).toBe(page.code.first);
@@ -381,5 +381,74 @@ describe("The page", () => {
     expect(panels.explain({ kind: "entry", id: "debugger/requests" })).not.toBeNull();
     for (const id of ["register/a", "debugger/registers", "debugger/map", "idea/cycle"]) expect(panels.explain({ kind: "entry", id }), id).toBeNull();
     expect(panels.explain({ kind: "instruction", at: START })).toBeNull();
+  });
+});
+
+describe("More than one segment", () => {
+  /** With a page on a PC that is paused before this. */
+  function reading(...bytes: number[]) {
+    const pc = paused(...bytes);
+    return { pc, page: new Page(pc), panels: pc.panels };
+  }
+  /** What the code panel does to show where someone goes: put it a few lines down. */
+  const settle = (page: Page) => {
+    const { starts, segment } = page.listing;
+    page.code = { ...page.code, first: starts[Math.max(0, page.listing.rowOf(page.wanted!) - 5)], segment: segment! };
+    page.wanted = null;
+  };
+  const shown = (page: Page, panels: PcMachine["panels"], address: number) => panels.writeRow(page.listing, address);
+
+  test("nobody can go to code where no segment reaches, from anywhere", () => {
+    const { page, panels } = reading(0x90);
+    const before = page.code;
+    expect(panels.whyNoCode(0x200000)).toBe("No program for 16 bits can run there. Memory shows what is at $200000.");
+    expect(panels.whyNoCode(0x10ffef)).toBe("");
+    page.goToCode(0x200000);
+    expect(page.code).toEqual(before);
+    expect(page.canGoBack).toBe(false);
+    expect(page.listing.rows).toBeGreaterThan(0);
+    panels.addBreakpoint("$200000", "run", "");
+    expect(panels.breakpoints()[0]).toMatchObject({ name: "$200000", place: { address: 0x200000, isCode: false } });
+  });
+
+  test("the code stays in the segment that someone typed, and goes back to the one before", () => {
+    const { page, panels } = reading(0x90);
+    const { first } = panels.addresses.read("0752:0100");
+    page.goToCode(first);
+    settle(page);
+    expect(shown(page, panels, first)).toBe("0752:0100");
+    page.goToCode(panels.addresses.read("0742:0100").first);
+    settle(page);
+    expect(shown(page, panels, first)).toBe("0742:0200");
+    page.goBack();
+    expect(shown(page, panels, first)).toBe("0752:0100");
+    page.follow();
+    expect(shown(page, panels, START)).toBe("0742:0100");
+  });
+
+  test("a jump to another segment leads into that one", () => {
+    const { pc, page, panels } = reading(0x9a, 0x00, 0x00, 0x52, 0x07); // CALL 0752:0000
+    page.goToCode(START);
+    settle(page);
+    expect(followJump(pc, page)).toBe("Now at 0752:0000 (in Program).");
+    settle(page);
+    expect(page.code.line).toBe(0x7520);
+    expect(shown(page, panels, 0x7520)).toBe("0752:0000");
+  });
+
+  test("the stack has each return address where the call left it", () => {
+    // CALL with a 32-bit offset, and CALL FAR with one
+    const near = paused(0x66, 0xe8, 0, 0, 0, 0);
+    near.setRegister("esp", 0xfffe);
+    near.step("instruction");
+    expect(near.panels.stack().rows[0]).toMatchObject({ values: "00000106", returnsTo: { address: START + 6 } });
+    const far = paused(0x66, 0x9a, 0x40, 0x01, 0, 0, 0x42, 0x07);
+    far.step("instruction");
+    expect(far.panels.stack().rows[0]).toMatchObject({ values: "0742:00000108", returnsTo: { address: START + 8 } });
+    // And from the bottom of the segment on to its top
+    const wrapped = paused(0xe8, 0, 0);
+    wrapped.setRegister("esp", 0);
+    wrapped.step("instruction");
+    expect(wrapped.panels.stack().rows[0]).toMatchObject({ values: "0103", returnsTo: { address: START + 3 } });
   });
 });

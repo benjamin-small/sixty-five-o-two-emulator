@@ -35,7 +35,9 @@
   const pausesHere = $derived(subject !== null && machine.breakpoints.some((it) => isAtLine(it, subject, machine.bankAt(subject))));
 
   /** Go somewhere, and on with the keys from there. */
-  function goToPlace(address: number, bank: number | null) {
+  function goToPlace(address: number, bank: number | null): string | void {
+    const problem = machine.panels.whyNoCode(address);
+    if (problem) return problem;
     page.goToCode(address, bank);
     page.focusCode();
   }

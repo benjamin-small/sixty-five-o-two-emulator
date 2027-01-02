@@ -152,6 +152,9 @@ export interface Call {
   /** Where the top of the stack was before it. */
   stack: number;
   stack_segment: number;
+  /** Where the top of the stack was after it, which is where its return address is. */
+  frame: number;
+  frame_segment: number;
   /** A `CALL` within a segment or to another, an `INT`, or a chip's interrupt. */
   kind: "near" | "far" | "asked" | "interrupt";
   /** The interrupt's number, for the last two. */
@@ -354,8 +357,9 @@ export interface Line {
 export interface CodeLine extends Line {
   /** False for bytes that fit into no instruction. They have no `text`. */
   is_code: boolean;
-  /** Where it goes on, or can, if it names that. */
+  /** Where it goes on, or can, if it names that, and the segment it does so in. */
   target: number | null;
+  target_segment: number | null;
 }
 
 /** A named area of memory. */

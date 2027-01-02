@@ -5,7 +5,7 @@ import { keyOf, type Arrangements } from "./arrangements";
 import { Machine } from "./machine.svelte";
 import type { Names } from "./names";
 import { DATA, START as CODE, type Layout } from "./listing";
-import type { Listing, Shown } from "./panels";
+import type { CodePlace, Listing, Shown } from "./panels";
 import { loadSource, offsetOf, placeAt, type Source, type SourcePlace } from "./source";
 import { cardsOf, TABS, VIEWS, viewOn, viewsOf, type Card, type Group, type PanelName, type Setting, type View, type ViewId } from "./views";
 
@@ -25,6 +25,8 @@ interface Place {
   /** The first line in view, and how many pixels of it are above the edge. If its name shows above it, less than 0. */
   first: number;
   above: number;
+  /** The segment that is shown, for a computer that has those. */
+  segment: number | null;
 }
 
 /** Each view's panes as someone has them, by `keyOf`. */
@@ -56,7 +58,7 @@ export interface Piece {
 /** For a computer whose routines nothing finds yet. */
 const NO_ROUTINE: Routine = { start: 0, blocks: [], addresses: new Set() };
 
-const START: Place = { line: null, following: true, first: 0, above: 0 };
+const START: Place = { line: null, following: true, first: 0, above: 0, segment: null };
 
 /**
  * What the page is showing: which view, and which part of memory. Kept apart
@@ -130,7 +132,12 @@ export class Page {
     const machine = this.#machine;
     machine.steady;
     machine.names;
-    const place = () => this.wanted ?? (this.code.following ? machine.look.at : this.code.first);
+    const place = () => {
+      // Someone who stays somewhere stays in its segment. Going anywhere else finds the one for that.
+      if (this.wanted !== null) return { address: this.wanted, segment: null };
+      const { following, first, segment } = this.code;
+      return following ? { address: machine.look.at, segment: null } : { address: first, segment };
+    };
     return (this.#lastListing = machine.panels.layOut(this.#lastListing, place));
   });
   #lastRoutine: (Routine & { names: Names; banks: string; text: string }) | undefined;
@@ -243,15 +250,20 @@ export class Page {
 
   /** Choose a line that is in view, and stay there. That also chooses what it names. */
   choose(line: number | null): void {
-    this.code = { ...this.code, line, following: false };
+    this.code = { ...this.code, line, following: false, segment: this.listing.segment ?? null };
     if (line !== null) this.about = this.targetOf(line) ?? (this.#machine.names.at(line) ? line : null);
   }
 
   /** The address that the instruction on a line names, if it does. */
   targetOf(line: number): number | null {
-    const { kinds } = this.listing;
+    return this.placeNamedBy(line)?.address ?? null;
+  }
+
+  /** The same, with the segment that the instruction goes on in. */
+  placeNamedBy(line: number): CodePlace | null {
+    const { kinds, segment } = this.listing;
     const start = this.#startOf(line);
-    return kinds[start] === DATA ? null : this.#machine.panels.targetOf(start);
+    return kinds[start] === DATA ? null : this.#machine.panels.targetOf(start, segment ?? null);
   }
 
   /**
@@ -283,13 +295,14 @@ export class Page {
 
   /**
    * Go to an address in the code, and remember the way back. If it is in a bank
-   * that isn't showing, that pauses and shows it.
+   * that isn't showing, that pauses and shows it. On a PC it can be in a given segment.
    */
-  goToCode(place: number, bank: number | null = null): void {
+  goToCode(place: number, bank: number | null = null, segment: number | null = null): void {
+    if (this.#machine.panels.whyNoCode(place)) return;
     const address = this.#bringIntoView(place, bank);
     this.#back = [...this.#back, this.code].slice(-MOST_PLACES);
     this.#forward = [];
-    this.#machine.panels.visit(address);
+    this.#machine.panels.visit(address, segment);
     this.wanted = address;
     this.choose(address);
     // That is of any code there is, and the code is for the rest.

@@ -647,6 +647,7 @@ impl JsPc {
             is_code: bool,
             /// Where it goes on, or can, if it names that.
             target: Option<u32>,
+            target_segment: Option<u16>,
         }
         let Some(at) = self.place(address, segment) else {
             return js_sys::Array::new().into();
@@ -659,7 +660,11 @@ impl JsPc {
         let rows = self.it.code_around(at, most(before), most(after), &known);
         let lines = rows.into_iter().map(|row| {
             let mut line = Line::at(&self.it, row.address);
-            let jump = self.it.instruction_at(row.address).jump_target(at.segment);
+            let instruction = self.it.instruction_at(row.address);
+            // With a 32-bit offset it can name a place past the end of the segment, which fails.
+            let jump = instruction
+                .jump_target(at.segment)
+                .filter(|&(_, offset)| row.is_code && offset <= 0xFFFF);
             if !row.is_code {
                 line.bytes.truncate(row.length as usize);
                 line.text = String::new();
@@ -670,9 +675,8 @@ impl JsPc {
                 bytes: line.bytes,
                 text: line.text,
                 is_code: row.is_code,
-                target: jump
-                    .filter(|_| row.is_code)
-                    .map(|(segment, offset)| segment as u32 * 16 + offset),
+                target: jump.map(|(segment, offset)| segment as u32 * 16 + offset),
+                target_segment: jump.map(|(segment, _)| segment),
             }
         });
         to_js(&lines.collect::<Vec<_>>())

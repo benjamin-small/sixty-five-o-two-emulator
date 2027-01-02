@@ -17,10 +17,10 @@ export function toggle(machine: Shown, address: number): string {
 /** Go to the address that the chosen line names. */
 export function followJump(machine: Shown, page: Page): string {
   const { line } = page.code;
-  const target = line === null ? null : page.targetOf(line);
-  if (target === null) return "";
-  page.goToCode(target);
-  return `Now at ${machine.panels.describePlace(target)}.`;
+  const target = line === null ? null : page.placeNamedBy(line);
+  if (!target) return "";
+  page.goToCode(target.address, null, target.segment);
+  return `Now at ${machine.panels.describePlace(target.address)}.`;
 }
 
 /** The keys that mean the same in the code, its graph and its source. The arrow keys are up to each. */

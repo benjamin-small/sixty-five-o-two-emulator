@@ -3,7 +3,7 @@ import { stopsOf, type Range, type When } from "./breakpoints";
 import { explainPlainly, type Subject } from "./explain";
 import { hex2, hex4 } from "./hex";
 import { arrowsFor, type Row } from "./listing";
-import { type Addresses, type Listing, type Panels, type RanRow, reading, type StackRow } from "./panels";
+import { type Addresses, type CodePlace, type Listing, type Panels, type RanRow, reading, type StackRow } from "./panels";
 import { type PcListing, layOutPc } from "./pc-listing";
 import {
   asking, coloredPc, describeAsked, describeNextPc, describePcChips, hex8, isPcJump, notePc, PC_FLAGS, SEGMENTS, WIDE,
@@ -14,6 +14,8 @@ const MEMORY = 0x80_0000;
 const SEGMENT = 0x10000;
 /** An address in front of which there is no room for a segment of its own. */
 const MEGABYTE = 0x10_0000;
+/** The last address that a segment reaches. */
+const LAST_CODE = 0xffff * 16 + 0xffff;
 /** How many places that someone went to are remembered, as an instruction starts there. */
 const MOST_VISITS = 32;
 /** How many instructions that ran tell where others start. The library keeps no more. */
@@ -55,7 +57,7 @@ export class PcPanels implements Panels {
       hint: "Address",
       rule: RULE,
       write: (address) => this.#write(address),
-      writeCode: (address) => written(this.segmentOf(address), address),
+      writeCode: (address) => (address > LAST_CODE ? this.#write(address) : written(this.segmentOf(address), address)),
       writeStack: (address) => {
         const { selector } = machine.look.cpu.segments.ss;
         return reaches(selector, address) ? written(selector, address) : this.#write(address);
@@ -161,8 +163,12 @@ export class PcPanels implements Panels {
     this.#visits = [{ address, segment }, ...this.#visits.filter((visit) => visit.address !== address)].slice(0, MOST_VISITS);
   }
 
-  visit(address: number): void {
-    this.remember(address, this.segmentOf(address));
+  visit(address: number, segment: number | null): void {
+    this.remember(address, segment ?? this.segmentOf(address));
+  }
+
+  whyNoCode(address: number): string {
+    return address > LAST_CODE ? `No program for 16 bits can run there. Memory shows what is at ${this.#write(address)}.` : "";
   }
 
   /** Another program runs. One that starts again is at the same place. */
@@ -242,23 +248,28 @@ export class PcPanels implements Panels {
     const top = computer.cpu.esp & 0xffff;
     const count = Math.min(WORDS, (SEGMENT - top) >> 1);
     const bytes = computer.peekRange(ss.base + top, count * 2);
-    const back = new Map<number, { address: number; name: string; flags: boolean; far: boolean }>();
-    for (const { back: address, back_segment, stack, kind } of computer.calls) {
-      const size = kind === "near" ? 2 : kind === "far" ? 4 : 6;
-      back.set(stack - size, { address, name: written(back_segment, address), flags: size === 6, far: size > 2 });
-    }
+    const back = new Map(
+      computer.calls.map(({ back: address, back_segment, stack, frame, kind }) => {
+        const size = (stack - frame) & 0xffff;
+        const flags = kind === "asked" || kind === "interrupt";
+        const words = flags ? 2 : size / 2;
+        // A far call leaves the segment there too, and takes as much room for it as for the offset.
+        return [frame, { address, name: written(back_segment, address), flags, words, perPart: kind === "near" ? words : words / 2 }];
+      }),
+    );
     const rows: StackRow[] = [];
     for (let index = 0; index < count; ) {
       const address = ss.base + top + index * 2;
       const call = back.get(address);
-      const words = call?.far && index + 1 < count ? 2 : 1;
-      const values = Array.from({ length: words }, (_, word) => hex4(bytes[(index + word) * 2] | (bytes[(index + word) * 2 + 1] << 8)));
-      // The segment goes on the stack first, and so comes second. People write it first.
-      rows.push({ address, values: values.reverse().join(":"), returnsTo: call ? { address: call.address, name: call.name } : null, note: "" });
+      const words = Math.min(call?.words ?? 1, count - index);
+      const word = (at: number) => hex4(bytes[at * 2] | (bytes[at * 2 + 1] << 8));
+      const offset = Array.from({ length: Math.min(call?.perPart ?? 1, words) }, (_, at) => word(index + at)).reverse().join("");
+      // The segment goes on the stack first, and so comes second. People write it first. It is a word, whatever room it has.
+      const values = call && words > call.perPart ? `${word(index + call.perPart)}:${offset}` : offset;
+      rows.push({ address, values, returnsTo: call ? { address: call.address, name: call.name } : null, note: "" });
       index += words;
       if (call?.flags && index < count) {
-        const flags = bytes[index * 2] | (bytes[index * 2 + 1] << 8);
-        rows.push({ address: address + 4, values: hex4(flags), returnsTo: null, note: "the flags from before the interrupt" });
+        rows.push({ address: address + 4, values: word(index), returnsTo: null, note: "the flags from before the interrupt" });
         index++;
       }
     }
@@ -326,10 +337,11 @@ export class PcPanels implements Panels {
 
   // Code
 
-  layOut(last: Listing | undefined, at: () => number) {
-    const { computer, running } = this.#machine;
-    const place = at();
-    const segment = this.segmentOf(place);
+  layOut(last: Listing | undefined, at: () => CodePlace) {
+    const { computer, running, look } = this.#machine;
+    const asked = at();
+    const { address: place, segment: given } = asked.address > LAST_CODE ? { address: look.at, segment: null } : asked;
+    const segment = given !== null && reaches(given, place) ? given : this.segmentOf(place);
     const known = [computer.currentInstruction(), place, ...this.#code.ran.keys(), ...this.#visits.map(({ address }) => address)];
     return layOutPc(computer, { address: place, segment, known }, last, !running);
   }
@@ -356,8 +368,9 @@ export class PcPanels implements Panels {
 
   colored = coloredPc;
 
-  targetOf(address: number) {
-    return this.#machine.computer.codeAround(address, 0, 1, this.segmentOf(address))[0]?.target ?? null;
+  targetOf(address: number, segment: number | null) {
+    const line = this.#machine.computer.codeAround(address, 0, 1, segment ?? this.segmentOf(address))[0];
+    return line?.target == null ? null : { address: line.target, segment: line.target_segment };
   }
 
   ranLately() {
@@ -428,7 +441,7 @@ export class PcPanels implements Panels {
         when: `${words[0].toUpperCase()}${words.slice(1)}${only}`,
         enabled: it.enabled,
         hits: it.hits,
-        place: { address: it.first, bank: null, isCode: it.when === "run" },
+        place: { address: it.first, bank: null, isCode: it.when === "run" && !this.whyNoCode(it.first) },
       };
     });
   }
@@ -500,4 +513,4 @@ export class PcPanels implements Panels {
 }
 
 const reaches = (segment: number, address: number) => segment * 16 <= address && address < segment * 16 + SEGMENT;
-const written = (segment: number, address: number) => `${hex4(segment)}:${hex4(address - segment * 16)}`;
+export const written = (segment: number, address: number) => `${hex4(segment)}:${hex4(address - segment * 16)}`;

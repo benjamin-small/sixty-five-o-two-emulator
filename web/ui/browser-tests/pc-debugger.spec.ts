@@ -33,11 +33,22 @@ test("code reads as segment and offset, and either way to write an address leads
     await box.fill("F000:0000");
     await box.press("Enter");
     await expect(line(page, "F000:0000")).toBeInViewport();
+    // The processor isn't here, so no line is the one that runs next.
+    await expect(region(page, "Code").locator(".now")).toHaveCount(0);
     await box.fill(address);
     await box.press("Enter");
     await expect(line(page, "0742:0100")).toHaveAttribute("aria-selected", "true");
     await expect(line(page, "0742:0100")).toBeInViewport();
   }
+  // The bytes there have another name, and the code keeps to the one that was typed.
+  await box.fill("0752:0100");
+  await box.press("Enter");
+  await expect(line(page, "0752:0100")).toBeInViewport();
+  await expect(line(page, "0742:0200")).toHaveCount(0);
+  await box.fill("$200000");
+  await box.press("Enter");
+  await expect(region(page, "Code").getByRole("alert")).toContainText("No program for 16 bits can run there");
+  await expect(line(page, "0752:0100")).toBeInViewport();
   await box.fill("nowhere");
   await box.press("Enter");
   await expect(region(page, "Code").getByRole("alert")).toContainText("Type an address such as 0742:0100");

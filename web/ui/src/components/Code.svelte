@@ -44,6 +44,7 @@
   const scrolled = $derived(Math.min(Math.max(layout.rowOf(page.code.first) * tall + page.code.above, 0), lowest));
   const first = $derived(Math.floor(scrolled / tall));
 
+  const segment = $derived(layout.segment ?? null);
   /** Where the processor is. */
   const at = $derived(machine.look.at);
   const chosen = $derived(page.code.line === null || !layout.has(page.code.line) ? null : layout.rowOf(page.code.line));
@@ -51,7 +52,9 @@
   const rows = $derived.by(() => {
     machine.steady;
     const { computer, panels } = machine;
-    const now = layout.rowOf(computer.currentInstruction());
+    const next = computer.currentInstruction();
+    // It may be somewhere else than what this shows.
+    const now = layout.has(next) ? layout.rowOf(next) : null;
     const count = Math.min(down + 2, layout.rows - first);
     const lines = Array.from({ length: count }, (_, index) => panels.row(layout, first + index));
     return lines.map((line, index) => {
@@ -147,14 +150,14 @@
     const row = Math.min(Math.floor(list.scrollTop / tall), layout.rows - 1);
     // Someone moved it, so stay there.
     const start = layout.starts[row];
-    page.code = { ...page.code, following: false, first: start, above: list.scrollTop - layout.rowOf(start) * tall };
+    page.code = { ...page.code, following: false, first: start, above: list.scrollTop - layout.rowOf(start) * tall, segment };
   }
 
   const hexes = (bytes: Uint8Array) => Array.from(bytes, hex2).join(" ");
 
   function startAt(row: number) {
     const top = Math.max(0, row);
-    page.code = { ...page.code, first: layout.starts[top], above: layout.isName(top) ? -tall : 0 };
+    page.code = { ...page.code, first: layout.starts[top], above: layout.isName(top) ? -tall : 0, segment };
   }
 
   /** Whether a row can be seen, with the list and its rows this high. */
@@ -226,7 +229,7 @@
     const steps: Record<string, number> = { ArrowUp: -1, ArrowDown: 1, PageUp: -down, PageDown: down };
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
     const now = layout.rowOf(at);
-    if (plain && event.key in steps) choose(chosen !== null ? chosen + steps[event.key] : isInView(now) ? now : first);
+    if (plain && event.key in steps) choose(chosen !== null ? chosen + steps[event.key] : layout.has(at) && isInView(now) ? now : first);
     else if (plain && event.key === "Home") choose(0);
     else if (plain && event.key === "End") choose(layout.rows - 1);
     else if (plain && event.key.toLowerCase() === "g") bar.goTo();

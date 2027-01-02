@@ -116,6 +116,9 @@ pub struct Call {
     pub back: Address,
     /// SS and SP before it. The call is over once the stack is back there.
     pub stack: Address,
+    /// SS and SP after it, where the return address is. How much it takes up to `stack` depends on the
+    /// call: 2 or 4 bytes for a near one, 4 or 8 for a far one, and 6 with the flags of an interrupt.
+    pub frame: Address,
     /// What made it.
     pub kind: CallKind,
 }
@@ -676,6 +679,7 @@ impl Debugger {
             to: pc.next_address(),
             back,
             stack,
+            frame: stack_of(pc),
             kind,
         });
     }

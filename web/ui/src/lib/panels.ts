@@ -64,6 +64,14 @@ export interface Listing {
   has(address: number): boolean;
   /** Something to tell people about what they see, or nothing. */
   readonly note: string;
+  /** The segment that its addresses count from, where there are segments. */
+  readonly segment?: number;
+}
+
+/** Somewhere in the code. On a PC the same byte can be in many segments, and it is null for whichever is likely. */
+export interface CodePlace {
+  address: number;
+  segment: number | null;
 }
 
 export interface StackRow {
@@ -146,7 +154,7 @@ export interface Panels {
 
   // Code
   /** Lay out the code, at least around a place. The same as `last` if nothing has moved. */
-  layOut(last: Listing | undefined, place: () => number): Listing;
+  layOut(last: Listing | undefined, place: () => CodePlace): Listing;
   row(listing: Listing, row: number): Row;
   /** The address of a row. */
   writeRow(listing: Listing, address: number): string;
@@ -158,11 +166,13 @@ export interface Panels {
   /** An instruction in parts that each have one color. The first is its name. */
   colored(text: string): Part[];
   /** The address that an instruction names, if it does. */
-  targetOf(address: number): number | null;
+  targetOf(address: number, segment: number | null): CodePlace | null;
   /** How lately an address ran, from 0 to 1. */
   ranLately(address: number): number;
+  /** Why an address can't be shown as code, or nothing if it can. */
+  whyNoCode(address: number): string;
   /** Someone goes to an address in the code, so an instruction starts there. */
-  visit(address: number): void;
+  visit(address: number, segment: number | null): void;
 
   // Memory
   /** The first byte that the memory panel shows. */

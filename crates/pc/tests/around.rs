@@ -110,3 +110,13 @@ fn names_where_a_jump_leads() {
     }
     assert_eq!(to(&pc, 0x200), Some((0xF000, 0x21)));
 }
+
+#[test]
+fn bytes_that_the_processor_cannot_decode_are_no_code() {
+    // FF FF is no instruction, and INC AX is.
+    let pc = pc_with(&[0xFF, 0xFF, 0x40], "");
+    let found = rows(&pc, 0x100, 0, 3, &[]);
+    assert!(pc.instruction_at(at(0x100)).is_invalid());
+    assert_eq!(found[0], (0x100, false));
+    assert_eq!(rows(&pc, 0x102, 0, 1, &[]), [(0x102, true)]);
+}

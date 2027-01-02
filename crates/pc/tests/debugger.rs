@@ -691,3 +691,31 @@ fn going_back_restores_what_just_ran() {
         assert_eq!(&just_ran(&debugger, 10), expected);
     }
 }
+
+#[test]
+fn a_call_says_where_its_return_address_is() {
+    // What calls, SP before it, and SP after it.
+    let cases: [(&[u8], u16, u16); 6] = [
+        (&[0xE8, 0, 0], 0x1000, 0x0FFE),
+        (&[0x66, 0xE8, 0, 0, 0, 0], 0xFFFE, 0xFFFA),
+        (&[0x9A, 0x40, 0x01, 0x42, 0x07], 0x1000, 0x0FFC),
+        (&[0x66, 0x9A, 0x40, 0x01, 0, 0, 0x42, 0x07], 0x1000, 0x0FF8),
+        (&[0xCD, 0x21], 0x1000, 0x0FFA),
+        // Past the bottom of the segment, it goes on at the top.
+        (&[0xE8, 0, 0], 0x0000, 0xFFFE),
+    ];
+    for (program, before, after) in cases {
+        let mut pc = pc_with(program, "");
+        pc.cpu.registers[4] = before.into();
+        let mut debugger = Debugger::default();
+        debugger.goal = Some(Goal::Instruction);
+        debugger.run(&mut pc, PLENTY);
+        let [call] = debugger.calls[..] else {
+            panic!("{program:X?} made {} calls", debugger.calls.len());
+        };
+        assert_eq!(call.stack.offset, before, "{program:X?}");
+        assert_eq!(call.frame.offset, after, "{program:X?}");
+        assert_eq!(call.frame.segment, pc.cpu.ss());
+        assert_eq!(pc.peek_word(call.frame.linear()), call.back.offset);
+    }
+}

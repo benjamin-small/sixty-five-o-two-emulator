@@ -3,6 +3,7 @@ import type { When } from "./breakpoints";
 import { type Command, type Context, moving, readByte, readCount, readLength, sentenceOf } from "./console";
 import { hex2 } from "./hex";
 import { loadLibrary } from "./library.svelte";
+import { written } from "./panels-pc";
 import type { PcMachine } from "./pc.svelte";
 import { PC_FLAGS, SEGMENTS, WIDE } from "./pc-words";
 
@@ -108,8 +109,8 @@ export function pcCommands(machine: PcMachine): Command[] {
       optional: [address, count("instructions, or 10")],
       run([start, length]) {
         const from = start === undefined ? machine.computer.currentInstruction() : where(start);
-        return machine.computer.disassemble(from, readLength(length, 10), panels.segmentOf(from)).map(({ address, bytes, text }) => ({
-          address: addresses.writeCode(address), bytes: Array.from(bytes, hex2).join(" "), code: text,
+        return machine.computer.disassemble(from, readLength(length, 10), panels.segmentOf(from)).map(({ address, segment, bytes, text }) => ({
+          address: written(segment, address), bytes: Array.from(bytes, hex2).join(" "), code: text,
         }));
       },
     },

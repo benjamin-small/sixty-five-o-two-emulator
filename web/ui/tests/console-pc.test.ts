@@ -146,3 +146,8 @@ test("greets, suggests what works, and gives its commands back", async () => {
   expect(names).toContain("requests");
   expect(names).toContain("m");
 });
+
+test("lists code in the segment that was asked for, from the first line to the last", async () => {
+  // At 0752:0000 and so at 0742:0100: CALL 0105, JMP 0100
+  expect((await rows("dis 0752:0000 2")).map(({ address, code }) => `${address} ${code}`)).toEqual(["0752:0000 CALL 0005", "0752:0003 JMP 0000"]);
+});
