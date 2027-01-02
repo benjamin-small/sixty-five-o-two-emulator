@@ -43,9 +43,14 @@ pub struct Mmc5 {
     /// and is always memory. In the next three the highest bit chooses between ROM and memory, and the
     /// last is always ROM.
     pub program_banks: [u8; 5],
-    /// The banks of shapes, counted in the size that is in use (`$5120` to `$512B`). The first eight
-    /// are for sprites. The last four are for the background while sprites are tall.
+    /// Where the banks of shapes begin, in pieces of 1 KB (`$5120` to `$512B`). The first eight are for
+    /// sprites. The last four are for the background while sprites are tall.
+    ///
+    /// A program counts banks in the size that is in use. The chip works this out when it is told, so
+    /// it stays the same when the size changes.
     pub picture_banks: [u16; 12],
+    /// The numbers that a program stored for those.
+    pub picture_numbers: [u8; 12],
     /// Whether the last of those that a program chose was one of the last four. That decides which
     /// it sees itself.
     pub background_last: bool,
@@ -134,6 +139,7 @@ impl Default for Mmc5 {
             fill_colors: 0,
             program_banks: [0, 0, 0, 0, 0xFF],
             picture_banks: core::array::from_fn(|register| register as u16),
+            picture_numbers: core::array::from_fn(|register| register as u8),
             background_last: false,
             high_bits: 0,
             target: 0,
@@ -262,7 +268,7 @@ impl Mmc5 {
         } else {
             last
         };
-        usize::from(self.picture_banks[register]) * pieces + window % pieces
+        usize::from(self.picture_banks[register]) & !(pieces - 1) | (window % pieces)
     }
 
     /// The bank of 1 KB that sprites see.
@@ -271,6 +277,8 @@ impl Mmc5 {
     }
 
     /// The bank of 1 KB that the background sees. It only has its own while sprites are tall.
+    /// This is for when the picture is on. The chip only knows that it is if a program said so at
+    /// `$2001`, and not at one of the addresses where that repeats.
     pub(super) fn background_bank(&self, window: usize) -> usize {
         self.picture_bank(window, self.tall)
     }
@@ -430,8 +438,11 @@ impl Mmc5 {
             0x5113 => self.program_banks[0] = value & 0x0F,
             0x5114..=0x5117 => self.program_banks[usize::from(address - 0x5113)] = value,
             0x5120..=0x512B => {
-                let high = u16::from(self.high_bits & 3) << 8;
-                self.picture_banks[usize::from(address - 0x5120)] = high | u16::from(value);
+                let register = usize::from(address - 0x5120);
+                let number = u16::from(self.high_bits & 3) << 8 | u16::from(value);
+                // The chip has ten wires for this, so the highest bits are lost in a larger size.
+                self.picture_banks[register] = number << (3 - (self.picture_mode & 3)) & 0x3FF;
+                self.picture_numbers[register] = value;
                 self.background_last = address >= 0x5128;
             }
             0x5130 => self.high_bits = value & 3,
@@ -493,7 +504,7 @@ impl Mmc5 {
             0x5106 => self.fill_tile,
             0x5107 => self.fill_colors,
             0x5113..=0x5117 => self.program_banks[usize::from(address - 0x5113)],
-            0x5120..=0x512B => self.picture_banks[usize::from(address - 0x5120)] as u8,
+            0x5120..=0x512B => self.picture_numbers[usize::from(address - 0x5120)],
             0x5130 => self.high_bits,
             0x5200 => self.split,
             0x5201 => self.split_scroll,
@@ -556,6 +567,8 @@ impl Mmc5 {
             self.drawing = true;
             self.line = 0;
             self.split_line = self.split_scroll;
+            // One from the last picture that nobody answered is over.
+            self.interrupting = false;
             return;
         }
         self.split_line = next_split_line(self.split_line);

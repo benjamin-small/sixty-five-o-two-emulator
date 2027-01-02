@@ -813,8 +813,8 @@ Says how many shapes are switched at once.
 
 1 KB is 64 shapes. With pieces that small a game can change one enemy, and leave everything else.
 
-A piece listens to the last of the registers for its addresses, and counts banks in its own size. So
-the same number leads to other shapes when this changes.
+A piece listens to the last of the registers for its addresses, and counts banks in its own size. The
+chip works out where a bank is when its number is stored. So a program sets this first.
 
 ## MMC5: the lock on its memory
 
@@ -1090,7 +1090,8 @@ Lets the chip interrupt, and says whether the line has come.
 | 7 | Interrupt | Storing 1 lets it interrupt, and 0 doesn't. Reading gives 1 once the picture has reached the line |
 | 6 | Drawing | Reading gives 1 while a picture is being drawn |
 
-Reading it also clears bit 7, and ends the interrupt. Until then the chip goes on asking.
+Reading it also clears bit 7, and ends the interrupt. Until then the chip goes on asking, or until the
+next picture begins.
 
 It notices the line even if it may not interrupt. So a program can also wait for bit 7 by reading this
 over and over.

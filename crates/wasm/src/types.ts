@@ -962,8 +962,13 @@ export interface Mmc5State {
   fill_colors: number;
   /** `$5113` to `$5117`. */
   program_banks: number[];
-  /** `$5120` to `$512B`: eight for sprites, and four for the background while sprites are tall. */
+  /**
+   * Where the banks of shapes begin, in pieces of 1 KB whatever size is in use (`$5120` to `$512B`): eight for sprites, and
+   * four for the background while sprites are tall.
+   */
   picture_banks: number[];
+  /** The numbers a program stored for those, counted in the size that was in use then. */
+  picture_numbers: number[];
   /** Whether a program chose one of those last four last. */
   background_last: boolean;
   high_bits: number;

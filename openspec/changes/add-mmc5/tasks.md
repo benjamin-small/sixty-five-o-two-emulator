@@ -20,12 +20,12 @@ Each step starts with a failing test.
 
 ## 2. Second pull request: what other games use
 
-- [ ] 2.1 Colors and shapes for each tile
-- [ ] 2.2 The split, on both sides, at every column and through a whole turn of its scrolling
-- [ ] 2.3 The two pulses, against the console's own, and recorded sound
-- [ ] 2.4 `voices()`, JavaScript, `emu6502 sound`, and the Sound panel with eight voices, on a phone too
-- [ ] 2.5 The Cartridge panel's list of what the chip is up to
-- [ ] 2.6 An explanation for each register in this part
+- [x] 2.1 Colors and shapes for each tile
+- [x] 2.2 The split, on both sides, at every column and through a whole turn of its scrolling
+- [x] 2.3 The two pulses, against the console's own, and recorded sound
+- [x] 2.4 `voices()`, JavaScript, `emu6502 sound`, and the Sound panel with eight voices, on a phone too
+- [x] 2.5 The Cartridge panel's list of what the chip is up to
+- [x] 2.6 An explanation for each register in this part
 
 ## 3. Third pull request: Stained Glass
 

@@ -118,6 +118,16 @@ test("shows what sprites, the background and the processor each see with an MMC5
   await expect(memory.nth(5)).toBeDisabled();
   await memory.nth(2).click();
   await expect(page.getByRole("region", { name: "Bytes" }).getByText("8000", { exact: true }).first()).toBeVisible();
+  // The same bank is in view twice, and each window leads to its own place.
+  await page.evaluate(() => {
+    const { nes } = window;
+    nes.change({ cartridge: { ...nes.cartridge, board: { ...nes.board, program_banks: [2, 2, 0x81, 0x82, 0xff] } as typeof nes.board } });
+  });
+  for (const start of ["6000", "8000"]) {
+    await page.getByRole("tab", { name: "Cartridge" }).click();
+    await panel(page).locator('.window[data-chip="ProgramRam"]').filter({ hasText: start }).click();
+    await expect(page.getByRole("region", { name: "Bytes" }).getByText(start, { exact: true }).first()).toBeVisible();
+  }
   // The shapes of one, and then of the other.
   await page.getByRole("tab", { name: "Tiles" }).click();
   const tiles = page.getByRole("region", { name: "Tiles" });
