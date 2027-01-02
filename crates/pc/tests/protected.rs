@@ -5,8 +5,8 @@ mod common;
 use common::{at, gate, pc_with, protected, with_pages, CODE, CODE_16};
 use emu6502_pc::x86::{Flags, Size};
 use emu6502_pc::{
-    Address, Breakpoint, CallKind, Condition, Debugger, Event, Goal, History, Pause, Pc, Stop,
-    Subject, When,
+    Access, Address, Breakpoint, CallKind, Condition, Debugger, Event, Goal, History, Pause, Pc,
+    Stop, Subject, When,
 };
 
 const PLENTY: u64 = 10_000;
@@ -387,10 +387,157 @@ fn registers_change_by_name_in_protected_mode_too() {
 
     pc.cpu.halted = true;
     let to = Address::in_segment(&pc.segment(CODE_16).unwrap(), 0x7530);
-    pc.jump_to(to);
+    assert!(pc.jump_to(to));
     assert_eq!((pc.next_address(), pc.cpu.halted), (to, false));
 
     let condition = Condition::parse("eip = 188B48", |_| None).unwrap();
     assert_eq!(condition.to_string(), "EIP = 00188B48");
     assert!(Condition::parse("ip = 188B48", |_| None).is_err());
+}
+
+/// The PC keeps instructions that it took apart. A segment can end inside one, whatever it was before.
+#[test]
+fn an_instruction_past_the_end_of_its_segment_isnt_run() {
+    // MOV EAX,12345678
+    let program = [0xB8, 0x78, 0x56, 0x34, 0x12];
+    let mut pc = protected(&[0x90]);
+    pc.poke_all(0, &program);
+    gate(&mut pc, 13, 0x7540);
+    for limit in 0..=8 {
+        for _ in 0..2 {
+            // Once with room, so that it is remembered.
+            pc.cpu.segments[1] = pc.segment(CODE).unwrap();
+            pc.cpu.segments[1].limit = 0xFFFF;
+            pc.cpu.ip = 0;
+            assert_eq!(pc.tick(), Event::Done);
+            pc.cpu.segments[1].limit = limit;
+            pc.cpu.ip = 0;
+            let expected = match limit {
+                0..=3 => Event::Interrupted(13),
+                _ => Event::Done,
+            };
+            assert_eq!(pc.tick(), expected, "{limit}");
+        }
+    }
+}
+
+#[test]
+fn the_end_of_a_segment_is_noticed_before_a_missing_page() {
+    let mut pc = protected(&[0x90]);
+    with_pages(&mut pc, 0x25_0000);
+    gate(&mut pc, 13, 0x7540);
+    gate(&mut pc, 14, 0x7540);
+    pc.cpu.segments[1].limit = 0xFFFF;
+    pc.cpu.ip = 0x80_0000;
+    assert_eq!(pc.tick(), Event::Interrupted(13));
+}
+
+/// The code of an error can be the same number as where it happened.
+#[test]
+fn an_error_with_a_code_that_looks_like_an_address_knows_its_way_back() {
+    // At 0: MOV AL,[00800000], where there is no page
+    for is_wide_gate in [true, false] {
+        let mut pc = protected(&[0x90]);
+        with_pages(&mut pc, 0x25_0000);
+        pc.memory.poke_all(0, &[0xA0, 0x00, 0x00, 0x80, 0x00]);
+        gate(&mut pc, 14, 0x7540);
+        if !is_wide_gate {
+            pc.poke(0x3800 + 14 * 8 + 5, 0x86);
+        }
+        pc.cpu.ip = 0;
+        let mut debugger = Debugger::default();
+        debugger.goal = Some(Goal::Instruction);
+        debugger.run(&mut pc, PLENTY);
+        let [call] = debugger.calls[..] else {
+            panic!("{:?}", debugger.calls);
+        };
+        assert_eq!(call.kind, CallKind::Interrupt(14));
+        assert_eq!(call.back.to_string(), "0008:00000000");
+    }
+}
+
+/// A chip's interrupt can have the number of an error, as in DOS, and has no code.
+#[test]
+fn a_chips_interrupt_with_an_errors_number_knows_its_way_back() {
+    let mut pc = protected(&[0x90, 0x90, 0xEB, 0xFD]);
+    gate(&mut pc, 8, 0x7540);
+    pc.interrupts.masked = 0xFE;
+    pc.cpu.flags.set(Flags::INTERRUPTS, true);
+    let mut debugger = Debugger::default();
+    while debugger.calls.is_empty() {
+        debugger.goal = Some(Goal::Instruction);
+        debugger.run(&mut pc, PLENTY * 100);
+    }
+    let call = &debugger.calls[0];
+    assert_eq!(call.kind, CallKind::Interrupt(8));
+    assert_eq!(call.back, call.from);
+}
+
+/// When the processor looks up a page, it reads and marks the tables by where they really are.
+#[test]
+fn looking_up_a_page_touches_no_address_of_the_program() {
+    let mut pc = protected(&store(1));
+    with_pages(&mut pc, 0x25_0000);
+    // 201000 to 202FFF is now somewhere else for the program, and so is 200000.
+    for page in 0x200..=0x202 {
+        let entry = (0x26_0000 + (page << 12)) | 7_u32;
+        pc.memory
+            .poke_all(0x20_1000 + page * 4, &entry.to_le_bytes());
+    }
+    let ahead = pc.look_ahead();
+    let (pages, program): (Vec<&Access>, Vec<&Access>) =
+        ahead.accesses.iter().partition(|it| it.for_pages);
+    assert!(pages
+        .iter()
+        .any(|it| it.physical == 0x20_2000 && it.is_write));
+    assert!(program.iter().all(|it| it.address == 0x40_0010));
+    assert_eq!(program.len(), 1);
+
+    let mut debugger = Debugger::default();
+    for address in [0x20_0004, 0x20_2000] {
+        debugger.add(Breakpoint::new(address, When::Changed));
+        debugger.add(Breakpoint::new(address, When::Read));
+    }
+    assert_eq!(debugger.run(&mut pc, 1).1, Pause::TickLimit);
+    assert_eq!(pc.memory.peek(0x25_0010), 1);
+}
+
+/// What a segment's code is by default says nothing about how long the segment is.
+#[test]
+fn code_far_into_a_16_bit_segment_is_listed() {
+    let mut pc = protected(&[0x90]);
+    pc.cpu.segments[1] = pc.segment(CODE_16).unwrap();
+    pc.cpu.segments[1].limit = 0x3F_FFFF;
+    let base = pc.cpu.segments[1].base;
+    // MOV AX,1234; INC AX, across 64 KB and after it
+    for offset in [0xFFFE, 0x1_0020] {
+        pc.poke_all(base + offset, &[0xB8, 0x34, 0x12, 0x40]);
+        pc.cpu.ip = offset;
+        let place = pc.next_address();
+        assert_eq!(place.offset, offset);
+        let line = pc.instruction_at(place);
+        assert_eq!(line.to_string(), "MOV AX,1234");
+        assert_eq!(line, pc.next_instruction());
+    }
+    let place = pc.next_address();
+    assert_eq!(pc.instruction_at(place.plus(3)).to_string(), "INC AX");
+    // In real mode, offsets start again after 64 KB.
+    assert_eq!(at(0xFFFF).plus(2), at(1));
+}
+
+#[test]
+fn a_jump_to_what_is_no_segment_says_so() {
+    let mut pc = protected(&[0x90]);
+    let before = pc.clone();
+    let to = Address {
+        offset: 0x20_0000,
+        ..Address::default()
+    };
+    assert!(!pc.jump_to(to));
+    assert!(pc == before);
+    // Nor past the end of one.
+    let code = Address::in_segment(&pc.segment(CODE_16).unwrap(), 0x1_0000);
+    assert!(!pc.jump_to(code));
+    assert!(pc == before);
+    assert!(pc.jump_to(Address::in_segment(&pc.segment(CODE).unwrap(), 0x20_0000)));
 }

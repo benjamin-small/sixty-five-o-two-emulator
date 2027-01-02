@@ -561,3 +561,31 @@ fn the_guide_to_crossing_is_true() {
     let printed = text(&["run", &tool("CROSSING.COM")]);
     assert!(guide.contains(&printed), "{printed}");
 }
+
+#[test]
+fn debug_refuses_a_jump_to_where_there_is_no_segment() {
+    let crossing = tool("CROSSING.COM");
+    // Its code is in a segment of 64 KB then.
+    let commands = "jump $200000\nuntil $7571\njump $200000\nregs\n";
+    let output = printed(&emu6502(&["debug", &crossing], commands));
+    let replies: Vec<&str> = output.split("\n> ").skip(1).collect();
+    for reply in [replies[0], replies[2]] {
+        assert!(reply.contains("$200000"), "{output}");
+        assert!(reply.contains("no segment"), "{output}");
+    }
+    assert!(replies[3].contains("0008:00000151"), "{output}");
+}
+
+/// DOS answers with segments in AX, and a program keeps some as offsets.
+#[test]
+fn debug_takes_registers_on_both_sides_of_an_address() {
+    let count = tool("COUNT.EXE");
+    let commands =
+        "set ax 0040\nset bx 10\nmem ax:0 1\nmem ax:bx 1\nmem ds:cs 1\nmem ip:0 1\nregs\n";
+    let output = printed(&emu6502(&["debug", &count], commands));
+    let replies: Vec<&str> = output.split("\n> ").skip(3).collect();
+    assert!(replies[0].starts_with("0040:0000"), "{output}");
+    assert!(replies[1].starts_with("0040:0010"), "{output}");
+    assert!(replies[2].starts_with("0742:0752"), "{output}");
+    assert!(!output.contains("is not an address"), "{output}");
+}

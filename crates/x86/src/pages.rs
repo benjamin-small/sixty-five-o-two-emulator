@@ -100,9 +100,11 @@ impl Cpu {
         in_ring_3: bool,
     ) -> Result<u32, Fault> {
         let first_at = (self.control[3] & PAGE) + (linear >> 22) * 4;
+        bus.uses(None);
         let first = bus.read_dword(first_at);
         let second_at = (first & PAGE) + (linear >> 12 & 0x3FF) * 4;
         let second = if first & PRESENT != 0 {
+            bus.uses(None);
             bus.read_dword(second_at)
         } else {
             0
@@ -120,6 +122,7 @@ impl Cpu {
 
         let mut mark = |at, old, new| {
             if new != old {
+                bus.uses(None);
                 bus.write_dword(at, new);
             }
         };
@@ -137,7 +140,7 @@ impl Cpu {
     /// Say which address is used next, if that isn't where it is.
     fn tell<B: Bus + ?Sized>(&self, bus: &mut B, linear: u32) {
         if self.has_pages() {
-            bus.uses(linear);
+            bus.uses(Some(linear));
         }
     }
 
@@ -201,7 +204,7 @@ impl Cpu {
             return self.read_two_pages(bus, linear, size);
         }
         let address = self.translate(bus, linear, false)?;
-        bus.uses(linear);
+        bus.uses(Some(linear));
         Ok(match size {
             Size::Byte => bus.read(address) as u32,
             Size::Word => bus.read_word(address) as u32,
@@ -222,7 +225,7 @@ impl Cpu {
             return self.write_two_pages(bus, linear, value, size);
         }
         let address = self.translate(bus, linear, true)?;
-        bus.uses(linear);
+        bus.uses(Some(linear));
         match size {
             Size::Byte => bus.write(address, value as u8),
             Size::Word => bus.write_word(address, value as u16),
@@ -242,7 +245,7 @@ impl Cpu {
         for byte in 0..size.bytes() {
             let linear = linear.wrapping_add(byte);
             let address = self.translate(bus, linear, false)?;
-            bus.uses(linear);
+            bus.uses(Some(linear));
             value |= (bus.read(address) as u32) << (byte * 8);
         }
         Ok(value)
@@ -261,7 +264,7 @@ impl Cpu {
         for byte in 0..size.bytes() {
             let linear = linear.wrapping_add(byte);
             let address = self.translate(bus, linear, true)?;
-            bus.uses(linear);
+            bus.uses(Some(linear));
             bus.write(address, (value >> (byte * 8)) as u8);
         }
         Ok(())

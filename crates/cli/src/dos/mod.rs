@@ -629,7 +629,8 @@ pub fn place(pc: &Pc, text: &str) -> Result<Address, String> {
         let at = Address::in_segment(&segment, number(pc, offset)?);
         // Eight digits are an address from 32-bit code. That has other segments than real mode.
         let is_short = at.offset <= 0xFFFF && offset.len() <= 4;
-        (at.is_wide || is_short).then_some(at)
+        let is_far = (0x1_0000..=segment.limit).contains(&at.offset);
+        (at.is_wide || is_short || is_far).then_some(at)
     };
     read().ok_or_else(|| {
         let such_as = match pc.cpu.is_protected() {
@@ -663,15 +664,19 @@ fn within(segment: Address, linear: u32) -> Option<Address> {
 
 /// The same for a segment that says how large it is.
 fn within_segment(segment: &Segment, linear: u32) -> Option<Address> {
-    let at = within(Address::in_segment(segment, 0), linear)?;
+    let offset = linear.checked_sub(segment.base)?;
+    let at = Address::in_segment(segment, offset);
     let is_there = (at.offset <= segment.limit) != segment.rights.grows_down();
     (is_there && segment.rights.is_segment()).then_some(at)
 }
 
-/// The segment in a register, or the one with that number.
+/// The segment in a register, or the one with that number, which any register can hold.
 fn segment_named(pc: &Pc, text: &str) -> Option<Segment> {
     match Subject::named(text) {
         Some(Subject::Segment(register)) => Some(pc.cpu.segments[register as usize]),
+        Some(it @ (Subject::Register(_, Size::Word) | Subject::Ip(Size::Word))) => {
+            pc.segment(it.value(pc) as u16)
+        }
         _ => pc.segment(hexadecimal(text, 4)? as u16),
     }
 }
@@ -679,9 +684,11 @@ fn segment_named(pc: &Pc, text: &str) -> Option<Segment> {
 /// An offset, or what a register with that name holds.
 fn number(pc: &Pc, text: &str) -> Option<u32> {
     match Subject::named(text) {
-        Some(it @ (Subject::Register(_, Size::Word | Size::Dword) | Subject::Ip(_))) => {
-            Some(it.value(pc))
-        }
+        Some(
+            it @ (Subject::Register(_, Size::Word | Size::Dword)
+            | Subject::Segment(_)
+            | Subject::Ip(_)),
+        ) => Some(it.value(pc)),
         _ => hexadecimal(text, 8),
     }
 }

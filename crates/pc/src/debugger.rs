@@ -626,7 +626,7 @@ impl Debugger {
         let Some(notes) = &mut pc.memory.notes else {
             return;
         };
-        for access in notes.drain(..) {
+        for access in notes.drain(..).filter(|access| !access.for_pages) {
             let address = access.address;
             let mut enabled = self.breakpoints.iter().filter(|it| it.enabled);
             if !enabled.any(|it| it.contains(address)) {
@@ -706,7 +706,7 @@ impl Debugger {
             }
         }
         let back = match kind {
-            CallKind::Interrupt(interrupt) => self.back_from(pc, interrupt),
+            CallKind::Interrupt(interrupt) => self.back_from(pc, interrupt, stack),
             _ => {
                 let length = pc.instruction_at(self.at).length;
                 self.at.plus(length.into())
@@ -723,21 +723,28 @@ impl Debugger {
     }
 
     /// Where the routine that has just been called for an interrupt will return to. That is on
-    /// the stack.
-    fn back_from(&self, pc: &Pc, interrupt: u8) -> Address {
+    /// the stack, below where that was before.
+    fn back_from(&self, pc: &Pc, interrupt: u8, before: Address) -> Address {
         let stack = stack_of(pc);
         let word = |at| pc.peek_word(stack.plus(at).linear());
         if !pc.cpu.is_protected() {
             return Address::real(word(2), word(0));
         }
         let gate = pc.cpu.gate(interrupt, |address| pc.peek(address));
-        let number = |place| match gate.map(|gate| gate.gate_size()) {
-            Some(Size::Dword) => word(place * 4) as u32 | (word(place * 4 + 2) as u32) << 16,
+        let size = gate.map_or(Size::Word, |gate| gate.gate_size());
+        let number = |place| match size {
+            Size::Dword => word(place * 4) as u32 | (word(place * 4 + 2) as u32) << 16,
             _ => word(place * 2) as u32,
         };
-        // Some errors put a code on top. Those return to the instruction that was tried.
-        let is_here = |place| number(place) == self.at.offset;
-        let place = (!is_here(0) && is_here(1)) as u32;
+        // The address, its segment and the flags are there, and some errors put a code on top. A
+        // routine in another ring has a stack of its own. That has the old one's place too, behind the flags.
+        let has_code = if stack.segment == before.segment {
+            stack.distance_to(before) == 4 * size.bytes() as i32
+        } else {
+            let old = (before.offset & size.mask(), before.segment);
+            (number(3), number(4) as u16) != old
+        };
+        let place = has_code as u32;
         let (offset, selector) = (number(place), number(place + 1) as u16);
         if selector == self.at.segment {
             return Address { offset, ..self.at };

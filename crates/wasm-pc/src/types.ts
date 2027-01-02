@@ -368,6 +368,8 @@ export interface Access {
   from: number;
   to: number;
   is_write: boolean;
+  /** Whether the processor did it to find a page in the program's tables. Then the address is where the byte really is. */
+  for_pages: boolean;
 }
 
 /** One instruction, ready to print. */

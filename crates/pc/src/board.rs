@@ -22,6 +22,8 @@ pub(crate) struct Board<'a> {
     pub ticks_per_second: u64,
     /// The address that the program uses for what comes next, if that isn't where it is.
     pub linear: Option<u32>,
+    /// Whether what comes next is only the processor looking for a page.
+    pub for_pages: bool,
 }
 
 /// Borrow the parts of a PC that the processor is wired to, and leave the processor.
@@ -40,6 +42,7 @@ macro_rules! board {
             now: $pc.cpu.ticks,
             ticks_per_second: $pc.ticks_per_second,
             linear: $linear,
+            for_pages: false,
         }
     };
 }
@@ -104,6 +107,7 @@ impl Board<'_> {
     #[inline(never)]
     fn note(&mut self, address: u32, len: u32, written: Option<u32>) {
         let linear = self.linear.take();
+        let for_pages = core::mem::take(&mut self.for_pages);
         for offset in 0..len {
             let physical = self.memory.resolve(address.wrapping_add(offset));
             let from = if is_video(physical) {
@@ -119,6 +123,7 @@ impl Board<'_> {
                     from,
                     to,
                     is_write: written.is_some(),
+                    for_pages,
                 });
             }
         }
@@ -224,9 +229,10 @@ impl Bus for Board<'_> {
     }
 
     #[inline(always)]
-    fn uses(&mut self, linear: u32) {
+    fn uses(&mut self, linear: Option<u32>) {
         if self.memory.notes.is_some() {
-            self.linear = Some(linear);
+            self.linear = linear;
+            self.for_pages = linear.is_none();
         }
     }
 

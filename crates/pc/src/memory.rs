@@ -25,6 +25,9 @@ pub struct Access {
     pub to: u8,
     /// Whether it was written.
     pub is_write: bool,
+    /// Whether the processor did it to find a page in the program's tables, and to mark it as used.
+    /// The program has no part in that, so `address` is where the byte really is, like `physical`.
+    pub for_pages: bool,
 }
 
 /// A PC's memory. What the video card answers for isn't in here, but in its

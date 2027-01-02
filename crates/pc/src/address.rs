@@ -62,11 +62,12 @@ impl Address {
     }
 
     /// The place this many bytes further. At the end of the segment it goes on at its start,
-    /// as it does for programs.
+    /// as it does for programs. In protected mode a 16-bit segment can be longer than 64 KB, so from
+    /// beyond that it just goes on.
     pub const fn plus(self, distance: u32) -> Self {
         let offset = self.offset.wrapping_add(distance);
         Self {
-            offset: if self.is_wide {
+            offset: if self.is_wide || self.offset > 0xFFFF {
                 offset
             } else {
                 offset & 0xFFFF

@@ -239,7 +239,9 @@ impl Debugger {
             }
             ("jump" | "j", [target]) => {
                 let to = place(self.pc(), target)?;
-                self.session.pc.jump_to(to);
+                if !self.session.pc.jump_to(to) {
+                    return Err(format!("There is no segment to run {target} in."));
+                }
                 // One that ended can start again.
                 self.session.pc.stopped = None;
                 self.changed();
@@ -510,9 +512,19 @@ impl Debugger {
             },
         }];
         for access in ahead.accesses.iter().take(MOST_TOUCHES) {
-            let at = format::address(self.name(access.address));
             let does = if access.is_write { "written" } else { "read" };
-            lines.push(format!("{at}  {does} {:02X}", access.to));
+            lines.push(match access.for_pages {
+                true => format!(
+                    "{}  {does} {:02X}, to find a page",
+                    format::address(format::only_number(access.physical)),
+                    access.to
+                ),
+                false => format!(
+                    "{}  {does} {:02X}",
+                    format::address(self.name(access.address)),
+                    access.to
+                ),
+            });
         }
         if let Some(more) = ahead.accesses.len().checked_sub(MOST_TOUCHES + 1) {
             lines.push(format!("and {} more", more + 1));

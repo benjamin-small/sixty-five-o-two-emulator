@@ -181,7 +181,7 @@ None of these is a real chip. `docs/testing.md` will say that plainly.
 
 - **An address knows whether its segment is 32-bit.** The same bytes are other instructions then, so an address alone has to be enough to list code.
 - **Translating can be looked at.** `Cpu::physical`, `Cpu::descriptor` and `Cpu::gate` answer without marking anything as used. `Bus::uses` tells an app which
-  addresses a program uses before pages change them, which watching a byte needs.
+  addresses a program uses before pages change them, which watching a byte needs. What the processor reads to find a page has no such address, and says so.
 - **An interrupt in 32-bit code isn't over because the stack is back where it was.** DOS/4GW takes the return address off the program's stack, keeps it and puts
   it back at the end. Going by the stack alone, a request looked finished three instructions in, and nobody could say who asked. So such a call is over when its own code runs again.
 - ***DOOM*'s title is compared with its own data**, dot for dot. That is better than DOSBox's picture, as nothing that could share our mistakes draws it.

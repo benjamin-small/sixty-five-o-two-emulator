@@ -485,6 +485,7 @@ pub fn ahead_to_js(pc: &Pc, ahead: Ahead) -> JsValue {
         from: u8,
         to: u8,
         is_write: bool,
+        for_pages: bool,
     }
     #[derive(Serialize)]
     struct AheadState {
@@ -501,6 +502,7 @@ pub fn ahead_to_js(pc: &Pc, ahead: Ahead) -> JsValue {
         from: it.from,
         to: it.to,
         is_write: it.is_write,
+        for_pages: it.for_pages,
     };
     to_js(&AheadState {
         takes_branch: ahead.takes_branch(),

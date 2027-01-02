@@ -664,14 +664,17 @@ impl Pc {
         entry.rights().is_segment().then(|| entry.segment(selector))
     }
 
-    /// Continue at an address. If its number [isn't a segment](Self::segment) now, this changes
-    /// nothing.
-    pub fn jump_to(&mut self, to: Address) {
-        if let Some(segment) = self.segment(to.segment) {
+    /// Continue at an address. If its number [isn't a segment](Self::segment) now, or that ends
+    /// before the address, this changes nothing and returns `false`.
+    #[must_use]
+    pub fn jump_to(&mut self, to: Address) -> bool {
+        let segment = self.segment(to.segment).filter(|it| to.offset <= it.limit);
+        if let Some(segment) = segment {
             self.cpu.segments[1] = segment;
             self.cpu.ip = to.offset;
             self.cpu.halted = false;
         }
+        segment.is_some()
     }
 
     /// Where the next instruction is, as a program would name it.
@@ -693,7 +696,12 @@ impl Pc {
         };
         Instruction::read(address.offset, size, |offset| {
             let distance = offset.wrapping_sub(address.offset);
-            self.peek(address.plus(distance).linear())
+            // In protected mode, a segment can be longer than 16-bit code usually reaches.
+            let linear = match self.cpu.is_protected() {
+                true => address.linear().wrapping_add(distance),
+                false => address.plus(distance).linear(),
+            };
+            self.peek(linear)
         })
     }
 
