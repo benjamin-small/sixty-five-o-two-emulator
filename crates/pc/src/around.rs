@@ -20,7 +20,6 @@ pub struct Row {
 const BACK: usize = 4;
 /// How many starts to try. No instruction is longer.
 const TRIES: usize = 15;
-const END: u32 = 0x1_0000;
 
 impl Pc {
     /// The instructions around a place: up to `before` that end where it starts, and up to
@@ -49,18 +48,20 @@ impl Pc {
         after: usize,
         known: &[Address],
     ) -> Vec<Row> {
-        let base = at.segment as u32 * 16;
-        let place = at.offset as u32;
+        let place = at.offset as u64;
+        let end = if at.is_wide { 1 << 32 } else { 1 << 16 };
         // The same byte has a name in many segments.
-        let offsets = known.iter().map(|it| it.linear().wrapping_sub(base));
-        let mut known: Vec<u32> = offsets.filter(|&offset| offset < END).collect();
+        let offsets = known
+            .iter()
+            .map(|it| it.linear().wrapping_sub(at.base) as u64);
+        let mut known: Vec<u64> = offsets.filter(|&offset| offset < end).collect();
         known.push(place);
         known.sort_unstable();
 
-        let mut rows = self.rows_before(at.segment, place, before, &known);
+        let mut rows = self.rows_before(at, before, &known);
         let most = rows.len().saturating_add(after);
         if after > 0 {
-            self.read_rows(at.segment, place, END, &known, |row| {
+            self.read_rows(at, place, end, &known, |row| {
                 rows.push(row);
                 rows.len() < most
             });
@@ -68,11 +69,12 @@ impl Pc {
         rows
     }
 
-    fn rows_before(&self, segment: u16, place: u32, count: usize, known: &[u32]) -> Vec<Row> {
+    fn rows_before(&self, at: Address, count: usize, known: &[u64]) -> Vec<Row> {
         if count == 0 {
             return Vec::new();
         }
-        let mut reach = count.saturating_mul(BACK).min(END as usize) as u32;
+        let place = at.offset as u64;
+        let mut reach = count.saturating_mul(BACK).min(0x1_0000) as u64;
         loop {
             let start = place.saturating_sub(reach);
             // From a known place on, there is nothing to guess.
@@ -80,7 +82,7 @@ impl Pc {
             let sure = sure.unwrap_or(place);
             let read = |start| {
                 let mut rows = Vec::new();
-                self.read_rows(segment, start, place, known, |row| {
+                self.read_rows(at, start, place, known, |row| {
                     rows.push(row);
                     true
                 });
@@ -88,7 +90,7 @@ impl Pc {
             };
             // The right byte to start at leads to that place, and doesn't go past it.
             let leads = |rows: &Vec<Row>| {
-                let mut guessed = rows.iter().filter(|row| (row.address.offset as u32) < sure);
+                let mut guessed = rows.iter().filter(|row| (row.address.offset as u64) < sure);
                 guessed.all(|row| row.is_code)
             };
             let mut tries = (start..sure).take(TRIES).map(read);
@@ -101,23 +103,24 @@ impl Pc {
         }
     }
 
-    /// Read rows from one offset up to another, for as long as `take` wants more.
+    /// Read rows from one offset up to another, for as long as `take` wants more. `at` is any
+    /// place in the segment.
     fn read_rows(
         &self,
-        segment: u16,
-        from: u32,
-        to: u32,
-        known: &[u32],
+        at: Address,
+        from: u64,
+        to: u64,
+        known: &[u64],
         mut take: impl FnMut(Row) -> bool,
     ) {
         let mut offset = from;
         while offset < to {
             let address = Address {
-                segment,
-                offset: offset as u16,
+                offset: offset as u32,
+                ..at
             };
             let instruction = self.instruction_at(address);
-            let length = instruction.length as u32;
+            let length = instruction.length as u64;
             let next = known.partition_point(|&it| it <= offset);
             let most = known.get(next).map_or(to, |&it| it.min(to)) - offset;
             let row = Row {
@@ -128,7 +131,7 @@ impl Pc {
             if !take(row) {
                 return;
             }
-            offset += row.length as u32;
+            offset += row.length as u64;
         }
     }
 }

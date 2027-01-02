@@ -1,6 +1,7 @@
 //! Small programs, and asking DOS for one thing at a time.
 #![allow(dead_code)] // Each test file uses some of it.
 
+use emu6502_pc::x86::{Rights, Segment, Table};
 use emu6502_pc::{Address, DosError, Event, Name, Pc, Request};
 
 pub const COM: &str = "TEST.COM";
@@ -27,10 +28,7 @@ pub fn asking() -> Pc {
 
 /// A place in the program's segment.
 pub fn at(offset: u16) -> Address {
-    Address {
-        segment: 0x0742,
-        offset,
-    }
+    Address::real(0x0742, offset)
 }
 
 /// Put bytes in the program's segment, and DX on them.
@@ -66,4 +64,72 @@ pub fn ask(pc: &mut Pc, ax: u16) -> Result<(), DosError> {
     assert_eq!(pc.cpu.flags.carry(), how.is_err(), "{ax:04X}: {how:?}");
     assert_eq!(pc.tick(), Event::Done);
     how
+}
+
+/// Selectors in the table that [`protected`] makes: 32-bit code and data that start at 0 and
+/// have no end, and 16-bit ones that start where the program does.
+pub const CODE: u16 = 0x08;
+pub const DATA: u16 = 0x10;
+pub const CODE_16: u16 = 0x18;
+pub const DATA_16: u16 = 0x20;
+
+/// A PC in protected mode, about to run 32-bit code at 7520h. Its table of segments is at 3000h,
+/// and its table of interrupts at 3800h, still empty.
+pub fn protected(program: &[u8]) -> Pc {
+    let mut pc = pc_with(program, "");
+    pc.interrupts.masked = 0xFF;
+    let table = [
+        0,
+        0x00CF_9A00_0000_FFFF,
+        0x00CF_9200_0000_FFFF,
+        0x0000_9A00_7420_FFFF,
+        0x0000_9200_7420_FFFF_u64,
+    ];
+    for (place, entry) in (0..).zip(table) {
+        pc.poke_all(0x3000 + place * 8, &entry.to_le_bytes());
+    }
+    let cpu = &mut pc.cpu;
+    cpu.segment_table = Table {
+        base: 0x3000,
+        limit: 0x27,
+    };
+    cpu.interrupt_table = Table {
+        base: 0x3800,
+        limit: 0x7FF,
+    };
+    cpu.control[0] |= 1;
+    cpu.segments.fill(Segment {
+        selector: DATA,
+        base: 0,
+        limit: 0xFFFF_FFFF,
+        rights: Rights(0xC93),
+    });
+    cpu.segments[1].selector = CODE;
+    cpu.segments[1].rights = Rights(0xC9B);
+    cpu.ip = 0x7520;
+    cpu.registers[4] = 0x9000;
+    pc
+}
+
+/// Have an interrupt lead to an offset in the 32-bit code of a [`protected`] PC.
+pub fn gate(pc: &mut Pc, interrupt: u32, offset: u32) {
+    let low = (CODE as u32) << 16 | offset & 0xFFFF;
+    let high = offset & 0xFFFF_0000 | 0x8E00;
+    pc.poke_all(0x3800 + interrupt * 8, &low.to_le_bytes());
+    pc.poke_all(0x3804 + interrupt * 8, &high.to_le_bytes());
+}
+
+/// Switch pages on. The first 4 MB stay where they are, and the page at 400000h leads to
+/// `to`. The tables are at 200000h.
+pub fn with_pages(pc: &mut Pc, to: u32) {
+    pc.memory.wraps = false;
+    let mut entry = |at: u32, value: u32| pc.memory.poke_all(at, &value.to_le_bytes());
+    entry(0x20_0000, 0x20_1007);
+    entry(0x20_0004, 0x20_2007);
+    for page in 0..1024 {
+        entry(0x20_1000 + page * 4, page << 12 | 7);
+    }
+    entry(0x20_2000, to | 7);
+    pc.cpu.control[3] = 0x20_0000;
+    pc.cpu.control[0] |= 1 << 31;
 }

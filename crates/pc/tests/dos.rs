@@ -621,11 +621,8 @@ fn requests_say_what_they_are_about() {
     // Once a program has replaced the routine, the INT no longer leads to DOS.
     pc.memory.poke_word(0x84, 0x1234);
     assert_eq!(pc.next_request(), None);
-    let start = Address {
-        segment: 0xF000,
-        offset: 0x21,
-    };
-    pc.cpu.jump_to(start.segment, start.offset as u32);
+    let start = Address::real(0xF000, 0x21);
+    pc.cpu.jump_to(start.segment, start.offset);
     assert!(pc.next_request().is_some());
 }
 

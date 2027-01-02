@@ -117,7 +117,7 @@ impl Pc {
     fn take_text(&mut self, from: Address) -> Vec<u8> {
         let mut text = Vec::new();
         while text.len() < 128 {
-            match self.bus_read(from.plus(text.len() as u16).linear()) {
+            match self.bus_read(from.plus(text.len() as u32).linear()) {
                 0 => break,
                 byte => text.push(byte),
             }
@@ -180,10 +180,7 @@ impl Pc {
                 if !matches!(self.cpu.dl(), 0 | 3) {
                     return Err(DosError::BadDrive.into());
                 }
-                let to = Address {
-                    segment: self.cpu.ds(),
-                    offset: self.cpu.si(),
-                };
+                let to = Address::real(self.cpu.ds(), self.cpu.si());
                 self.put(to, &[0]);
             }
 
@@ -207,7 +204,7 @@ impl Pc {
                     .find(|name| self.drive.file(*name).is_none());
                 let name = name.ok_or(DosError::AccessDenied)?;
                 let text = alloc::format!("{name}\0");
-                self.put(place.plus(folder), text.as_bytes());
+                self.put(place.plus(folder.into()), text.as_bytes());
                 let named = self.take_name(place)?;
                 self.create(named)?;
             }
@@ -281,10 +278,7 @@ impl Pc {
             }
             0x56 => {
                 let old = self.take_file_name(self.data())?;
-                let new = self.take_file_name(Address {
-                    segment: self.cpu.es(),
-                    offset: self.cpu.di(),
-                })?;
+                let new = self.take_file_name(Address::real(self.cpu.es(), self.cpu.di()))?;
                 self.rename(old, new)?;
             }
             0x57 => {

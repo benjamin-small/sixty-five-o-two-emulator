@@ -9,7 +9,10 @@ use std::io::{self, BufRead, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 
 use clap::Args;
-use emu6502_pc::{text, Address, DateTime, Event, Key, Loaded, Name, Pc, Request, Stop};
+use emu6502_pc::x86::{Segment, Size};
+use emu6502_pc::{
+    text, Address, DateTime, Event, Key, Loaded, Name, Pc, Request, Stop, Subject, WideStart,
+};
 use serde_json::{json, Value};
 
 use crate::program::{has_extension, read};
@@ -224,6 +227,8 @@ pub struct Session {
     pub pc: Pc,
     /// Where the program is in memory.
     pub loaded: Loaded,
+    /// How its 32-bit part begins, if it has one.
+    pub start: Option<WideStart>,
     folder: folder::Folder,
     save_changes: Option<PathBuf>,
     input: Input,
@@ -287,6 +292,7 @@ impl Session {
         Ok(Self {
             pc,
             loaded,
+            start: WideStart::in_file(&bytes),
             folder,
             save_changes: args.save_changes.clone(),
             input: Input::Nothing,
@@ -381,7 +387,7 @@ impl Session {
             End::Stopped(stop) => return Err(stop.to_string().into()),
             End::Address => eprintln!(
                 "Stopped at {} after {instructions} instructions: reached the address you chose.\n{}",
-                self.pc.next_address(),
+                format::address(self.pc.next_address()),
                 format::registers(&self.pc)
             ),
             End::Limit => {
@@ -447,7 +453,8 @@ fn end_json(end: &End) -> Value {
                 Stop::Unknown { .. } => "unknown_request",
                 Stop::NoMode { .. } => "unknown_mode",
                 Stop::Fault { .. } => "fault",
-                Stop::ProtectedMode { .. } => "protected_mode",
+                Stop::Task { .. } => "task_switch",
+                Stop::Virtual { .. } => "virtual_8086",
                 Stop::Shutdown => "shutdown",
                 Stop::Halted => "halted",
                 Stop::NoMoreInput => "no_more_input",
@@ -490,7 +497,9 @@ pub fn trace(
                 writeln!(out, "{entry}")?;
             } else {
                 let line = format::instruction(pc, at, &line);
-                writeln!(out, "{line:<56}{}", format::registers_on_one_line(pc))?;
+                // 32-bit addresses and numbers are longer.
+                let width = if at.is_wide { 64 } else { 56 };
+                writeln!(out, "{line:<width$}{}", format::registers_on_one_line(pc))?;
             }
         }
         session.pc.tick();
@@ -550,9 +559,9 @@ pub fn disasm(file: &Path, json: bool, out: &mut impl Write) -> Result<(), Box<d
     // Offsets count from the code segment that the program starts in, as when it runs. What
     // is in front of that, or too far away, counts from the start of the program.
     let name = |linear: u32| {
-        within(entry.segment, linear)
-            .or_else(|| within(session.loaded.start.segment, linear))
-            .unwrap_or_else(|| split(linear))
+        within(entry, linear)
+            .or_else(|| within(session.loaded.start, linear))
+            .unwrap_or_else(|| split(pc, linear))
     };
     while at < end {
         let address = name(at);
@@ -606,58 +615,87 @@ fn with_dos_lines(bytes: &[u8]) -> Vec<u8> {
     all
 }
 
-/// Read an address: `0742:0100`, `ds:0080`, an offset in the program's code such as `0100`,
+/// Read an address: `0742:0100`, `ds:0080`, `esi`, an offset in the program's code such as `0100`,
 /// or `$` and one number.
 pub fn place(pc: &Pc, text: &str) -> Result<Address, String> {
     let read = || {
         if let Some(digits) = text.strip_prefix('$') {
-            let address = u32::from_str_radix(digits, 16).ok()?;
-            let is_there = address < 0x10_0000;
-            return is_there.then_some(split(address));
+            return Some(split(pc, hexadecimal(digits, 8)?));
         }
         let (segment, offset) = match text.split_once(':') {
-            Some((segment, offset)) => (word(pc, segment)?, offset),
-            None => (pc.cpu.cs(), text),
+            Some((segment, offset)) => (segment_named(pc, segment)?, offset),
+            None => (pc.cpu.segments[1], text),
         };
-        let offset = word(pc, offset)?;
-        Some(Address { segment, offset })
+        let at = Address::in_segment(&segment, number(pc, offset)?);
+        // Eight digits are an address from 32-bit code. That has other segments than real mode.
+        let is_short = at.offset <= 0xFFFF && offset.len() <= 4;
+        let is_far = (0x1_0000..=segment.limit).contains(&at.offset);
+        (at.is_wide || is_short || is_far).then_some(at)
     };
-    read().ok_or(format!(
-        "'{text}' is not an address, such as 0742:0100, ds:0080, 0100 or $07520"
-    ))
+    read().ok_or_else(|| {
+        let such_as = match pc.cpu.is_protected() {
+            true => "0008:00000155, ds:esi, 00000155 or $00007575",
+            false => "0742:0100, ds:0080, 0100 or $07520",
+        };
+        format!("'{text}' is not an address, such as {such_as}")
+    })
 }
 
-/// The address as a segment and an offset, where nothing says which segment.
-fn split(linear: u32) -> Address {
-    match u16::try_from(linear) {
-        Ok(offset) => Address { segment: 0, offset },
-        Err(_) => Address {
-            segment: (linear >> 4) as u16,
-            offset: linear as u16 & 15,
-        },
+/// A name for an address where nothing says which segment it is in. Real mode has one for the
+/// first megabyte. Above it, and in protected mode, it is in the code segment or only a number.
+fn split(pc: &Pc, linear: u32) -> Address {
+    if pc.cpu.is_protected() {
+        let code = pc.cpu.segments[1];
+        return within_segment(&code, linear).unwrap_or(format::only_number(linear));
+    }
+    match (u16::try_from(linear), u16::try_from(linear >> 4)) {
+        (Ok(offset), _) => Address::real(0, offset),
+        (_, Ok(segment)) => Address::real(segment, linear as u16 & 15),
+        _ => format::only_number(linear),
     }
 }
 
-/// The address counted from a segment, if it is within reach.
-fn within(segment: u16, linear: u32) -> Option<Address> {
-    let offset = linear.checked_sub(segment as u32 * 16)?;
-    let offset = u16::try_from(offset).ok()?;
-    Some(Address { segment, offset })
+/// The address counted from the start of the segment that another one is in, if it is within
+/// reach.
+fn within(segment: Address, linear: u32) -> Option<Address> {
+    let offset = linear.checked_sub(segment.base)?;
+    (segment.is_wide || offset <= 0xFFFF).then_some(Address { offset, ..segment })
 }
 
-/// Four digits, or what a register with that name holds.
-fn word(pc: &Pc, text: &str) -> Option<u16> {
-    use emu6502_pc::x86::Size;
-    use emu6502_pc::Subject;
+/// The same for a segment that says how large it is.
+fn within_segment(segment: &Segment, linear: u32) -> Option<Address> {
+    let offset = linear.checked_sub(segment.base)?;
+    let at = Address::in_segment(segment, offset);
+    let is_there = (at.offset <= segment.limit) != segment.rights.grows_down();
+    (is_there && segment.rights.is_segment()).then_some(at)
+}
+
+/// The segment in a register, or the one with that number, which any register can hold.
+fn segment_named(pc: &Pc, text: &str) -> Option<Segment> {
     match Subject::named(text) {
-        Some(it @ (Subject::Register(_, Size::Word) | Subject::Segment(_) | Subject::Ip)) => {
-            Some(it.value(pc) as u16)
+        Some(Subject::Segment(register)) => Some(pc.cpu.segments[register as usize]),
+        Some(it @ (Subject::Register(_, Size::Word) | Subject::Ip(Size::Word))) => {
+            pc.segment(it.value(pc) as u16)
         }
-        _ => {
-            let is_number = text.bytes().all(|it| it.is_ascii_hexdigit());
-            is_number.then(|| u16::from_str_radix(text, 16).ok())?
-        }
+        _ => pc.segment(hexadecimal(text, 4)? as u16),
     }
+}
+
+/// An offset, or what a register with that name holds.
+fn number(pc: &Pc, text: &str) -> Option<u32> {
+    match Subject::named(text) {
+        Some(
+            it @ (Subject::Register(_, Size::Word | Size::Dword)
+            | Subject::Segment(_)
+            | Subject::Ip(_)),
+        ) => Some(it.value(pc)),
+        _ => hexadecimal(text, 8),
+    }
+}
+
+fn hexadecimal(text: &str, most_digits: usize) -> Option<u32> {
+    let is_number = text.bytes().all(|it| it.is_ascii_hexdigit()) && text.len() <= most_digits;
+    u32::from_str_radix(text, 16).ok().filter(|_| is_number)
 }
 
 #[cfg(test)]
@@ -694,6 +732,7 @@ mod tests {
         let mut pc = Pc::default();
         pc.load(Name::parse("a.com").unwrap(), &[0x90], "").unwrap();
         pc.cpu.set_bx(0x200);
+        pc.cpu.registers[6] = 0x1_0000;
         for (text, linear) in [
             ("0742:0100", 0x7520),
             ("cs:100", 0x7520),
@@ -703,10 +742,23 @@ mod tests {
             ("BX", 0x7620),
             ("cs:ip", 0x7520),
             ("$84", 0x84),
+            ("$100000", 0x10_0000),
+            ("ds:ebx", 0x7620),
         ] {
             assert_eq!(place(&pc, text).map(Address::linear), Ok(linear), "{text}");
         }
-        for text in ["", "0742:", ":", "xyz", "$", "$100000", "12345", "+5"] {
+        for text in [
+            "",
+            "0742:",
+            ":",
+            "xyz",
+            "$",
+            "$123456789",
+            "12345",
+            "+5",
+            "ds:esi",
+            "0008:00000151",
+        ] {
             assert!(place(&pc, text).is_err(), "{text}");
         }
     }

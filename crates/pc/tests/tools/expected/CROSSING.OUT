@@ -1,0 +1,4 @@
+1. Real mode. There are 15360 KB above 1 MB, out of reach.
+2. Protected mode. Something was written at 200000, and is still here
+3. The timer ticked 3 times, and a 32-bit routine counted.
+4. Real mode again, where DOS is at home.

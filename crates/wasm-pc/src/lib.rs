@@ -12,7 +12,7 @@
 //! pc.change({ cpu: { eax: 5 } });    // and touch
 //! ```
 //!
-//! Addresses are plain numbers, from 0 to 8 MB. Where a segment matters, it stands beside the
+//! Addresses are plain numbers, from 0 to 16 MB. Where a segment matters, it stands beside the
 //! address. See the README next to this code for more.
 
 mod debug;
@@ -48,7 +48,7 @@ const LONGEST_STEP: u64 = 20_000_000;
 fn address_in_segment(address: u32, segment: u16) -> Option<Address> {
     let offset = address.checked_sub(segment as u32 * 16)?;
     let offset = u16::try_from(offset).ok()?;
-    Some(Address { segment, offset })
+    Some(Address::real(segment, offset))
 }
 
 /// An instruction, ready to print.
@@ -64,7 +64,7 @@ struct Line {
 impl Line {
     fn at(pc: &Pc, at: Address) -> Self {
         let instruction = pc.instruction_at(at);
-        let bytes = (0..instruction.length as u16).map(|offset| pc.peek(at.plus(offset).linear()));
+        let bytes = (0..instruction.length as u32).map(|offset| pc.peek(at.plus(offset).linear()));
         Self {
             address: at.linear(),
             segment: at.segment,
@@ -526,7 +526,7 @@ impl JsPc {
             .place(address, segment)
             .ok_or_else(|| error("there is no code past the first megabyte"))?;
         let pc = self.touch();
-        pc.cpu.jump_to(at.segment, at.offset.into());
+        pc.cpu.jump_to(at.segment, at.offset);
         pc.repeats = false;
         Ok(())
     }

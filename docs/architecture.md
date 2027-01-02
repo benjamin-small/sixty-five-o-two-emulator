@@ -78,7 +78,7 @@ and listings follow whichever is showing.
 
 ## Inside the PC
 
-A PC has a 386, 8 MB of memory, a VGA card, a keyboard, a timer and DOS. It has no sound yet. [Programs for DOS](dos.md) says what works.
+A PC has a 386, 16 MB of memory, a VGA card, a keyboard, a timer and DOS. It has no sound yet. [Programs for DOS](dos.md) says what works.
 
 **One table** says what each opcode of the 386 is. Decoding makes an `Instruction`, which both the
 processor and the disassembler use. The PC remembers the instructions it has decoded, and checks each

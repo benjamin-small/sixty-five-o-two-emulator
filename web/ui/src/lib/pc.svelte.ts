@@ -203,7 +203,6 @@ export class PcMachine extends Runner<Pc, PcStop> {
   get ending(): string {
     const { stop } = this;
     if (!stop || stop.reason === "breakpoint") return "";
-    if (stop.reason === "protected_mode") return `${this.title} is a 32-bit program, and only 16-bit ones run here so far.`;
     if (stop.reason !== "finished") return `${this.title} can't go on: ${stop.message}.`;
     if (stop.code === 0) return `${this.title} ended.`;
     return `${this.title} ended, with code ${stop.code}. Programs give a number other than 0 when something went wrong.`;

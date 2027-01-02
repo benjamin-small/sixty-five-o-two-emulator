@@ -1,5 +1,5 @@
 import { untrack } from "svelte";
-import type { Goal, RunResult, SoundVoice } from "emu6502-wasm";
+import type { RunResult, SoundVoice } from "emu6502-wasm";
 import { Clock } from "./clock";
 import { Sound } from "./sound.svelte";
 
@@ -27,7 +27,8 @@ export type Step = "cycle" | "instruction" | "frame";
 export interface Runnable {
   readonly cyclesPerSecond: number;
   readonly canGoBack: boolean;
-  readonly goal: Goal | null;
+  /** Each computer has kinds of its own. */
+  readonly goal: { kind: string; address: number | null } | null;
   readonly muted: boolean[];
   soundRate: number;
   run(cycles: number): Ran;
@@ -68,7 +69,7 @@ export abstract class Runner<C extends Runnable, Stop> {
   /** Why it paused by itself, until it moves on. */
   stop: Stop | null = $state.raw(null);
   /** Where a step that is taking a while will end. It runs until then. */
-  goal: Goal | null = $state.raw(null);
+  goal: C["goal"] = $state.raw(null);
   /** The share of the chosen speed this computer is managing. */
   actualSpeed = $state(1);
   /** Whether there is an earlier moment to step back to. */

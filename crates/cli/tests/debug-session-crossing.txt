@@ -1,0 +1,110 @@
+> until 0008:00000151
+'0008:00000151' is not an address, such as 0742:0100, ds:0080, 0100 or $07520
+> until 0193
+| 1. Real mode. There are 15360 KB above 1 MB, out of reach.
+AX=0001 BX=000A CX=00FF DX=03B4 SP=FFF8 BP=091C SI=0100 DI=03CC
+DS=0742 ES=0742 SS=0742 CS=0742 IP=0193 ---------
+0742:0193  0F 22 C0             MOV CR0,EAX
+> next
+MOV CR0,EAX runs.
+CR0        00000000 to 00000001
+> step
+AX=0001 BX=000A CX=00FF DX=03B4 SP=FFF8 BP=091C SI=0100 DI=03CC
+DS=0742 ES=0742 SS=0742 CS=0742 IP=0196 --------- protected
+0742:0196  EA 9B 01 08 00       JMP FAR 0008:019B
+> next
+JMP FAR 0008:019B runs.
+0742:0260  read FF
+0742:0261  read FF
+0742:0262  read 20
+0742:0263  read 74
+0742:0264  read 00
+0742:0265  read 9A
+0742:0266  read 40
+0742:0267  read 00
+0742:0265  written 9B
+CS         0742 to 0008
+EIP        to 0000019B
+> step
+AX=0001 BX=000A CX=00FF DX=03B4 SP=FFF8 BP=091C SI=0100 DI=03CC
+DS=0742 ES=0742 SS=0742 CS=0008 EIP=0000019B --------- protected
+0008:0000019B  66 B8 10 00          MOV AX,0010
+> step 7
+AX=0018 BX=000A CX=00FF DX=03B4 SP=FFF8 BP=091C SI=0100 DI=03CC
+DS=0010 ES=0010 SS=0010 CS=0008 FS=0018 EIP=000001B2 --------- protected
+0008:000001B2  C3                   RETD
+> until 00000151
+EAX=65720968 BX=000A CX=00FF DX=03F1 SP=FFFC BP=091C SI=0100 DI=03CC
+DS=0010 ES=0010 SS=0010 CS=0008 FS=0018 EIP=00000151 -----Z-P- protected
+0008:00000151  CD 21                INT 21
+> mem fs:200000 4
+0018:00200000  68 65 72 65                                      here
+> stack
+0010:0000FFFC  00007400
+0010:00010000  00000000
+0010:00010004  00000000
+0010:00010008  00000000
+0010:0001000C  00000000
+0010:00010010  00000000
+0010:00010014  00000000
+0010:00010018  00000000
+> over
+| 2. Protected mode. Something was written at 200000, and is still here
+EAX=65720924 BX=000A CX=00FF DX=03F1 SP=FFFC BP=091C SI=0100 DI=03CC
+DS=0010 ES=0010 SS=0010 CS=0008 FS=0018 EIP=00000153 -----Z-P- protected
+0008:00000153  FB                   STI
+> watch ds:000003ac
+Will stop when 0010:000003AC changes.
+> continue
+Breakpoint: 0010:000003AC changed from 00 to 01 by
+0008:000001EF  FF 05 AC 03 00 00    INC DWORD [000003AC]
+EAX=65720924 BX=000A CX=00FF DX=03F1 SP=FFF0 BP=091C SI=0100 DI=03CC
+DS=0010 ES=0010 SS=0010 CS=0008 FS=0018 EIP=000001F5 --------- protected
+0008:000001F5  C6 05 0B 02 00 00 08 MOV BYTE [0000020B],08
+> calls
+0008:00000155  83 3D AC 03 00 00 03 CMP DWORD [000003AC],00000003  interrupted (08)
+> out
+EAX=65720924 BX=000A CX=00FF DX=03F1 SP=FFFC BP=091C SI=0100 DI=03CC
+DS=0010 ES=0010 SS=0010 CS=0008 FS=0018 EIP=00000155 --I--Z-P- protected
+0008:00000155  83 3D AC 03 00 00 03 CMP DWORD [000003AC],00000003
+> set ds 1234
+In protected mode, DS has to be in the program's table, and 1234 isn't.
+> break
+0010:000003AC when it changes
+> delete ds:000003ac
+Will no longer stop for 0010:000003AC.
+> break dos 9
+Will stop before DOS 09 (print text).
+> continue
+Breakpoint: the program asks for DOS 09. This is for 32-bit code:
+0008:00000172  CD 21                INT 21
+EAX=65720933 BX=000A CX=00FF DX=0439 SP=FFEC BP=091C SI=0100 DI=03CC
+DS=0742 ES=0742 SS=0742 CS=0742 FS=0028 IP=020A -----Z-P-
+0742:020A  CD 21                INT 21  ; DOS 09, print text: "3. The timer ticked 3 times, and a 32-bi"...
+> calls
+0008:000001E9  E8 14 00 00 00       CALL 00000202
+0008:00000172  CD 21                INT 21
+> out
+| 3. The timer ticked 3 times, and a 32-bit routine counted.
+EAX=65720924 BX=000A CX=00FF DX=0439 SP=FFF0 BP=091C SI=0100 DI=03CC
+DS=0010 ES=0010 SS=0010 CS=0008 FS=0018 EIP=000001EE --------- protected
+0008:000001EE  CF                   IRETD
+> jump 0020:01bb
+EAX=65720924 BX=000A CX=00FF DX=0439 SP=FFF0 BP=091C SI=0100 DI=03CC
+DS=0010 ES=0010 SS=0010 CS=0020 FS=0018 IP=01BB --------- protected
+0020:01BB  B8 28 00             MOV AX,0028
+> back
+EAX=65720924 BX=000A CX=00FF DX=0439 SP=FFEC BP=091C SI=0100 DI=03CC
+DS=0010 ES=0010 SS=0010 CS=0008 FS=0018 EIP=00000215 --------- protected
+0008:00000215  C3                   RETD
+> start
+32-bit code runs already. To see its start, go back.
+> back 3
+AX=0018 BX=000A CX=00FF DX=0439 SP=FFC8 BP=091C SI=0100 DI=03CC
+DS=0010 ES=0010 SS=0010 CS=0008 FS=0018 EIP=000001AF --------- protected
+0008:000001AF  0F B7 E4             MOVZX ESP,SP
+> delete dos 9
+Will no longer stop for DOS 09 (print text).
+> continue
+| 4. Real mode again, where DOS is at home.
+Stopped: the program ended with code 0.

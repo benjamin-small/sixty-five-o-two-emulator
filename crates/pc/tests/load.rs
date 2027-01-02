@@ -58,10 +58,7 @@ fn a_com_file_starts_at_100() {
 fn an_exe_is_moved_to_where_it_is_loaded() {
     let pc = load("TEST.EXE", &exe(0, 0xFFFF, &[(0, 2), (1, 8)])).unwrap();
     let base = 0x0752;
-    let start = Address {
-        segment: base + 1,
-        offset: 4,
-    };
+    let start = Address::real(base + 1, 4);
     assert_eq!(pc.next_address(), start);
     assert_eq!((pc.cpu.ss(), pc.cpu.sp()), (base + 2, 0x80));
     assert_eq!((pc.cpu.ds(), pc.cpu.es()), (0x0742, 0x0742));
@@ -150,6 +147,18 @@ fn what_cant_run_is_refused_by_kind() {
         vec![0xCD, 0x20],
     ] {
         assert!(!emu6502_pc::is_32_bit(&other));
+    }
+    // DOS/4GW comes in front of the program, in two parts, and some tools pack the program.
+    let mut parts = exe(0, 0xFFFF, &[]);
+    parts.extend(b"BW");
+    parts.extend([0x10, 0, 0, 0]);
+    parts.resize(parts.len() + 10, 0);
+    for kind in [b"LE", b"LC"] {
+        let file = [&parts[..], &later(kind, 0)].concat();
+        assert!(emu6502_pc::is_32_bit(&file));
+        for end in 0..parts.len() + 0x80 {
+            assert!(!emu6502_pc::is_32_bit(&file[..end]));
+        }
     }
     assert!(LoadError::Windows.to_string().contains("needs Windows"));
 }

@@ -6,7 +6,7 @@ use common::{at, pc_with};
 use emu6502_pc::{Address, Pc, Row};
 
 /// Where each row starts, and whether it is code.
-fn rows(pc: &Pc, place: u16, before: usize, after: usize, known: &[Address]) -> Vec<(u16, bool)> {
+fn rows(pc: &Pc, place: u16, before: usize, after: usize, known: &[Address]) -> Vec<(u32, bool)> {
     let rows = pc.code_around(at(place), before, after, known);
     rows.iter()
         .map(|row| (row.address.offset, row.is_code))
@@ -45,7 +45,7 @@ fn what_comes_before_ends_where_the_place_starts() {
     // And no byte is missing or there twice.
     let rows = pc.code_around(at(0x10C), 40, 1, &[]);
     for pair in rows.windows(2) {
-        assert_eq!(pair[0].address.plus(pair[0].length as u16), pair[1].address);
+        assert_eq!(pair[0].address.plus(pair[0].length.into()), pair[1].address);
     }
 }
 
@@ -68,10 +68,7 @@ fn a_known_place_starts_a_row() {
 #[test]
 fn a_known_place_counts_by_whatever_segment() {
     let pc = pc_with(&[0xEA, 0xB8, 0x34, 0x12, 0x40, 0xC3], "");
-    let same = Address {
-        segment: at(0).segment + 0x10,
-        offset: 1,
-    };
+    let same = Address::real(at(0).segment + 0x10, 1);
     assert_eq!(rows(&pc, 0x100, 0, 2, &[same])[1], (0x101, true));
 }
 
