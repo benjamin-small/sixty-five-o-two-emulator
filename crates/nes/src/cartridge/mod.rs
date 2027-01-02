@@ -812,11 +812,12 @@ impl Cartridge {
         }
     }
 
-    /// The processor reads, which the MMC5 takes notice of.
-    pub fn read(&mut self, address: u16) -> Option<u8> {
-        let value = self.peek(address);
+    /// The processor reads, which the MMC5 takes notice of. `bus` is what was last on the wires,
+    /// which is what it gets if nothing answers.
+    pub fn read(&mut self, address: u16, bus: u8) -> u8 {
+        let value = self.peek(address).unwrap_or(bus);
         if let Board::Mmc5(chip) = &mut self.board {
-            chip.was_read(address, value.unwrap_or(0));
+            chip.was_read(address, value);
         }
         value
     }
@@ -978,12 +979,12 @@ impl Cartridge {
         changes.collect()
     }
 
-    /// Change a byte directly, ROM included, or tell the MMC5 something. Returns
-    /// whether there is anything there.
+    /// Change a byte directly, ROM included, or one of the MMC5's registers. That can't start or stop
+    /// a note. Returns whether there is anything there.
     pub fn poke(&mut self, address: u16, value: u8) -> bool {
         let byte = match (&mut self.board, address) {
             (Board::Mmc5(chip), 0x5000..=0x5BFF) => {
-                chip.write(address, value);
+                chip.poke(address, value);
                 return chip.register_at(address).is_some();
             }
             (Board::Mmc5(_), 0x5C00..=0x5FFF) => {

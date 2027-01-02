@@ -410,6 +410,19 @@ impl Mmc5 {
         }
     }
 
+    /// Change a register from `$5000` to `$5BFF` directly. As with the console's own voices, a new
+    /// pitch or shape is heard at once, and no note starts or stops.
+    pub(super) fn poke(&mut self, address: u16, value: u8) {
+        match address {
+            0x5000..=0x5007 => {
+                let voice = &mut self.voices[usize::from(address >> 2 & 1)];
+                voice.registers[usize::from(address & 3)] = value;
+            }
+            0x5015 => {}
+            _ => self.write(address, value),
+        }
+    }
+
     /// The processor writes from `$5000` to `$5BFF`.
     pub(super) fn write(&mut self, address: u16, value: u8) {
         match address {
