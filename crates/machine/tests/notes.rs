@@ -102,6 +102,7 @@ fn a_mistake_says_which_line_and_why() {
             "line 1: '3' should come after a ;, as a comment does",
         ),
         ("0049 score 0", "line 1: 'score' can't have 0 bytes"),
+        ("0049 score 00", "line 1: 'score' can't have 0 bytes"),
         (
             "0049 sc-ore",
             "line 1: 'sc-ore' can only have letters, digits and underscores",
@@ -206,4 +207,26 @@ fn names_and_comments_can_be_given_changed_and_taken_away() {
     );
     notes.set_name(0x10F3, None, "", NoteKind::Unknown).unwrap();
     assert_eq!(notes.to_string(), "0049 Spot\n");
+}
+
+/// Some programs have two names for one place, and a comment is about the place.
+#[test]
+fn a_comment_leaves_every_name_of_its_address() {
+    let mut notes = read("13DE grow_turnip code ; old\n13DE plant_turnip code\n1400 next");
+    notes.set_comment(0x13DE, None, "grows one");
+    assert_eq!(
+        notes.to_string(),
+        "13DE grow_turnip code\n13DE plant_turnip code ; grows one\n1400 next\n"
+    );
+    notes.set_comment(0x13DE, None, "or two");
+    assert_eq!(notes.comment_at(0x13DE, None), Some("or two"));
+    notes.set_comment(0x13DE, None, "");
+    assert_eq!(
+        notes.to_string(),
+        "13DE grow_turnip code\n13DE plant_turnip code\n1400 next\n"
+    );
+    // One without a name goes with its comment.
+    notes.set_comment(0x1500, None, "here");
+    notes.set_comment(0x1500, None, "");
+    assert_eq!(notes.all.len(), 3);
 }

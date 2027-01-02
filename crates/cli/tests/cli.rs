@@ -886,9 +886,11 @@ fn debug_continues_from_a_breakpoint_while_the_video_chip_has_the_bus() {
 
 /// An MMC1 cartridge with 8 banks. The last one's program switches to bank 2,
 /// whose routine at $8000 puts 2 in memory, then to bank 1, where the same
-/// address puts 1 there. Then it waits.
+/// address puts 1 there. Then it waits. Bank 0, which shows first, has a routine that
+/// nothing calls.
 fn cartridge() -> String {
     let mut rom = vec![0u8; 8 * 0x4000];
+    rom[0x40..0x43].copy_from_slice(&[0xA5, 0x11, 0x60]);
     rom[0x4000..0x4005].copy_from_slice(&[0xA9, 0x01, 0x85, 0x10, 0x60]);
     rom[0x8000..0x8005].copy_from_slice(&[0xA9, 0x02, 0x85, 0x10, 0x60]);
     let last = 7 * 0x4000;
@@ -1446,4 +1448,76 @@ fn debug_names_what_is_in_one_bank() {
     ] {
         assert!(output.contains(expected), "{expected}\n\n{output}");
     }
+}
+
+/// A name says which bank it is in, so several addresses do too, and a bank in front has to agree.
+#[test]
+fn debug_keeps_the_bank_of_names_everywhere() {
+    let text = "0:8000 first\n0:8010 last\n1:8100 first\n1:8200 end\n";
+    let output = debug_with_names(
+        &cartridge(),
+        text,
+        "break first-last\nbreak 1:first\nbreak 0:first\nbreak first-8020\nbreak 2:first\n\
+         break first-end\nbreak 1:first-end\n",
+    );
+    let replies: Vec<&str> = output.split("\n> ").skip(1).collect();
+    let expected = [
+        "Will stop at 0:$8000-$8010.",
+        "Will stop at 1:$8100.",
+        "Will stop at 0:$8000.",
+        "Will stop at 0:$8000-$8020.",
+        "'first' is at 0:$8000, not in bank 2.",
+        "'first' is at 0:$8000 and 'end' at 1:$8200, which are never there together.",
+        "Will stop at 1:$8100-$8200.",
+    ];
+    for (reply, expected) in replies.iter().zip(expected) {
+        assert_eq!(reply.trim_end(), expected, "{output}");
+    }
+}
+
+/// A condition reads whatever shows when it is asked, so it can't be about one bank.
+#[test]
+fn debug_has_no_conditions_about_one_bank() {
+    let output = debug_with_names(
+        &cartridge(),
+        "1:8000 signature\n0010 total\n",
+        "break C000 if signature = 42\nbreak C000 if total = 2\n",
+    );
+    assert!(
+        output.contains(
+            "'signature' is only in bank 1, and a condition reads whichever bank shows. \
+             To do that, use its address, 8000."
+        ),
+        "{output}"
+    );
+    assert!(
+        output.contains("Will stop at $C000 if $0010 = 02."),
+        "{output}"
+    );
+}
+
+/// What a file says is code counts while its bank shows.
+#[test]
+fn debug_finds_code_in_the_bank_that_shows() {
+    let commands = "uses 11\nbreak 1:8000\ncontinue\nuses 11\n";
+    let output = debug_with_names(&cartridge(), "0:8040 idle code\n", commands);
+    let replies: Vec<&str> = output.split("\n> ").skip(1).collect();
+    assert!(
+        replies[0].starts_with("reads     0:8040  A5 11"),
+        "{output}"
+    );
+    assert!(replies[3].starts_with("Nothing found names"), "{output}");
+    let without = debug(&cartridge(), "uses 11\n");
+    assert!(without.contains("Nothing found names"), "{without}");
+}
+
+#[test]
+fn debug_keeps_every_name_when_someone_comments() {
+    let text = "0604 add_up code\n0604 bump code\n";
+    let output = debug_with_names(
+        &calling(),
+        text,
+        "note add_up twice\nbreak add_up\nbreak bump\n",
+    );
+    assert_eq!(output.matches("Will stop at $0604.").count(), 2, "{output}");
 }

@@ -1,5 +1,6 @@
 //! The `debug` prompt.
 
+use std::cell::Cell;
 use std::io::{self, BufRead, Write};
 
 use emu6502_facts::{now, Entry, Facts};
@@ -92,6 +93,8 @@ pub struct Debugger<M> {
     history: History<M>,
     /// What people called things, and wrote about them.
     notes: Notes,
+    /// Where the program starts.
+    start: u16,
 }
 
 /// What a command prints, or what was wrong with it.
@@ -102,29 +105,39 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
     pub fn new(target: Target<M>, copies: usize, notes: Notes) -> Self {
         let mut history = History::default();
         history.limit = copies;
-        let mut debugger = emu6502_machine::Debugger::default();
-        debugger.code.known.push(target.machine.cpu().pc);
-        if let Some(program) = target.ours {
-            for name in program.names().filter(|it| it.bank.is_none()) {
-                match name.size {
-                    None => debugger.code.known.push(name.address),
-                    Some(_) => debugger.code.known_data.push(name.address),
-                }
-            }
-        }
-        for note in notes.all.iter().filter(|it| it.bank.is_none()) {
-            match note.kind {
-                NoteKind::Code => debugger.code.known_places.push(note.address),
-                NoteKind::Bytes(_) => debugger.code.known_data.push(note.address),
-                NoteKind::Unknown => {}
-            }
-        }
         Self {
+            start: target.machine.cpu().pc,
             target,
-            debugger,
+            debugger: emu6502_machine::Debugger::default(),
             history,
             notes,
         }
+    }
+
+    /// Work out what is code, going by what is known about the banks that show now.
+    fn find_code(&mut self) {
+        let machine = self.target.machine.as_ref();
+        let shows = |bank: Option<u16>, address| bank.is_none() || bank == machine.bank_at(address);
+        let code = &mut self.debugger.code;
+        code.known = vec![self.start];
+        code.known_places.clear();
+        code.known_data.clear();
+        let ours = self.target.ours.iter().flat_map(|it| it.names());
+        for name in ours.filter(|it| shows(it.bank, it.address)) {
+            match name.size {
+                None => code.known.push(name.address),
+                Some(_) => code.known_data.push(name.address),
+            }
+        }
+        let notes = self.notes.all.iter();
+        for note in notes.filter(|it| shows(it.bank, it.address)) {
+            match note.kind {
+                NoteKind::Code => code.known_places.push(note.address),
+                NoteKind::Bytes(_) => code.known_data.push(note.address),
+                NoteKind::Unknown => {}
+            }
+        }
+        code.find(machine);
     }
 
     /// Read commands until `quit` or the end of the input.
@@ -412,8 +425,29 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
         let condition = match rest {
             [] => None,
             ["if", words @ ..] => {
-                let condition =
-                    Condition::parse(&words.join(" "), |name| self.named(name).map(|it| it.first));
+                // It reads whatever shows at the time.
+                let in_bank = Cell::new(None);
+                let condition = Condition::parse(&words.join(" "), |name| {
+                    let place = self.named(name)?;
+                    if place.bank.is_some() {
+                        in_bank.set(Some((name.to_string(), place)));
+                    }
+                    Some(place.first)
+                });
+                if let Some((
+                    name,
+                    Place {
+                        bank: Some(bank),
+                        first,
+                        ..
+                    },
+                )) = in_bank.take()
+                {
+                    return Err(format!(
+                        "'{name}' is only in bank {bank}, and a condition reads whichever bank \
+                         shows. To do that, use its address, {first:04X}."
+                    ));
+                }
                 Some(condition.map_err(|error| capitalized(&error.to_string()))?)
             }
             [word, ..] => {
@@ -457,12 +491,18 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
 
     /// Read a name, or what [`Place::parse`] does, with names for the first and last address too.
     fn place(&self, text: &str) -> Result<Place, String> {
-        if let Some(place) = self.named(text) {
-            return Ok(place);
-        }
-        Place::parse(text, |part| match self.named(part) {
-            Some(place) => Ok(place.first),
-            None => parse_address(part),
+        Place::parse(text, |part, bank| {
+            let Some(usual) = self.named(part) else {
+                return Ok((bank, parse_address(part)?));
+            };
+            let Some(bank) = bank else {
+                return Ok((usual.bank, usual.first));
+            };
+            let mut all = self.notes.named(part);
+            match all.find(|it| it.bank.is_none_or(|own| own == bank)) {
+                Some(it) => Ok((Some(bank), it.address)),
+                None => Err(format!("'{part}' is at {usual}, not in bank {bank}.")),
+            }
         })
     }
 
@@ -518,7 +558,7 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
         if bank != self.target.machine.bank_at(address) {
             return NoteKind::Unknown;
         }
-        self.debugger.code.find(self.target.machine.as_ref());
+        self.find_code();
         match self.debugger.code.bytes[usize::from(address)] {
             ByteKind::Start => NoteKind::Code,
             _ => NoteKind::Unknown,
@@ -615,8 +655,8 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
 
     /// The instructions that name an address, or any of several.
     fn uses(&mut self, place: Place) -> String {
+        self.find_code();
         let machine = self.target.machine.as_ref();
-        self.debugger.code.find(machine);
         let uses = self.debugger.code.uses(machine, place.first..=place.last);
         if uses.is_empty() {
             let address = place.to_string().replace('$', "").to_lowercase();
@@ -640,8 +680,8 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
 
     /// The routine that an address is in, with where the processor can go after each block.
     fn blocks(&mut self, address: u16) -> String {
+        self.find_code();
         let machine = self.target.machine.as_ref();
-        self.debugger.code.find(machine);
         let start = self.debugger.code.routine_at(machine, address);
         let blocks = self.debugger.code.blocks(machine, start, MOST_BLOCKS);
         let place = |way: &Way| {
@@ -1125,8 +1165,12 @@ struct Place {
 }
 
 impl Place {
-    /// Read `0200`, `0200-02ff` or `3:8123`. `read` is for each address in it.
-    fn parse(text: &str, read: impl Fn(&str) -> Result<u16, String>) -> Result<Self, String> {
+    /// Read `0200`, `0200-02ff` or `3:8123`. `read` is for each address in it. It gets the bank
+    /// that the text has, if any, and returns the one that the address is in.
+    fn parse(
+        text: &str,
+        read: impl Fn(&str, Option<u16>) -> Result<(Option<u16>, u16), String>,
+    ) -> Result<Self, String> {
         let (bank, addresses) = match text.split_once(':') {
             Some((bank, addresses)) => {
                 let number = bank.parse().map_err(|_| {
@@ -1136,14 +1180,26 @@ impl Place {
             }
             None => (None, text),
         };
-        let (first, last) = match addresses.split_once('-') {
-            Some((first, last)) => (read(first)?, read(last)?),
-            None => (read(addresses)?, read(addresses)?),
-        };
+        let (from, to) = addresses.split_once('-').unwrap_or((addresses, addresses));
+        let ((one, first), (other, last)) = (read(from, bank)?, read(to, bank)?);
+        if one.is_some() && other.is_some() && one != other {
+            let [first, last] = [(one, first), (other, last)].map(|(bank, at)| Self {
+                bank,
+                first: at,
+                last: at,
+            });
+            return Err(format!(
+                "'{from}' is at {first} and '{to}' at {last}, which are never there together."
+            ));
+        }
         if first > last {
             return Err(format!("{text} ends before it starts."));
         }
-        Ok(Self { bank, first, last })
+        Ok(Self {
+            bank: one.or(other),
+            first,
+            last,
+        })
     }
 
     fn of(it: &Breakpoint) -> Self {

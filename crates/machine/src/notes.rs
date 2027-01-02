@@ -103,13 +103,16 @@ impl Notes {
                 kind: match kind {
                     None => NoteKind::Unknown,
                     Some("code") => NoteKind::Code,
-                    Some("0") => return Err(at_line(format!(": '{name}' can't have 0 bytes"))),
-                    Some(word) => NoteKind::Bytes(word.parse().map_err(|_| {
-                        at_line(format!(
-                            ": '{word}' should be code, or how many bytes it has. \
-                             A comment comes after a ;"
-                        ))
-                    })?),
+                    Some(word) => match word.parse() {
+                        Ok(0) => return Err(at_line(format!(": '{name}' can't have 0 bytes"))),
+                        Ok(count) => NoteKind::Bytes(count),
+                        Err(_) => {
+                            return Err(at_line(format!(
+                                ": '{word}' should be code, or how many bytes it has. \
+                                 A comment comes after a ;"
+                            )))
+                        }
+                    },
                 },
                 comment: one_line(comment),
             };
@@ -178,25 +181,34 @@ impl Notes {
     }
 
     /// Write a comment at an address, in place of any that is there. An empty one takes it away.
+    /// Every name of the address stays.
     pub fn set_comment(&mut self, address: u16, bank: Option<u16>, comment: &str) {
-        let usual = self
-            .all
-            .iter()
-            .rfind(|it| it.is_at(address, bank) && !it.name.is_empty());
-        let note = usual.cloned().unwrap_or(Note {
-            address,
-            bank,
-            ..Note::default()
-        });
-        self.put(Note {
-            comment: one_line(comment),
-            ..note
-        });
+        let is_named = |it: &Note| it.is_at(address, bank) && !it.name.is_empty();
+        self.all
+            .retain(|it| !it.is_at(address, bank) || is_named(it));
+        for note in self.all.iter_mut().filter(|it| is_named(it)) {
+            note.comment.clear();
+        }
+        let comment = one_line(comment);
+        match self.all.iter_mut().rfind(|it| is_named(it)) {
+            Some(usual) => usual.comment = comment,
+            None => self.insert(Note {
+                address,
+                bank,
+                comment,
+                ..Note::default()
+            }),
+        }
     }
 
     /// Put one in place of whatever is at its address.
     fn put(&mut self, note: Note) {
         self.all.retain(|it| !it.is_at(note.address, note.bank));
+        self.insert(note);
+    }
+
+    /// Put one where it belongs in the order of memory, unless it says nothing.
+    fn insert(&mut self, note: Note) {
         if note.name.is_empty() && note.comment.is_empty() {
             return;
         }
