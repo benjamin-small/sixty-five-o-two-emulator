@@ -129,11 +129,13 @@ pub struct Address {
     pub segment: u16, // or a selector
     pub offset: u32,
     pub base: u32,    // where the segment began
+    pub is_wide: bool, // whether it was a 32-bit segment
 }
 ```
 
 `linear()` is `base + offset`, always. `Address::real(segment, offset)` makes one as before. A call that was made in real mode still shows its right place
-once the program is in protected mode.
+once the program is in protected mode. `is_wide` came while building it: it says how code there is decoded, how many digits an offset has, and
+where it starts over.
 
 Offsets are shown with four digits, and with eight where the segment is 32-bit: `0742:0100` and `0170:00401A2C`.
 

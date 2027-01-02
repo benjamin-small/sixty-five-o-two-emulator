@@ -108,24 +108,15 @@ impl Header {
         let (count, list) = (word(6)? as usize, word(0x18)? as usize);
         let moved = (0..count).map(|index| {
             let at = list + index * 4;
-            Ok(Address {
-                offset: word(at)?,
-                segment: word(at + 2)?,
-            })
+            Ok(Address::real(word(at + 2)?, word(at)?))
         });
         Ok(Self {
             image: start..end,
             moved: moved.collect::<Result<_, _>>()?,
             least: word(0x0A)?,
             most: word(0x0C)?,
-            start: Address {
-                offset: word(0x14)?,
-                segment: word(0x16)?,
-            },
-            stack: Address {
-                offset: word(0x10)?,
-                segment: word(0x0E)?,
-            },
+            start: Address::real(word(0x16)?, word(0x14)?),
+            stack: Address::real(word(0x0E)?, word(0x10)?),
         })
     }
 }
@@ -263,18 +254,16 @@ impl Pc {
         match header {
             Some(header) => {
                 for place in header.moved {
-                    let at = Address {
-                        segment: place.segment.wrapping_add(base),
-                        ..place
-                    };
+                    let segment = place.segment.wrapping_add(base);
+                    let at = Address::real(segment, place.offset as u16);
                     let value = self.peek_word(at.linear());
                     self.memory.poke_word(at.linear(), value.wrapping_add(base));
                 }
                 let [start, stack] = [header.start, header.stack];
                 self.cpu
-                    .jump_to(start.segment.wrapping_add(base), start.offset as u32);
+                    .jump_to(start.segment.wrapping_add(base), start.offset);
                 self.cpu.set_segment(2, stack.segment.wrapping_add(base));
-                self.cpu.set_sp(stack.offset);
+                self.cpu.set_sp(stack.offset as u16);
             }
             None => {
                 self.cpu.jump_to(PROGRAM, 0x100);
@@ -293,14 +282,8 @@ impl Pc {
         self.cpu.flags.set(Flags::INTERRUPTS, true);
         // A `.COM` counts from its notes, and an `.EXE` from its own start.
         let start = match is_exe {
-            true => Address {
-                segment: base,
-                offset: 0,
-            },
-            false => Address {
-                segment: PROGRAM,
-                offset: 0x100,
-            },
+            true => Address::real(base, 0),
+            false => Address::real(PROGRAM, 0x100),
         };
         Ok(Loaded {
             start,
@@ -329,10 +312,7 @@ impl Pc {
             started: self.dos.started,
             echoes: self.dos.echoes,
             program: PROGRAM,
-            transfer: Address {
-                segment: PROGRAM,
-                offset: 0x80,
-            },
+            transfer: Address::real(PROGRAM, 0x80),
             ..Dos::default()
         };
         // Every interrupt leads into the BIOS, to an instruction that returns. When the
@@ -399,10 +379,7 @@ impl Pc {
         let letter = |at: u16| tail.get(at as usize).copied().unwrap_or(b'\r');
         let first = parse(letter, true);
         let second = parse(|at| letter(at.saturating_add(first.len)), true);
-        let block = |offset| Address {
-            segment: PROGRAM,
-            offset,
-        };
+        let block = |offset| Address::real(PROGRAM, offset);
         self.put_block(block(0x5C), &first);
         self.put_block(block(0x6C), &second);
         // Whether their drives are there.

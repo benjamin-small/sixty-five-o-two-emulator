@@ -24,7 +24,7 @@ Each step starts with a failing test, and brings its own docs. Each group from 2
 
 ## 3. The PC
 
-- [ ] 3.1 `Address` with a base and a 32-bit offset, by itself. Every existing test passes, changed only where it makes an address
+- [x] 3.1 `Address` with a base and a 32-bit offset, by itself. Every existing test passes, changed only where it makes an address
 - [ ] 3.2 16 MB, address line 20 at both ports, and `INT 15h` 88h. The same as DOSBox's results
 - [ ] 3.3 What extenders look for: unused interrupts that share an address, and "nobody is there" for DOS request FFh and `INT 67h` DEh. A request that stops is still named by its `INT`
 - [ ] 3.4 Linear and physical addresses: `peek`, breakpoints on memory in a page that moves, and `physical`

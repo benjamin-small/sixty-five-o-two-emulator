@@ -334,7 +334,7 @@ impl Pc {
             0x1A => self.dos.transfer = self.data(),
             0x2F => {
                 self.cpu.set_segment(0, self.dos.transfer.segment);
-                self.cpu.set_bx(self.dos.transfer.offset);
+                self.cpu.set_bx(self.dos.transfer.offset as u16);
             }
 
             0x25 => {
@@ -473,14 +473,11 @@ impl Pc {
         if parent == self.dos.program {
             return Err(Otherwise::Stops(Stop::Finished { code }));
         }
-        let place = Address {
-            segment: self.cpu.ss(),
-            offset: self.cpu.sp(),
-        };
+        let place = Address::real(self.cpu.ss(), self.cpu.sp());
         // The routine's own `IRET` leads there.
         for offset in 0..4 {
             let byte = self.bus_read(notes + ON_END + offset);
-            self.bus_write(place.plus(offset as u16).linear(), byte);
+            self.bus_write(place.plus(offset).linear(), byte);
         }
         for offset in 0..12 {
             let byte = self.bus_read(notes + ON_END + offset);
@@ -498,10 +495,7 @@ impl Pc {
 
     /// DS:DX, where many requests find what they are about.
     fn data(&self) -> Address {
-        Address {
-            segment: self.cpu.ds(),
-            offset: self.cpu.dx(),
-        }
+        Address::real(self.cpu.ds(), self.cpu.dx())
     }
 
     fn set_clock(&mut self, now: Option<DateTime>) {
@@ -535,14 +529,14 @@ impl Pc {
 
     /// Read bytes for a request.
     fn take(&mut self, from: Address, len: u16) -> Vec<u8> {
-        let bytes = (0..len).map(|offset| self.bus_read(from.plus(offset).linear()));
+        let bytes = (0..len).map(|offset| self.bus_read(from.plus(offset.into()).linear()));
         bytes.collect()
     }
 
     /// Write what a request gives.
     fn put(&mut self, to: Address, bytes: &[u8]) {
         for (offset, &byte) in bytes.iter().enumerate() {
-            self.bus_write(to.plus(offset as u16).linear(), byte);
+            self.bus_write(to.plus(offset as u32).linear(), byte);
         }
     }
 
@@ -711,12 +705,9 @@ impl Pc {
     /// The `INT` instruction that led here, going by where it returns.
     /// Only means something while [`arrived`](Pc::arrived) says that it is at a request.
     pub fn asked_from(&self) -> Address {
-        let stack = Address {
-            segment: self.cpu.ss(),
-            offset: self.cpu.sp(),
-        };
+        let stack = Address::real(self.cpu.ss(), self.cpu.sp());
         let [offset, segment] = [0, 2].map(|at| self.peek_word(stack.plus(at).linear()));
-        let back = Address { segment, offset };
+        let back = Address::real(segment, offset);
         // When the processor calls a routine itself, it returns to the instruction at fault.
         let before = back.plus(0xFFFE);
         if self.peek(before.linear()) == 0xCD {

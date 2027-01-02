@@ -58,10 +58,7 @@ fn a_com_file_starts_at_100() {
 fn an_exe_is_moved_to_where_it_is_loaded() {
     let pc = load("TEST.EXE", &exe(0, 0xFFFF, &[(0, 2), (1, 8)])).unwrap();
     let base = 0x0752;
-    let start = Address {
-        segment: base + 1,
-        offset: 4,
-    };
+    let start = Address::real(base + 1, 4);
     assert_eq!(pc.next_address(), start);
     assert_eq!((pc.cpu.ss(), pc.cpu.sp()), (base + 2, 0x80));
     assert_eq!((pc.cpu.ds(), pc.cpu.es()), (0x0742, 0x0742));

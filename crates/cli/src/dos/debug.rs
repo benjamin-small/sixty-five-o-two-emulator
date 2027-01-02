@@ -228,7 +228,7 @@ impl Debugger {
             }
             ("jump" | "j", [target]) => {
                 let to = place(self.pc(), target)?;
-                self.session.pc.cpu.jump_to(to.segment, to.offset.into());
+                self.session.pc.cpu.jump_to(to.segment, to.offset);
                 // One that ended can start again.
                 self.session.pc.stopped = None;
                 self.changed();
@@ -255,10 +255,7 @@ impl Debugger {
                 Ok(lines.join("\n"))
             }
             ("stack", _) => {
-                let top = Address {
-                    segment: self.pc().cpu.ss(),
-                    offset: self.pc().cpu.sp(),
-                };
+                let top = Address::real(self.pc().cpu.ss(), self.pc().cpu.sp());
                 let words = (0..8).map(|index| top.plus(index * 2)).map(|at| {
                     let value = self.pc().peek_word(at.linear());
                     format!("{at}  {value:04X}")
@@ -721,11 +718,11 @@ impl Debugger {
     /// Rows of 16 bytes, with their characters.
     fn memory(&self, start: Address, count: usize) -> String {
         let bytes: Vec<u8> = (0..count.min(0x1_0000))
-            .map(|offset| start.plus(offset as u16).linear())
+            .map(|offset| start.plus(offset as u32).linear())
             .map(|address| self.pc().peek(address))
             .collect();
         let rows = bytes.chunks(16).enumerate().map(|(row, bytes)| {
-            let at = start.plus(row as u16 * 16);
+            let at = start.plus(row as u32 * 16);
             let text: String = bytes
                 .iter()
                 .map(|&byte| match byte {

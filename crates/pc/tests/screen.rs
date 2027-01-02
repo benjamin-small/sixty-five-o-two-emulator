@@ -58,10 +58,7 @@ fn text_written_straight_to_memory() {
     let picture = seen(&pc);
     assert_eq!((picture.width, picture.height), (720, 400));
     // The shape of an A, as the font has it.
-    let font = Address {
-        segment: 0xF000,
-        offset: 0x2000 + b'A' as u16 * 16,
-    };
+    let font = Address::real(0xF000, 0x2000 + b'A' as u16 * 16);
     for line in 0..16 {
         let shape = pc.peek(font.plus(line).linear());
         for bit in 0..8 {

@@ -484,7 +484,7 @@ impl Debugger {
             Flow::of(line.mnemonic),
             Flow::NearCall | Flow::FarCall | Flow::Interrupt
         );
-        let back = pc.next_address().plus(line.length as u16).linear();
+        let back = pc.next_address().plus(line.length.into()).linear();
         Goal::Over {
             depth: self.calls.len(),
             back: calls.then_some(back),
@@ -627,11 +627,11 @@ impl Debugger {
                 self.drop_calls_past(now);
             } else {
                 // Which calls it went past, counting up from where it was, as the stack can wrap
-                // around. The upper half of what a distance can be means that it went down.
-                let up = now.offset.wrapping_sub(before.offset);
+                // around.
+                let up = before.distance_to(now);
                 let is_past = |call: &Call| {
-                    let distance = call.stack.offset.wrapping_sub(before.offset);
-                    up < 0x8000 && call.stack.segment == now.segment && distance <= up
+                    let distance = before.distance_to(call.stack);
+                    call.stack.segment == now.segment && (0..=up).contains(&distance)
                 };
                 while self.calls.last().is_some_and(is_past) {
                     self.calls.pop();
@@ -664,14 +664,11 @@ impl Debugger {
             // What it will return to is on the stack.
             CallKind::Interrupt(_) => {
                 let word = |at| pc.peek_word(stack_of(pc).plus(at).linear());
-                Address {
-                    offset: word(0),
-                    segment: word(2),
-                }
+                Address::real(word(2), word(0))
             }
             _ => {
                 let length = pc.instruction_at(self.at).length;
-                self.at.plus(length as u16)
+                self.at.plus(length.into())
             }
         };
         self.calls.push(Call {
@@ -789,10 +786,7 @@ impl Debugger {
 /// Where the last thing on the stack is.
 #[inline(always)]
 fn stack_of(pc: &Pc) -> Address {
-    Address {
-        segment: pc.cpu.ss(),
-        offset: pc.cpu.sp(),
-    }
+    Address::in_segment(&pc.cpu.segments[2], pc.cpu.stack_at(0))
 }
 
 /// Which interrupt an instruction calls.

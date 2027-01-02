@@ -27,10 +27,7 @@ pub fn asking() -> Pc {
 
 /// A place in the program's segment.
 pub fn at(offset: u16) -> Address {
-    Address {
-        segment: 0x0742,
-        offset,
-    }
+    Address::real(0x0742, offset)
 }
 
 /// Put bytes in the program's segment, and DX on them.

@@ -20,7 +20,7 @@ fn condition(text: &str) -> Condition {
         let (segment, offset) = place.split_once(':')?;
         let number = |text| u16::from_str_radix(text, 16).ok();
         let (segment, offset) = (number(segment)?, number(offset)?);
-        Some(Address { segment, offset }.linear())
+        Some(Address::real(segment, offset).linear())
     };
     Condition::parse(text, find).unwrap()
 }
@@ -75,10 +75,7 @@ fn a_place_has_many_names() {
     let mut pc = pc_with(&[0xEA, 0x08, 0x00, 0x52, 0x07, 0, 0, 0, 0x90], "");
     let mut debugger = Debugger::default();
     debugger.add(Breakpoint::new(linear(0x108), When::Run));
-    let address = Address {
-        segment: 0x0752,
-        offset: 8,
-    };
+    let address = Address::real(0x0752, 8);
     let pause = debugger.run(&mut pc, PLENTY).1;
     assert_eq!(
         pause,
@@ -637,7 +634,7 @@ fn registers_and_flags_change_by_name() {
 }
 
 /// The offsets of the latest instructions that ran, last one last.
-fn just_ran(debugger: &Debugger, count: usize) -> Vec<u16> {
+fn just_ran(debugger: &Debugger, count: usize) -> Vec<u32> {
     let latest = debugger.ran.latest(count);
     latest.iter().map(|it| it.offset).collect()
 }
@@ -696,7 +693,7 @@ fn going_back_restores_what_just_ran() {
 #[test]
 fn a_call_says_where_its_return_address_is() {
     // What calls, SP before it, and SP after it.
-    let cases: [(&[u8], u16, u16); 6] = [
+    let cases: [(&[u8], u32, u32); 6] = [
         (&[0xE8, 0, 0], 0x1000, 0x0FFE),
         (&[0x66, 0xE8, 0, 0, 0, 0], 0xFFFE, 0xFFFA),
         (&[0x9A, 0x40, 0x01, 0x42, 0x07], 0x1000, 0x0FFC),
@@ -707,7 +704,7 @@ fn a_call_says_where_its_return_address_is() {
     ];
     for (program, before, after) in cases {
         let mut pc = pc_with(program, "");
-        pc.cpu.registers[4] = before.into();
+        pc.cpu.registers[4] = before;
         let mut debugger = Debugger::default();
         debugger.goal = Some(Goal::Instruction);
         debugger.run(&mut pc, PLENTY);
@@ -717,7 +714,7 @@ fn a_call_says_where_its_return_address_is() {
         assert_eq!(call.stack.offset, before, "{program:X?}");
         assert_eq!(call.frame.offset, after, "{program:X?}");
         assert_eq!(call.frame.segment, pc.cpu.ss());
-        assert_eq!(pc.peek_word(call.frame.linear()), call.back.offset);
+        assert_eq!(pc.peek_word(call.frame.linear()) as u32, call.back.offset);
     }
 }
 

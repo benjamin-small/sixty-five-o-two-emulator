@@ -9,16 +9,16 @@ use super::{Answer, Otherwise};
 use crate::{Address, Name, Pc};
 
 /// Where things are in a block.
-const NAME: u16 = 1;
-const GROUP: u16 = 12;
-const RECORD_SIZE: u16 = 14;
-const FILE_SIZE: u16 = 16;
-const DATE: u16 = 20;
-const TIME: u16 = 22;
+const NAME: u32 = 1;
+const GROUP: u32 = 12;
+const RECORD_SIZE: u32 = 14;
+const FILE_SIZE: u32 = 16;
+const DATE: u32 = 20;
+const TIME: u32 = 22;
 /// DOS's own place. Here it holds how far a search is.
-const FOUND: u16 = 24;
-const RECORD: u16 = 32;
-const ANY_RECORD: u16 = 33;
+const FOUND: u32 = 24;
+const RECORD: u32 = 32;
+const ANY_RECORD: u32 = 33;
 
 /// Records in a group. A block counts both.
 const GROUP_SIZE: u32 = 128;
@@ -126,11 +126,11 @@ enum Went {
 }
 
 impl Pc {
-    fn word_at(&mut self, block: Address, offset: u16) -> u32 {
+    fn word_at(&mut self, block: Address, offset: u32) -> u32 {
         self.bus_read_word(block.plus(offset).linear()) as u32
     }
 
-    fn put_dword(&mut self, block: Address, offset: u16, value: u32) {
+    fn put_dword(&mut self, block: Address, offset: u32, value: u32) {
         self.put(block.plus(offset), &value.to_le_bytes());
     }
 
@@ -256,12 +256,12 @@ impl Pc {
         writes: bool,
     ) -> Went {
         let size = self.record_size(block);
-        let start = self.dos.transfer.offset as u32 + skipped as u32 * size;
+        let start = self.dos.transfer.offset + skipped as u32 * size;
         if start + size > 0x1_0000 {
             return Went::TooLong;
         }
         let place = Address {
-            offset: start as u16,
+            offset: start,
             ..self.dos.transfer
         };
         let offset = u64::from(record) * u64::from(size);
@@ -387,18 +387,12 @@ impl Pc {
 
     /// Turn text at DS:SI into a block at ES:DI.
     fn parse_name(&mut self) {
-        let text = Address {
-            segment: self.cpu.ds(),
-            offset: self.cpu.si(),
-        };
-        let block = Address {
-            segment: self.cpu.es(),
-            offset: self.cpu.di(),
-        };
+        let text = Address::real(self.cpu.ds(), self.cpu.si());
+        let block = Address::real(self.cpu.es(), self.cpu.di());
         // Which parts of the block to leave when the text has none.
         let keeps = self.cpu.al();
         let pc = &*self;
-        let parsed = parse(|at| pc.peek(text.plus(at).linear()), keeps & 1 != 0);
+        let parsed = parse(|at| pc.peek(text.plus(at.into()).linear()), keeps & 1 != 0);
         if parsed.has_drive || keeps & 2 == 0 {
             self.put(block, &[parsed.drive]);
         }
@@ -408,7 +402,7 @@ impl Pc {
         if parsed.has_extension || keeps & 8 == 0 {
             self.put(block.plus(NAME + 8), &parsed.name.0[8..]);
         }
-        self.cpu.set_si(text.plus(parsed.len).offset);
+        self.cpu.set_si(text.plus(parsed.len.into()).offset as u16);
         self.cpu.set_al(match parsed.drive {
             0 | 3 => parsed.name.is_pattern() as u8,
             _ => FAILED,

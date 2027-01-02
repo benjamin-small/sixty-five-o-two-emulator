@@ -57,26 +57,23 @@ impl Pc {
 
     /// Where a font with so many lines is.
     fn font(lines: u8) -> Address {
-        Address {
-            segment: BIOS_SEGMENT,
-            offset: match lines {
+        Address::real(
+            BIOS_SEGMENT,
+            match lines {
                 16 => FONT_16,
                 14 => FONT_14,
                 _ => FONT_8,
             },
-        }
+        )
     }
 
     fn set_entry(&mut self, entry: u32, to: Address) {
-        self.bus_write_word(entry, to.offset);
+        self.bus_write_word(entry, to.offset as u16);
         self.bus_write_word(entry + 2, to.segment);
     }
 
     fn entry(&self, entry: u32) -> Address {
-        Address {
-            offset: self.peek_word(entry),
-            segment: self.peek_word(entry + 2),
-        }
+        Address::real(self.peek_word(entry + 2), self.peek_word(entry))
     }
 
     /// Copy a font's shapes to where the card looks for them in text. `first` is the first
@@ -85,7 +82,7 @@ impl Pc {
         let block = ((block as usize & 3) << 14) + ((block as usize >> 2 & 1) << 13);
         for letter in 0..count {
             for line in 0..lines as u16 {
-                let shape = self.peek(from.plus(letter * lines as u16 + line).linear());
+                let shape = self.peek(from.plus((letter * lines as u16 + line).into()).linear());
                 let place = block + ((first + letter) as usize & 0xFF) * 32 + line as usize;
                 self.video.planes.set(place * 4 + 2, shape);
             }
@@ -255,11 +252,11 @@ impl Pc {
         let lines = self.peek(note::LETTER) as u16;
         let font = if mode.number <= 6 && letter >= 0x80 {
             let upper = self.entry(UPPER_FONT_ENTRY);
-            upper.plus((letter as u16 - 0x80) * lines)
+            upper.plus((letter as u32 - 0x80) * lines as u32)
         } else {
-            self.entry(FONT_ENTRY).plus(letter as u16 * lines)
+            self.entry(FONT_ENTRY).plus(letter as u32 * lines as u32)
         };
-        (0..lines).map(move |line| self.peek(font.plus(line).linear()))
+        (0..lines).map(move |line| self.peek(font.plus(line.into()).linear()))
     }
 
     /// Put a character somewhere. `color` is `None` to leave a text mode's as it is. In graphics,
@@ -548,10 +545,7 @@ impl Pc {
     /// Print a text, which can have a color for each letter.
     fn write_text(&mut self, here: Place) {
         let (how, color) = (self.cpu.al(), self.cpu.bl());
-        let mut from = Address {
-            segment: self.cpu.es(),
-            offset: self.cpu.bp(),
-        };
+        let mut from = Address::real(self.cpu.es(), self.cpu.bp());
         self.move_cursor(Place {
             page: here.page,
             row: self.cpu.dh(),
@@ -624,10 +618,7 @@ impl Pc {
 
     fn use_colors(&mut self, number: u8) -> Answer {
         let (bl, bh) = (self.cpu.bl(), self.cpu.bh());
-        let mut at = Address {
-            segment: self.cpu.es(),
-            offset: self.cpu.dx(),
-        };
+        let mut at = Address::real(self.cpu.es(), self.cpu.dx());
         // How many colors from which on.
         let several = self.cpu.bx() as usize..self.cpu.bx() as usize + self.cpu.cx() as usize;
         let several = several.map(|index| index & 0xFF);
@@ -710,10 +701,7 @@ impl Pc {
 
     fn use_fonts(&mut self, number: u8) -> Answer {
         let (bl, bh) = (self.cpu.bl(), self.cpu.bh());
-        let given = Address {
-            segment: self.cpu.es(),
-            offset: self.cpu.bp(),
-        };
+        let given = Address::real(self.cpu.es(), self.cpu.bp());
         let lines_of = |number: u8| match number & 15 {
             1 => 14,
             2 => 8,
@@ -767,7 +755,7 @@ impl Pc {
                     _ => Self::font(16),
                 };
                 self.cpu.set_segment(0, font.segment);
-                self.cpu.set_bp(font.offset);
+                self.cpu.set_bp(font.offset as u16);
                 self.cpu.set_cx(self.peek_word(note::LETTER));
                 self.cpu.set_dl(self.peek(note::LAST_ROW));
             }

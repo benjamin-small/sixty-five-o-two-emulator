@@ -319,10 +319,7 @@ impl Pc {
     /// Stop at the instruction at this offset, as it has to do with protected mode.
     #[cold]
     fn stop_at_switch(&mut self, offset: u32) -> Event {
-        let at = Address {
-            segment: self.cpu.cs(),
-            offset: offset as u16,
-        };
+        let at = Address::in_segment(&self.cpu.segments[1], offset);
         self.stop(Stop::ProtectedMode { at })
     }
 
@@ -577,10 +574,7 @@ impl Pc {
 
     /// Where the next instruction is, as a program would name it.
     pub fn next_address(&self) -> Address {
-        Address {
-            segment: self.cpu.cs(),
-            offset: self.cpu.ip as u16,
-        }
+        Address::in_segment(&self.cpu.segments[1], self.cpu.ip)
     }
 
     /// The next instruction.
@@ -590,8 +584,14 @@ impl Pc {
 
     /// The instruction at any address.
     pub fn instruction_at(&self, address: Address) -> Instruction {
-        Instruction::read(address.offset as u32, Size::Word, |offset| {
-            self.peek((address.segment as u32) * 16 + (offset & 0xFFFF))
+        let size = if address.is_wide {
+            Size::Dword
+        } else {
+            Size::Word
+        };
+        Instruction::read(address.offset, size, |offset| {
+            let distance = offset.wrapping_sub(address.offset);
+            self.peek(address.plus(distance).linear())
         })
     }
 

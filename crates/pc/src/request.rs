@@ -691,10 +691,7 @@ impl Request {
 
     fn details(self, pc: &Pc, about: About) -> String {
         let cpu = &pc.cpu;
-        let data = Address {
-            segment: cpu.ds(),
-            offset: cpu.dx(),
-        };
+        let data = Address::real(cpu.ds(), cpu.dx());
         let handle = || match pc.dos.name_of(cpu.bx()) {
             Some(name) => format!("handle {}, {name}", cpu.bx()),
             None => format!("handle {}, which isn't open", cpu.bx()),
@@ -712,10 +709,7 @@ impl Request {
                 format!("{}, {how}", name(data))
             }
             About::NewName => {
-                let new = Address {
-                    segment: cpu.es(),
-                    offset: cpu.di(),
-                };
+                let new = Address::real(cpu.es(), cpu.di());
                 format!("{} to {}", name(data), name(new))
             }
             About::Handle => handle(),
@@ -756,7 +750,7 @@ impl Request {
             Gives::Piece => format!("at {:04X}", cpu.ax()),
             Gives::Place => {
                 let (segment, offset) = (cpu.es(), cpu.bx());
-                format!("at {}", Address { segment, offset })
+                format!("at {}", Address::real(segment, offset))
             }
             Gives::Position => format!("at {}", (cpu.dx() as u32) << 16 | cpu.ax() as u32),
             Gives::Version => format!("{}.{:02}", cpu.al(), cpu.ah()),

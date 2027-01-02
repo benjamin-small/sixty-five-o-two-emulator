@@ -88,7 +88,7 @@ pub fn instruction(pc: &Pc, at: Address, line: &Instruction) -> String {
 }
 
 fn bytes(pc: &Pc, at: Address, line: &Instruction) -> Vec<u8> {
-    let offsets = 0..u16::from(line.length);
+    let offsets = 0..u32::from(line.length);
     offsets
         .map(|offset| pc.peek(at.plus(offset).linear()))
         .collect()

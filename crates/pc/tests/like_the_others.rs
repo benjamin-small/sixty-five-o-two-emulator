@@ -139,8 +139,12 @@ fn on_pc(script: &[Do]) -> Vec<String> {
     use pc::{Breakpoint, Condition, Debugger, Goal, History, Pause};
     let mut machine = pc_with(ON_PC, "");
     let (mut debugger, mut history) = (Debugger::default(), History::default());
-    let name =
-        |address: pc::Address| PLACES[AT_PC.iter().position(|it| *it == address.offset).unwrap()];
+    let name = |address: pc::Address| {
+        PLACES[AT_PC
+            .iter()
+            .position(|it| *it as u32 == address.offset)
+            .unwrap()]
+    };
     let breakpoint = |when, condition: Option<&str>| {
         let (offset, when) = match when {
             When::Run(name) => (AT_PC[place(name)], pc::When::Run),

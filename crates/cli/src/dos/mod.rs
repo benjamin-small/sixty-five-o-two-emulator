@@ -620,7 +620,7 @@ pub fn place(pc: &Pc, text: &str) -> Result<Address, String> {
             None => (pc.cpu.cs(), text),
         };
         let offset = word(pc, offset)?;
-        Some(Address { segment, offset })
+        Some(Address::real(segment, offset))
     };
     read().ok_or(format!(
         "'{text}' is not an address, such as 0742:0100, ds:0080, 0100 or $07520"
@@ -630,11 +630,8 @@ pub fn place(pc: &Pc, text: &str) -> Result<Address, String> {
 /// The address as a segment and an offset, where nothing says which segment.
 fn split(linear: u32) -> Address {
     match u16::try_from(linear) {
-        Ok(offset) => Address { segment: 0, offset },
-        Err(_) => Address {
-            segment: (linear >> 4) as u16,
-            offset: linear as u16 & 15,
-        },
+        Ok(offset) => Address::real(0, offset),
+        Err(_) => Address::real((linear >> 4) as u16, linear as u16 & 15),
     }
 }
 
@@ -642,7 +639,7 @@ fn split(linear: u32) -> Address {
 fn within(segment: u16, linear: u32) -> Option<Address> {
     let offset = linear.checked_sub(segment as u32 * 16)?;
     let offset = u16::try_from(offset).ok()?;
-    Some(Address { segment, offset })
+    Some(Address::real(segment, offset))
 }
 
 /// Four digits, or what a register with that name holds.
