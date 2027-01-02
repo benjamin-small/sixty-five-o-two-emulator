@@ -170,6 +170,67 @@ fn debug_says_what_is_at_an_address_and_what_it_holds() {
     assert!(!order.contains("Right now"), "{order}");
 }
 
+/// A cartridge with an MMC5 that gives sprites and the background their own shapes, puts memory at 8000, multiplies
+/// 12 by 30, and asks to be interrupted at line 100.
+fn mmc5() -> String {
+    let mut file = b"NES\x1a\x02\x02\x50\x00\0\0\0\0\0\0\0\0".to_vec();
+    let mut rom = vec![0xEA; 32 * 1024];
+    let orders = [
+        (0x2000u16, 0x20),
+        (0x5123, 3),
+        (0x5128, 9),
+        (0x5114, 1),
+        (0x5205, 12),
+        (0x5206, 30),
+        (0x5203, 100),
+    ];
+    let store = |(address, value): (u16, u8)| {
+        let [low, high] = address.to_le_bytes();
+        [0xA9, value, 0x8D, low, high]
+    };
+    let code: Vec<u8> = orders.into_iter().flat_map(store).collect();
+    rom[0x6000..0x6000 + code.len()].copy_from_slice(&code);
+    rom[0x7FFC..0x7FFE].copy_from_slice(&[0x00, 0xE0]);
+    file.extend(rom);
+    file.extend([0; 16 * 1024]);
+    program("mmc5.nes", &file)
+}
+
+#[test]
+fn an_mmc5_is_described() {
+    let output = text(&["cartridge", &mmc5()]);
+    for expected in [
+        "MMC5 board (mapper 5)",
+        "64 KB of program RAM, in 8 banks of 8 KB",
+        "1 KB of memory inside its chip",
+        "The video chip sees:\n  0000-03FF  picture ROM, bank 0 of 0-15",
+    ] {
+        assert!(output.contains(expected), "{expected}\n{output}");
+    }
+    let facts: Value = serde_json::from_str(&text(&["cartridge", &mmc5(), "--json"])).unwrap();
+    assert_eq!(facts["picture_windows"], facts["background_windows"]);
+
+    let output = debug(
+        &mmc5(),
+        "step 14\nbanks\nexplain 5205\nexplain mmc5/multiply\nexplain 5203\nexplain 5c00\n",
+    );
+    for expected in [
+        "8000-9FFF  program RAM, bank 1 of 0-7",
+        "Sprites see:\n  0000-03FF  picture ROM, bank 0 of 0-15",
+        "  0C00-0FFF  picture ROM, bank 3 of 0-15",
+        "The background sees:\n  0000-03FF  picture ROM, bank 9 of 0-15",
+        // What reading gives isn't what was stored.
+        "Right now: reading 5205 gives 68, which is 104 in decimal.",
+        "It was set to 0C, which is 12 in decimal.",
+        "Right now: 5205 holds 68, which is 104 in decimal, and was set to 0C",
+        "Right now: 5203 was set to 64, which is 100 in decimal.",
+        "The chip's own memory",
+    ] {
+        assert!(output.contains(expected), "{expected}\n{output}");
+    }
+    assert!(!output.contains("A store there is for"), "{output}");
+}
+
 #[test]
 fn explain_names_what_is_close() {
     let problem = failure(&["explain", "carry"]);

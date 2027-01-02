@@ -20,7 +20,7 @@ for some of them, and the cartridge for the rest:
 |---|---|
 | `$0000`–`$1FFF` | The console: 2 KB of memory, which shows up four times |
 | `$2000`–`$401F` | The console: the video chip, [sound](sound.md), copying sprites, and controllers |
-| `$4020`–`$5FFF` | The cartridge, though most leave it empty |
+| `$4020`–`$5FFF` | The cartridge, though most leave it empty. The [MMC5](#a-chip-with-a-bit-of-everything) has its registers here |
 | `$6000`–`$7FFF` | The cartridge: extra memory, if it has any |
 | `$8000`–`$FFFF` | The cartridge: the program |
 
@@ -119,11 +119,36 @@ puts those two shapes in its picture wherever it wants the change, and the proce
 With a game on this board, the **Cartridge** panel lists both banks for each half, under
 **The picture picks**. These changes aren't in **Latest switches**, as no instruction made them.
 
+## A chip with a bit of everything
+
+The MMC5 is the largest chip that Nintendo put in cartridges, and *Castlevania III* is the best known of some
+twenty games that have it. It does all of the above, each a little better, and more:
+
+- **Banks of four sizes.** A program chooses how finely to divide itself up, and its shapes too. Memory can show
+  among the program, so code can be unpacked there and then run.
+- **Shapes for sprites, and others for the background.** The video chip has room for 512, which both have to share.
+  This chip swaps them twice in every line, so each can have its own.
+- **Four screens, in any order.** Each of the four places can show one of the console's two, the chip's own memory,
+  or a single tile everywhere.
+- **Interrupts at a line.** The program names the line, and doesn't have to count down to it.
+- **Multiplying.** The processor can't. Here a program stores two numbers, and reads the result.
+
+Nobody tells the chip what the video chip is doing. It is on the same wires, so it listens. At the
+end of each line the video chip reads one address three times in a row, and does so nowhere else. That is how the
+chip knows that a line has begun. It counts the reads after that, and so it knows which are for sprites.
+
+It also overhears what a program tells the video chip at `$2000`, as it has to know how large sprites are.
+
+With a game on this board, the **Cartridge** panel has two lists once the two differ: **Sprites see** and **The
+background sees**. The **Tiles** panel lets you switch between them.
+
+Three things are still missing: colors and shapes for each tile, a second picture beside the first, and the chip's
+own voices. Games that use those run, but parts of them look wrong or stay silent.
+
 ## The boards
 
 The chips sat on a small circuit board, and games are grouped by which one they
-used. Sixteen are emulated, from NROM, which switches nothing, to the MMC3 of Super Mario
-Bros. 3. [The list of boards](../crates/facts/text/boards.md) has what each can do, what a program
+used. Seventeen are emulated, from NROM, which switches nothing, to the MMC5. [The list of boards](../crates/facts/text/boards.md) has what each can do, what a program
 tells it, bit by bit, and games that used it.
 
 On the page, rest the pointer on the board's name in the **Cartridge** panel, on a bank, or on an

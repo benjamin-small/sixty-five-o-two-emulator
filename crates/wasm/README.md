@@ -252,12 +252,14 @@ chooses which part is showing. These say what it is doing:
 | | Gives |
 |---|---|
 | `programWindows()` | what the processor sees: which bank of which chip, at each address |
-| `pictureWindows()` | the same for the video chip |
+| `pictureWindows()` | the same for the video chip. On the MMC5, what sprites see |
+| `backgroundWindows()` | the same for the background, which only the MMC5 can make different |
 | `switches` | the latest changes, each with the instruction that made it |
 | `board`, `boardName`, `mapper` | the chip that does it, and its registers |
 | `bankAt(address)` | the bank showing there, or `undefined` if nothing ever switches |
 | `showBank(bank)` | puts a bank in view, and gives its first address |
 | `chipSizes`, `cartridge` | how big its chips are, and everything in them |
+| `peekChip(chip, offset, length)` | some bytes of one, in view or not |
 
 `peekPictureRange` reads the video chip's own memory. If the cartridge has a battery,
 `savedMemory()` gives what it keeps, for `restoreMemory` next time.

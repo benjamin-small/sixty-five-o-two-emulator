@@ -192,6 +192,22 @@ fn every_area_of_every_computer_has_an_entry() {
             about(&facts, "nes", &nes, address);
         });
     }
+    // The MMC5 and its memory are where others have nothing.
+    for battery in [false, true] {
+        let mut chip = cartridge(Board::new(5).unwrap());
+        chip.battery = battery;
+        let nes = Nes::new(chip);
+        let id = |address| about(&facts, "nes", &nes, address).id.as_str();
+        assert_eq!(
+            [id(0x4FFF), id(0x5000)],
+            ["nes/nothing", "nes/cartridge-chip"]
+        );
+        assert_eq!(
+            [id(0x5BFF), id(0x5C00)],
+            ["nes/cartridge-chip", "nes/chip-memory"]
+        );
+        assert_eq!(id(0x5FFF), "nes/chip-memory");
+    }
     // What a program switched off isn't there to read, battery or not.
     for battery in [false, true] {
         let mut chip = cartridge(Board::new(4).unwrap());
@@ -301,12 +317,13 @@ fn tell(cartridge: &mut Cartridge, address: u16, value: u8) {
     }
 }
 
-/// Each bit in an entry's table changes something, and no other bit does.
+/// Each bit in an entry's table changes something, and no other bit does. The MMC5 can do more than
+/// this looks for, and `nes_chips.rs` has the same for it.
 #[test]
 fn the_bits_of_every_board_do_something_and_no_other_does() {
     let facts = Facts::ours();
     let mut checked = 0;
-    for board in all_boards() {
+    for board in all_boards().into_iter().filter(|it| it.mapper() != 5) {
         let name = board.name();
         let entries = facts.entries.iter().filter(|it| !it.bits.is_empty());
         let on_this = |entry: &&Entry| {

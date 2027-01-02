@@ -943,7 +943,58 @@ export type BoardState =
   | ({ kind: "Mmc2" } & Mmc2State)
   | ({ kind: "Mmc4" } & Mmc2State)
   | ({ kind: "Txsrom" } & Mmc3State)
-  | ({ kind: "Tqrom" } & Mmc3State);
+  | ({ kind: "Tqrom" } & Mmc3State)
+  | ({ kind: "Mmc5" } & Mmc5State);
+
+/** The MMC5. What a program told it comes first, and then what it has worked out from listening. */
+export interface Mmc5State {
+  /** The sizes of the program's pieces (`$5100`), from one of 32 KB for 0 to four of 8 KB for 3. */
+  program_mode: number;
+  /** The size of the pieces of shapes (`$5101`), from 8 KB for 0 to 1 KB for 3. */
+  picture_mode: number;
+  /** Memory can be written while these are 2 and 1 (`$5102` and `$5103`). */
+  protect: number[];
+  /** What its memory is for (`$5104`): a screen, colors and shapes for each tile, data, or data that stays. */
+  extra_mode: number;
+  /** Two bits for each of the four places (`$5105`): the console's two screens, its memory, or one tile. */
+  screens: number;
+  fill_tile: number;
+  fill_colors: number;
+  /** `$5113` to `$5117`. */
+  program_banks: number[];
+  /**
+   * Where the banks of shapes begin, in pieces of 1 KB whatever size is in use (`$5120` to `$512B`): eight for sprites, and
+   * four for the background while sprites are tall.
+   */
+  picture_banks: number[];
+  /** The numbers a program stored for those, counted in the size that was in use then. */
+  picture_numbers: number[];
+  /** Whether a program chose one of those last four last. */
+  background_last: boolean;
+  high_bits: number;
+  /** The line to interrupt at, or 0. */
+  target: number;
+  /** Whether it may. */
+  enabled: boolean;
+  /** Whether the line has come, and nobody has read that. */
+  interrupting: boolean;
+  /** The two numbers to multiply. */
+  factors: number[];
+  tall: boolean;
+  /** Whether the video chip shows anything. */
+  showing: boolean;
+  /** Whether it thinks that a picture is being drawn. */
+  drawing: boolean;
+  /** The line it has counted to. */
+  line: number;
+  /** How many reads it has heard in that line. */
+  reads: number;
+  last_address: number;
+  /** How often that was read in a row, if it is in a screen. */
+  same: number;
+  /** How many cycles ago that was. */
+  quiet_for: number;
+}
 
 /** The MMC2, or the MMC4, which has the same registers. */
 export interface Mmc2State {

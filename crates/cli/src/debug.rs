@@ -970,7 +970,12 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
         };
         if let Some(address) = explain::as_address(name).or_else(named) {
             let region = machine.region_at(address).ok_or("Nothing is there.")?;
-            let entry = facts.at(M::COMPUTER, region.name, address);
+            let board = machine.board().map(|it| it.name());
+            let heard = board.and_then(|it| facts.part(M::COMPUTER, it, address));
+            // On a board whose registers can be read, that is what is there. On others it is the program.
+            let is_there = machine.register_at(address).is_some();
+            let entry = heard.filter(|_| is_there);
+            let entry = entry.or_else(|| facts.at(M::COMPUTER, region.name, address));
             let entry = entry.ok_or("There is nothing about it.")?;
             let held = self.held_at(address);
             let value = held.value;
@@ -982,8 +987,7 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
             now.extend(entry.describe_value(held.bits));
             now.extend(held.set_to(entry));
             now.extend(machine.led_to(address));
-            let board = machine.board().map(|it| it.name());
-            if let Some(register) = board.and_then(|it| facts.part(M::COMPUTER, it, address)) {
+            if let Some(register) = heard.filter(|_| !is_there) {
                 let board = board.unwrap_or_default();
                 now.push(format!(
                     "A store there is for the {board}: explain {}.",
@@ -1040,7 +1044,11 @@ impl<M: Video + Clone + Banks + Voices> Debugger<M> {
                 return None;
             }
             let held = match machine.board() {
-                Some(board) if board.name() == it.area => Held::byte(board.register_at(it.first)?),
+                // The MMC5 has some that can be read, which then say something else.
+                Some(board) if board.name() == it.area => match machine.register_at(it.first) {
+                    Some(register) if register.reads.is_some() => self.held_at(it.first),
+                    _ => Held::byte(board.register_at(it.first)?),
+                },
                 _ => {
                     let region = machine.region_at(it.first)?;
                     (region.name == it.area).then(|| self.held_at(it.first))?
