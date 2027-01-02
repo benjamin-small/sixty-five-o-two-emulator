@@ -357,6 +357,7 @@ struct Mmc5State {
     fill_colors: u8,
     program_banks: [u8; 5],
     picture_banks: [u16; 12],
+    picture_numbers: [u8; 12],
     background_last: bool,
     high_bits: u8,
     target: u8,

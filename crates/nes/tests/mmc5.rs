@@ -382,6 +382,37 @@ fn shapes_have_banks_of_four_sizes_in_two_sets() {
     }
 }
 
+/// The chip keeps where a bank is, and not the number. So that stays when the size changes, and only
+/// the lowest bits give way to the place within a larger piece.
+#[test]
+fn a_bank_stays_where_it_is_when_the_size_changes() {
+    let mut cartridge = largest();
+    for stored_in in 0..4 {
+        for seen_in in 0..4 {
+            tell(&mut cartridge, &[(0x5101, stored_in), (0x5130, 1)]);
+            for register in 0x5120..0x512C {
+                tell(&mut cartridge, &[(register, 0x96 + register as u8)]);
+            }
+            tell(&mut cartridge, &[(0x5101, seen_in), (0x5130, 2)]);
+            let in_one = 8 >> seen_in;
+            for window in 0..8 {
+                let register = window | (in_one - 1);
+                let number = 0x100 + usize::from(0xB6 + register as u8);
+                let first = (number * (8 >> stored_in)) & 0x3FF;
+                let expected = first - first % in_one + window % in_one;
+                let about = format!("{stored_in}, then {seen_in}: window {window}");
+                assert_eq!(
+                    cartridge.picture_windows()[window].bank,
+                    expected,
+                    "{about}"
+                );
+            }
+            // It still says what it was told.
+            assert_eq!(cartridge.board.register_at(0x5123), Some(0xB9));
+        }
+    }
+}
+
 #[test]
 fn the_highest_bits_wait_for_the_next_register() {
     let mut cartridge = largest();
@@ -811,11 +842,11 @@ fn each_way_a_picture_can_end() {
     let mut nes = halfway();
     nes.bus_write(0x2001, 0xE7);
     assert_eq!(state(&nes), (false, true), "what it asked for still waits");
-    // Switched on again, it starts counting from the next line that it sees.
+    // Switched on again, it starts counting from the next line that it sees, as for a new picture.
     nes.bus_write(0x2001, 0x1E);
     let (line, _) = run_until(&mut nes, |nes| board(nes).drawing).unwrap();
     assert!((101..=102).contains(&line), "{line}");
-    assert_eq!((board(&nes).line, state(&nes)), (0, (true, true)));
+    assert_eq!((board(&nes).line, state(&nes)), (0, (true, false)));
 
     // It only hears the real address, and then finds out by itself after three cycles.
     let mut nes = halfway();
@@ -874,10 +905,14 @@ fn it_asks_only_while_it_may_and_waits_otherwise() {
     assert!(!nes.cartridge.interrupting());
     nes.bus_write(0x5204, 0x80);
     assert!(nes.cartridge.interrupting(), "it was waiting");
-    // If nobody answers, it still waits in the next picture.
+    // If nobody answers, it goes on until the next picture begins.
     run_until(&mut nes, |nes| !board(nes).drawing).unwrap();
-    run_until(&mut nes, |nes| board(nes).line == 5).unwrap();
+    nes.run_cycles(1_000);
     assert!(nes.cartridge.interrupting());
+    run_until(&mut nes, |nes| board(nes).drawing).unwrap();
+    assert!(!nes.cartridge.interrupting());
+    run_until(&mut nes, |nes| nes.cartridge.interrupting()).unwrap();
+    assert_eq!(board(&nes).line, 50);
 }
 
 /// Moving the video chip's address isn't a read, and neither is anything that an app does.

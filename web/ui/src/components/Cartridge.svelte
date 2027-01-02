@@ -71,6 +71,8 @@
 
   function goToWindow(map: ChipMap, { start, offset }: Window) {
     if (map.chip === "ProgramRom") page.goToCode(start);
+    // The same memory can be in view at several places.
+    else if (map.chip === "ProgramRam") page.showByte(start);
     else goToBank(map, offset / map.bankSize);
   }
 </script>
