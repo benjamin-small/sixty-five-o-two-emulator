@@ -119,6 +119,20 @@ for (const view of ["split", "inside"] as const) {
   });
 }
 
+test("all eight voices of an MMC5 fit, and can be muted by touch", async ({ page }) => {
+  await open(page, "split", "stained-glass");
+  await page.getByRole("tab", { name: "Sound", exact: true }).tap();
+  const sound = page.getByRole("region", { name: "Sound", exact: true });
+  const last = sound.getByRole("listitem", { name: "Recording 2", exact: true });
+  await last.scrollIntoViewIfNeeded();
+  const place = (await last.boundingBox())!;
+  expect(place.x).toBeGreaterThanOrEqual(0);
+  expect(place.x + place.width).toBeLessThanOrEqual(375);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  await sound.getByRole("button", { name: "Only this, Pulse 4" }).tap();
+  expect(await page.evaluate(() => window.nes.muted)).toEqual([true, true, true, true, true, true, false, true]);
+});
+
 test("Sprites and Line fit, and work by touch", async ({ page }) => {
   await open(page, "inside");
   await openBusy(page);

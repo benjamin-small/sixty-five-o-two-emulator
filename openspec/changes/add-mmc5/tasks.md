@@ -29,16 +29,16 @@ Each step starts with a failing test.
 
 ## 3. Third pull request: Stained Glass
 
-- [ ] 3.1 The window, and A to switch the chip's help off and on
-- [ ] 3.2 The story in the split
-- [ ] 3.3 The organ
-- [ ] 3.4 In the list on the page, with its source, names and a README, and a picture to compare with
-- [ ] 3.5 A section in the guide to cartridges that follows it, with a test that does what the guide says
+- [x] 3.1 The window, and A to switch the chip's help off and on
+- [x] 3.2 The story in the split
+- [x] 3.3 The organ
+- [x] 3.4 In the list on the page, with its source, names and a README, and a picture to compare with
+- [x] 3.5 A section in the guide to cartridges that follows it, with a test that does what the guide says
 - [ ] 3.6 A person has looked at it and listened to it
 
 ## 4. For each pull request
 
-- [ ] 4.1 Update the guide to cartridges, `docs/testing.md`, `docs/architecture.md` and the README, saying what has no
+- [x] 4.1 Update the guide to cartridges, `docs/testing.md`, `docs/architecture.md` and the README, saying what has no
       public test
 - [ ] 4.2 The validation commands in `AGENTS.md`, and all the full suites. Full speed in all three browsers with an MMC5
 - [ ] 4.3 A person has played a game they own on this board, *Castlevania III* if they have it

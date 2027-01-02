@@ -276,3 +276,22 @@ pub const NIGHT_TRAIN: Source = Source {
     ),
     line_file: include_str!("../night-train/night-train.lines"),
 };
+
+/// The source of Stained Glass.
+pub const STAINED_GLASS: Source = Source {
+    files: files!(
+        "roms/stained-glass/main.s",
+        "roms/shared/nes.inc",
+        "roms/stained-glass/mmc5.inc",
+        "roms/stained-glass/variables.inc",
+        "roms/stained-glass/window.s",
+        "roms/stained-glass/letters.s",
+        "roms/stained-glass/draw.s",
+        "roms/stained-glass/glass.s",
+        "roms/stained-glass/alone.s",
+        "roms/stained-glass/story.s",
+        "roms/stained-glass/organ.s",
+        "roms/shared/notes.inc",
+    ),
+    line_file: include_str!("../stained-glass/stained-glass.lines"),
+};

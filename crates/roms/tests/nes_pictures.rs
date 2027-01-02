@@ -11,7 +11,7 @@ use std::io::BufReader;
 use emu6502_nes::cartridge::Cartridge;
 use emu6502_nes::machine::Machine;
 use emu6502_nes::Nes;
-use emu6502_roms::{Program, DEEP_ROOTS, NIGHT_TRAIN};
+use emu6502_roms::{Program, DEEP_ROOTS, NIGHT_TRAIN, STAINED_GLASS};
 
 #[test]
 fn deep_roots_looks_the_same() {
@@ -21,6 +21,11 @@ fn deep_roots_looks_the_same() {
 #[test]
 fn night_train_looks_the_same() {
     check(NIGHT_TRAIN, 960);
+}
+
+#[test]
+fn stained_glass_looks_the_same() {
+    check(STAINED_GLASS, 300);
 }
 
 fn check(program: Program, frames: u64) {

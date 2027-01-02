@@ -111,6 +111,7 @@ impl Program {
             "basic" => source::MICROSOFT_BASIC,
             "deep-roots" => source::DEEP_ROOTS,
             "night-train" => source::NIGHT_TRAIN,
+            "stained-glass" => source::STAINED_GLASS,
             other => panic!("{other} isn't one of the bundled programs"),
         }
     }
@@ -213,6 +214,19 @@ pub const NIGHT_TRAIN: Program = Program {
     controls: Controls::Controller,
 };
 
+/// Stained Glass, a window, a story and an organ for the NES, which the chip in its cartridge
+/// draws and plays most of. Its source is in `roms/stained-glass`.
+pub const STAINED_GLASS: Program = Program {
+    id: "stained-glass",
+    name: "Stained Glass",
+    description: "See what the chip in a cartridge adds. Press A to take it away.",
+    computer: Computer::Nes,
+    file: include_bytes!("../stained-glass/stained-glass.nes"),
+    label_file: include_str!("../stained-glass/stained-glass.labels"),
+    suggestions: &["break next_third", "watch story_line"],
+    controls: Controls::Controller,
+};
+
 /// Every bundled program. The web page opens on the first.
 pub const PROGRAMS: &[Program] = &[
     TURNIP_PATROL,
@@ -221,4 +235,5 @@ pub const PROGRAMS: &[Program] = &[
     MICROSOFT_BASIC,
     DEEP_ROOTS,
     NIGHT_TRAIN,
+    STAINED_GLASS,
 ];

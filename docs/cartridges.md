@@ -157,6 +157,23 @@ below the console's.
 One thing isn't known. The first tiles of a picture's top line are read before the chip can have
 noticed that a picture began. Ours leaves those two or three to the console. Most televisions hid that line.
 
+### See the MMC5 at work
+
+[Stained Glass](../roms/stained-glass) is a cartridge of ours that isn't a game. It shows what this chip adds.
+
+1. Open [Stained Glass](https://benjamin-small.github.io/sixty-five-o-two-emulator/#view=inside&program=stained-glass).
+   Every pane of the window has its own color. Scroll down the **Cartridge** panel to **The chip itself**, which says why:
+   its memory has colors and shapes for each tile.
+2. Click the screen and press X, which is A on the controller. Now the console is alone, and the colors run into each
+   other. **Latest switches** fills up, as `show_third` has to change the background's bank three times in every picture.
+   Press X again, and all of that is over.
+3. The chip also splits the picture. The story is on columns 20 to 31, and the line it starts at goes up. Open the
+   console and type `watch story_line`. It pauses at the instruction that moves the whole story.
+4. Type `delete story_line`, and then `poke help 0`, which does the same as the button. Type `break next_third` and
+   `continue`. Nothing calls that routine: the chip interrupted, at the last line of a third of the window.
+5. Type `delete next_third` and `continue`. Then open the **Sound** panel, and turn the sound on. The organ's upper parts are **Pulse 3** and **Pulse 4**, which are in
+   the cartridge. Press the headphones beside **Triangle** to hear the console's part alone.
+
 ## The boards
 
 The chips sat on a small circuit board, and games are grouped by which one they
@@ -199,4 +216,5 @@ JavaScript, `nes.programWindows()` says what is in view and `nes.switches` what
 changed. On the page, `nes` in the browser's own console is the running machine.
 
 To write a cartridge of your own, start with
-[Deep Roots' source](../roms/deep-roots) or [Night Train's](../roms/night-train).
+[Deep Roots' source](../roms/deep-roots), [Night Train's](../roms/night-train) or [Stained
+Glass's](../roms/stained-glass), which is the shortest.

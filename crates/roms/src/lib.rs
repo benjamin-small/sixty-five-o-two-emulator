@@ -50,7 +50,7 @@ use emu6502_c64::Roms;
 
 pub use programs::{
     Computer, Controls, Name, Program, DEEP_ROOTS, KOI_POND, MICROSOFT_BASIC, NIGHT_TRAIN,
-    PELLET_EATER, PROGRAMS, TURNIP_PATROL,
+    PELLET_EATER, PROGRAMS, STAINED_GLASS, TURNIP_PATROL,
 };
 
 /// The Open ROMs KERNAL: the routines programs call for input and output.

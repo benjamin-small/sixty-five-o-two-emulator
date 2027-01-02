@@ -37,6 +37,7 @@ const LABELS = {
   "koi-pond": readLabels("koi-pond"),
   "deep-roots": readLabels("deep-roots"),
   "night-train": readLabels("night-train"),
+  "stained-glass": readLabels("stained-glass"),
 };
 
 function readLabels(game: string): Record<string, number> {

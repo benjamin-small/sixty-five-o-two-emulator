@@ -124,6 +124,11 @@ the tune has it back, at the right place. You rarely notice.
 [How Deep Roots does it](../roms/deep-roots#how-it-sounds) goes through the code, and [Night
 Train](../roms/night-train) has an engine whose beat follows its wheels.
 
+Some cartridges bring voices of their own. Nintendo's MMC5 has two more pulses and another way to play recordings,
+and the panel shows those after the console's. Hear them in
+[Stained Glass](https://benjamin-small.github.io/sixty-five-o-two-emulator/#view=split&program=stained-glass), where the
+cartridge plays two of the organ's three parts.
+
 ## Slower and backwards
 
 Below real speed everything sounds lower by as much, as a record does when you slow it with a

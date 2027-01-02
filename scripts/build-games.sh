@@ -42,7 +42,7 @@ done
 # NES cartridges have banks, which share addresses. Do each on its own, and write
 # its number first: "2:8011 move code". The last one is always in view, and so is
 # memory, so those need no number.
-for cartridge in deep-roots:16384 night-train:8192; do
+for cartridge in deep-roots:16384 night-train:8192 stained-glass:8192; do
   name="${cartridge%:*}"
   bank_size="${cartridge#*:}"
   out="crates/roms/$name"
