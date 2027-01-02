@@ -160,7 +160,8 @@ test("a file of them can be saved and opened, and one with a mistake changes not
   const saving = page.waitForEvent("download");
   await press(page, "Save to a file");
   const saved = await saving;
-  expect(saved.suggestedFilename()).toBe("mine names.txt");
+  // WebKit on Linux puts a line where the space is.
+  expect(saved.suggestedFilename()).toMatch(/^mine[ _]names\.txt$/);
   const text = readFileSync(await saved.path(), "utf8");
   expect(text).toBe("; Names and comments for mine.prg\n0813 draw_player code\n");
 
