@@ -563,12 +563,17 @@ fn a_picture_it_was_not_told_about_has_one_set_of_shapes() {
     nes.run_frame(|_| false);
     nes.run_frame(|_| false);
     assert_eq!(nes.ppu.picture[120 * 256 + 100], 2);
+    assert_eq!(nes.background_windows(), nes.picture_windows());
     run_until(&mut nes, |nes| board(nes).drawing && board(nes).line == 7).unwrap();
     // What an app changes, it does hear.
     nes.poke(0x2001, 0x1E);
+    assert_ne!(nes.background_windows(), nes.picture_windows());
     nes.run_frame(|_| false);
     nes.run_frame(|_| false);
     assert_eq!(nes.ppu.picture[120 * 256 + 100], 1);
+    // With the picture off, they say what it would be drawn with.
+    nes.bus_write(0x2001, 0);
+    assert_ne!(nes.background_windows(), nes.picture_windows());
 }
 
 /// In each line there are 128 reads for the background, 32 for sprites, and 10 for the next line.

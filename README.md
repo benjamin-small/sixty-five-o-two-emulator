@@ -22,6 +22,7 @@ That is Turnip Patrol, our own C64 game. The page also has:
 - **[BASIC](docs/basic.md)**, for writing C64 programs of your own
 - **Deep Roots**, an NES game whose world is four times bigger than the console has room for
 - **Night Train**, an NES game whose cartridge counts lines to split the picture in five
+- **Stained Glass**, an NES picture with an organ, which shows what the largest of Nintendo's cartridge chips adds
 
 The [source of them all](roms) is there to read. [The hardware inside a
 cartridge](docs/cartridges.md) explains what the NES games are up to, and

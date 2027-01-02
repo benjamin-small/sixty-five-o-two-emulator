@@ -270,6 +270,35 @@ fn it_can_take_a_recording_from_what_the_program_reads() {
     assert_eq!(nes.levels()[RECORDING], 0x42, "it has stopped listening");
 }
 
+/// Where nothing answers, the processor reads what was last on the wires, and so does the chip.
+#[test]
+fn it_hears_what_the_processor_reads_where_nothing_answers() {
+    let mut nes = playing(&[(0x5010, 0x81), (0x5114, 0x00)]);
+    nes.cartridge.prg_ram.clear();
+    nes.bus_write(0x00, 0x80);
+    assert_eq!(nes.bus_read(0x8000), 0x80);
+    assert_eq!(nes.levels()[RECORDING], 0x80);
+    assert!(!nes.cartridge.interrupting());
+}
+
+/// As on the console's own voices, a poke changes the pitch or the shape, and the note goes on.
+#[test]
+fn a_poke_does_not_start_or_stop_a_note() {
+    let orders = [(0x5015, 3), (0x5004, 0x8F), (0x5006, 200), (0x5007, 0x08)];
+    let mut nes = playing(&orders);
+    nes.run_cycles(20 * BEAT as u64 + 1_000);
+    let before = chip(&nes).voices[1].clone();
+    assert!(before.length > 0 && before.length < 254 && before.step > 0);
+    nes.poke(0x5007, 0x19);
+    nes.poke(0x5015, 0);
+    let mut expected = before;
+    expected.registers[3] = 0x19;
+    assert_eq!(chip(&nes).voices[1], expected);
+    assert_eq!(chip(&nes).voices[1].period(), 0x1C8);
+    nes.bus_write(0x5007, 0x19);
+    assert_eq!(chip(&nes).voices[1].step, 0, "the processor does start one");
+}
+
 /// The two kinds of pulse pull the speaker opposite ways, as far as each other.
 #[test]
 fn it_is_as_loud_as_the_console() {

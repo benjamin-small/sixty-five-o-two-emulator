@@ -156,7 +156,7 @@ fn everything_that_writes_to_a_variable_is_among_its_uses() {
             }
         };
         println!("{}: {seen} writes", program.name);
-        assert!(seen > 400, "{}: only {seen} writes", program.name);
+        assert!(seen > 300, "{}: only {seen} writes", program.name);
     }
 }
 

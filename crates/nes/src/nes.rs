@@ -127,9 +127,13 @@ impl Nes {
         self.cartridge.picture_windows()
     }
 
-    /// The same for the background, which only the MMC5 can make different.
+    /// The same for the background, which only the MMC5 can make different. It doesn't if a program
+    /// switched the picture on where the chip couldn't hear it.
     pub fn background_windows(&self) -> Vec<Window> {
-        self.cartridge.background_windows()
+        match &self.cartridge.board {
+            Board::Mmc5(chip) if self.ppu.is_showing() && !chip.showing => self.picture_windows(),
+            _ => self.cartridge.background_windows(),
+        }
     }
 
     /// How high each voice's wave is right now, in the order of [`Machine::voices`]. Those in the
@@ -150,7 +154,7 @@ impl Nes {
             0x4015 => return self.apu.read_status() | self.bus & 0x20,
             0x4016 => self.bus & 0xE0 | self.controller1.read(cycle),
             0x4017 => self.bus & 0xE0 | self.controller2.read(cycle),
-            0x5000..=0xFFFF => self.cartridge.read(address).unwrap_or(self.bus),
+            0x5000..=0xFFFF => self.cartridge.read(address, self.bus),
             _ => self.peek(address),
         };
         self.bus = value;
@@ -382,7 +386,7 @@ impl Machine for Nes {
     ///
     /// For the sound chip it changes the number the chip keeps. A new pitch, volume
     /// or shape is heard at once. It can't start or stop a note: a poke to `$4011`
-    /// or `$4017` isn't heard, and one to `$4015` does nothing. To do more, change
+    /// or `$4017` isn't heard, and one to `$4015`, or an MMC5's `$5015`, does nothing. To do more, change
     /// the chips' fields, or use [`bus_write`](Machine::bus_write).
     fn poke(&mut self, address: u16, value: u8) {
         match address {

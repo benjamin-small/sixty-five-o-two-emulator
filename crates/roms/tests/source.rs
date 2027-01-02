@@ -33,12 +33,12 @@ fn instructions(program: &Program) -> Vec<(usize, Instruction)> {
                 Computer::C64 => {
                     at - usize::from(u16::from_le_bytes([program.file[0], program.file[1]])) + 2
                 }
-                // Night Train's banks are half the size of Deep Roots'.
+                // Only Deep Roots has banks of 16 KB. The others' are half that.
                 Computer::Nes => {
-                    let size = if program.id == "night-train" {
-                        0x2000
-                    } else {
+                    let size = if program.id == "deep-roots" {
                         0x4000
+                    } else {
+                        0x2000
                     };
                     16 + bank * size + at % size
                 }
@@ -70,7 +70,7 @@ fn every_instruction_has_the_line_that_made_it() {
     for program in PROGRAMS {
         let source = program.source();
         let instructions = instructions(program);
-        assert!(instructions.len() > 1000);
+        assert!(instructions.len() > 300);
         let mut odd = Vec::new();
         for (offset, instruction) in &instructions {
             let line = source.line_at(*offset);

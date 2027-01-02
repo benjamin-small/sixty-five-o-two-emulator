@@ -96,6 +96,10 @@ cargo llvm-cov --workspace --summary-only
   turn within a picture, and their demos must end on known pictures. Those come from this
   emulator. Another, FCEUX 2.6.5, drew the same ones when they were made. Nobody has tried
   the games on a real NES.
+- **Stained Glass**, dot by dot. With the chip's help every tile must have its own glass, and without it each square of
+  four the first one's. Its banks must change after one line has been drawn and before the next is read. The story must
+  go all the way round, and the organ must play what its source says, in harmony. Whether it is nice to look at and to
+  hear needs a person.
 - **What those two play**, by what they write to the sound chip and when. Each region's tune must be in
   one key, with voices that stay together, and must play exactly the notes in its source. An effect
   must give its voice back in time, and a tune must never be read from another region's

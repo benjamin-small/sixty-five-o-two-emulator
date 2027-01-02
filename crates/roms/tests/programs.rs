@@ -6,7 +6,7 @@ use emu6502_nes::machine::{Machine, NoteKind, Notes};
 use emu6502_nes::Nes;
 use emu6502_roms::{
     Computer, Controls, Name, Program, DEEP_ROOTS, KOI_POND, MICROSOFT_BASIC, NIGHT_TRAIN,
-    PELLET_EATER, PROGRAMS, TURNIP_PATROL,
+    PELLET_EATER, PROGRAMS, STAINED_GLASS, TURNIP_PATROL,
 };
 
 /// Get a program ready to run on its computer, and say where it starts.
@@ -33,7 +33,8 @@ fn every_program_can_be_shown_and_loaded() {
             KOI_POND,
             MICROSOFT_BASIC,
             DEEP_ROOTS,
-            NIGHT_TRAIN
+            NIGHT_TRAIN,
+            STAINED_GLASS
         ]
     );
     for program in PROGRAMS {
@@ -55,6 +56,7 @@ fn programs_say_how_they_are_controlled() {
     assert_eq!(MICROSOFT_BASIC.controls, Controls::Keyboard);
     assert_eq!(DEEP_ROOTS.controls, Controls::Controller);
     assert_eq!(NIGHT_TRAIN.controls, Controls::Controller);
+    assert_eq!(STAINED_GLASS.controls, Controls::Controller);
 }
 
 /// They are only useful if they work, and each is about something in its game.
