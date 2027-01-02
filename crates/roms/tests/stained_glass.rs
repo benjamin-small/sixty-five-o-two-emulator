@@ -261,7 +261,10 @@ fn the_story_goes_up_by_itself() {
         for row in 0..STORY_ROWS {
             let story = glass.story();
             for y in 0..240 {
-                assert!(story[y] == whole[(y + row * 8) % 240], "row {row}, {y} down");
+                assert!(
+                    story[y] == whole[(y + row * 8) % 240],
+                    "row {row}, {y} down"
+                );
             }
             (0..STORY_PACE).for_each(|_| glass.frame());
         }
