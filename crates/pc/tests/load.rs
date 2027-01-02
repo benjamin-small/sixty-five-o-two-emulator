@@ -148,6 +148,18 @@ fn what_cant_run_is_refused_by_kind() {
     ] {
         assert!(!emu6502_pc::is_32_bit(&other));
     }
+    // DOS/4GW comes in front of the program, in two parts, and some tools pack the program.
+    let mut parts = exe(0, 0xFFFF, &[]);
+    parts.extend(b"BW");
+    parts.extend([0x10, 0, 0, 0]);
+    parts.resize(parts.len() + 10, 0);
+    for kind in [b"LE", b"LC"] {
+        let file = [&parts[..], &later(kind, 0)].concat();
+        assert!(emu6502_pc::is_32_bit(&file));
+        for end in 0..parts.len() + 0x80 {
+            assert!(!emu6502_pc::is_32_bit(&file[..end]));
+        }
+    }
     assert!(LoadError::Windows.to_string().contains("needs Windows"));
 }
 

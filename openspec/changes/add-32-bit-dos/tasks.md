@@ -29,8 +29,8 @@ Each step starts with a failing test, and brings its own docs. Each group from 2
 - [x] 3.3 What extenders look for: unused interrupts that share an address, and "nobody is there" for DOS request FFh and `INT 67h` DEh. A request that stops is still named by its `INT`
 - [x] 3.4 Linear and physical addresses: `peek`, breakpoints on memory in a page that moves, and `physical`
 - [ ] 3.5 Crossing, its source and its guide, and that it prints the same in DOSBox
-- [ ] 3.6 Steps over, out of and back in protected mode, over a request to DOS and over the change of mode
-- [ ] 3.7 `for_program` in requests, and pausing where the game begins. `is_32_bit` finds a program behind several others, as in `DOOM.EXE`
+- [x] 3.6 Steps over, out of and back in protected mode, over a request to DOS and over the change of mode
+- [x] 3.7 `for_program` in requests, and pausing where the game begins. `is_32_bit` finds a program behind several others, as in `DOOM.EXE`
 - [ ] 3.8 `emu6502 run`, `trace`, `debug`, `disasm` and `screen` with a 32-bit program, and `docs/cli.md`
 - [ ] 3.9 *DOOM*'s free episode starts, shows its title and plays its demo for ten seconds, and a program with DOS/32A ends as it should, both in the full suites that CI downloads
 

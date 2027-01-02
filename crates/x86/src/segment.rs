@@ -128,6 +128,18 @@ pub struct Descriptor {
 }
 
 impl Descriptor {
+    /// Take one from its eight bytes in memory.
+    pub fn read(address: u32, peek: impl Fn(u32) -> u8) -> Self {
+        let number = |place: u32| {
+            let bytes = [0, 1, 2, 3].map(|byte| peek(address.wrapping_add(place + byte)));
+            u32::from_le_bytes(bytes)
+        };
+        Self {
+            low: number(0),
+            high: number(4),
+        }
+    }
+
     /// Where the segment starts. Its bits are in three places.
     pub const fn base(self) -> u32 {
         self.low >> 16 | (self.high & 0xFF) << 16 | self.high & 0xFF00_0000

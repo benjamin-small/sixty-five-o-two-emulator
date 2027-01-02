@@ -8,6 +8,7 @@ use emu6502_x86::{Cpu, Flags};
 use crate::dos::records::parse;
 use crate::dos::{Piece, END, FAR_RETURN, FIRST, OLD_CALL, TABLES};
 use crate::pc::routine_of;
+use crate::wide::behind;
 use crate::{
     text, Address, Bios, Dos, Interrupts, Keyboard, Memory, Name, Pages, Pc, Timer, Video,
     BIOS_SEGMENT,
@@ -120,24 +121,6 @@ impl Header {
             stack: Address::real(word(0x0E)?, word(0x10)?),
         })
     }
-}
-
-/// Where the second program in an `.EXE` begins, if there is one. Later systems put a small DOS
-/// program first, which only says what it needs, and their own behind it.
-fn behind(bytes: &[u8]) -> usize {
-    bytes.get(0x3C..0x40).map_or(0, |at| {
-        u32::from_le_bytes([at[0], at[1], at[2], at[3]]) as usize
-    })
-}
-
-/// Whether a file is an `.EXE` with a 32-bit program in it, as most large games from 1993 on are.
-///
-/// [`Pc::load`] takes those, as they bring what they need to run on DOS. But that switches the
-/// processor to protected mode, in which the PC can't run programs yet, so they stop there at the latest.
-#[must_use]
-pub fn is_32_bit(bytes: &[u8]) -> bool {
-    let new = behind(bytes);
-    bytes.starts_with(b"MZ") && bytes.get(new..new.saturating_add(2)) == Some(b"LE")
 }
 
 /// Whether it is an `.EXE`, by its first two letters. Or why it can't run here.

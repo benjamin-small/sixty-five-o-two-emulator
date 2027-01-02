@@ -2,9 +2,11 @@
 
 mod common;
 
-use common::{at, gate, pc_with, protected, with_pages, CODE};
+use common::{at, gate, pc_with, protected, with_pages, CODE, CODE_16};
 use emu6502_pc::x86::{Flags, Size};
-use emu6502_pc::{Address, Breakpoint, Debugger, Event, Goal, History, Pause, Pc, Stop, When};
+use emu6502_pc::{
+    Address, Breakpoint, CallKind, Debugger, Event, Goal, History, Pause, Pc, Stop, When,
+};
 
 const PLENTY: u64 = 10_000;
 
@@ -275,4 +277,77 @@ fn addresses_are_wide_enough_for_all_of_memory() {
     assert_eq!(pc.peek(end.linear()), 7);
     // There is nothing past it.
     assert_eq!(pc.peek(end.plus(1).linear()), 0xFF);
+}
+
+#[test]
+fn an_error_with_a_code_knows_its_way_back() {
+    // MOV AL,CS:[7FFFFFFF] in a segment of 64 KB, and at 7540 POP ECX; IRETD
+    let mut program = vec![0x90, 0x2E, 0xA0, 0xFF, 0xFF, 0xFF, 0x7F];
+    program.resize(0x20, 0);
+    program.extend([0x59, 0xCF]);
+    for is_wide_gate in [true, false] {
+        let mut pc = protected(&program);
+        pc.cpu.segments[1].limit = 0xFFFF;
+        gate(&mut pc, 13, 0x7540);
+        if !is_wide_gate {
+            pc.poke(0x3800 + 13 * 8 + 5, 0x86);
+        }
+        let mut debugger = Debugger::default();
+        for _ in 0..2 {
+            debugger.goal = Some(Goal::Instruction);
+            debugger.run(&mut pc, PLENTY);
+        }
+        let [call] = debugger.calls[..] else {
+            panic!("{:?}", debugger.calls);
+        };
+        assert_eq!(call.kind, CallKind::Interrupt(13));
+        assert_eq!(call.back.to_string(), "0008:00007521");
+        assert_eq!(call.to.to_string(), "0008:00007540");
+    }
+}
+
+/// An extender has stacks of its own, and may leave one without returning from what it called.
+#[test]
+fn a_call_on_another_stack_is_over_when_its_caller_is() {
+    let program = [
+        0xE8, 0x01, 0x00, // CALL f
+        0xF4, // HLT
+        // f: MOV BX,SS; MOV DX,SP; MOV AX,3000; MOV SS,AX; MOV SP,200; CALL g
+        0x8C, 0xD3, 0x89, 0xE2, 0xB8, 0x00, 0x30, 0x8E, 0xD0, 0xBC, 0x00, 0x02, 0xE8, 0x00, 0x00,
+        // g: MOV SS,BX; MOV SP,DX; RET
+        0x8E, 0xD3, 0x89, 0xD4, 0xC3,
+    ];
+    let mut pc = pc_with(&program, "");
+    pc.interrupts.masked = 0xFF;
+    let mut debugger = Debugger::default();
+    let mut most = 0;
+    while pc.cpu.ip != 0x103 {
+        debugger.goal = Some(Goal::Instruction);
+        debugger.run(&mut pc, PLENTY);
+        most = most.max(debugger.calls.len());
+    }
+    assert_eq!(most, 2);
+    assert_eq!(debugger.calls, []);
+}
+
+/// DOS/4GW takes the return address off the program's stack, and puts it back at the end.
+#[test]
+fn a_request_isnt_over_while_its_return_address_is_elsewhere() {
+    let mut program = vec![0xCD, 0x21, 0x90];
+    program.resize(0x20, 0);
+    // At 7540, as 16-bit code of another segment: POP EAX; POP EBX; POP ECX; NOP; and back with
+    // PUSH ECX; PUSH EBX; PUSH EAX; IRETD
+    program.extend([0x66, 0x58, 0x66, 0x5B, 0x66, 0x59, 0x90]);
+    program.extend([0x66, 0x51, 0x66, 0x53, 0x66, 0x50, 0x66, 0xCF]);
+    let mut pc = protected(&program);
+    gate(&mut pc, 0x21, 0x120);
+    pc.poke(0x3800 + 0x21 * 8 + 2, CODE_16 as u8);
+    let mut debugger = Debugger::default();
+    let mut counts = Vec::new();
+    while pc.cpu.ip != 0x7523 {
+        debugger.goal = Some(Goal::Instruction);
+        debugger.run(&mut pc, PLENTY);
+        counts.push(debugger.calls.len());
+    }
+    assert_eq!(counts, [1, 1, 1, 1, 1, 1, 1, 1, 0, 0]);
 }
