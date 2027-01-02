@@ -972,6 +972,9 @@ fn it_says_what_each_register_holds() {
         (0x5107, 0x03),
         (0x5113, 0x0F),
         (0x5130, 0x03),
+        (0x5200, 0xFF),
+        (0x5201, 0xFF),
+        (0x5202, 0xFF),
         (0x5203, 0xFF),
         (0x5204, 0x80),
         (0x5205, 0xFF),
@@ -1032,7 +1035,7 @@ fn the_reset_button_puts_some_of_it_back() {
     for address in (0x5100..=0x5107)
         .chain(0x5113..=0x5117)
         .chain(0x5120..=0x5130)
-        .chain(0x5203..=0x5206)
+        .chain(0x5200..=0x5206)
     {
         nes.bus_write(address, 0x85);
     }
@@ -1047,6 +1050,8 @@ fn the_reset_button_puts_some_of_it_back() {
         (0x5104, 3),
         (0x5117, 0xFF),
         (0x5130, 0),
+        (0x5200, 0),
+        (0x5201, 0),
         (0x5204, 0),
     ] {
         assert_eq!(it(address), Some(value), "{address:04X}");
@@ -1056,6 +1061,7 @@ fn the_reset_button_puts_some_of_it_back() {
         (0x5105, 0x85),
         (0x5114, 0x85),
         (0x5120, 0x85),
+        (0x5202, 0x85),
         (0x5203, 0x85),
     ] {
         assert_eq!(it(address), Some(value), "{address:04X}");

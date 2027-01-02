@@ -598,7 +598,10 @@ impl Ppu {
 
     /// Get the byte, which some boards take notice of.
     fn receive(&mut self, cartridge: &mut Cartridge, address: u16) -> u8 {
-        let byte = self.read_memory(cartridge, address);
+        let byte = match cartridge.own_answer(address & 0x3FFF) {
+            Some(byte) => byte,
+            None => self.read_memory(cartridge, address),
+        };
         cartridge.picture_was_read(address & 0x3FFF);
         byte
     }

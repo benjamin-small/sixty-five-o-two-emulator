@@ -1,15 +1,21 @@
 //! Nintendo's MMC5, in Castlevania III and some twenty others.
 
 use super::KB;
+use crate::apu::{hertz, Note, Silence, Voice, LENGTHS};
 
 /// How many of the processor's cycles the picture has to be quiet for, before the chip takes it
 /// that no picture is being drawn.
 const QUIET_CYCLES: u8 = 3;
 /// How many lines a picture has.
 const LINES: u8 = 240;
+/// How many cycles there are from one beat of its own clock to the next, which fades its notes and
+/// ends them. That makes 241 a second.
+const BEAT: u16 = 7_424;
 
 /// The MMC5, the largest chip that Nintendo put in cartridges. It has banks in four sizes, 1 KB of
-/// memory of its own, and a multiplier. It knows which line is being drawn.
+/// memory of its own, a multiplier, and voices. It knows which line is being drawn, and can answer
+/// the video chip itself: with other colors and shapes for each tile, or with a second picture
+/// beside the first.
 ///
 /// Nobody tells it about the picture. It listens to what the video chip reads, and works the rest
 /// out: where a line begins, and whether a shape is for a sprite. It also overhears what a program
@@ -54,6 +60,32 @@ pub struct Mmc5 {
     /// The two numbers to multiply (`$5205` and `$5206`).
     pub factors: [u8; 2],
 
+    /// Whether part of the picture is split off, and which (`$5200`). The highest bit switches it on. The
+    /// next is the side: 0 is left of a column, and 1 is from that column on. The lowest five are
+    /// the column.
+    pub split: u8,
+    /// The line of its own picture that the split starts at (`$5201`). From 240 on it starts with what
+    /// is below the tiles, drawn as if it were tiles.
+    pub split_scroll: u8,
+    /// The split's bank of shapes, of 4 KB (`$5202`).
+    pub split_bank: u8,
+
+    /// Its two pulses (`$5000` to `$5007`), which are like the console's. They can't slide, and have
+    /// no highest pitch.
+    pub voices: [Voice; 2],
+    /// How many cycles ago its own clock last beat. Every beat fades notes and counts how long they have
+    /// left.
+    pub beat_cycle: u16,
+    /// Where its recording would have the speaker (`$5011`).
+    pub level: u8,
+    /// Whether that follows what the processor reads from `$8000` to `$BFFF` (`$5010`), and not what it
+    /// writes.
+    pub listens: bool,
+    /// Whether the end of a recording may interrupt (`$5010`).
+    pub end_interrupts: bool,
+    /// Its recording got a 0, which marks the end. Nobody has asked about that yet.
+    pub ended: bool,
+
     /// Whether sprites are tall, as it has overheard.
     pub tall: bool,
     /// Whether the video chip shows anything, as it has overheard.
@@ -71,6 +103,12 @@ pub struct Mmc5 {
     pub same: u8,
     /// How many of the processor's cycles ago that was.
     pub quiet_for: u8,
+    /// Where on its screen the tile is that the video chip is reading, counting from the top left.
+    pub tile: u16,
+    /// The line of its own picture that the split is at.
+    pub split_line: u8,
+    /// If that tile is in the split, the column and line of the split's own picture that it is from.
+    pub split_tile: Option<(u8, u8)>,
 }
 
 /// Who asks for a shape.
@@ -102,6 +140,15 @@ impl Default for Mmc5 {
             enabled: false,
             interrupting: false,
             factors: [0xFF; 2],
+            split: 0,
+            split_scroll: 0,
+            split_bank: 0,
+            voices: Default::default(),
+            beat_cycle: 0,
+            level: 0,
+            listens: false,
+            end_interrupts: false,
+            ended: false,
             tall: false,
             showing: false,
             drawing: false,
@@ -110,6 +157,9 @@ impl Default for Mmc5 {
             last_address: 0,
             same: 0,
             quiet_for: 0,
+            tile: 0,
+            split_line: 0,
+            split_tile: None,
         }
     }
 }
@@ -129,6 +179,39 @@ impl Mmc5 {
         u16::from(self.factors[0]) * u16::from(self.factors[1])
     }
 
+    /// Whether it asks to interrupt the processor, for a line or for the end of a recording.
+    pub fn is_interrupting(&self) -> bool {
+        self.enabled && self.interrupting || self.end_interrupts && self.ended
+    }
+
+    /// What one of its two pulses is playing, or why it is silent. 0 is the first.
+    pub fn note(&self, pulse: usize) -> Result<Note, Silence> {
+        let voice = &self.voices[pulse];
+        match (voice.length, voice.enabled, voice.volume()) {
+            (0, false, _) => Err(Silence::Off),
+            (0, ..) => Err(Silence::Over),
+            (.., 0) if voice.fade.restarts && voice.registers[0] & 0x10 == 0 => {
+                Err(Silence::Starting)
+            }
+            (.., 0) => Err(Silence::Quiet),
+            (.., volume) => Ok(Note {
+                hertz: Some(hertz(16.0, voice.period())),
+                volume,
+                holds: voice.holds,
+                slides_to: None,
+            }),
+        }
+    }
+
+    /// How high the wave of each of its voices is now: the two pulses, and the recording.
+    pub fn levels(&self) -> [u8; 3] {
+        let pulse = |voice: &Voice| match voice.is_up() && voice.length > 0 {
+            true => voice.volume(),
+            false => 0,
+        };
+        [pulse(&self.voices[0]), pulse(&self.voices[1]), self.level]
+    }
+
     /// The reset button. It puts back whatever a program needs to start, and leaves the rest.
     pub(super) fn reset(&mut self) {
         let new = Self::default();
@@ -138,6 +221,9 @@ impl Mmc5 {
         self.extra_mode = new.extra_mode;
         self.high_bits = new.high_bits;
         self.enabled = new.enabled;
+        (self.split, self.split_scroll) = (new.split, new.split_scroll);
+        self.listens = new.listens;
+        (self.end_interrupts, self.ended) = (new.end_interrupts, new.ended);
     }
 
     /// Whether the program's memory can be written.
@@ -209,6 +295,72 @@ impl Mmc5 {
         self.extra_mode & 3 < 2
     }
 
+    /// Whether its memory has colors and shapes for the tile that the video chip is reading.
+    fn has_more_for_the_tile(&self) -> bool {
+        self.extra_mode & 3 == 1 && self.showing && self.reader() == Reader::Background
+    }
+
+    /// Where on the chip of shapes the video chip's next byte is, if the tile has a bank of its own.
+    /// `memory` is the chip's own.
+    pub(super) fn own_shape(&self, address: u16, memory: &[u8]) -> Option<usize> {
+        const BANK: usize = 4 * KB;
+        if self.reader() != Reader::Background {
+            return None;
+        }
+        let within = usize::from(address) % BANK;
+        if let Some((_, line)) = self.split_tile {
+            // It has its own line too, which may be another line of the tile.
+            return Some(
+                usize::from(self.split_bank) * BANK + (within & !7 | usize::from(line & 7)),
+            );
+        }
+        let more = memory.get(usize::from(self.tile))?;
+        let bank = usize::from(self.high_bits & 3) << 6 | usize::from(more & 0x3F);
+        self.has_more_for_the_tile().then_some(bank * BANK + within)
+    }
+
+    /// What it answers when the video chip asks a screen for a tile or its colors. `None` if it leaves
+    /// that to the screen.
+    pub(super) fn own_screen(&self, memory: &[u8]) -> Option<u8> {
+        if self.reader() != Reader::Background {
+            return None;
+        }
+        // Each tile takes four reads: which tile, its colors, and its shape in two halves.
+        let wants_colors = self.reads % 4 == 1;
+        let byte = |at: usize| memory.get(at).copied().unwrap_or(0);
+        // The video chip picks two of the eight bits by where it thinks it is, so give it four times
+        // the same.
+        let everywhere = |colors: u8| (colors & 3) * 0b0101_0101;
+        if let Some((column, line)) = self.split_tile {
+            let (column, line) = (usize::from(column), usize::from(line));
+            if !wants_colors {
+                return Some(byte(line / 8 * 32 + column));
+            }
+            let four = byte(0x3C0 + line / 32 * 8 + column / 4);
+            return Some(everywhere(four >> (line >> 2 & 4 | column & 2)));
+        }
+        (wants_colors && self.has_more_for_the_tile())
+            .then(|| everywhere(byte(usize::from(self.tile)) >> 6))
+    }
+
+    /// Where the tile that the video chip begins to read is in the split, if it is there.
+    fn find_in_split(&self) -> Option<(u8, u8)> {
+        let is_on = self.split & 0x80 != 0 && self.extra_mode & 3 < 2;
+        if !is_on || !self.drawing || !self.showing {
+            return None;
+        }
+        // The first two tiles of a line are read at the end of the one before. At the third, it hasn't
+        // noticed yet that a line begins.
+        let (column, line) = match self.reads {
+            0 => (2, next_split_line(self.split_line)),
+            160.. => (self.reads / 4 - 40, next_split_line(self.split_line)),
+            _ => (self.reads / 4 + 2, self.split_line),
+        };
+        let is_left = column < u16::from(self.split & 0x1F);
+        let takes_left = self.split & 0x40 == 0;
+        (is_left == takes_left).then_some((column as u8 % 32, line))
+    }
+
     /// What a byte in its memory becomes when a program writes there. `None` if it stays.
     pub(super) fn memory_takes(&self, value: u8) -> Option<u8> {
         match self.extra_mode & 3 {
@@ -222,7 +374,11 @@ impl Mmc5 {
     /// What it answers the processor from `$5000` to `$5BFF`.
     pub(super) fn peek(&self, address: u16) -> Option<u8> {
         let [low, high] = self.product().to_le_bytes();
+        let plays = |pulse: usize| u8::from(self.voices[pulse].length > 0);
         match address {
+            // The lowest bit says which version of the chip it is. This is the first.
+            0x5010 => Some(u8::from(self.end_interrupts && self.ended) << 7),
+            0x5015 => Some(plays(0) | plays(1) << 1),
             0x5204 => Some(u8::from(self.interrupting) << 7 | u8::from(self.drawing) << 6),
             0x5205 => Some(low),
             0x5206 => Some(high),
@@ -230,9 +386,11 @@ impl Mmc5 {
         }
     }
 
-    /// The processor has read an address, which tells the chip something.
-    pub(super) fn was_read(&mut self, address: u16) {
+    /// The processor has read a byte, which tells the chip something.
+    pub(super) fn was_read(&mut self, address: u16, value: u8) {
         match address {
+            0x8000..=0xBFFF if self.listens => self.take_level(value),
+            0x5010 => self.ended = false,
             0x5204 => self.interrupting = false,
             // The processor reads this when the video chip interrupts, at the end of a picture.
             0xFFFA | 0xFFFB => {
@@ -247,6 +405,20 @@ impl Mmc5 {
     /// The processor writes from `$5000` to `$5BFF`.
     pub(super) fn write(&mut self, address: u16, value: u8) {
         match address {
+            0x5000..=0x5007 => self.write_voice(address, value),
+            0x5010 => {
+                self.end_interrupts = value & 0x80 != 0;
+                self.listens = value & 1 != 0;
+            }
+            0x5011 if !self.listens => self.take_level(value),
+            0x5015 => {
+                for (pulse, voice) in self.voices.iter_mut().enumerate() {
+                    voice.enabled = value >> pulse & 1 != 0;
+                    if !voice.enabled {
+                        voice.length = 0;
+                    }
+                }
+            }
             0x5100 => self.program_mode = value & 3,
             0x5101 => self.picture_mode = value & 3,
             0x5102 => self.protect[0] = value & 3,
@@ -263,6 +435,9 @@ impl Mmc5 {
                 self.background_last = address >= 0x5128;
             }
             0x5130 => self.high_bits = value & 3,
+            0x5200 => self.split = value,
+            0x5201 => self.split_scroll = value,
+            0x5202 => self.split_bank = value,
             0x5203 => self.target = value,
             0x5204 => self.enabled = value & 0x80 != 0,
             0x5205 => self.factors[0] = value,
@@ -271,9 +446,44 @@ impl Mmc5 {
         }
     }
 
+    fn write_voice(&mut self, address: u16, value: u8) {
+        let register = usize::from(address & 3);
+        let voice = &mut self.voices[usize::from(address >> 2 & 1)];
+        voice.registers[register] = value;
+        match register {
+            0 => voice.holds = value & 0x20 != 0,
+            // Writing the last one starts a note.
+            3 => {
+                if voice.enabled {
+                    voice.length = LENGTHS[usize::from(value >> 3)];
+                }
+                voice.fade.restarts = true;
+                voice.step = 0;
+            }
+            _ => {}
+        }
+    }
+
+    /// The next level of a recording. A 0 marks its end, and the level stays.
+    fn take_level(&mut self, value: u8) {
+        self.ended = value == 0;
+        if value != 0 {
+            self.level = value;
+        }
+    }
+
     /// What a program last told it at an address, as far as it keeps that.
     pub(super) fn register_at(&self, address: u16) -> Option<u8> {
+        let voice = |register: u16| {
+            self.voices[usize::from(address >> 2 & 1)].registers[usize::from(register)]
+        };
         Some(match address {
+            // Nothing listens to the second register of a pulse.
+            0x5001 | 0x5005 => return None,
+            0x5000..=0x5007 => voice(address & 3),
+            0x5010 => u8::from(self.end_interrupts) << 7 | u8::from(self.listens),
+            0x5011 => self.level,
+            0x5015 => u8::from(self.voices[0].enabled) | u8::from(self.voices[1].enabled) << 1,
             0x5100 => self.program_mode,
             0x5101 => self.picture_mode,
             0x5102 => self.protect[0],
@@ -285,6 +495,9 @@ impl Mmc5 {
             0x5113..=0x5117 => self.program_banks[usize::from(address - 0x5113)],
             0x5120..=0x512B => self.picture_banks[usize::from(address - 0x5120)] as u8,
             0x5130 => self.high_bits,
+            0x5200 => self.split,
+            0x5201 => self.split_scroll,
+            0x5202 => self.split_bank,
             0x5203 => self.target,
             0x5204 => u8::from(self.enabled) << 7,
             0x5205 => self.factors[0],
@@ -331,14 +544,21 @@ impl Mmc5 {
             self.reads = 0;
         }
         self.last_address = address;
+        // Each tile takes four reads, and the first is for which one it is.
+        if in_screens && self.reads.is_multiple_of(4) && self.reader() != Reader::Sprites {
+            self.tile = address & 0x03FF;
+            self.split_tile = self.find_in_split();
+        }
     }
 
     fn begin_line(&mut self) {
         if !self.drawing {
             self.drawing = true;
             self.line = 0;
+            self.split_line = self.split_scroll;
             return;
         }
+        self.split_line = next_split_line(self.split_line);
         self.line = self.line.saturating_add(1);
         // No picture has that many, unless something else reads like one.
         if self.line >= LINES {
@@ -356,6 +576,28 @@ impl Mmc5 {
         if self.quiet_for >= QUIET_CYCLES {
             self.rest();
         }
+        self.tick_sound();
+    }
+
+    /// Move its voices along.
+    pub(crate) fn tick_sound(&mut self) {
+        // As on the console, this is for every other cycle.
+        if self.beat_cycle & 1 != 0 {
+            for voice in &mut self.voices {
+                voice.tick_pulse();
+            }
+        }
+        self.beat_cycle = self.beat_cycle.saturating_add(1);
+        if self.beat_cycle < BEAT {
+            return;
+        }
+        self.beat_cycle = 0;
+        for voice in &mut self.voices {
+            voice.fade.count(voice.registers[0]);
+            if !voice.holds {
+                voice.length = voice.length.saturating_sub(1);
+            }
+        }
     }
 
     /// No picture is being drawn.
@@ -365,6 +607,15 @@ impl Mmc5 {
     fn rest(&mut self) {
         self.drawing = false;
         self.same = 0;
+    }
+}
+
+/// The line of the split's picture that comes after one. Below the last tiles are their colors, which it
+/// skips unless it started there.
+fn next_split_line(line: u8) -> u8 {
+    match line {
+        239 | 255 => 0,
+        _ => line + 1,
     }
 }
 
