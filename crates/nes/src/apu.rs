@@ -26,6 +26,21 @@ pub const VOICES: [SoundVoice; 5] = [
     voice("Recording", 127),
 ];
 
+/// The same with an MMC5 in the cartridge, which has three of its own.
+pub const VOICES_WITH_MMC5: [SoundVoice; 8] = {
+    let [pulse1, pulse2, triangle, noise, recording] = VOICES;
+    [
+        pulse1,
+        pulse2,
+        triangle,
+        noise,
+        recording,
+        voice("Pulse 3", 15),
+        voice("Pulse 4", 15),
+        voice("Recording 2", 255),
+    ]
+};
+
 const fn voice(name: &'static str, highest: u8) -> SoundVoice {
     SoundVoice { name, highest }
 }
@@ -49,7 +64,7 @@ const SHORTEST_PERIOD: u16 = 8;
 
 /// How many halves of a picture each kind of note lasts, by the number
 /// programs give.
-const LENGTHS: [u8; 32] = [
+pub(crate) const LENGTHS: [u8; 32] = [
     10, 254, 20, 2, 40, 4, 80, 6, 160, 8, 60, 10, 14, 12, 26, 14, 12, 16, 24, 18, 48, 20, 96, 22,
     192, 24, 72, 26, 16, 28, 32, 30,
 ];
@@ -59,7 +74,8 @@ const RATES: [u16; 16] = [
     428, 380, 340, 320, 286, 254, 226, 214, 190, 160, 142, 128, 106, 84, 72, 54,
 ];
 
-/// One of the four parts that play notes: two pulses, a triangle and noise.
+/// One of the four parts that play notes: two pulses, a triangle and noise. The MMC5 has two
+/// more pulses.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Voice {
     /// Its four registers, as programs last wrote them. A slide changes the pitch
@@ -67,7 +83,8 @@ pub struct Voice {
     pub registers: [u8; 4],
     /// Whether it is switched on.
     pub enabled: bool,
-    /// How many halves of a picture its note has left. It is silent at 0.
+    /// How many halves of a picture its note has left, or quarters for the MMC5's. It is
+    /// silent at 0.
     pub length: u8,
     /// Whether its note goes on until it is told to stop.
     pub holds: bool,
@@ -115,6 +132,19 @@ impl Voice {
         self.registers[1] & 0x80 != 0 && self.registers[1] & 7 != 0
     }
 
+    /// Whether a pulse's wave is up at the step it is at, and not down.
+    pub(crate) fn is_up(&self) -> bool {
+        let shape = SHAPES[self.registers[0] as usize >> 6];
+        shape << (self.step & 7) & 0x80 != 0
+    }
+
+    /// Move a pulse's wave along. This is for every other cycle.
+    pub(crate) fn tick_pulse(&mut self) {
+        if self.is_due(self.period()) {
+            self.step = self.step.wrapping_add(1) & 7;
+        }
+    }
+
     /// Count down, and say whether it is time for a step.
     fn is_due(&mut self, period: u16) -> bool {
         let is_due = self.timer == 0;
@@ -136,10 +166,15 @@ pub struct Note {
     pub slides_to: Option<f32>,
 }
 
+/// How many waves of this many cycles fit in a second. `cycles` is for each step of its timer.
+pub(crate) fn hertz(cycles: f32, period: u16) -> f32 {
+    CYCLES_PER_SECOND as f32 / (cycles * (period as f32 + 1.0))
+}
+
 /// Why nothing is heard from a voice, from [`Apu::note`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Silence {
-    /// It is switched off, at `$4015`.
+    /// It is switched off, at `$4015`, or at `$5015` for the MMC5's.
     Off,
     /// Its note has ended, or none has begun.
     Over,
@@ -173,7 +208,7 @@ pub struct Fade {
 impl Fade {
     /// Count a quarter of a picture. `control` is the voice's first register,
     /// which says how fast to fade and whether to do it again.
-    fn count(&mut self, control: u8) {
+    pub(crate) fn count(&mut self, control: u8) {
         if self.restarts {
             self.restarts = false;
             self.volume = 15;
@@ -325,7 +360,7 @@ pub struct Apu {
     pub interrupting: bool,
     /// Every other cycle is one in which it can read from memory.
     pub can_read: bool,
-    /// What was last written to it, oldest first.
+    /// What was last written to it, oldest first. Writes to the MMC5's voices are here too.
     pub writes: VecDeque<RegisterWrite>,
     /// How many writes to keep.
     pub most_writes: usize,
@@ -371,9 +406,7 @@ impl Apu {
 
     fn pulse(&self, number: usize) -> u8 {
         let voice = &self.voices[number];
-        let shape = SHAPES[voice.registers[0] as usize >> 6];
-        let is_high = shape << (voice.step & 7) & 0x80 != 0;
-        if is_high && voice.length > 0 && self.out_of_range(number).is_none() {
+        if voice.is_up() && voice.length > 0 && self.out_of_range(number).is_none() {
             voice.volume()
         } else {
             0
@@ -412,8 +445,6 @@ impl Apu {
             });
         }
         // A wave of the triangle has 32 steps. One of a pulse has 8, of 2 cycles each.
-        let hertz =
-            |steps: f32, period: u16| CYCLES_PER_SECOND as f32 / (steps * (period as f32 + 1.0));
         if voice == TRIANGLE {
             if self.triangle_left == 0 {
                 let starts = self.triangle_restarts && it.registers[0] & 0x7F != 0;
@@ -498,11 +529,8 @@ impl Apu {
     fn tick_waves(&mut self) {
         let [pulse1, pulse2, triangle, noise] = &mut self.voices;
         if self.can_read {
-            for pulse in [pulse1, pulse2] {
-                if pulse.is_due(pulse.period()) {
-                    pulse.step = pulse.step.wrapping_add(1) & 7;
-                }
-            }
+            pulse1.tick_pulse();
+            pulse2.tick_pulse();
         }
         let is_playing = triangle.length > 0 && self.triangle_left > 0;
         if triangle.is_due(triangle.period()) && is_playing {
@@ -701,7 +729,8 @@ impl Apu {
     }
 }
 
-/// Mix the voices into one level, from 0 to 32,767, as the console's wiring does.
+/// Mix the voices into one level, from -32,768 to 32,767 with 0 for silence, as the console's wiring
+/// does.
 ///
 /// It has one wire for the pulses and one for the rest, and what is on a wire
 /// already holds down whatever is added. So two voices together are less than
@@ -711,18 +740,27 @@ impl Apu {
 /// pulses = 95.88 / (8128 / (pulse 1 + pulse 2) + 100)
 /// rest   = 159.79 / (1 / (triangle / 8227 + noise / 12241 + recording / 22638) + 100)
 /// ```
+///
+/// Voices in the cartridge come in by a wire of their own, and pull the other way. At the same level
+/// each is as loud as the console's of its kind. How much louder a recording gets with the
+/// extra bit of the MMC5's has only been estimated.
 pub fn mix(levels: Levels) -> i32 {
     /// What a level of 1 in the formulas is here.
     const LOUDEST: u64 = 32_767;
     /// So that a small part of 1 is a whole number.
     const ONE: u64 = 1 << 32;
-    let [pulse1, pulse2, triangle, noise, recording, ..] = levels.map(u64::from);
-
-    let both = pulse1 + pulse2;
-    let pulses = 9588 * LOUDEST * both / (100 * (8128 + 100 * both));
-
-    let sum = triangle * ONE / 8227 + noise * ONE / 12241 + recording * ONE / 22638;
-    let rest = 15979 * LOUDEST * sum / (100 * (ONE + 100 * sum));
-
-    (pulses + rest) as i32
+    let pulses = |one: u64, other: u64| {
+        let both = one + other;
+        (9588 * LOUDEST * both / (100 * (8128 + 100 * both))) as i32
+    };
+    let rest = |triangle: u64, noise: u64, recording: u64| {
+        let sum = triangle * ONE / 8227 + noise * ONE / 12241 + recording * ONE / 22638;
+        (15979 * LOUDEST * sum / (100 * (ONE + 100 * sum))) as i32
+    };
+    let [pulse1, pulse2, triangle, noise, recording, pulse3, pulse4, recording2] =
+        levels.map(u64::from);
+    let console = pulses(pulse1, pulse2) + rest(triangle, noise, recording);
+    let cartridge = pulses(pulse3, pulse4) + rest(0, 0, recording2);
+    // Only everything at its loudest is over, and no speaker follows that.
+    (console - cartridge).clamp(i16::MIN.into(), i16::MAX.into())
 }

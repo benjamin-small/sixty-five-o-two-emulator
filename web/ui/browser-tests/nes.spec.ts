@@ -111,7 +111,7 @@ test("shows what sprites, the background and the processor each see with an MMC5
   });
   for (const name of ["Sprites see", "The background sees"]) await expect(panel(page).getByRole("heading", { name })).toBeVisible();
   await expect(panel(page)).toContainText("Program RAM, 64 KB in 8 banks of 8 KB");
-  await expect(panel(page).getByRole("heading", { level: 3 })).toHaveText(["The processor sees", "The processor sees", "Sprites see", "The background sees", "Latest switches"]);
+  await expect(panel(page).getByRole("heading", { level: 3 })).toHaveText(["The processor sees", "The processor sees", "Sprites see", "The background sees", "The chip itself", "Latest switches"]);
   await expect(panel(page).getByRole("button", { name: "MMC5 board" })).toHaveCount(1);
   // Memory shows where it is in view.
   const memory = panel(page).locator('.bank[data-chip="ProgramRam"]');
@@ -136,6 +136,33 @@ test("shows what sprites, the background and the processor each see with an MMC5
   const before = await picture();
   await tiles.getByRole("button", { name: "Sprites", exact: true, pressed: false }).click();
   await expect.poll(picture).not.toBe(before);
+});
+
+test("shows what an MMC5 does by itself, and plays its voices", async ({ page }) => {
+  await open(page, "inside", "deep-roots");
+  const odd = Buffer.from(cartridge("night-train"));
+  odd[6] = (odd[6] & 0x0f) | 0x50; // Mapper 5
+  await page.getByRole("button", { name: /Choose what runs/ }).click();
+  await page.getByLabel(/Open a .prg file/).setInputFiles(file("castle.nes", odd));
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await page.evaluate(() => {
+    const { nes } = window;
+    const orders = [[0x5104, 1], [0x5200, 0xd4], [0x5201, 30], [0x5202, 3], [0x5015, 1], [0x5000, 0xbf], [0x5002, 253], [0x5003, 0], [0x5011, 90]];
+    for (const [address, value] of orders) nes.busWrite(address, value);
+    nes.run(3);
+  });
+  await expect(panel(page).getByRole("heading", { name: "The chip itself" })).toBeVisible();
+  await expect(panel(page)).toContainText("Columns 20 to 31, starting at line 30, bank 3");
+  await expect(panel(page)).toContainText("Colors and shapes for each tile");
+  await expect(panel(page)).toContainText(/The chip itself picks \d+ pieces? of 4 KB for the picture/);
+  await page.getByRole("tab", { name: "Sound" }).click();
+  const sound = page.getByRole("region", { name: "Sound", exact: true });
+  await expect(sound.getByRole("heading", { level: 3 })).toHaveText(["Pulse 1", "Pulse 2", "Triangle", "Noise", "Recording", "Pulse 3", "Pulse 4", "Recording 2", "Latest writes"]);
+  const pulse = sound.getByRole("listitem", { name: "Pulse 3" });
+  await expect(pulse).toContainText("A4");
+  await pulse.getByRole("button", { name: "Only this, Pulse 3" }).click();
+  await expect(sound.getByRole("listitem", { name: "Recording 2" })).toContainText("Muted.");
+  await expect(sound).toContainText("Recording 2: put the speaker at 90 of 255");
 });
 
 test("lists the banks of a chip that isn't in view", async ({ page }) => {

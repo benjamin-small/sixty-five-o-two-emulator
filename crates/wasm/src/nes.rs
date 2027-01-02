@@ -2,7 +2,7 @@
 
 use emu6502_c64::machine::cpu::NextAccess;
 use emu6502_c64::machine::{ByteKind, Debugger, Goal, History, Moment};
-use emu6502_nes::cartridge::Cartridge;
+use emu6502_nes::cartridge::{Board, Cartridge};
 use emu6502_nes::machine::Machine;
 use emu6502_nes::{Nes, CYCLES_PER_SECOND};
 use serde::Serialize;
@@ -82,7 +82,21 @@ impl JsNes {
     /// as the chip itself works it out.
     #[wasm_bindgen(getter, unchecked_return_type = "NoteState[]")]
     pub fn notes(&self) -> JsValue {
-        state::notes(&self.it.machine.apu)
+        let apu = &self.it.machine.apu;
+        state::notes((0..apu.voices.len()).map(|voice| apu.note(voice)))
+    }
+
+    /// The same for the cartridge's own voices that play notes. An MMC5 has two, and no other board has any.
+    #[wasm_bindgen(getter, js_name = cartridgeNotes, unchecked_return_type = "NoteState[]")]
+    pub fn cartridge_notes(&self) -> JsValue {
+        let chip = match &self.it.machine.cartridge.board {
+            Board::Mmc5(chip) => Some(chip),
+            _ => None,
+        };
+        let pulses = chip
+            .into_iter()
+            .flat_map(|it| (0..it.voices.len()).map(|pulse| it.note(pulse)));
+        state::notes(pulses)
     }
 
     /// Copies sprites and reads recorded sound while the processor is paused.
@@ -125,6 +139,13 @@ impl JsNes {
     }
 
     // The cartridge
+
+    /// A copy of the memory for screens that the cartridge has, whatever it is used for. On an MMC5 that is the
+    /// 1 KB inside the chip, and most cartridges have none.
+    #[wasm_bindgen(getter, js_name = extraScreens)]
+    pub fn extra_screens(&self) -> Vec<u8> {
+        self.it.machine.cartridge.extra_screens.clone()
+    }
 
     /// The cartridge: its chips and how they are set up. This copies them all.
     /// For less, use `board`, `switches` or the windows.

@@ -1,9 +1,10 @@
 <script lang="ts">
   import { describeMaker } from "../lib/breakpoints";
-  import { findChoices, mapChips, sizeInWords, viewsOf, type ChipMap, type Window } from "../lib/cartridge";
+  import { describeChip, findChoices, mapChips, sizeInWords, viewsOf, type ChipMap, type Window } from "../lib/cartridge";
   import { hex4 } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
+  import Named from "./Named.svelte";
 
   let { machine, page }: { machine: Machine; page: Page } = $props();
 
@@ -19,9 +20,10 @@
     machine.look;
     machine.steady;
     const { switches } = nes;
-    return viewsOf(nes).map(({ who, sees, windows }) => ({
+    return viewsOf(nes).map(({ who, sees, windows, others }) => ({
       who: `${who} ${sees}`,
-      chips: mapChips(nes, windows, switches)
+      others: others.length,
+      chips: mapChips(nes, windows, switches, others)
         // Most have it in one place only, which is said below.
         .filter(({ chip, windows }) => chip !== "ProgramRam" || windows.some(({ start }) => start >= 0x8000))
         // The program comes before memory that is among it.
@@ -34,6 +36,12 @@
     machine.look;
     machine.steady;
     return findChoices(nes);
+  });
+
+  const chip = $derived.by(() => {
+    machine.look;
+    machine.steady;
+    return describeChip(nes);
   });
 
   const switches = $derived.by(() => {
@@ -86,7 +94,7 @@
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="scrolls" role="group" aria-label="What is in the cartridge" tabindex="0">
-    {#each sides as { who, chips }, side (who)}
+    {#each sides as { who, chips, others }, side (who)}
       {#each chips as { map, oneRow, chip, bankSize, banks, windows }, place (chip)}
         <div class="top">
           <h3>{who}</h3>
@@ -133,6 +141,9 @@
           <p class="about">
             <button class="explains" data-explain={EXPLAINED[chip]} data-opens>{NAMES[chip]}, {sizeInWords(banks.length * bankSize)}{banks.length > 1 ? ` in ${banks.length} banks of ${sizeInWords(bankSize)}` : ""}</button>
           </p>
+          {#if others > 0}
+            <p class="about"><button class="explains" data-explain="mmc5/tiles" data-opens>The chip itself picks {others} {others === 1 ? "piece" : "pieces"} of 4 KB for the picture</button></p>
+          {/if}
         </div>
         {#if side === 1 && choices.length > 0}
           <h3 id="choices"><button class="explains" data-explain="mmc2/shapes" data-opens>The picture picks</button></h3>
@@ -161,6 +172,15 @@
       <p class="about" data-explain={machine.keepsMemory === null ? "nes/cartridge-memory" : "nes/saved-memory"}>
         <button class="link" onclick={() => page.showByte(0x6000)}>Memory at 6000</button>, {sizeInWords(extra)}{#if machine.keepsMemory}. Its battery is your browser, which keeps it for next time{:else if machine.keepsMemory === false}. Its battery would keep it, but this browser won't{/if}
       </p>
+    {/if}
+    {#if chip.length > 0}
+      <h3 id="chip">The chip itself</h3>
+      <dl aria-labelledby="chip">
+        {#each chip as { name, about, text } (name)}
+          <dt><Named {name} {about} /></dt>
+          <dd>{text}</dd>
+        {/each}
+      </dl>
     {/if}
     <h3 id="switches">Latest switches</h3>
     <ol aria-labelledby="switches">
@@ -312,6 +332,22 @@
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: 5.5rem 1fr;
+    gap: 0 0.75rem;
+    margin: 0 0 0.75rem;
+  }
+
+  dt {
+    color: var(--muted);
+  }
+
+  dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
   }
 
   .choices {

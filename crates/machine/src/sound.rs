@@ -127,8 +127,8 @@ impl Sound {
     /// Listen for one clock cycle. Machines call this for you.
     ///
     /// `mix` turns the levels of the voices into one, as the machine's wiring
-    /// does. It should be 0 for silence and at most 32,767. It is only asked
-    /// when something changed, and hears 0 for muted voices.
+    /// does. It should be 0 for silence, and from -32,768 to 32,767. It is only
+    /// asked when something changed, and hears 0 for muted voices.
     pub fn hear(&mut self, levels: Levels, mix: impl FnOnce(Levels) -> i32) {
         if !self.enabled {
             self.heard = None;

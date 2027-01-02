@@ -183,6 +183,12 @@ fn mmc5() -> String {
         (0x5205, 12),
         (0x5206, 30),
         (0x5203, 100),
+        // A note on the first of its own pulses, and its recording in the middle.
+        (0x5015, 3),
+        (0x5000, 0xBF),
+        (0x5002, 253),
+        (0x5003, 0),
+        (0x5011, 0x80),
     ];
     let store = |(address, value): (u16, u8)| {
         let [low, high] = address.to_le_bytes();
@@ -229,6 +235,19 @@ fn an_mmc5_is_described() {
         assert!(output.contains(expected), "{expected}\n{output}");
     }
     assert!(!output.contains("A store there is for"), "{output}");
+
+    let output = debug(&mmc5(), "step 24\nvoices\n");
+    for expected in [
+        "Pulse 1      silent: it is switched off\n",
+        "Recording    silent\n",
+        "Pulse 3      A4     440 Hz  volume 15\n",
+        "Pulse 4      silent: it has no note to play\n",
+        "Recording 2  at 128 of 255\n",
+        // By the last `STA $5011`.
+        "  5011 = 80, by ",
+    ] {
+        assert!(output.contains(expected), "{expected}\n{output}");
+    }
 }
 
 #[test]

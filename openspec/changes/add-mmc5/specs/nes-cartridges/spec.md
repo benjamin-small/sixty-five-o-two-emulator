@@ -77,4 +77,8 @@ On the MMC5, a program SHALL be able to have the columns on one side of the pict
 
 #### Scenario: One side scrolls
 - **WHEN** a program splits the screen at column 10 and moves that part 100 lines
-- **THEN** columns 0 to 9 show the chip's memory from line 100 on, and the rest stays as it was
+- **THEN** columns 0 to 9 show the chip's memory from the row with line 100 on, and the rest stays as it was
+
+#### Scenario: Lines within a tile
+- **WHEN** the lowest three bits of the split's scrolling differ from the video chip's own
+- **THEN** each tile is drawn from the line that the video chip asks for, as on Nintendo's boards

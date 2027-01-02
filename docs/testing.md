@@ -71,7 +71,8 @@ cargo llvm-cov --workspace --summary-only
 - **Every kind of cartridge**: which bank each write puts where, on all seventeen boards,
   files that can't work, and a breakpoint that waits for one bank.
 - **The MMC5**, by listening in on it: banks of every size, each use of its memory, its screens, every line it can
-  interrupt at, each way that a picture can end, and all products. Much of that has no public test. So we wrote
+  interrupt at, each way that a picture can end, and all products. Its colors and shapes for each tile, and every side and column of
+  its split, are compared dot by dot with what they should be. Its pulses are compared with the console's. Much of that has no public test. So we wrote
   these from [descriptions of the chip](https://www.nesdev.org/wiki/MMC5), and can't be surer than those are. They
   don't say all that the reset button does, so some of that is our decision.
 - **The bundled ROMs** are unmodified, by checksum.
@@ -295,7 +296,8 @@ cargo test --release -p emu6502-x86 --test suite every_case -- --ignored
   NINA-001, Camerica, DxROM, TQROM or the MMC5. Those are only tested against descriptions of them, but for the last.
 - **Three programs for the MMC5** from nes-test-roms: `exram`, `mmc5test` and `mmc5test_v2`. They say nothing about
   whether they passed, and only draw. So a person compared what they draw with what their source says they should, and
-  the tests have a checksum of each picture.
+  the tests have a checksum of each picture. None of them uses the split or the sound, which have no public test that we
+  know of.
 
 - **[SingleStepTests, 386](https://github.com/SingleStepTests/80386):** 1,758,671 cases recorded from a real chip in the mode that
   every PC starts in. Each checks the registers, flags and memory after one instruction. Flags that Intel leaves undefined aren't

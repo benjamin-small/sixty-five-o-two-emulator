@@ -579,10 +579,10 @@ fn it_works_out_who_reads_by_counting() {
     // Three lines, as each cycle is three dots and so each line has others.
     for _ in 0..3 * 113 {
         nes.tick();
-        // The chip goes by reads, which begin on odd dots.
+        // The chip goes by reads, which begin on even dots.
         let expected = match nes.ppu.dot {
-            1..=256 | 321.. => Reader::Background,
-            257..=320 => Reader::Sprites,
+            2..=257 | 322.. => Reader::Background,
+            258..=321 => Reader::Sprites,
             _ => continue,
         };
         assert_eq!(board(&nes).reader(), expected, "dot {}", nes.ppu.dot);
@@ -769,6 +769,7 @@ fn the_map_of_memory_names_the_chip() {
 /// pictures and without.
 #[test]
 fn it_interrupts_at_the_line_a_program_asks_for() {
+    let mut dots = std::collections::BTreeSet::new();
     for moves in [false, true] {
         let mut nes = going_round();
         nes.bus_write(0x5204, 0x80);
@@ -786,9 +787,11 @@ fn it_interrupts_at_the_line_a_program_asks_for() {
                 if !(1..240).contains(&target) {
                     assert!(!nes.cartridge.interrupting(), "{about}");
                 } else {
-                    // The chip hears that a line began by its second read.
+                    // The chip hears that a line began by its second read, which is at dot 4. The
+                    // processor gets to see it in the cycle that it is in by then.
                     assert_eq!(found.0, target.into(), "{about}");
-                    assert!((3..=5).contains(&found.1), "{about}: dot {}", found.1);
+                    assert!((4..=6).contains(&found.1), "{about}: dot {}", found.1);
+                    dots.insert(found.1);
                     assert!(nes.cpu.irq && board(&nes).line == target, "{about}");
                     assert_eq!(nes.bus_read(0x5204), 0xC0, "{about}");
                     assert!(!nes.cartridge.interrupting(), "{about}");
@@ -806,6 +809,7 @@ fn it_interrupts_at_the_line_a_program_asks_for() {
             }
         }
     }
+    assert_eq!(dots.len(), 3, "a cycle can end at any of the three");
 }
 
 #[test]
@@ -814,7 +818,10 @@ fn it_knows_when_a_picture_is_drawn() {
     run_until(&mut nes, |nes| !board(nes).drawing).unwrap();
     for _ in 0..3 {
         let (line, dot) = run_until(&mut nes, |nes| board(nes).drawing).unwrap();
-        assert_eq!((line, dot / 3), (0, 1));
+        assert!(
+            line == 0 && (4..=6).contains(&dot),
+            "line {line}, dot {dot}"
+        );
         assert_eq!((board(&nes).line, nes.peek(0x5204)), (0, 0x40));
         let (line, _) = run_until(&mut nes, |nes| !board(nes).drawing).unwrap();
         assert_eq!(line, 240);
@@ -1007,6 +1014,9 @@ fn it_says_what_each_register_holds() {
         (0x5107, 0x03),
         (0x5113, 0x0F),
         (0x5130, 0x03),
+        (0x5200, 0xFF),
+        (0x5201, 0xFF),
+        (0x5202, 0xFF),
         (0x5203, 0xFF),
         (0x5204, 0x80),
         (0x5205, 0xFF),
@@ -1067,7 +1077,7 @@ fn the_reset_button_puts_some_of_it_back() {
     for address in (0x5100..=0x5107)
         .chain(0x5113..=0x5117)
         .chain(0x5120..=0x5130)
-        .chain(0x5203..=0x5206)
+        .chain(0x5200..=0x5206)
     {
         nes.bus_write(address, 0x85);
     }
@@ -1082,6 +1092,8 @@ fn the_reset_button_puts_some_of_it_back() {
         (0x5104, 3),
         (0x5117, 0xFF),
         (0x5130, 0),
+        (0x5200, 0),
+        (0x5201, 0),
         (0x5204, 0),
     ] {
         assert_eq!(it(address), Some(value), "{address:04X}");
@@ -1091,6 +1103,7 @@ fn the_reset_button_puts_some_of_it_back() {
         (0x5105, 0x85),
         (0x5114, 0x85),
         (0x5120, 0x85),
+        (0x5202, 0x85),
         (0x5203, 0x85),
     ] {
         assert_eq!(it(address), Some(value), "{address:04X}");

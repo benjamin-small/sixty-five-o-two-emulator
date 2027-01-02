@@ -791,7 +791,7 @@ impl Cartridge {
     /// Whether the board is asking to interrupt the processor.
     pub fn interrupting(&self) -> bool {
         match &self.board {
-            Board::Mmc5(chip) => chip.enabled && chip.interrupting,
+            Board::Mmc5(chip) => chip.is_interrupting(),
             board => board.mmc3().is_some_and(|chip| chip.interrupting),
         }
     }
@@ -816,13 +816,13 @@ impl Cartridge {
     pub fn read(&mut self, address: u16) -> Option<u8> {
         let value = self.peek(address);
         if let Board::Mmc5(chip) = &mut self.board {
-            chip.was_read(address);
+            chip.was_read(address, value.unwrap_or(0));
         }
         value
     }
 
     /// One of the processor's cycles goes by. The MMC5 uses this to notice that
-    /// the picture has ended.
+    /// the picture has ended, and to play.
     pub fn tick(&mut self) {
         if let Board::Mmc5(chip) = &mut self.board {
             chip.tick();
@@ -996,6 +996,21 @@ impl Cartridge {
             },
         };
         byte.map(|byte| *byte = value).is_some()
+    }
+
+    /// What the cartridge gives the video chip for a tile of the picture that it is drawing, if that is
+    /// something else than what is in view there. Only the MMC5 does this: it can give each tile its
+    /// own colors and shapes, or answer with another picture.
+    pub fn own_answer(&self, address: u16) -> Option<u8> {
+        let Board::Mmc5(chip) = &self.board else {
+            return None;
+        };
+        if address >= 0x2000 {
+            return chip.own_screen(&self.extra_screens);
+        }
+        let offset = chip.own_shape(address, &self.extra_screens)?;
+        let (_, bytes) = self.shapes(0);
+        bytes.get(offset % bytes.len().max(1)).copied()
     }
 
     /// What the video chip sees at an address below `$2000`. On the MMC5 that goes
