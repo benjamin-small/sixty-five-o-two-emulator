@@ -161,3 +161,10 @@ test("no two things on the page have the same word", () => {
   const words = Object.values(THINGS).flatMap(({ words }) => words);
   expect(new Set(words).size).toBe(words.length);
 });
+
+test("the guide to writing one names everything there is to point to", () => {
+  const guide = readFileSync("../../docs/lessons.md", "utf8");
+  const [, part] = guide.split("## Things to point to\n\n");
+  const names = Array.from(part.split("\n\n")[0].matchAll(/`([^`]+)`/g), ([, name]) => name);
+  expect(names).toEqual(Object.keys(THINGS));
+});

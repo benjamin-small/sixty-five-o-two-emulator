@@ -17,9 +17,10 @@ approved before they are built.
 | 6 | Interactive play in a terminal; Mac and Windows window apps | Planned |
 | – | The Nintendo Entertainment System, with the hardware in its cartridges shown at work, and two games and a picture of our own | Built: [Deep Roots](../roms/deep-roots) and [Night Train](../roms/night-train) need people to play them, [Stained Glass](../roms/stained-glass) people to look at it, and all of them a real NES. It plays sound, on the page and with `emu6502 sound`; our own games have tunes and effects, which a person has to listen to. A [Sound panel](sound.md) shows the chip at work |
 | – | A full debugger in Split and Inside | Built: breakpoints, steps by routine and backwards, all of memory as code, variables by name, source beside the code, a graph of how a routine branches, names and comments of your own, panes that move, and explanations of whatever you point at |
+| – | Guided lessons on the page | The [first](lessons.md) is built: stopping a running game. People who are new to this need to take it. Four more are planned: memory, decisions, routines, and a cartridge |
 | – | A PC that runs and debugs DOS programs, up to large games from 1995 | The first of [five parts](dos.md) is built: programs that print text. Of the second, the screen, keyboard and timer are built, and so is a [game of our own](../roms/keepers-light). They run on the web page too, with your own programs and files. So does the page's debugger. People need to play and debug there, on phones as well. Next come 32-bit programs, for which the processor is ready, then the sound and graphics of large games, then help with finding your way in one |
 
-Later: guided lessons, an assembler in the page, disk
+Later: an assembler in the page, disk
 images, more kinds of NES cartridge, and other 6502 machines.
 
 ## What we can bundle

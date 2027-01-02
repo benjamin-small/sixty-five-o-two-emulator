@@ -204,13 +204,13 @@ That one thing answers most of what can go wrong:
 | Someone | What happens |
 |---|---|
 | Plays, looks elsewhere, changes the view | Nothing. The lesson waits, and never locks anything |
-| Breaks the program, or gets lost | **Set this up again** is always there |
+| Breaks the program, or gets lost | **Start this step again** is always there |
 | Runs another program | The lesson says so, and offers the same |
 | Reloads, or opens a link someone sent | The address has the lesson and the step, and the step is set up |
 | Goes to the lesson's previous step | They see its text, and the machine stays as it is. Looking is safe, and changing is deliberate |
 | Presses the debugger's **Back** | Allowed. What is done stays done |
-| Doesn't know what to do | Hints, one at a time. After the last, **Show me** does the step where they can see it |
-| Doesn't want to do a step | **Next** always works |
+| Doesn't know what to do | Hints, one at a time. After the last, **Show me** starts the step again and does it where they can see it |
+| Doesn't want to do a step | **Next** always works. The next step then says that one was skipped, and **Get it ready** does it for them |
 
 Setting up a step loses what was running, as choosing a program does now, so the button says it
 starts again. It also puts the speed back and removes breakpoints. A cartridge starts with an empty
@@ -234,8 +234,8 @@ This is all of it. The page could do 2, 3 and 6 before, and most of 1:
 | 7 | **Room** | A pane for the lesson's text, which people can move like any other, and on a phone a bar that leads back to it |
 | 8 | **Address** | Keep the lesson and the step in the page's address |
 
-The names that **Point** has to know are `screen`, `speed`, `run`, `steps`, `code`, `registers`,
-`memory`, `variables`, `calls`, `breakpoints` and `cartridge`. Later lessons add `sprites`, `line`,
+The names that **Point** has to know are in `docs/lessons.md`: each button for running and stepping, and
+the panes that the five lessons are about. Later lessons add `sprites`, `line`,
 `sound`, `tiles` and `console`. The page keeps that list in one place, with the words it shows for
 each, and a test fails if a lesson uses another. Words in bold have to be the ones that the page
 shows. Buttons count too, so "Press **Pause**" fails if that button gets another name.
@@ -284,9 +284,9 @@ link to the guide that says more.
 
 - **Keyboard.** Everything in a lesson is a button or a link, in reading order. No keys of its own,
   as games and the debugger have taken enough.
-- **Focus** never moves by itself. Someone typing into the game goes on typing.
-- **Screen readers** hear that a step is done, and then find what to read next right after the
-  button they pressed.
+- **Focus** never moves by itself. Someone typing into the game goes on typing. **Next** and **Previous**
+  move it to the title of the step they lead to, as those buttons are below the text.
+- **Screen readers** hear that a step is done, and after **Next** they read on from its title.
 - **Marks** are an outline and a word, not only a color. They don't blink or move.
 - **Less motion:** things come into view without sliding.
 - **A phone** shows one step at a time. Pointing at something scrolls to it, and a bar stays in view
@@ -437,7 +437,7 @@ You can now stop a computer wherever you like, and watch it do one thing. Next,
   only pressing Resume catch the likely ones. One that needs longer gets through, and costs a reader
   little.
 - **A check that never comes true** though someone did what was asked. They still have **Next**,
-  **Show me** and **Set this up again**.
+  **Show me** and **Start this step again**.
 - **Text that quotes the machine.** Tests find a wrong name or instruction, not a wrong sentence.
   Lessons avoid numbers that depend on when you stopped.
 - **The `do` lines and the text disagree.** Only the browser tests notice, so each lesson has one.
@@ -448,12 +448,20 @@ You can now stop a computer wherever you like, and watch it do one thing. Next,
 - **Asking after every slice costs time.** The speed tests, slowed four times, have to pass with a
   lesson open.
 
+## What building it found
+
+- **Three columns fit in Split from 1024 pixels wide.** The code then gets more of the width while a
+  lesson is open. Its list was taller than its pane on a small window, so the line that a step is about
+  could be out of reach. That was so before lessons, and is fixed for every pane with a list.
+- **The speed slider shrank under the mouse** as the text beside it grew, so dragging it landed
+  somewhere else. The text now has a fixed width.
+- **Restart counted as pausing,** as the page pauses for a moment to do it. Only a pause that someone
+  can see counts now.
+
 ## Not known yet
 
 - **Whether people learn from it.** Nobody has taken one. Lesson 1 goes to a few people before the
   others are finished, and their trouble decides what changes.
 - **Whether lessons 3 to 5 work on a phone,** where the code and the screen aren't in view together.
-- **Whether the pane at the left is enough room** on a small laptop, where Split then has three
-  columns. Part 2 finds out.
 - **How BASIC lessons know what was typed.** They come later, and need two more things: a command
   that types, and a check of the text on the screen.

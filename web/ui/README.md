@@ -53,6 +53,8 @@ pnpm test:browser   # the real page, in three browsers
 | `src/lib/page.svelte.ts` | The view, and the bytes and line of code someone is looking at |
 | `src/lib/breakpoints.ts` | Breakpoints, and why it paused, in words |
 | `src/lib/console.ts` | The console's commands. Add one here. |
+| `src/lib/tutor.svelte.ts` | The open lesson and its step, getting ready for one, and what was finished |
+| `src/lib/things.ts` | What a lesson can point to. Add one here. |
 | `src/lib/names.ts` | Addresses into names, and back, and the variables. In a cartridge, names depend on the bank. |
 | `src/lib/listing.ts` | All of memory as lines of code and rows of data |
 | `src/lib/trail.ts` | The calls that led here, and the latest instructions |
@@ -98,6 +100,16 @@ shows one of its panels at a time. Give every panel a name in `TABS`. Someone wh
 finds a new one beside those it usually shares tabs with. If only one of the
 computers has it, say so in `ONLY_ON`. If it shows a lot
 to read, have it follow `machine.steady`, which changes at a readable pace.
+
+## Lessons
+
+**Learn** lists them, and [Writing a lesson](../../docs/lessons.md) says how to change or add one. They are part of the
+emulator, so run `pnpm run api` after that.
+
+The address has the lesson and the step: `#view=split&program=turnip-patrol&lesson=stop-a-game&step=3`. Opening it gets the game
+ready for that step. Going to the step before only shows its text, and leaves the game as it is.
+
+If you change what a button or a pane is called, a test fails until `things.ts` and the lessons say the same.
 
 ## DOS programs
 

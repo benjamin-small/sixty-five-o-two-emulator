@@ -25,6 +25,8 @@ cargo llvm-cov --workspace --summary-only
   has one, each example in them is run, and each link leads somewhere. For each board, a store with each
   bit the other way shows that the bits said to do something do, and that no others do. The bytes, cycles and flags they are shown with are
   compared with the same sampled cases.
+- **Lessons.** Reading one, and a mistake in each kind of line. Every check, on small programs, including one that makes
+  the same change as a person would. The table in [Writing a lesson](lessons.md) must have every check there is.
 - **The machine library.** Limits, activity counts, and replaying from a saved
   machine.
 - **The debugger.** Every reason to pause, conditions, and steps by routine, with
@@ -163,6 +165,10 @@ tools in [`web/ui`](../web/ui/README.md):
 - **The console's commands**, without a browser. Three sessions, `debug-session.txt`,
   `debug-session-nes.txt` and `debug-session-c64-sound.txt` in `crates/cli/tests`, are run through both `emu6502 debug` and
   the console, and both must give the answers in them.
+- **Every lesson, taken without a browser**, with the page's own machine and console. Names, instructions, commands and links
+  must exist. No step may be done before someone does it, or by only pressing Resume for 30 seconds, and each must be after its
+  commands. A lesson that starts running is taken from ten moments. Setting up a step twice must give the same
+  machine. The first lesson is also broken in each of those ways, to see that it is noticed.
 - **What the explanations say about the chips of both computers**: each bit in a register's table is changed, and the
   machine has to do something else or read differently. A bit that isn't in the table must change nothing.
   What can't be tried here, such as a tape recorder, is listed in the test. Much of what the text says is
@@ -171,6 +177,9 @@ tools in [`web/ui`](../web/ui/README.md):
 - **The explanations on the page**, in the browsers below: by mouse, keyboard and touch, with large
   text and high contrast, after a pane has moved, and without the entries. The list of all of them is
   searched and gone through by keyboard.
+- **The first lesson on the page**, in the browsers below: by mouse, by keyboard alone and by touch. Everything a lesson can point to must be there, in the
+  page's own words, and not covered. Reloading, the browser's Back, another program in the middle, and hints are tried too.
+  Nobody has yet watched a person take it.
 - **The page itself**, in Chromium, Firefox and Safari's engine, WebKit, and on
   simulated Android and iPhone screens. It opens on a moving game, starts one
   with Space or a touch, steps, takes your own files, and asks no other site
@@ -180,7 +189,7 @@ tools in [`web/ui`](../web/ui/README.md):
   areas flashing more than three times a second. The guides to
   [debugging](debugging.md), to [sprites](sprites.md) and to sound on [the NES](sound.md) and [the C64](sound-c64.md) are followed step by step. Each view must also keep, for either computer, within
   2% of real speed for ten seconds with the browser slowed down four times, and
-  so must watching a byte from the console, and having a hundred breakpoints. Both
+  so must watching a byte from the console, having a hundred breakpoints, and a lesson. Both
   must do so with sound on, without a gap, and with the Sound panel open too. The C64's has all three voices
   in the filter. The Sprites and Line panels must too, with as many
   sprites as there can be, in all three browsers. Only Chromium can be slowed down from
