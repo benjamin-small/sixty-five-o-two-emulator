@@ -1,13 +1,12 @@
 <script lang="ts">
-  import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
-  import { howItGotHere } from "../lib/trail";
+  import type { Shown } from "../lib/panels";
 
-  let { machine, page }: { machine: Machine; page: Page } = $props();
+  let { machine, page }: { machine: Shown; page: Page } = $props();
 
   const steps = $derived.by(() => {
     machine.steady;
-    return howItGotHere(machine);
+    return machine.panels.calls();
   });
 </script>
 

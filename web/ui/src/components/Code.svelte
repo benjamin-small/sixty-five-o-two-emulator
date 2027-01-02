@@ -1,18 +1,16 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { stopsAt } from "../lib/breakpoints";
   import { followJump, pressInCode, toggle } from "../lib/code-keys";
-  import { hex2, hex4 } from "../lib/hex";
-  import { arrowsFor, describeItem, noteFor } from "../lib/listing";
-  import type { Machine } from "../lib/machine.svelte";
+  import { hex2 } from "../lib/hex";
   import type { Page } from "../lib/page.svelte";
+  import type { Shown } from "../lib/panels";
   import { rowHeight } from "../lib/rows";
   import { whereIn } from "../lib/uses";
   import Assembly from "./Assembly.svelte";
   import CodeBar from "./CodeBar.svelte";
   import Stop from "./Stop.svelte";
 
-  let { machine, page }: { machine: Machine; page: Page } = $props();
+  let { machine, page }: { machine: Shown; page: Page } = $props();
 
   const FEWEST = 10;
   /** How many of the instructions that use something to name beside it. */
@@ -30,8 +28,10 @@
 
   /** The first few instructions that use what is at an address, and how many more there are. */
   function usersOf(address: number) {
+    if (machine.kind === "pc") return null;
+    const six = machine;
     const all = page.usesOf(address);
-    const first = all.slice(0, MOST_USERS).map(({ by }) => ({ by, place: whereIn(machine, by) }));
+    const first = all.slice(0, MOST_USERS).map(({ by }) => ({ by, place: whereIn(six, by) }));
     return { first, more: all.length - first.length };
   }
 
@@ -46,14 +46,14 @@
 
   /** Where the processor is. */
   const at = $derived(machine.look.at);
-  const chosen = $derived(page.code.line === null ? null : layout.rowOf(page.code.line));
+  const chosen = $derived(page.code.line === null || !layout.has(page.code.line) ? null : layout.rowOf(page.code.line));
 
   const rows = $derived.by(() => {
     machine.steady;
-    const { computer, heat } = machine;
+    const { computer, panels } = machine;
     const now = layout.rowOf(computer.currentInstruction());
     const count = Math.min(down + 2, layout.rows - first);
-    const lines = Array.from({ length: count }, (_, index) => layout.read(computer, first + index));
+    const lines = Array.from({ length: count }, (_, index) => panels.row(layout, first + index));
     return lines.map((line, index) => {
       const row = first + index;
       // One can be at any byte in a row of data.
@@ -63,13 +63,13 @@
         row,
         now: row === now,
         // The one above may be out of view.
-        note: noteFor(line, lines[index - 1] ?? (row > 0 ? layout.read(computer, row - 1) : null), computer, layout),
+        note: panels.noteFor(layout, line, lines[index - 1] ?? (row > 0 ? panels.row(layout, row - 1) : null)),
         // The byte that was chosen, if it isn't the first
         within: row === chosen ? subject! - line.address : 0,
         users: line.isName ? usersOf(line.address) : null,
-        ran: heat.fetches[line.address],
+        ran: panels.ranLately(line.address),
         // And where a click beside the row takes one away
-        ...stopsAt(machine, line.address, end),
+        ...panels.stopsAt(line.address, end),
       };
     });
   });
@@ -77,9 +77,9 @@
   /** With X or Y, an instruction can use any byte of a list. While paused at one, say which. */
   const exactly = $derived.by(() => {
     machine.steady;
-    return machine.running || machine.lookingAt !== null ? "" : describeItem(machine.computer, machine.names);
+    return machine.running ? "" : machine.panels.exactly();
   });
-  const arrows = $derived(arrowsFor(rows, first, layout));
+  const arrows = $derived(machine.panels.arrows(layout, rows, first));
   /** The row whose arrow stands out. */
   const pointer = $derived(chosen ?? rows.find(({ now }) => now)?.row);
   /** The most arrows side by side that there is room for. */
@@ -118,8 +118,9 @@
   $effect(() => {
     if (page.wanted === null) return;
     const row = layout.rowOf(page.wanted);
-    page.wanted = null;
+    // First this, as the code around a place can go by what is in view.
     untrack(() => bringIntoView(row));
+    page.wanted = null;
   });
 
   // When there is less room, keep the line that matters in view, if it was.
@@ -141,7 +142,8 @@
   });
 
   function onscroll() {
-    if (Math.abs(list.scrollTop - scrolled) < 1) return;
+    // The browser can say so after the list has gone.
+    if (!list || Math.abs(list.scrollTop - scrolled) < 1) return;
     const row = Math.min(Math.floor(list.scrollTop / tall), layout.rows - 1);
     // Someone moved it, so stay there.
     const start = layout.starts[row];
@@ -157,6 +159,7 @@
 
   /** Whether a row can be seen, with the list and its rows this high. */
   function fits(row: number, height: number, tall: number): boolean {
+    if (!layout.has(page.code.first)) return false;
     const top = Math.min(layout.rowOf(page.code.first) * tall + page.code.above, Math.max(0, layout.rows * tall - height));
     // Not off by less than a pixel.
     return 0.5 + row * tall >= top && (row + 1) * tall <= top + height;
@@ -236,9 +239,10 @@
   }
 </script>
 
-<section class="panel" aria-label="Code">
-  <CodeBar bind:this={bar} {machine} {page} title="Code" about="debugger/code" label="Go to a line, by name or address" bind:said />
+<section class={["panel", { far: machine.panels.addresses.width > 4 }]} aria-label="Code" style:--address="{machine.panels.addresses.width + 0.5}ch">
+  <CodeBar bind:this={bar} {machine} {page} title="Code" about="debugger/code" label="Go to a line, by {machine.kind === "pc" ? "" : "name or "}address" bind:said />
   <p class="unseen" role="status">{said}</p>
+  {#if layout.note}<p class="corrected">{layout.note}</p>{/if}
   <div class="sample" aria-hidden="true" bind:contentRect={sample}></div>
   <div
     class="rows"
@@ -248,7 +252,7 @@
     {onscroll}
     role="listbox"
     tabindex="0"
-    aria-label="All of memory as code. Arrow keys choose a line, Enter goes to the address it names, B makes it pause there. The Keys button lists more."
+    aria-label="{machine.kind === "pc" ? "Memory around here" : "All of memory"} as code. Arrow keys choose a line, Enter goes to the address it names, B makes it pause there. The Keys button lists more."
     aria-activedescendant={rows.some(({ row }) => row === chosen) ? `${id}-${chosen}` : undefined}
     onclick={click}
     onkeydown={keyDown}
@@ -283,7 +287,7 @@
           <Stop {stop} />
           <span class="ran" style:opacity={ran}></span>
           <span class="arrows">{#if label}<span class="label unseen">{label}</span>{/if}</span>
-          <span class="address" data-explain="byte">{hex4(address)}</span>
+          <span class="address" data-explain="byte">{machine.panels.writeRow(layout, address)}</span>
           <span class="bytes" data-explain="byte"
             >{#if within > 0}{hexes(bytes.subarray(0, within))} <b data-explain="byte" data-at={address + within}
                 >{hex2(bytes[within])}</b
@@ -294,7 +298,7 @@
           {:else}
             <span
               class={["text", { names: goes(row, target), alone: !note && !(now && exactly) }]}
-            ><Assembly {text} {target} marked={page.isMarked(target)} does={goes(row, target) ? "Click to go there" : undefined} /></span>
+            ><Assembly {text} {target} colored={machine.panels.colored} marked={page.isMarked(target)} does={goes(row, target) ? "Click to go there" : undefined} /></span>
           {/if}
           {#if now && exactly}<span class="note" title={exactly} data-explain="debugger/note"><mark><span class="whose">{exactly.slice(0, exactly.lastIndexOf("+"))}</span>{exactly.slice(exactly.lastIndexOf("+"))}</mark></span>
           {:else if isCode && note}<span class="note" data-explain="debugger/note">{note}</span>{/if}
@@ -331,6 +335,14 @@
     outline-offset: -3px;
   }
 
+  .corrected {
+    flex: none;
+    margin: 0;
+    padding: 0.25rem 1.125rem;
+    color: var(--muted);
+    font-size: var(--small);
+  }
+
   .sample {
     position: absolute;
     height: var(--row);
@@ -343,7 +355,7 @@
   .name,
   .line {
     display: grid;
-    grid-template-columns: 1.375rem 0.1875rem 2.25rem 4.5ch 9ch minmax(0, 24ch) minmax(14ch, 1fr);
+    grid-template-columns: 1.375rem 0.1875rem 2.25rem var(--address) 9ch minmax(0, 24ch) minmax(14ch, 1fr);
     gap: 0 0.5rem;
     height: var(--row);
     padding-right: 0.5rem;
@@ -474,7 +486,7 @@
 
   /* Eight bytes don't fit where an instruction's do, so they get its place too. */
   .data {
-    grid-template-columns: 1.375rem 0.1875rem 2.25rem 4.5ch 24ch minmax(0, 1fr);
+    grid-template-columns: 1.375rem 0.1875rem 2.25rem var(--address) 24ch minmax(0, 1fr);
   }
 
   .data .bytes {
@@ -504,10 +516,36 @@
     box-shadow: inset 0 0 0 1px var(--muted);
   }
 
+  /* A PC's instructions can have many more bytes. */
+  .far .line:not(.data) {
+    grid-template-columns: 1.375rem 0.1875rem 2.25rem var(--address) 18ch minmax(0, 32ch) minmax(14ch, 1fr);
+  }
+
+  .far .bytes {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  @container (max-width: 50rem) {
+    .far .line:not(.data) {
+      grid-template-columns: 1.375rem 0.1875rem 2.25rem var(--address) minmax(0, 32ch) minmax(12ch, 1fr);
+    }
+
+    .far .line:not(.data) .bytes {
+      display: none;
+    }
+  }
+
+  @container (max-width: 30rem) {
+    .far .line:not(.data) {
+      grid-template-columns: 1.375rem 0.1875rem 2.25rem var(--address) minmax(20ch, 32ch) minmax(0, 1fr);
+    }
+  }
+
   /* The instruction says the same as its bytes. */
   @container (max-width: 34rem) {
     .line:not(.data) {
-      grid-template-columns: 1.375rem 0.1875rem 2.25rem 4.5ch minmax(0, 24ch) minmax(14ch, 1fr);
+      grid-template-columns: 1.375rem 0.1875rem 2.25rem var(--address) minmax(0, 24ch) minmax(14ch, 1fr);
     }
 
     /* The instruction says that name as well. */
@@ -520,7 +558,7 @@
   /* On a phone, whole names matter more than whole notes. */
   @container (max-width: 24rem) {
     .line:not(.data) {
-      grid-template-columns: 1.375rem 0.1875rem 2.25rem 4.5ch minmax(17ch, 24ch) minmax(0, 1fr);
+      grid-template-columns: 1.375rem 0.1875rem 2.25rem var(--address) minmax(17ch, 24ch) minmax(0, 1fr);
     }
 
     .data .bytes {
@@ -528,7 +566,7 @@
     }
 
     .data {
-      grid-template-columns: 1.375rem 0.1875rem 2.25rem 4.5ch 21ch minmax(0, 1fr);
+      grid-template-columns: 1.375rem 0.1875rem 2.25rem var(--address) 21ch minmax(0, 1fr);
     }
   }
 </style>

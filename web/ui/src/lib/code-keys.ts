@@ -1,6 +1,5 @@
-import { describePlace } from "./breakpoints";
-import type { Machine } from "./machine.svelte";
 import type { Page } from "./page.svelte";
+import type { Shown } from "./panels";
 import { act, letterFor } from "./shortcuts";
 
 /** What a key press did: something to tell a screen reader, or nothing worth saying. Null if it did nothing. */
@@ -10,38 +9,41 @@ type Done = string | null;
 export const ABOUT_A_LINE = ["enter", "b", "u", "x"];
 
 /** Add a breakpoint at a line, or take it away, and say which. */
-export function toggle(machine: Machine, address: number): string {
-  const place = describePlace(machine, address);
+export function toggle(machine: Shown, address: number): string {
+  const place = machine.panels.describePlace(address);
   return machine.toggleBreakpoint(address) ? `Will pause at ${place}.` : `Will no longer pause at ${place}.`;
 }
 
 /** Go to the address that the chosen line names. */
-export function followJump(machine: Machine, page: Page): string {
+export function followJump(machine: Shown, page: Page): string {
   const { line } = page.code;
   const target = line === null ? null : page.targetOf(line);
   if (target === null) return "";
   page.goToCode(target);
-  return `Now at ${describePlace(machine, target)}.`;
+  return `Now at ${machine.panels.describePlace(target)}.`;
 }
 
 /** The keys that mean the same in the code, its graph and its source. The arrow keys are up to each. */
-export function pressInCode(machine: Machine, page: Page, event: KeyboardEvent, isGraph = false): Done {
+export function pressInCode(machine: Shown, page: Page, event: KeyboardEvent, isGraph = false): Done {
   if (event.ctrlKey || event.metaKey || event.altKey) return null;
   const { subject } = page;
   const command = letterFor(event);
+  const isPc = machine.kind === "pc";
+  // One instruction is the least that a PC does.
+  if (command === "cycle" && isPc) return null;
   if (command) act(machine, command, event.repeat);
   else if (event.key === " ") {
-    if (!event.repeat) page.turnTo(isGraph ? "code" : "graph");
+    if (!event.repeat && !isPc) page.turnTo(isGraph ? "code" : "graph");
   } else if (event.key === "Enter") return followJump(machine, page);
   else if (event.key === "Escape") {
     page.leave();
-    return `Now at ${describePlace(machine, page.place)}.`;
+    return `Now at ${machine.panels.describePlace(page.place)}.`;
   } else {
     if (subject === null) return null;
     const key = event.key.toLowerCase();
     if (key === "b") return toggle(machine, subject);
     if (key === "u" && page.code.line !== null && !machine.lockedUp) machine.runTo(subject);
-    else if (key === "x") {
+    else if (key === "x" && !isPc) {
       // With Shift, about the line itself: its name, or where it is if something goes there, or else its routine.
       const own = machine.names.at(subject) || page.uses.has(subject) ? subject : (machine.names.routineStart(subject) ?? subject);
       page.askUses(event.shiftKey ? own : (page.targetOf(subject) ?? own));

@@ -1,5 +1,7 @@
-import type { DosFile, Hit, Pc, RunResult, Stopped } from "emu6502-wasm-pc";
+import type { Breakpoint, Condition, CpuState, DosFile, Hit, NewBreakpoint, Pc, Region, RunResult, Stopped } from "emu6502-wasm-pc";
 import { type Chosen, clashing, isDosProgram, leftOut, sortOut } from "./dos-files";
+import { Names } from "./names";
+import { PcPanels } from "./panels-pc";
 import { PcInput } from "./pc-input";
 import { Runner, type Step } from "./runner.svelte";
 import type { Store } from "./saves";
@@ -38,6 +40,17 @@ const CHUNK = 50_000;
 /** Why a PC paused by itself. */
 export type PcStop = Stopped | { reason: "breakpoint"; hit: Hit };
 
+/** What the panels show, as of the last time they looked. */
+export interface PcLook {
+  cpu: CpuState;
+  /** Where the current instruction began. */
+  at: number;
+  /** What each part of memory is for. */
+  areas: Region[];
+  /** The processor when it last stopped before this, to see what changed. Null while running. */
+  before: CpuState | null;
+}
+
 /** A program to run, and the files that it finds. */
 export interface PcLaunch {
   /** What to call it. */
@@ -56,6 +69,11 @@ export class PcMachine extends Runner<Pc, PcStop> {
   readonly speeds = SPEEDS;
   readonly api: PcPackage;
   readonly input: PcInput;
+  readonly kind = "pc";
+  readonly panels = new PcPanels(this);
+  look: PcLook = $state.raw(null!);
+  /** What the program calls its addresses. Nothing knows that yet, but each start has one of these. */
+  names: Names = $state.raw(null!);
   /** The id of a program that comes with the page, or null for someone's own. */
   id: string | null = $state(null);
   /** The name of the file that runs. */
@@ -70,6 +88,8 @@ export class PcMachine extends Runner<Pc, PcStop> {
   #taken = new Map<string, Uint8Array>();
   /** Whether it has the keys that were down at an earlier time. */
   #hasOldKeys = false;
+  /** The processor each of the last two times it stopped, latest first. */
+  #stops: [CpuState | null, CpuState | null] = [null, null];
 
   /** Throws an `Error` that says why, if the program can't run here. */
   constructor(api: PcPackage, launch: PcLaunch, time: () => number = () => performance.now(), store: Store | null = null, sound = new Sound()) {
@@ -111,6 +131,9 @@ export class PcMachine extends Runner<Pc, PcStop> {
     this.problem = "";
     this.lockedUp = false;
     this.stop = null;
+    this.#stops = [null, null];
+    this.names = new Names([], new Uint8Array(2));
+    this.panels.forget();
     this.resume();
     this.lookNow();
   }
@@ -253,6 +276,113 @@ export class PcMachine extends Runner<Pc, PcStop> {
     return this.computer.ticks;
   }
 
+  // Reasons to pause
+
+  /** Every breakpoint, oldest first. To change one, set them all again. */
+  get breakpoints(): Breakpoint[] {
+    this.steady;
+    return this.computer.breakpoints;
+  }
+
+  set breakpoints(list: Iterable<NewBreakpoint | number>) {
+    this.computer.breakpoints = list;
+    this.steady++;
+  }
+
+  /** Add one. It replaces any for the same thing at the same place. */
+  addBreakpoint({ address, ...added }: NewBreakpoint): void {
+    const first = added.first ?? address ?? 0;
+    const it = { last: first, when: "run" as const, ...added, first };
+    const all = this.computer.breakpoints;
+    const at = all.findIndex((other) => isSame(other, it));
+    this.breakpoints = at < 0 ? [...all, it] : all.with(at, it as Breakpoint);
+  }
+
+  /** What is at an address is always the same here, so no bank is showing. */
+  bankAt(_address: number): null {
+    return null;
+  }
+
+  /** Add or remove the breakpoint at a line of code. Returns whether it is there now. */
+  toggleBreakpoint(address: number): boolean {
+    const it = { first: address, last: address, when: "run" as const };
+    const all = this.computer.breakpoints;
+    const others = all.filter((other) => !isSame(other, it));
+    const adding = others.length === all.length;
+    this.breakpoints = adding ? [...all, it] : others;
+    return adding;
+  }
+
+  /** Pause right before the program asks for something again, or no longer. Returns whether it will. */
+  toggleRequest(interrupt: number, number: number | null): boolean {
+    const it = { first: 0, last: 0, when: "asked" as const, interrupt, number };
+    const all = this.computer.breakpoints;
+    const old = all.find((other) => isSame(other, it));
+    // One that is switched off comes back on.
+    const adding = !old?.enabled;
+    this.breakpoints = [...all.filter((other) => other !== old), ...(adding ? [it] : [])];
+    return adding;
+  }
+
+  /** Read a condition such as `ax = 5`. Throws an `Error` that says what is wrong with it. */
+  readCondition(text: string): Condition {
+    try {
+      // The library knows addresses, and the panels what someone can put before a colon.
+      return this.api.parseCondition(text.replace(/\b([c-g]s|ss):([0-9a-f]+)/gi, (_, name: string, far: string) =>
+        `${this.computer.register(name).toString(16)}:${far}`), undefined);
+    } catch (error) {
+      // The library's messages are parts of sentences.
+      const { message } = error as Error;
+      throw new Error(`${message[0].toUpperCase()}${message.slice(1)}.`);
+    }
+  }
+
+  // Changing things
+
+  /** Change a register or a flag by its name. Changing IP or CS carries on from there. */
+  changeRegister(name: string, value: number): void {
+    this.computer.setRegister(name, value);
+    if (/^(cs|e?ip)$/i.test(name)) {
+      this.lockedUp = false;
+      this.stop = null;
+    }
+    if (!this.running) this.lookNow();
+  }
+
+  /** Carry on from another address, in the segment that it most likely runs in. A program that ended can run again. */
+  jumpTo(address: number): void {
+    this.computer.jumpTo(address, this.panels.segmentOf(address));
+    this.lockedUp = false;
+    this.stop = null;
+    if (!this.running) this.lookNow();
+  }
+
+  /** Type something for the program, as fast as it can read. */
+  type(text: string): void {
+    this.computer.typeText(text);
+    this.steady++;
+  }
+
+  /** Change a byte of memory. If the change can't be seen, returns why. */
+  changeByte(address: number, value: number): string {
+    this.computer.poke(address, value);
+    if (!this.running) this.lookNow();
+    const where = this.panels.addresses.write(address);
+    return this.computer.peek(address) === value ? "" : `${where} can't change. It is ${this.panels.describeByte(address) || "nothing that a program can write to"}.`;
+  }
+
+  // The same from the panels, which pause so that you can see what you did.
+
+  setRegister(name: string, value: number): void {
+    this.changeRegister(name, value);
+    this.pause();
+  }
+
+  setByte(address: number, value: number): void {
+    this.problem = this.changeByte(address, value);
+    this.pause();
+  }
+
   // For `Runner`
 
   protected get chunk(): number {
@@ -278,7 +408,16 @@ export class PcMachine extends Runner<Pc, PcStop> {
     } else if (result.stop === "arrived") this.halt();
   }
 
-  protected takeLook(): void {}
+  protected takeLook(): void {
+    const { computer } = this;
+    const { cpu } = computer;
+    if (!this.running) {
+      // Changing something by hand takes no time, and shows as a change too.
+      const [last, before] = this.#stops;
+      this.#stops = [cpu, last && last.ticks !== cpu.ticks ? last : (before ?? last)];
+    }
+    this.look = { cpu, at: computer.currentInstruction(), areas: computer.regions(), before: this.running ? null : this.#stops[1] };
+  }
 
   protected everyRefresh(): void {
     this.input.settle(this.ticks);
@@ -297,6 +436,14 @@ export class PcMachine extends Runner<Pc, PcStop> {
     this.#hasOldKeys = false;
   }
 }
+
+type Place = Pick<Breakpoint, "first" | "last" | "when"> & Partial<Pick<Breakpoint, "interrupt" | "number">>;
+
+/** Whether two breakpoints wait for the same thing. */
+const isSame = (one: Place, other: Place) =>
+  one.when === other.when && (one.when === "asked"
+    ? (one.interrupt ?? null) === (other.interrupt ?? null) && (one.number ?? null) === (other.number ?? null)
+    : one.first === other.first && one.last === other.last);
 
 /** The date and time where someone is, as the PC reads it. */
 function timeHere(): string {

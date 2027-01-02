@@ -50,6 +50,7 @@ pc.setRegister("bl", 7);
 pc.cpu;                                              // all of them
 pc.change({ cpu: { eax: 5, flags: { carry: true } } });
 pc.breakpoints = [{ when: "asked", interrupt: 0x21, number: 0x3d }]; // when it opens a file
+requestName(0x21, 0x3d); // "DOS 3D (open a file)", to show someone what that waits for
 pc.asked;                                            // what it asked of DOS and the BIOS, in words
 pc.codeAround(0x7530, 5, 5);                         // the code there, and a good guess at what comes before
 pc.recentInstructions(10);                           // what just ran, last one last

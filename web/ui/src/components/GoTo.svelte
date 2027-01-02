@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { readRange } from "../lib/breakpoints";
-  import type { Machine } from "../lib/machine.svelte";
+  import type { Shown } from "../lib/panels";
 
   interface Props {
-    machine: Machine;
+    machine: Shown;
     /** What the box is for, for a screen reader. */
     label: string;
     onplace: (address: number, bank: number | null) => void;
@@ -24,7 +23,7 @@
 
   function go() {
     try {
-      const { first, bank = null } = readRange(machine.names, wanted);
+      const { first, bank = null } = machine.panels.addresses.read(wanted);
       onplace(first, bank);
       wanted = "";
     } catch {
@@ -55,7 +54,7 @@
     aria-label={label}
     aria-invalid={lost}
     aria-describedby={lost ? `${id}-lost` : undefined}
-    placeholder="Name or address"
+    placeholder={machine.panels.addresses.hint}
     autocomplete="off"
     autocapitalize="off"
     spellcheck="false"
@@ -66,7 +65,7 @@
   <button class="small">Go</button>
   {#if lost}
     <p id="{id}-lost" role="alert">
-      Type an address from 0 to FFFF{machine.program ? `, or one of ${machine.title}'s names such as start` : ""}.
+      {machine.panels.addresses.rule}
     </p>
   {/if}
 </form>

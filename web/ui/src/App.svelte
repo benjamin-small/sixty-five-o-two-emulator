@@ -2,6 +2,7 @@
   import { onMount, tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import About from "./components/About.svelte";
+  import Areas from "./components/Areas.svelte";
   import Breakpoints from "./components/Breakpoints.svelte";
   import Bus from "./components/Bus.svelte";
   import Calls from "./components/Calls.svelte";
@@ -29,6 +30,7 @@
   import Questions from "./components/Questions.svelte";
   import Ran from "./components/Ran.svelte";
   import Registers from "./components/Registers.svelte";
+  import Requests from "./components/Requests.svelte";
   import Routines from "./components/Routines.svelte";
   import Screen from "./components/Screen.svelte";
   import SoundChip from "./components/SoundChip.svelte";
@@ -43,21 +45,21 @@
   import Variables from "./components/Variables.svelte";
   import { Desk } from "./lib/desk.svelte";
   import { dropped } from "./lib/dos-files";
-  import type { PcMachine } from "./lib/pc.svelte";
   import { act, commandFor } from "./lib/shortcuts";
   import { stacked, VIEWS, type Card, type PanelName, type ViewId } from "./lib/views";
 
   let { desk }: { desk: Desk } = $props();
-  /** The C64 or NES, and what the page shows of it. They wait while a PC is on. */
   // svelte-ignore state_referenced_locally
   const { machine, page } = desk;
+  /** What is on: that C64 or NES, or a PC in front of it. */
+  const current = $derived(desk.current);
 
   /** None while someone has folded it. */
   let screen: Screen | PcScreen | undefined = $state();
   const view = $derived(page.layout);
   /** Whether there is room for panes side by side. Otherwise everything stacks. */
   const roomy = new MediaQuery("(min-width: 64rem)");
-  const wide = $derived(roomy.current && view.isWindow && !desk.pc);
+  const wide = $derived(roomy.current && view.isWindow);
   /** Whether the code and its source fit beside each other. */
   const roomForSource = new MediaQuery("(min-width: 80rem)");
   $effect.pre(() => {
@@ -106,11 +108,6 @@
     await tick();
     screen?.focus();
   }
-
-  // The console is about a 6502 so far.
-  $effect(() => {
-    if (desk.pc) consoleOpen = false;
-  });
 
   function closeConsole() {
     consoleOpen = false;
@@ -182,29 +179,35 @@
 <svelte:document onvisibilitychange={() => document.hidden && machine.sound.hush()} />
 
 {#snippet panel(name: PanelName)}
-  {#if name === "screen"}<Screen bind:this={screen} {machine} {page} fit={wide} />
+  {#if name === "screen"}
+    {#if desk.pc}{#key desk.pc}<PcScreen bind:this={screen} machine={desk.pc} fit={wide} />{/key}
+    {:else}<Screen bind:this={screen} {machine} {page} fit={wide} />{/if}
+  {:else if name === "files"}
+    {#if desk.pc}{#key desk.pc}<Files machine={desk.pc} onstart={() => screen?.focus()} />{/key}{/if}
+  {:else if name === "requests"}
+    {#if desk.pc}<Requests machine={desk.pc} {page} />{/if}
   {:else if name === "processor"}<Processor {machine} />
   {:else if name === "ribbon"}<MemoryRibbon {machine} />
-  {:else if name === "controls"}<Controls {machine} routines={view.isWindow} inBar={wide} onkeys={() => keys.open()} />
-  {:else if name === "code"}<Code {machine} {page} />
+  {:else if name === "controls"}<Controls machine={current} routines={view.isWindow} inBar={wide} onkeys={() => keys.open()} />
+  {:else if name === "code"}<Code machine={current} {page} />
   {:else if name === "graph"}<Graph {machine} {page} />
   {:else if name === "source"}<Source {machine} {page} />
   {:else if name === "here"}<Here {machine} {page} />
   {:else if name === "uses"}<Uses {machine} {page} />
-  {:else if name === "breakpoints"}<Breakpoints {machine} {page} />
+  {:else if name === "breakpoints"}<Breakpoints machine={current} {page} />
   {:else if name === "routines"}<Routines {machine} {page} />
-  {:else if name === "map"}<MemoryMap {machine} {page} />
-  {:else if name === "bytes"}<Bytes {machine} {page} />
+  {:else if name === "map"}{#if desk.pc}<Areas machine={desk.pc} {page} />{:else}<MemoryMap {machine} {page} />{/if}
+  {:else if name === "bytes"}<Bytes machine={current} {page} />
   {:else if name === "bus"}<Bus {machine} />
-  {:else if name === "stack"}<Stack {machine} {page} />
-  {:else if name === "calls"}<Calls {machine} {page} />
-  {:else if name === "ran"}<Ran {machine} {page} />
+  {:else if name === "stack"}<Stack machine={current} {page} />
+  {:else if name === "calls"}<Calls machine={current} {page} />
+  {:else if name === "ran"}<Ran machine={current} {page} />
   {:else if name === "strip"}<Strip {machine} {page} />
-  {:else if name === "next"}<Next {machine} />
-  {:else if name === "registers"}<Registers {machine} />
-  {:else if name === "status"}<Status {machine} />
+  {:else if name === "next"}<Next machine={current} />
+  {:else if name === "registers"}<Registers machine={current} />
+  {:else if name === "status"}<Status machine={current} />
   {:else if name === "variables"}<Variables {machine} {page} />
-  {:else if name === "chips"}<Chips {machine} />
+  {:else if name === "chips"}<Chips machine={current} />
   {:else if name === "cartridge" && machine.nes}<Cartridge {machine} {page} />
   {:else if name === "tiles" && machine.nes}<Tiles {machine} {page} />
   {:else if name === "sprites" && machine.is("c64")}<Sprites {machine} {page} />
@@ -217,7 +220,7 @@
 {#snippet box(card: Card)}
   <div class={["box", { deck: !card.panels.includes("screen") }]}>
     {#if card.tabs}
-      <Tabs panels={card.panels} {panel} open={page.tab(card)} onopen={(name) => page.openTab(card, name)} running={machine.running} />
+      <Tabs panels={card.panels} {panel} open={page.tab(card)} onopen={(name) => page.openTab(card, name)} running={current.running} />
     {:else}
       {#each card.panels as name (name)}{@render panel(name)}{/each}
     {/if}
@@ -226,7 +229,7 @@
 
 <div class={["shell", { window: wide }]}>
 <header>
-  <h1>6502</h1>
+  <h1>{desk.pc ? "386" : "6502"}</h1>
   <button data-explain="debugger/program" onclick={() => picker.open()} aria-haspopup="dialog">
     <span class="unseen">Choose what runs. Now:</span>
     <span class="title">{desk.current.title}</span>
@@ -236,37 +239,23 @@
   </button>
   {#if wide && oneRow.current}{@render bar()}{/if}
   {#if wide && putBack}<button class="put" data-explain="debugger/panes" onclick={putBack.act}>{putBack.name}</button>{/if}
-  {#if !desk.pc}
-    <div class="views" role="group" aria-label="View">
-      {#each Object.entries(VIEWS) as [id, { name }] (id)}
-        <button data-explain="debugger/views" aria-pressed={page.view === id} onclick={() => (page.view = id as ViewId)}>{name}</button>
-      {/each}
-    </div>
-    <button
-      class="toggle"
-      data-explain="debugger/console"
-      bind:this={consoleButton}
-      aria-expanded={consoleOpen}
-      onclick={() => (consoleOpen = !consoleOpen)}>Console</button>
-  {/if}
-  <button class={["about", { "title-only": desk.pc }]} onclick={() => about.open()} aria-haspopup="dialog">About</button>
+  <div class="views" role="group" aria-label="View">
+    {#each Object.entries(VIEWS) as [id, { name }] (id)}
+      <button data-explain="debugger/views" aria-pressed={page.view === id} onclick={() => (page.view = id as ViewId)}>{name}</button>
+    {/each}
+  </div>
+  <button
+    class="toggle"
+    data-explain="debugger/console"
+    bind:this={consoleButton}
+    aria-expanded={consoleOpen}
+    onclick={() => (consoleOpen = !consoleOpen)}>Console</button>
+  <button class="about" onclick={() => about.open()} aria-haspopup="dialog">About</button>
   {#if wide && !oneRow.current}
     <span class="break"></span>
     {@render bar()}
   {/if}
 </header>
-
-<!-- A PC has no Split or Inside yet. -->
-{#snippet pcPage(pc: PcMachine)}
-  {#if barFits.current}{@render pcControls(pc)}{/if}
-  <div class="box"><PcScreen bind:this={screen} machine={pc} /></div>
-  {#if !barFits.current}{@render pcControls(pc)}{/if}
-  <div class="box deck"><Files machine={pc} onstart={() => screen?.focus()} /></div>
-{/snippet}
-
-{#snippet pcControls(pc: PcMachine)}
-  <div class="box deck"><Controls machine={pc} routines={false} onkeys={() => keys.open()} /></div>
-{/snippet}
 
 {#snippet bar()}
   {#each view.bar.flatMap(({ panels }) => panels) as name (name)}{@render panel(name)}{/each}
@@ -275,23 +264,21 @@
 <main class={{ wide }}>
   {#if wide}
     {#each view.top as card (card.panels.join())}{@render box(card)}{/each}
-    <Panes {machine} {page} {panel} />
+    <Panes machine={current} {page} {panel} />
     {#each view.foot as card (card.panels.join())}{@render box(card)}{/each}
-  {:else if desk.pc}
-    {#key desk.pc}{@render pcPage(desk.pc)}{/key}
   {:else}
     {#each stacked(view, barFits.current) as card (card.panels.join())}{@render box(card)}{/each}
   {/if}
 </main>
 </div>
 
-<Console {machine} open={consoleOpen} onclose={closeConsole} />
+<Console machine={current} open={consoleOpen} onclose={closeConsole} />
 <Notices machine={desk.current} />
-<Explain {machine} />
+<Explain machine={current} />
 <Picker bind:this={picker} {desk} onstart={started} />
 <Questions {desk} onstart={started} />
 <About bind:this={about} />
-<Keys bind:this={keys} code={!desk.pc} />
+<Keys bind:this={keys} pc={desk.pc !== null} />
 
 {#if dropping}
   <div class="drop">Drop a .prg or .nes file, or a DOS program with its files</div>
@@ -342,11 +329,6 @@
 
   .views button:hover {
     border-color: var(--line);
-  }
-
-  /* Without the views beside it. */
-  .title-only {
-    margin-left: auto;
   }
 
   .toggle[aria-expanded="true"] {

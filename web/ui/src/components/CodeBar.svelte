@@ -3,12 +3,12 @@
   import type { Snippet } from "svelte";
   import { isAtLine } from "../lib/breakpoints";
   import { toggle } from "../lib/code-keys";
-  import type { Machine } from "../lib/machine.svelte";
-  import type { Page } from "../lib/page.svelte";
+    import type { Page } from "../lib/page.svelte";
+  import type { Shown } from "../lib/panels";
   import GoTo from "./GoTo.svelte";
 
   interface Props {
-    machine: Machine;
+    machine: Shown;
     page: Page;
     title: string;
     /** The entry that says what the panel is for. */

@@ -1,64 +1,63 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { hex2, hex4 } from "../lib/hex";
-  import type { Machine, RegisterName } from "../lib/machine.svelte";
+  import type { Shown } from "../lib/panels";
   import HexInput from "./HexInput.svelte";
 
   interface Props {
-    machine: Machine;
+    machine: Shown;
     /** One under the other, with something about each. */
     noted?: boolean;
   }
 
   let { machine, noted = false }: Props = $props();
 
-  let editing: RegisterName | null = $state(null);
-  const buttons: Partial<Record<RegisterName, HTMLButtonElement>> = $state({});
+  let editing: string | null = $state(null);
+  const buttons: Record<string, HTMLButtonElement> = $state({});
 
-  function edit(id: RegisterName) {
+  function edit(id: string) {
     machine.pause();
     editing = id;
   }
 
-  async function finish(id: RegisterName, byKey: boolean) {
+  async function finish(id: string, byKey: boolean) {
     editing = null;
     await tick();
     if (byKey) buttons[id]?.focus();
   }
 
-  const cpu = $derived(machine.look.cpu);
-  const before = $derived(machine.look.before);
-  const registers: { id: RegisterName; name: string; value: string; note: string }[] = $derived([
-    { id: "a", name: "A", value: hex2(cpu.a), note: `${cpu.a}` },
-    { id: "x", name: "X", value: hex2(cpu.x), note: `${cpu.x}` },
-    { id: "y", name: "Y", value: hex2(cpu.y), note: `${cpu.y}` },
-    { id: "sp", name: "SP", value: hex2(cpu.sp), note: `next free at 01${hex2(cpu.sp)}` },
-    { id: "pc", name: "PC", value: hex4(cpu.pc), note: noted ? machine.names.offset(cpu.pc) : "" },
-  ]);
-  const changed = (id: RegisterName) => before !== null && before[id] !== cpu[id];
+  const registers = $derived.by(() => {
+    machine.look;
+    return machine.panels.registers().map((it) => ({ ...it, value: it.value.toString(16).toUpperCase().padStart(it.digits, "0") }));
+  });
+  /** Whether there are too many for a row. */
+  const many = $derived(registers.length > 8);
+  /** Those of a size line up. */
+  const groups = $derived(many ? [registers.filter(({ digits }) => digits > 4), registers.filter(({ digits }) => digits <= 4)] : [registers]);
 </script>
 
-<dl class={{ noted }}>
-  {#each registers as { id, name, value, note } (id)}
-    <div data-explain="register/{id}" data-explain-row={noted || undefined} data-does="Click to change it">
-      <dt>{name}</dt>
-      <dd data-register={name}>
-        {#if editing === id}
-          <HexInput
-            label="New value for {name}"
-            digits={value.length}
-            {value}
-            onset={(number) => machine.setRegister(id, number)}
-            onclose={(byKey) => finish(id, byKey)}
-          />
-        {:else}
-          <button class={{ changed: changed(id) }} bind:this={buttons[id]} aria-label="{name} is {value}. Change it" onclick={() => edit(id)}>{value}</button>
-        {/if}
-      </dd>
-      {#if noted}<span class="note">{note}</span>{/if}
-    </div>
-  {/each}
-</dl>
+{#each groups as group, index (index)}
+  <dl class={{ noted: noted && !many, many }}>
+    {#each group as { id, name, value, digits, quiet, note, changed } (id)}
+      <div data-explain="register/{id}" data-explain-row={noted || undefined} data-does="Click to change it" class={{ wide: digits > 4 }}>
+        <dt>{name}</dt>
+        <dd data-register={name}>
+          {#if editing === id}
+            <HexInput
+              label="New value for {name}"
+              digits={value.length}
+              {value}
+              onset={(number) => machine.panels.setRegister(id, number)}
+              onclose={(byKey) => finish(id, byKey)}
+            />
+          {:else}
+            <button class={{ changed }} bind:this={buttons[id]} aria-label="{name} is {value}. Change it" onclick={() => edit(id)}>{#if quiet > 0}<span class="quiet">{value.slice(0, quiet)}</span>{/if}{value.slice(quiet)}</button>
+          {/if}
+        </dd>
+        {#if noted && !many}<span class="note">{note}</span>{/if}
+      </div>
+    {/each}
+  </dl>
+{/each}
 
 <style>
   dl {
@@ -112,6 +111,40 @@
   dd :global(input) {
     font-size: 1.125rem;
     font-weight: 600;
+  }
+
+  .many {
+    flex-wrap: wrap;
+    align-content: start;
+    gap: 0.1875rem 0.75rem;
+  }
+
+  .many div {
+    width: 4.5rem;
+    gap: 0.25rem;
+  }
+
+  .many .wide {
+    width: 7.75rem;
+  }
+
+  .many dt {
+    width: 2rem;
+  }
+
+  .many dd {
+    --register: 0.9375rem;
+  }
+
+  .many dd :global(input) {
+    height: 1.25rem;
+    font-size: 0.875rem;
+  }
+
+  /* A 16-bit program only uses the other half. */
+  .quiet {
+    color: var(--muted);
+    font-weight: 400;
   }
 
   .noted {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { hex4 } from "../lib/hex";
+  import type { Layout } from "../lib/listing";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
   import { describeStretches, EXPLAINED, HOLDS, PART, PARTS, Screens, stretches, TITLES, whatIsWhere } from "../lib/strip";
@@ -34,7 +35,7 @@
   });
   const parts = $derived.by(() => {
     machine.steady;
-    return whatIsWhere(machine, page.listing, screens.see(machine.computer));
+    return whatIsWhere(machine, page.listing as Layout, screens.see(machine.computer));
   });
   /** Where the processor is. */
   const at = $derived.by(() => {

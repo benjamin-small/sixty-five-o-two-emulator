@@ -1,9 +1,9 @@
 <script lang="ts">
-  import type { Machine } from "../lib/machine.svelte";
+  import type { Shown } from "../lib/panels";
   import Flags from "./Flags.svelte";
   import RegisterList from "./RegisterList.svelte";
 
-  let { machine }: { machine: Machine } = $props();
+  let { machine }: { machine: Shown } = $props();
 
   /** Narrower than this, in pixels, they are a list, with room for a note about each. */
   const ROOM_FOR_ROW = 470;
@@ -13,7 +13,7 @@
   const ROOM_TO_SPARE = 540;
 </script>
 
-<section class={["panel", { noted, close: width < ROOM_TO_SPARE }]} aria-label="Registers" bind:clientWidth={width}>
+<section class={["panel", { noted, many: machine.panels.addresses.width > 4, close: width < ROOM_TO_SPARE }]} aria-label="Registers" bind:clientWidth={width}>
   {#if noted}<div class="heading"><h2 data-explain="debugger/registers">Registers</h2></div>{/if}
   <div class="values">
     <RegisterList {machine} {noted} />
@@ -49,6 +49,20 @@
 
   .close:not(.noted) .values > :global(dl) {
     gap: 0.5rem;
+  }
+
+  /* Too many for one row */
+  .many .values {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .panel.many .values > :global(dl) {
+    gap: 0.1875rem 0.75rem;
+  }
+
+  .many .values > :global(ul) {
+    max-width: 26rem;
   }
 
   .noted .values {

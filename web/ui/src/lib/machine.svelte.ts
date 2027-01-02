@@ -8,6 +8,7 @@ import { Glow } from "./glow";
 import { hex4 } from "./hex";
 import { Input, type Mode } from "./input";
 import { Names } from "./names";
+import { Panels6502 } from "./panels-6502";
 import { Profile } from "./profile";
 import { Runner } from "./runner.svelte";
 import { Saves, type Store } from "./saves";
@@ -90,6 +91,7 @@ export class Machine extends Runner<Computer, Stop> {
   /** The same for every single byte. */
   readonly heat = new Glow(0x10000);
   readonly profile = new Profile();
+  readonly panels = new Panels6502(this);
   /** What the current program calls its addresses. */
   names: Names = $state.raw(null!);
 
@@ -138,6 +140,10 @@ export class Machine extends Runner<Computer, Stop> {
   /** Which computer is running. */
   is(name: ComputerName): boolean {
     return nameOf(this.computer) === name;
+  }
+
+  get kind(): ComputerName {
+    return nameOf(this.computer);
   }
 
   // What runs

@@ -1,12 +1,11 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { explain } from "../lib/explain";
   import { type Asked, askAbout, setting } from "../lib/explaining.svelte";
   import { loadLibrary, theLibrary } from "../lib/library.svelte";
-  import type { Machine } from "../lib/machine.svelte";
+  import type { Shown } from "../lib/panels";
   import Explanation from "./Explanation.svelte";
 
-  let { machine }: { machine: Machine } = $props();
+  let { machine }: { machine: Shown } = $props();
 
   // How long to rest on something, in milliseconds
   const REST = 500;
@@ -75,7 +74,7 @@
       return;
     }
     const asked = askAbout(element);
-    if (!asked || !explain(machine, asked.subject)) return leave();
+    if (!asked || !machine.panels.explain(asked.subject)) return leave();
     passing = { ...asked, element, byKey };
   }
 
@@ -91,7 +90,7 @@
       machine.problem = "The explanations didn't arrive. Reload the page to try again.";
       return;
     }
-    if (!asked || !explain(machine, asked.subject)) return;
+    if (!asked || !machine.panels.explain(asked.subject)) return;
     leave();
     // From within a card, the way back stays what it was.
     if (!kept || (from && !cardAt(from))) origin = from;
@@ -234,13 +233,13 @@
 
   /** What else a line has a card for, each once, as the keyboard can't get to them one by one. */
   function othersIn(line: HTMLElement, { subject }: Asked): Asked["others"] {
-    const main = explain(machine, subject);
+    const main = machine.panels.explain(subject);
     const names = new Set([main?.name, ...(main?.links.map(({ name }) => name) ?? [])]);
     // In the code, its name is a line of its own.
     const above = line.previousElementSibling?.matches(".name") ? line.previousElementSibling.querySelectorAll<HTMLElement>("[data-explain]") : [];
     return [...above, ...line.querySelectorAll<HTMLElement>("[data-explain]")].flatMap((element) => {
       const other = askAbout(element)?.subject;
-      const about = other && explain(machine, other);
+      const about = other && machine.panels.explain(other);
       if (!about) return [];
       const name = (other.kind === "name" && about.now?.title) || about.name;
       if (names.has(name)) return [];

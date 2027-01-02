@@ -1,17 +1,15 @@
 <script lang="ts">
   import { palette } from "emu6502-wasm";
-  import { describeChips } from "../lib/chips";
-  import { nameOf } from "../lib/computers";
-  import type { Machine } from "../lib/machine.svelte";
+  import type { Shown } from "../lib/panels";
   import Named from "./Named.svelte";
 
-  let { machine }: { machine: Machine } = $props();
+  let { machine }: { machine: Shown } = $props();
 
-  const colors = $derived(palette(nameOf(machine.computer)).map((parts) => `rgb(${parts.join(" ")})`));
+  const colors = $derived(machine.kind === "pc" ? [] : palette(machine.kind).map((parts) => `rgb(${parts.join(" ")})`));
 
   const chips = $derived.by(() => {
     machine.steady;
-    return describeChips(machine.computer);
+    return machine.panels.chips();
   });
 </script>
 

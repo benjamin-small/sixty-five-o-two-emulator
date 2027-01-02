@@ -3,11 +3,11 @@
   import { explain, type Subject } from "../lib/explain";
   import type { Asked } from "../lib/explaining.svelte";
   import { hex2 } from "../lib/hex";
-  import type { Machine } from "../lib/machine.svelte";
+  import type { Shown } from "../lib/panels";
   import { placeBy } from "../lib/place";
 
   interface Props {
-    machine: Machine;
+    machine: Shown;
     asked: Asked;
     /** For whatever this describes. */
     id: string;
@@ -31,7 +31,7 @@
   const about = $derived.by(() => {
     machine.look;
     machine.steady;
-    return explain(machine, subject);
+    return machine.panels.explain(subject);
   });
 
   // Its button can change while this stays, as when someone chooses a line for it.

@@ -1,5 +1,4 @@
-import type { Machine } from "./machine.svelte";
-import type { PcMachine } from "./pc.svelte";
+import type { Shown } from "./panels";
 
 /** What the buttons for running and stepping do. */
 export type Command = "run" | "over" | "instruction" | "back" | "out" | "cycle" | "frame";
@@ -11,6 +10,8 @@ export interface Shortcut {
   anywhere?: string;
   /** The key that works while the code has focus. */
   inCode?: string;
+  /** Whether a PC has nothing that it does. */
+  notOnPc?: true;
 }
 
 /**
@@ -28,17 +29,17 @@ export const SHORTCUTS: Shortcut[] = [
   { does: "Step one instruction, into routines too", command: "instruction", anywhere: "Ctrl+;", inCode: "S" },
   { does: "Step back one instruction", command: "back", anywhere: "Ctrl+,", inCode: "Shift+S" },
   { does: "Step out of this routine", command: "out", anywhere: "Ctrl+Shift+;", inCode: "Shift+O" },
-  { does: "Step one clock cycle", command: "cycle", inCode: "T" },
+  { does: "Step one clock cycle", command: "cycle", inCode: "T", notOnPc: true },
   { does: "Step to the end of the picture", command: "frame", inCode: "F" },
   { does: "Add or remove a breakpoint", inCode: "B" },
   { does: "Run to the chosen line", inCode: "U" },
   { does: "Go to a name or address", inCode: "G" },
   { does: "Choose a line", inCode: "Arrow keys" },
-  { does: "In the graph, go to the next block", inCode: "Tab" },
+  { does: "In the graph, go to the next block", inCode: "Tab", notOnPc: true },
   { does: "Go where the chosen line points", inCode: "Enter" },
-  { does: "Change between the code and its graph", inCode: "Space" },
-  { does: "See what uses what the chosen line names", inCode: "X" },
-  { does: "See what uses the chosen line, or its routine", inCode: "Shift+X" },
+  { does: "Change between the code and its graph", inCode: "Space", notOnPc: true },
+  { does: "See what uses what the chosen line names", inCode: "X", notOnPc: true },
+  { does: "See what uses the chosen line, or its routine", inCode: "Shift+X", notOnPc: true },
   { does: "Explain the chosen line, or whatever has focus", inCode: "?" },
   { does: "Go back to where you were, then to the processor", inCode: "Escape" },
 ];
@@ -85,7 +86,7 @@ export function ariaKey(command: Command): string | undefined {
 export const NOTHING_BACK = "There is nothing further back. This is the oldest moment the page still has.";
 
 /** Do what a button does. `held` is for when a key that is held down repeats. */
-export function act(machine: Machine | PcMachine, command: Command, held = false): void {
+export function act(machine: Shown, command: Command, held = false): void {
   // Holding a key steps on and on, but doesn't pause a machine that is running
   // or a step that isn't finished.
   if (held && (command === "run" || machine.running)) return;
