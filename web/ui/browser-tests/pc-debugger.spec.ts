@@ -103,6 +103,47 @@ test("pauses at a line, and when a byte changes", async ({ page }) => {
   await expect(why(page)).toContainText(/Paused: 0742:0200 changed from .. to 34 by MOV \[0200\],AX, at 0742:0100/);
 });
 
+// If this fails, so will someone who follows docs/dos.md.
+test("the guide's steps lead to why a boat turns", async ({ page }) => {
+  await openPc(page);
+  await button(page, "Inside").click();
+  await page.getByRole("tab", { name: "Breakpoints" }).click();
+  await page.getByLabel("Address, or dos 3d to pause for").fill("0836:15BA");
+  await page.getByLabel("When to pause").selectOption("changed");
+  await button(page, "Add").click();
+  await button(page, "Restart").click();
+  await expect(why(page)).toHaveText("Paused: 0836:15BA changed from 00 to 4B by MOV WORD [SI+000A],004B, at 0752:07AD.", { timeout: 15_000 });
+  await expect(region(page, "Breakpoints")).toContainText("0836:15BA");
+
+  const next = region(page, "What happens next");
+  await button(page, "Back").click();
+  await expect(next).toContainText("MOV WORD [SI+000A],004B");
+  await button(page, "Back").click();
+  await expect(next).toContainText("JAE 07B2");
+  await expect(next).toContainText("carries on below, as CF = 1");
+  await line(page, "0752:07A8").click();
+  await page.keyboard.press("Enter");
+  await expect(line(page, "0752:0564")).toHaveAttribute("aria-selected", "true");
+  await expect(line(page, "0752:0564")).toContainText("PUSH BX");
+
+  const bytes = region(page, "Bytes");
+  await page.getByRole("tab", { name: "Memory" }).click();
+  const to = bytes.getByLabel("Go to a byte, by address");
+  await to.fill("0752:07AB");
+  await to.press("Enter");
+  await bytes.getByRole("gridcell", { name: "0752:07AB is 73" }).click();
+  await page.keyboard.type("EB");
+  await page.keyboard.press("Enter");
+  await expect(next).toContainText("JMP 07B2");
+  await page.getByRole("tab", { name: "Breakpoints" }).click();
+  await region(page, "Breakpoints").getByRole("button", { name: /^Remove/ }).click();
+  await button(page, "Resume").click();
+  // How many were lost, and how many got home.
+  const count = (at: number) => page.evaluate((at) => window.pc.peek(at), 0x8360 + at);
+  await expect.poll(() => count(0x164c), { timeout: 15_000 }).toBeGreaterThan(0);
+  expect(await count(0x164a)).toBe(0);
+});
+
 test("how someone arranges a PC's panels changes nothing for a C64", async ({ page }) => {
   await open(page, "inside");
   const panels = () => page.getByRole("region").evaluateAll((all) => all.map((it) => it.getAttribute("aria-label")).sort());

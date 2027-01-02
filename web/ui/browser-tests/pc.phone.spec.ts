@@ -52,3 +52,17 @@ test("the list of files fits a phone", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Download KEEPER.EXE" })).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });
+
+test("Inside works by touch for a DOS program", async ({ page }) => {
+  await openPc(page);
+  await page.getByRole("button", { name: "Inside", exact: true }).tap();
+  await page.getByRole("button", { name: "Pause", exact: true }).tap();
+  const code = page.getByRole("region", { name: "Code", exact: true });
+  const line = code.getByRole("option").nth(3);
+  await line.scrollIntoViewIfNeeded();
+  await line.tap();
+  await code.getByRole("button", { name: "Pause here" }).tap();
+  for (const name of ["Requests", "Map", "Breakpoints"]) await page.getByRole("tab", { name }).tap();
+  await expect(page.getByRole("region", { name: "Breakpoints", exact: true }).getByRole("checkbox")).toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+});

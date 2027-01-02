@@ -126,7 +126,7 @@ asked and how it went. The debugger SHALL be able to stop when it asks for one o
 The console's commands SHALL work on a PC where they mean something, and otherwise say that they don't.
 
 #### Scenario: Memory
-- **WHEN** someone types `mem a000:0000 10`
+- **WHEN** someone types `mem a000:0000 16`
 - **THEN** it prints the first 16 bytes of the screen's memory
 
 #### Scenario: Something a PC doesn't have

@@ -56,8 +56,8 @@ sent anywhere.
 
 When a program ends, its last screen stays, and the page says how it ended.
 
-You can't look inside a running DOS program on the page yet. The browser's developer console can: there it is called
-`pc`, and [this is what it can do](../crates/wasm-pc/README.md).
+**Split** and **Inside** show what goes on in there, and [a guide further down](#debug-it-on-the-web-page) tries
+them out. In the browser's developer console it is called `pc`, and [this is what it can do](../crates/wasm-pc/README.md).
 
 ## Your files are safe
 
@@ -183,11 +183,75 @@ DS=0763 ES=0763 SS=0793 CS=0752 IP=008F --I--Z-P-
 `AL` is `0A`, the number of a new line. `back` undid the instruction, and it undoes changes to files as well.
 `help` lists the other commands, and [the command line guide](cli.md#programs-for-dos) says more about some.
 
+## Debug it on the web page
+
+In Keeper's Light, a boat in the dark drifts onto the rocks. When the light finds it, it turns to the harbor. Let's
+stop the game at that moment, and find out what told the boat.
+
+![Inside, paused as the light finds a boat](dos-debugging.png)
+
+**Inside** has the same panels and keys for a PC as for the other computers, and
+[Debug a program](debugging.md) explains those. Three are new. **Requests** lists what a program asked of
+DOS and the BIOS, **Files** has its files, and **Map** says what is where in memory.
+
+### Stop when a boat turns
+
+Each boat remembers for how long it still knows the way, as a count of turns. In the dark that is 0. Where is
+it? [`KEEPER.MAP`](../crates/roms/keepers-light/KEEPER.MAP), which the linker made, has the line `00E4:15B0  boats`.
+It counts from where the program starts, which **Map** says is `0752:0000`. And 0752 + 00E4 is 0836, so the
+first boat is at `0836:15B0`. In [`boats.inc`](../roms/keepers-light/boats.inc) you can see that five other numbers come before that
+count, of two bytes each. So it is at `0836:15BA`.
+
+1. Open [Keeper's Light in Inside](https://benjamin-small.github.io/sixty-five-o-two-emulator/#view=inside&program=keepers-light).
+   It plays by itself until you press a key. Leave it to that.
+2. Open **Breakpoints**, type `0836:15BA`, choose **When it changes** and press **Add**.
+   The game may pause at once, if the light is on that boat already.
+3. Press **Restart**, to see it from the start. The breakpoint stays. Soon the game pauses again, and says at the bottom:
+
+   ```
+   Paused: 0836:15BA changed from 00 to 4B by MOV WORD [SI+000A],004B, at 0752:07AD.
+   ```
+
+4B is 75, so the boat will know the way for 75 turns from now on.
+
+### Why did it?
+
+1. Press **Back** twice. That undoes the `MOV`, and the instruction before it. Now this one is next:
+
+   ```
+   Next: JAE 07B2    carries on below, as CF = 1
+   ```
+
+   The arrow beside the code shows what it could have done: jump over the `MOV`. It only does that if the
+   carry flag, **C**, is 0.
+2. So who set the carry flag? The line above it is `CALL 0564`. Click it, and press Enter to go there.
+   This is `is_lit`, from [`beam.inc`](../roms/keepers-light/beam.inc). It measures whether the boat is inside the
+   beam, and answers with that flag: `STC` sets it, and `CLC` clears it.
+
+So nothing tells the boat. In every turn it asks for itself whether it is in the light.
+
+### Make them all blind
+
+What if that `JAE` always jumped? That is `JMP`, and as both take two bytes, one can take the other's place.
+
+1. In **Memory**, type `0752:07AB` and press Enter. The byte there is `73`, for `JAE`.
+2. Click it, type `EB` and press Enter. The code now says `JMP 07B2`.
+3. Remove the breakpoint, and press **Resume**.
+
+Now the light passes over the boats, and none of them turns. They all end up on the rocks. **Restart** loads the
+program again, and then they can see.
+
+### What did it ask for?
+
+Open **Requests**. Each line says what the program asked, which instruction did, and how it went. **Pause before** stops the
+game just before it asks that again. You can also type `dos 3d` as a breakpoint, to wait for a program to open a file.
+
 ## What isn't there yet
 
 - **Sound, a mouse and a joystick.** A program that looks for them finds none, and goes on. The speaker's timer
   works, but nobody hears it.
-- **The page's debugger.** Split and Inside don't know a PC yet, and nor does the page's console.
+- **A list of a program's routines, a graph of one, and its source**, in the page's debugger. Inside has those for the
+  C64 and the NES.
 - **Pictures larger than 640 × 480**, which cards from 1990 on had. A program that asks for one is told no.
 - **How fast the card is.** Drawing takes no longer than using any other memory.
 - **32-bit programs**, such as most large games from 1993 on. They stop when they switch the processor to protected mode, and the page refuses the ones it recognizes.

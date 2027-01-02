@@ -225,6 +225,14 @@ describe("Code", () => {
 });
 
 describe("Breakpoints", () => {
+  test("stay when the program starts again, written as someone typed them", () => {
+    const pc = keepers();
+    pc.panels.addBreakpoint("0836:15BA", "changed", "");
+    pc.restart();
+    pc.panels.addresses.read("0752:07AB");
+    expect(pc.panels.breakpoints().map(({ name }) => name)).toEqual(["0836:15BA"]);
+  });
+
   test("wait for bytes, conditions and requests, in words", () => {
     const pc = paused(0xeb, 0xfe);
     const { panels } = pc;

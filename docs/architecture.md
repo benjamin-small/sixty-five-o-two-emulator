@@ -77,8 +77,7 @@ and listings follow whichever is showing.
 
 ## Inside the PC
 
-A PC has a 386, 8 MB of memory, a VGA card, a keyboard, a timer and DOS. It has no sound yet, and isn't on
-the page. [Programs for DOS](dos.md) says what works.
+A PC has a 386, 8 MB of memory, a VGA card, a keyboard, a timer and DOS. It has no sound yet. [Programs for DOS](dos.md) says what works.
 
 **One table** says what each opcode of the 386 is. Decoding makes an `Instruction`, which both the
 processor and the disassembler use. The PC remembers the instructions it has decoded, and checks each
@@ -236,10 +235,16 @@ The page in `web/ui` uses only those classes. One object, `Machine` in
 a PC. What any computer needs is in `Runner`, which both build on. On each screen refresh it
 works out how many cycles are due from the time that has passed, runs them, and
 tells the panels to redraw. `Desk` in `src/lib/desk.svelte.ts` says which one is on. While a PC is, the
-C64 or NES waits with its memory as it was. A PC has only the Play view so far. Panels read from it and keep no machine state of
+C64 or NES waits with its memory as it was. Panels read from it and keep no machine state of
 their own, so a new panel or view can't get out of step.
 
-What differs between the computers is described once, in `src/lib/computers.ts`. A panel that
+A PC and the others differ in what an address looks like, which registers there are, and where code can be
+found. So each machine has `panels`, with an answer to each question that a panel asks: `src/lib/panels.ts` says what
+those are, `panels-6502.ts` answers for the C64 and NES, and `panels-pc.ts` for a PC. That is why the same component shows
+either. Nothing in a PC's memory says where an instruction starts, so its code is a window around one place,
+from `codeAround`, which gets better as more of the program runs.
+
+What differs between the C64 and the NES is described once, in `src/lib/computers.ts`. A panel that
 only one of them has, such as Cartridge, is marked in `src/lib/views.ts`, and the other's views
 leave it out.
 

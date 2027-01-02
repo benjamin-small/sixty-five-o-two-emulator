@@ -124,6 +124,7 @@ export class PcMachine extends Runner<Pc, PcStop> {
     this.computer.load(name, file, typed);
     // Only now that it is known to work.
     this.input.releaseAll();
+    if (name !== this.name) this.panels.forget();
     this.title = title;
     this.name = name;
     this.typed = typed;
@@ -133,7 +134,6 @@ export class PcMachine extends Runner<Pc, PcStop> {
     this.stop = null;
     this.#stops = [null, null];
     this.names = new Names([], new Uint8Array(2));
-    this.panels.forget();
     this.resume();
     this.lookNow();
   }

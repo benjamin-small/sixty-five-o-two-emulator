@@ -40,8 +40,8 @@ export class PcPanels implements Panels {
   #machine: PcMachine;
   /** Places in code that people went to, latest first. */
   #visits: { address: number; segment: number }[] = [];
-  /** The segments that people typed for memory, latest first. They expect to see those again. */
-  #typed: number[] = [];
+  /** What people typed for memory, latest first. They expect to see those segments again. */
+  #typed: { address: number; segment: number }[] = [];
   readonly addresses: Addresses;
   readonly hasCycles = false;
   readonly whens = WHENS;
@@ -81,8 +81,10 @@ export class PcPanels implements Panels {
     // A program's own segments start before the area that it is in.
     const { segments } = this.#machine.look.cpu;
     const isHeld = (segment: number) => segment > 0 && SEGMENTS.some((name) => segments[name].selector === segment);
-    const typed = this.#typed.find((segment) => reaches(segment, address) && (this.areaOf(segment * 16) === area || isHeld(segment)));
-    if (typed !== undefined) return written(typed, address);
+    const typed =
+      this.#typed.find((it) => it.address === address) ??
+      this.#typed.find(({ segment }) => reaches(segment, address) && (this.areaOf(segment * 16) === area || isHeld(segment)));
+    if (typed) return written(typed.segment, address);
     const start = (area?.start ?? 0) >> 4;
     return written(start + Math.floor((address - start * 16) / SEGMENT) * (SEGMENT >> 4), address);
   }
@@ -147,7 +149,8 @@ export class PcPanels implements Panels {
     if (Math.max(first.address, last.address) >= MEMORY) throw new Error(`'${text.trim()}' is past the end of memory, at $${(MEMORY - 1).toString(16).toUpperCase()}.`);
     if (first.address > last.address) throw new Error(`${text.trim()} ends before it starts.`);
     if (first.segment !== null) {
-      this.#typed = [first.segment, ...this.#typed.filter((it) => it !== first.segment)].slice(0, MOST_VISITS);
+      const { address, segment } = first;
+      this.#typed = [{ address, segment }, ...this.#typed.filter((it) => it.address !== address)].slice(0, MOST_VISITS);
       this.remember(first.address, first.segment);
     }
     return { first: first.address, last: last.address };
@@ -162,7 +165,7 @@ export class PcPanels implements Panels {
     this.remember(address, this.segmentOf(address));
   }
 
-  /** Another program runs, so nothing known of the last one is true. */
+  /** Another program runs. One that starts again is at the same place. */
   forget(): void {
     this.#visits = [];
     this.#typed = [];

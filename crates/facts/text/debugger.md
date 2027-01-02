@@ -710,8 +710,9 @@ see: debugger/breakpoint, debugger/files, debugger/calls
 guide: dos.md#debug-it-on-the-web-page
 ```
 
-What a DOS program has asked of DOS and the BIOS, and how each request went. A program for a PC
-does little by itself. To open a file, read a key or print a line, it puts a number for that in a
+What a DOS program has asked of DOS and the BIOS, and how each request went.
+
+A program for a PC does little by itself. To open a file, read a key or print a line, it puts a number for that in a
 register, and runs the instruction `INT`.
 
 When a program gives up, the last requests often say why: a file that wasn't there, or memory that
@@ -725,8 +726,10 @@ see: debugger/requests
 guide: dos.md#debug-it-on-the-web-page
 ```
 
-The files of the PC's disk, which are copies. The program can read, change and delete them, and
-yours stay as they were. What it made or changed stays in the page until you download it.
+The files of the PC's disk.
+
+They are copies: the program can read, change and delete them, and yours stay as they were. What it
+made or changed stays in the page until you download it.
 
 ## Cartridge: what is in the box
 
