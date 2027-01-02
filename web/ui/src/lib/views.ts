@@ -256,7 +256,7 @@ export const VIEWS: Record<ViewId, View> = numbered({
         {
           way: "down",
           grow: 1,
-          besideLesson: 1.3,
+          besideLesson: 1.45,
           parts: [
             { panels: ["registers"] },
             { panels: ["code", "graph", "source"], tabs: true, grow: 6 },

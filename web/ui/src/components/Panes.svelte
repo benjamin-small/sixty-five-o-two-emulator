@@ -351,6 +351,11 @@
     background: var(--surface);
   }
 
+  /* A list is as high as its pane, as the rest of it would be cut off and out of reach. */
+  .pane :global(.rows) {
+    min-height: 0;
+  }
+
   /* The picture can shrink, but what is under it can't. */
   .pane:has(> :global(.fit)) {
     min-height: min-content !important;
