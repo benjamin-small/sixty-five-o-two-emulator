@@ -330,6 +330,16 @@ impl Instruction {
         self.address.wrapping_add(self.length as u32)
     }
 
+    /// Where it goes on, or can, if it names that itself: a segment and an offset. `segment` is
+    /// the one that the instruction is in. `None` for one that goes by a register or by memory.
+    pub fn jump_target(&self, segment: u16) -> Option<(u16, u32)> {
+        self.operands.iter().find_map(|operand| match *operand {
+            Operand::Target(offset) => Some((segment, offset)),
+            Operand::Far(segment, offset) => Some((segment, offset)),
+            _ => None,
+        })
+    }
+
     /// Its name, with the size where the name tells: `MOVSB`, `CWDE`, `IRETD`.
     fn full_name(&self) -> &'static str {
         use Mnemonic::*;

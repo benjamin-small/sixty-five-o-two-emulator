@@ -400,6 +400,19 @@ test("code is read in the segment that it runs in", () => {
   assert.equal(pc.disassemble(0xf0021, 1)[0].segment, 0xf002);
 });
 
+test("reads the code around a place", () => {
+  // MOV AX,1234; JMP 0100; and a byte that looks like the start of a longer one before INC AX
+  const pc = running(0xb8, 0x34, 0x12, 0xeb, 0xfb, 0xea, 0x40, 0xc3);
+  const lines = pc.codeAround(START + 3, 1, 3, undefined, [START, START + 6]);
+  assert.deepEqual(lines.map(({ address, text, is_code }) => [address - START, text, is_code]), [
+    [0, "MOV AX,1234", true], [3, "JMP 0100", true], [5, "", false], [6, "INC AX", true],
+  ]);
+  assert.deepEqual(lines.map(({ target }) => target), [null, START, null, null]);
+  assert.deepEqual([...lines[2].bytes], [0xea]);
+  assert.deepEqual(pc.codeAround(2 ** 32 - 1, 5, 5), []);
+  assert.deepEqual(pc.codeAround(START, 2 ** 32 - 1, 0, 0x742).length > 50, true);
+});
+
 test("no single edit can crash the PC", () => {
   const values = [null, undefined, "x", -1, 1.5, NaN, 2 ** 40, [], {}, true];
   const edit = (object, path) => {

@@ -350,6 +350,14 @@ export interface Line {
   text: string;
 }
 
+/** A line of a listing. */
+export interface CodeLine extends Line {
+  /** False for bytes that fit into no instruction. They have no `text`. */
+  is_code: boolean;
+  /** Where it goes on, or can, if it names that. */
+  target: number | null;
+}
+
 /** A named area of memory. */
 export interface Region {
   name: string;

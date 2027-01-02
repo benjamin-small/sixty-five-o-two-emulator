@@ -623,6 +623,61 @@ impl JsPc {
         to_js(&lines.collect::<Vec<_>>())
     }
 
+    /// The code around an address: up to `before` instructions that end where it starts, and up to
+    /// `after` from there on, all in one segment. Nothing in memory says where an instruction
+    /// starts, so what comes before is a guess. `known` are addresses where one does, such as those
+    /// that have run, and each of them starts a line. Bytes that fit into no instruction come as a
+    /// line whose `is_code` is false.
+    #[wasm_bindgen(js_name = codeAround, unchecked_return_type = "CodeLine[]")]
+    pub fn code_around(
+        &self,
+        address: u32,
+        before: u32,
+        after: u32,
+        segment: Option<u16>,
+        known: Option<Vec<u32>>,
+    ) -> JsValue {
+        #[derive(Serialize)]
+        struct CodeLine {
+            address: u32,
+            segment: u16,
+            #[serde(with = "serde_bytes")]
+            bytes: Vec<u8>,
+            text: String,
+            is_code: bool,
+            /// Where it goes on, or can, if it names that.
+            target: Option<u32>,
+        }
+        let Some(at) = self.place(address, segment) else {
+            return js_sys::Array::new().into();
+        };
+        let known = known.unwrap_or_default().into_iter();
+        let known: Vec<_> = known
+            .filter_map(|known| address_in_segment(known, at.segment))
+            .collect();
+        let most = |count: u32| count.min(0x1_0000) as usize;
+        let rows = self.it.code_around(at, most(before), most(after), &known);
+        let lines = rows.into_iter().map(|row| {
+            let mut line = Line::at(&self.it, row.address);
+            let jump = self.it.instruction_at(row.address).jump_target(at.segment);
+            if !row.is_code {
+                line.bytes.truncate(row.length as usize);
+                line.text = String::new();
+            }
+            CodeLine {
+                address: line.address,
+                segment: line.segment,
+                bytes: line.bytes,
+                text: line.text,
+                is_code: row.is_code,
+                target: jump
+                    .filter(|_| row.is_code)
+                    .map(|(segment, offset)| segment as u32 * 16 + offset),
+            }
+        });
+        to_js(&lines.collect::<Vec<_>>())
+    }
+
     /// The program's latest instructions, up to 64 of them, last one last. They are as they are in
     /// memory now, if the program has changed them since.
     #[wasm_bindgen(js_name = recentInstructions, unchecked_return_type = "Line[]")]
