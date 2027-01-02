@@ -250,8 +250,8 @@ game just before it asks that again. You can also type `dos 3d` as a breakpoint,
 
 - **Sound, a mouse and a joystick.** A program that looks for them finds none, and goes on. The speaker's timer
   works, but nobody hears it.
-- **A list of a program's routines, a graph of one, and its source**, in the page's debugger. Inside has those for the
-  C64 and the NES.
+- **A list of a program's routines, a graph of one, its source, and names and comments of your own**, in the page's
+  debugger. Inside has those for the C64 and the NES.
 - **Pictures larger than 640 × 480**, which cards from 1990 on had. A program that asks for one is told no.
 - **How fast the card is.** Drawing takes no longer than using any other memory.
 - **32-bit programs**, such as most large games from 1993 on. They stop when they switch the processor to protected mode, and the page refuses the ones it recognizes.

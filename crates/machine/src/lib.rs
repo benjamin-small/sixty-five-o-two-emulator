@@ -102,6 +102,7 @@ mod debugger;
 mod flat;
 mod history;
 mod machine;
+mod notes;
 mod register;
 mod sound;
 
@@ -115,5 +116,6 @@ pub use emu6502_cpu as cpu;
 pub use flat::FlatMachine;
 pub use history::{History, Moment};
 pub use machine::{LoadError, Machine, Region, Screen, Stop, LONGEST_STEP};
+pub use notes::{check_name, NameError, Note, NoteKind, Notes, NotesError};
 pub use register::Register;
 pub use sound::{ChipFilter, Cut, Filter, Levels, RegisterWrite, Sound, SoundVoice, MOST_VOICES};

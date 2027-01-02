@@ -41,10 +41,15 @@ pub fn place(bank: Option<u16>, address: u16) -> String {
 
 /// `0600  A9 05     LDA #$05`, with undocumented opcodes marked `*`.
 pub fn instruction(bank: Option<u16>, line: &Instruction) -> String {
+    instruction_as(bank, line, &line.to_string())
+}
+
+/// The same, with other words for what it does.
+pub fn instruction_as(bank: Option<u16>, line: &Instruction, text: &str) -> String {
     let bytes: Vec<String> = line.bytes().map(|byte| format!("{byte:02X}")).collect();
     let mark = if line.opcode.undocumented { '*' } else { ' ' };
     let place = place(bank, line.address);
-    format!("{place}  {:<8} {mark}{line}", bytes.join(" "))
+    format!("{place}  {:<8} {mark}{text}", bytes.join(" "))
 }
 
 /// `A9 05`

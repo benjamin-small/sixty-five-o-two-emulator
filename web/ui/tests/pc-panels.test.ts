@@ -451,4 +451,12 @@ describe("More than one segment", () => {
     wrapped.step("instruction");
     expect(wrapped.panels.stack().rows[0]).toMatchObject({ values: "0103", returnsTo: { address: START + 3 } });
   });
+
+  test("nobody can name an address yet, as a DOS program has nowhere to keep that", () => {
+    const { pc, page } = reading(0x90);
+    page.goToCode(START);
+    for (const key of ["n", ";", "x"]) expect(pressInCode(pc, page, { key } as KeyboardEvent), key).toBeNull();
+    page.note(START, "name");
+    expect(page.noting).toBeNull();
+  });
 });

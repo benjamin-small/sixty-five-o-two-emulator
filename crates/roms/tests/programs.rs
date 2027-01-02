@@ -2,11 +2,11 @@
 
 use emu6502_c64::{Roms, C64};
 use emu6502_nes::cartridge::Cartridge;
-use emu6502_nes::machine::Machine;
+use emu6502_nes::machine::{Machine, NoteKind, Notes};
 use emu6502_nes::Nes;
 use emu6502_roms::{
-    Computer, Controls, Program, DEEP_ROOTS, KOI_POND, MICROSOFT_BASIC, NIGHT_TRAIN, PELLET_EATER,
-    PROGRAMS, TURNIP_PATROL,
+    Computer, Controls, Name, Program, DEEP_ROOTS, KOI_POND, MICROSOFT_BASIC, NIGHT_TRAIN,
+    PELLET_EATER, PROGRAMS, TURNIP_PATROL,
 };
 
 /// Get a program ready to run on its computer, and say where it starts.
@@ -137,5 +137,21 @@ fn names_can_be_in_one_bank() {
     for name in ["choose_bank", "found", "saved_found"] {
         let it = DEEP_ROOTS.names().find(|it| it.name == name).unwrap();
         assert_eq!(it.bank, None);
+    }
+}
+
+/// The files of our own names have the lines that people's have, so a debugger can read either.
+#[test]
+fn files_of_names_can_be_read_as_notes() {
+    for program in PROGRAMS {
+        let notes = Notes::parse(program.label_file).unwrap();
+        let names: Vec<Name> = program.names().collect();
+        assert_eq!(notes.all.len(), names.len());
+        for (note, name) in notes.all.iter().zip(names) {
+            assert_eq!((note.address, note.bank), (name.address, name.bank));
+            assert_eq!(note.name, name.name);
+            let kind = name.size.map_or(NoteKind::Code, NoteKind::Bytes);
+            assert_eq!(note.kind, kind);
+        }
     }
 }

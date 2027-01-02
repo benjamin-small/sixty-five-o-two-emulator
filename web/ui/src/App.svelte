@@ -22,6 +22,7 @@
   import MemoryMap from "./components/MemoryMap.svelte";
   import MemoryRibbon from "./components/MemoryRibbon.svelte";
   import Next from "./components/Next.svelte";
+  import Notes from "./components/Notes.svelte";
   import Notices from "./components/Notices.svelte";
   import Panes from "./components/Panes.svelte";
   import PcScreen from "./components/PcScreen.svelte";
@@ -166,7 +167,7 @@
   onpagehide={() => machine.keepMemory()}
   onbeforeunload={closing}
   onhashchange={goToAddress}
-  onstorage={({ key }) => page.takeKept(key)}
+  onstorage={({ key }) => (page.takeKept(key), machine.takeNotes(key))}
   onkeydowncapture={keyDown}
   ondragover={dragOver}
   ondragleave={(event) => {
@@ -279,6 +280,7 @@
 <Questions {desk} onstart={started} />
 <About bind:this={about} />
 <Keys bind:this={keys} pc={desk.pc !== null} />
+<Notes {machine} {page} />
 
 {#if dropping}
   <div class="drop">Drop a .prg or .nes file, or a DOS program with its files</div>

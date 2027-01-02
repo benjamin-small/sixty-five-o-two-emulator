@@ -1,13 +1,15 @@
 import type {
-  BoardState, Breakpoint, BusCycle, CpuState, FlagsState, Hit, NewBreakpoint, Program, RomFiles, RunResult,
+  BoardState, Breakpoint, BusCycle, CpuState, FlagsState, Hit, NewBreakpoint, Note, Program, RomFiles, RunResult,
 } from "emu6502-wasm";
-import { type Ahead, C64, Nes, programs } from "emu6502-wasm";
+import { type Ahead, C64, checkName, Nes, programs, readNotes, writeNotes } from "emu6502-wasm";
 import { isSame, type Range, type When } from "./breakpoints";
 import { cyclesLeft, describe, nameOf, type Computer, type ComputerName } from "./computers";
 import { Glow } from "./glow";
 import { hex4 } from "./hex";
 import { Input, type Mode } from "./input";
-import { Names } from "./names";
+import { START } from "./listing";
+import { Names, type Place } from "./names";
+import { inOrder, isAt, isSameBank, Notebook, placeName, sentence } from "./notebook";
 import { Panels6502 } from "./panels-6502";
 import { Profile } from "./profile";
 import { Runner } from "./runner.svelte";
@@ -92,8 +94,12 @@ export class Machine extends Runner<Computer, Stop> {
   readonly heat = new Glow(0x10000);
   readonly profile = new Profile();
   readonly panels = new Panels6502(this);
-  /** What the current program calls its addresses. */
+  /** What the current program calls its addresses, and what someone does. */
   names: Names = $state.raw(null!);
+  /** What someone named and wrote about it themselves, lowest address first. */
+  notes: Note[] = $state.raw([]);
+  /** Whether the browser keeps those. */
+  keepsNotes = $state(true);
 
   #launch!: Launch;
   #roms: Partial<RomFiles> = {};
@@ -103,6 +109,9 @@ export class Machine extends Runner<Computer, Stop> {
   /** How the program had set up its cartridge, while someone looks at another bank. */
   #boardBefore: BoardState | null = null;
   #saves: Saves;
+  #notebook: Notebook;
+  /** Where routines start, when that was last worked out, and for which computer. */
+  #starts: { at: number; of: Computer | null; list: ArrayLike<number> } = { at: 0, of: null, list: [] };
   /** What the browser keeps of the cartridge's memory. */
   #saved: Uint8Array | null = null;
   #keptAt = 0;
@@ -116,6 +125,7 @@ export class Machine extends Runner<Computer, Stop> {
   constructor(time: () => number = () => performance.now(), store: Store | null = null, sound = new Sound()) {
     super(time, sound);
     this.#saves = new Saves(store);
+    this.#notebook = new Notebook(store);
     this.input = new Input({
       joystick: (joystick2) => this.c64.change({ joystick2 }),
       press: (key) => this.c64.press(key),
@@ -253,7 +263,9 @@ export class Machine extends Runner<Computer, Stop> {
     this.#saved = saved;
     this.keepsMemory = this.nes?.savedMemory() ? this.#saves.store !== null : null;
     this.#knownCode = computer.knownCode;
-    this.names = this.#namesFor(launch, computer);
+    this.notes = this.#notebook.load(launch.file);
+    this.keepsNotes = this.#notebook.keeps(launch.file);
+    this.names = this.#namesFor(launch, computer).with(this.notes);
     this.#markCode();
     this.program = launch.program;
     this.title = launch.title;
@@ -291,20 +303,121 @@ export class Machine extends Runner<Computer, Stop> {
 
   #namesFor({ program, file }: Launch, computer: Computer): Names {
     const labels = program?.labels ?? [];
-    if (!(computer instanceof Nes)) return new Names(labels, file ?? new Uint8Array(2));
+    if (!(computer instanceof Nes)) return new Names(labels, file ?? new Uint8Array(2), null, () => this.#routineStarts());
     const { size } = computer.programWindows().at(-1)!;
     const count = computer.bankAt(0xffff) === undefined ? 0 : computer.chipSizes.ProgramRom / size;
-    return new Names(labels, file!, { count, bankAt: (address) => computer.bankAt(address) });
+    return new Names(labels, file!, { count, bankAt: (address) => computer.bankAt(address) }, () => this.#routineStarts());
   }
 
   /** Go by the names for what is showing now. */
   #markCode(): void {
-    // Outside the program, code may be put where a variable was.
-    const inProgram = this.names.labels().filter(({ address }) => this.names.inProgram(address));
-    const marked = (as: boolean) => inProgram.filter(({ code }) => code === as).map(({ address }) => address);
-    this.computer.knownCode = [...this.#knownCode, ...marked(true)];
-    this.computer.knownData = marked(false);
+    const { code, places, data } = this.names.known();
+    this.computer.knownCode = [...this.#knownCode, ...code];
+    this.computer.knownPlaces = places;
+    this.computer.knownData = data;
     this.#markedFor = this.names.banks;
+  }
+
+  /** Where routines start, for a program without names. Worked out as often as the page shows what is where. */
+  #routineStarts(): ArrayLike<number> {
+    const { computer, steady } = this;
+    if (this.#starts.of !== computer || this.#starts.at !== steady) {
+      computer.findCode();
+      this.#starts = { at: steady, of: computer, list: computer.routines() };
+    }
+    return this.#starts.list;
+  }
+
+  // Names and comments
+
+  /**
+   * Name a place and write about it, in place of what someone did there before. Empty ones take
+   * that away, and the program has its own name back. Throws an `Error` for a name that can't be used.
+   */
+  write(place: Place, { name, comment }: { name: string; comment: string }): void {
+    const { address, bank } = place;
+    const given = this.names.given(address, bank);
+    const wanted = name.trim() === given?.name ? "" : name.trim();
+    if (wanted) {
+      const problem = checkName(wanted);
+      if (problem) throw new Error(sentence(problem));
+      const taken = this.names.taken(wanted, place);
+      if (taken) throw new Error(`'${wanted}' is already the name of ${placeName(taken)}.`);
+    }
+    const note: Note = { address, ...(bank === null ? {} : { bank }), name: wanted, comment: comment.replace(/\s+/g, " ").trim() };
+    this.setNotes([...this.notes.filter((it) => !isAt(it, place)), this.#withKind(note)]);
+  }
+
+  /** What someone said about a place, or nothing yet. */
+  noteAt(place: Place): { name: string; comment: string } {
+    const { name = "", comment = "" } = this.notes.find((it) => isAt(it, place)) ?? {};
+    return { name, comment };
+  }
+
+  /** The text of a file with all of them, for `addNotes` or `emu6502 debug --names`. */
+  notesFile(): string {
+    return `; Names and comments for ${this.title.replace(/\s+/g, " ")}\n${writeNotes(this.notes)}`;
+  }
+
+  /**
+   * Add what is in such a file. It counts for more than what is there. Returns how many there
+   * were, or throws an `Error` that says what is wrong with it, and then nothing changes.
+   */
+  addNotes(text: string): { names: number; comments: number } {
+    let read: Note[];
+    try {
+      read = readNotes(text);
+    } catch (error) {
+      throw new Error(sentence((error as Error).message));
+    }
+    let notes = this.notes;
+    const program = this.names.with([]);
+    for (const it of read) {
+      const place = { address: it.address, bank: it.bank ?? null };
+      const before = notes.find((old) => isAt(old, place));
+      const taken = it.name ? program.taken(it.name, place) : null;
+      if (taken) throw new Error(`'${it.name}' is already the program's name for ${placeName(taken)}, and this file has it for ${placeName(place)}.`);
+      const isGiven = program.given(place.address, place.bank)?.name === it.name;
+      const named = it.name ? this.#withKind({ ...it, name: isGiven ? "" : it.name }) : { ...(before ?? it) };
+      const isOld = (old: Note) => old.name.toLowerCase() === it.name.toLowerCase() && isSameBank(old.bank, it.bank);
+      const others = notes.filter((old) => old !== before).map((old) => (it.name && isOld(old) ? { ...old, name: "" } : old));
+      notes = [...others, { ...named, comment: it.comment || (before?.comment ?? "") }];
+    }
+    this.setNotes(notes);
+    return { names: read.filter(({ name }) => name).length, comments: read.filter(({ comment }) => comment).length };
+  }
+
+  /** Take what is kept under a key, as another of the browser's tabs may have changed it, or with null, all there is. */
+  takeNotes(key: string | null): void {
+    if (key !== null && key !== this.#notebook.keyOf(this.#launch.file)) return;
+    this.notes = this.#notebook.load(this.#launch.file);
+    this.#useNotes();
+  }
+
+  /** Have exactly these, and keep them. */
+  setNotes(notes: Note[]): void {
+    this.notes = inOrder(notes);
+    this.keepsNotes = this.#notebook.keep(this.#launch.file, this.notes);
+    this.#useNotes();
+  }
+
+  #useNotes(): void {
+    this.names = this.names.with(this.notes);
+    this.#markCode();
+    this.steady++;
+  }
+
+  /** Say what is at a place, if its note doesn't: what the program does, or else whether it is code. */
+  #withKind(note: Note): Note {
+    const { address, name, code, size, comment } = note;
+    const bank = note.bank ?? null;
+    const place = { address, ...(bank === null ? {} : { bank }) };
+    if (!name) return { ...place, name, comment };
+    if (code !== undefined || size !== undefined) return note;
+    const before = this.notes.find((it) => it.name && isAt(it, { address, bank })) ?? this.names.given(address, bank);
+    const isCode = this.names.isShowing({ address, bank }) && this.computer.findCode()[address] === START;
+    const kind = before ? { code: before.code, size: before.size } : { code: isCode || undefined, size: undefined };
+    return { ...place, name, ...(kind.code === undefined ? {} : { code: kind.code }), ...(kind.size === undefined ? {} : { size: kind.size }), comment };
   }
 
   /**

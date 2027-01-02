@@ -76,7 +76,7 @@ export class PcListing implements Listing {
   read(row: number, characterOf: (byte: number) => string): Row {
     const { address, bytes, text, is_code, target } = this.#rows[row];
     return {
-      address, bytes, target, label: "", isName: false, isCode: is_code,
+      address, bytes, target, label: "", comment: "", isName: false, isCode: is_code,
       text: is_code ? text : Array.from(bytes, characterOf).join(""),
     };
   }

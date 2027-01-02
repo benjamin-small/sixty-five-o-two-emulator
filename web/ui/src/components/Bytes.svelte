@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
+  import { pressOnName } from "../lib/code-keys";
   import { hex2 } from "../lib/hex";
   import type { Page } from "../lib/page.svelte";
   import type { Shown } from "../lib/panels";
@@ -82,7 +83,11 @@
     };
     if (event.key in steps) move(page.selected + steps[event.key]);
     else if (/^[0-9a-f]$/i.test(event.key)) edit(page.selected, event.key.toUpperCase());
-    else return;
+    else {
+      // Names, and what uses what, are only for the other computers so far.
+      if (machine.kind !== "pc") pressOnName(page, event, page.selected);
+      return;
+    }
     event.preventDefault();
   }
 </script>
@@ -91,6 +96,12 @@
   <div class="heading">
     <h2 data-explain="debugger/bytes">Memory</h2>
     <p class="about" data-explain="byte" data-at={page.selected}><span class="mono">{write(page.selected)}</span> {about}</p>
+    {#if machine.kind !== "pc"}
+      <button class="small" aria-label="Name {write(page.selected)}, or write about it" data-explain="debugger/notes" data-does="Click to name the chosen byte, or write about it"
+        aria-haspopup="dialog" onclick={() => page.note(page.selected, "name")}>
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 13l.7-3L10.8 2.9l2.3 2.3L6 12.3zM9.3 4.4l2.3 2.3" /></svg>
+      </button>
+    {/if}
     <GoTo {machine} label="Go to a byte, by {machine.kind === 'pc' ? '' : 'name or '}address" onplace={(address, bank) => page.goTo(address, bank)} />
   </div>
   <div
@@ -231,5 +242,13 @@
 
   .editing {
     text-align: center;
+  }
+
+  .heading path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 </style>

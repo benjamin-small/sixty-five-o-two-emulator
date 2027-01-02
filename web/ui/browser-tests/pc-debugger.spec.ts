@@ -54,6 +54,26 @@ test("code reads as segment and offset, and either way to write an address leads
   await expect(region(page, "Code").getByRole("alert")).toContainText("Type an address such as 0742:0100");
 });
 
+test("offers names and comments only where there are any", async ({ page }) => {
+  await page.goto("#view=inside");
+  await button(page, "Pause").click();
+  const pencil = page.getByRole("button", { name: /^Name / });
+  await expect(pencil).toHaveCount(2); // in the code and in memory
+  await pencil.first().click();
+  const dialog = page.getByRole("dialog", { name: /^Name or comment/ });
+  await expect(dialog).toBeVisible();
+  // A DOS program that is dropped on the page takes its place.
+  const data = await page.evaluateHandle((bytes) => {
+    const data = new DataTransfer();
+    data.items.add(new File([Uint8Array.from(bytes)], "KEEP.COM"));
+    return data;
+  }, [0xa3, 0x00, 0x02, 0xeb, 0xfb]);
+  await page.dispatchEvent("body", "drop", { dataTransfer: data });
+  await expect(region(page, "Requests")).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expect(pencil).toHaveCount(0);
+});
+
 test("a program goes on with a register that someone changed", async ({ page }) => {
   await inside(page, KEEPS_AX);
   await page.getByRole("button", { name: /^EAX is/ }).click();

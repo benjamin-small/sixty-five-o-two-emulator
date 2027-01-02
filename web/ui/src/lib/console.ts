@@ -15,6 +15,9 @@ import type { Machine, RegisterName } from "./machine.svelte";
 import { PC_NAMES, pcCommands } from "./console-pc";
 import type { Shown } from "./panels";
 import { describeFilter } from "./sid";
+import type { Place } from "./names";
+import { placeName } from "./notebook";
+import type { Field } from "./page.svelte";
 import { loadSource, offsetOf } from "./source";
 import { describeVoices, describeWrites, writesOf } from "./sound-chip";
 import { stackEntries } from "./stack";
@@ -211,12 +214,46 @@ export function commands(machine: Machine): Command[] {
       optional: [{ name: "text", shape: "str", desc: "Part of a name" }], completes: "name",
       run([text = ""], { say }) {
         const all = machine.names.places();
-        if (all.length === 0) say("Only the page's own programs have names. Use addresses for this one.");
+        if (all.length === 0) say("This program came without names. Give one with: name 10f3 move_raider");
         return all
           .filter(({ name }) => name.toLowerCase().includes(text.toLowerCase()))
           .map(({ name, address: at, bank }) => {
             return { name, address: bank === null ? hex4(at) : `${bank}:${hex4(at)}`, kind: machine.names.inProgram(at) ? "program" : "variable" };
           });
+      },
+    },
+
+    {
+      name: "name", summary: "Name an address, take a name of yours away, or list all of yours",
+      optional: [address, { name: "name", shape: "str", desc: "What to call it. Without one, this takes its name away" }], completes: "address",
+      run([at, name = ""], { say }) {
+        if (at === undefined) return yours(machine, "name", say);
+        const spot = notedPlace(machine, at);
+        const { name: old, comment } = machine.noteAt(spot);
+        const place = placeName(spot);
+        const given = machine.names.given(spot.address, spot.bank)?.name;
+        if (!name && !old) throw new Error(given ? `${given} is the program's own name for ${place}, so it stays. Give it another one with: name ${given} better_name` : `${place} has no name.`);
+        machine.write(spot, { name, comment });
+        const now = machine.noteAt(spot).name || given;
+        if (!name) say(`${place} is no longer called ${old}.${given ? ` It is ${given} again.` : ""}`);
+        else say(`${place} is now called ${now}.${old && old !== now ? ` It was ${old}.` : ""}`);
+        return [];
+      },
+    },
+    {
+      name: "note", summary: "Write a comment on an address, take it away, or list all of yours",
+      optional: [address], rest: { name: "words", shape: "str", desc: "What to write. Without any, this takes the comment away" }, completes: "address",
+      run([at, ...words], { say }) {
+        if (at === undefined) return yours(machine, "comment", say);
+        const spot = notedPlace(machine, at);
+        const { name, comment: old } = machine.noteAt(spot);
+        const place = placeName(spot);
+        const comment = words.join(" ").trim();
+        if (!comment && !old) throw new Error(`There is no comment at ${place}.`);
+        machine.write(spot, { name, comment });
+        if (!comment) say(`Took this away from ${place}: ${old}`);
+        else say(`Wrote that at ${place}${old && old !== comment ? `, in place of: ${old}` : "."}`);
+        return [];
       },
     },
 
@@ -590,6 +627,20 @@ function findAddress(machine: Machine, text: string): number {
   return first;
 }
 
+/** An address to name or write about. Where banks can switch, it is in the one that shows, unless it says another. */
+function notedPlace(machine: Machine, text: string): Place {
+  const { first, last, bank = null } = readRange(machine.names, text);
+  if (first !== last) throw new Error("That is about one address.");
+  return { address: first, bank: bank ?? machine.bankAt(first) };
+}
+
+/** What someone named or wrote themselves. */
+function yours(machine: Machine, field: Field, say: (line: string) => void): Value[] {
+  const found = machine.notes.filter((it) => it[field]);
+  if (found.length === 0) say(field === "name" ? "You haven't named anything yet. Do it with: name 10f3 move_raider" : "There are no comments yet. Write one with: note 10f3 moves the raider");
+  return found.map((it) => ({ address: placeName(it), name: it.name || machine.names.at(it.address, it.bank ?? null), comment: it.comment }));
+}
+
 const CHIPS: Record<ChipName, string> = {
   ProgramRom: "program ROM", ProgramRam: "program RAM", PictureRom: "picture ROM", PictureRam: "picture RAM",
 };
@@ -782,11 +833,13 @@ const instruction = ({ names }: Machine, line: Line): Value => instructionRow(na
 
 function instructionRow(names: Machine["names"], line: Line) {
   const { address, label, bytes, text } = named(line, names);
+  const comment: Record<string, string> = names.hasComments ? { comment: names.comment(address) } : {};
   return {
     address: hex4(address),
     label,
     bytes: Array.from(bytes, hex2).join(" "),
     // As in the command line tool, a star marks the undocumented ones.
     code: line.undocumented ? `*${text}` : text,
+    ...comment,
   };
 }

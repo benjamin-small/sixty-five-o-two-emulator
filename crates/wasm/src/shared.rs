@@ -238,7 +238,7 @@ macro_rules! shared_methods {
             }
 
             /// Work out which bytes are instructions, by following the program from
-            /// `knownCode`, `ranCode` and where interrupts go. For each address: 0 for
+            /// `knownCode`, `knownPlaces`, `ranCode` and where interrupts go. For each address: 0 for
             /// data, 1 where an instruction starts, and 2 for the rest of one.
             #[wasm_bindgen(js_name = findCode)]
             pub fn find_code(&mut self) -> Vec<u8> {
@@ -303,6 +303,23 @@ macro_rules! shared_methods {
                 #[wasm_bindgen(unchecked_param_type = "Iterable<number>")] list: JsValue,
             ) -> Result<(), JsError> {
                 self.debugger.code.known = debug::addresses_from_js(&list).map_err(error)?;
+                Ok(())
+            }
+
+            /// Addresses you know to be code, but where no routine has to start, such as a
+            /// line that someone named in the middle of one. Loading a program empties it.
+            #[wasm_bindgen(getter, js_name = knownPlaces)]
+            pub fn known_places(&self) -> Vec<u16> {
+                self.debugger.code.known_places.clone()
+            }
+
+            #[wasm_bindgen(setter, js_name = knownPlaces)]
+            #[allow(missing_docs)]
+            pub fn set_known_places(
+                &mut self,
+                #[wasm_bindgen(unchecked_param_type = "Iterable<number>")] list: JsValue,
+            ) -> Result<(), JsError> {
+                self.debugger.code.known_places = debug::addresses_from_js(&list).map_err(error)?;
                 Ok(())
             }
 

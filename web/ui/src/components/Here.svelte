@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pressOnName } from "../lib/code-keys";
   import { hex2, hex4 } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
@@ -28,7 +29,7 @@
   });
 
   const nothing = $derived(
-    place === null ? "Pause, or choose a line of code, to see what its routine uses."
+    place === null ? `${machine.running ? "Pause, or choose" : "Choose"} a line of code, to see what its routine uses.`
     : routine ? `${routine} doesn't name any variables.`
     : machine.names.labels().length > 0 ? "This is outside the program, so its names don't help here."
     : "This program came without names, so there is no telling where a routine starts.",
@@ -54,7 +55,7 @@
             page.about = address;
             page.showByte(address);
           }}
-          onkeydown={(event) => event.key.toLowerCase() === "x" && page.askUses(address)}
+          onkeydown={(event) => pressOnName(page, event, address)}
           onpointerenter={() => (page.pointed = address)}
           onpointerleave={() => (page.pointed = null)}>{name}</button>
         <span class="address">{hex4(address)}</span>

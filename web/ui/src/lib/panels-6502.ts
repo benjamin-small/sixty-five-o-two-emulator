@@ -116,7 +116,8 @@ export class Panels6502 implements Panels {
     const { names, computer } = this.#machine;
     const name = names.at(address);
     const where = names.whereIs(address, computer.regions());
-    return name && name !== where ? `${name}, in ${where}` : where;
+    const comment = names.comment(address);
+    return `${name && name !== where ? `${name}, in ${where}` : where}${comment ? ` ; ${comment}` : ""}`;
   }
 
   why() {

@@ -320,6 +320,24 @@ the name of an address a *label* or a *symbol*.
 In our programs' source, a name in front of a colon says where something begins, and one in front of `=` gives a
 number a name. One that starts with `@` is only for nearby lines, so others can use it again.
 
+## Your names and comments
+
+```fact
+id: debugger/notes
+see: debugger/name, debugger/uses, idea/address, debugger/console
+guide: debugging.md#write-down-what-you-find
+```
+
+Names that you give to addresses, and what you write about them. They show wherever the address does.
+
+A program from a file has no names, only addresses. To find out how it works, name what you have understood:
+once a routine is called `draw_player`, every `JSR` to it says so.
+
+In a program that came with names, yours counts for more. Remove it, and the old one is back.
+
+They belong to the file that you opened, and the program itself doesn't change. On a cartridge with banks, each is
+only for the bank it was made in.
+
 ## Directive: a word to the assembler
 
 ```fact

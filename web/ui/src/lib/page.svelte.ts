@@ -32,6 +32,16 @@ interface Place {
 /** Each view's panes as someone has them, by `keyOf`. */
 type Arranged = Record<string, Group | null | undefined>;
 
+/** What people can say about an address. */
+export type Field = "name" | "comment";
+
+/** A place to name or write about, and which of the two to start with. */
+export interface Noting {
+  address: number;
+  bank: number | null;
+  field: Field;
+}
+
 /** Where someone is in the source. */
 interface Reading {
   file: number;
@@ -118,6 +128,8 @@ export class Page {
   pointed: number | null = $state(null);
   /** The address of the line of code or source that the mouse is at. */
   over: number | null = $state(null);
+  /** What someone is naming or writing about, or the list of all they did, or null. */
+  noting: Noting | "all" | null = $state.raw(null);
   /** What should take the keyboard: the code, its graph, or the list of uses. */
   wantsFocus: "code" | "graph" | "uses" | null = $state(null);
   /** How large the graph is drawn, or null for as large as fits. */
@@ -140,7 +152,7 @@ export class Page {
     };
     return (this.#lastListing = machine.panels.layOut(this.#lastListing, place));
   });
-  #lastRoutine: (Routine & { names: Names; banks: string; text: string }) | undefined;
+  #lastRoutine: (Routine & { launch: object; banks: string; text: string }) | undefined;
   /**
    * The routine that the graph is of: the one that the chosen line is in, or else the processor.
    * While a program runs it stays the same, as nobody could follow that. The same object until
@@ -152,7 +164,7 @@ export class Page {
     const { starts, kinds, names, banks } = this.listing as Layout;
     machine.steady;
     const { computer, running } = machine;
-    const last = this.#lastRoutine?.names === names && this.#lastRoutine.banks === banks ? this.#lastRoutine : undefined;
+    const last = this.#lastRoutine?.launch === names.launch && this.#lastRoutine.banks === banks ? this.#lastRoutine : undefined;
     let start = last?.start ?? 0;
     // Data is nothing to stay at.
     if (!last || last.blocks.length === 0 || !running || this.code.line !== null) {
@@ -163,13 +175,13 @@ export class Page {
       const address = last?.addresses.has(place) ? place : row;
       const found = isCode ? computer.routineAt(address) : row;
       if (found !== address || !last?.addresses.has(address)) start = found;
-      if (!isCode) return (this.#lastRoutine = { start, blocks: [], addresses: new Set(), names, banks, text: "" });
+      if (!isCode) return (this.#lastRoutine = { start, blocks: [], addresses: new Set(), launch: names.launch, banks, text: "" });
     }
     const blocks = computer.blocks(start, MOST_BLOCKS);
     const text = JSON.stringify(blocks.map(({ lines, ways }) => [lines.map(({ address, text }) => `${address} ${text}`), ways]));
     if (last?.start === start && last.text === text) return last;
     const addresses = new Set(blocks.flatMap(({ lines }) => lines.map(({ address }) => address)));
-    return (this.#lastRoutine = { start, blocks, addresses, names, banks, text });
+    return (this.#lastRoutine = { start, blocks, addresses, launch: names.launch, banks, text });
   });
   /** The instructions that name each address, lowest first. */
   uses: Map<number, Use[]> = $derived.by(() => {
@@ -216,6 +228,7 @@ export class Page {
     this.#machine = machine;
     this.#filling = null;
     this.wanted = null;
+    this.noting = null;
     this.keepUp();
   }
 
@@ -413,6 +426,15 @@ export class Page {
     this.#read = { file: line.file, line: line.line, address: this.code.line, isEmpty: false };
   }
 
+  /**
+   * Let someone name an address, or write about it. Without a bank, that is for the one that shows
+   * now. A PC's programs can't have names yet.
+   */
+  note(address: number, field: Field, bank: number | null = null): void {
+    if (!this.#six) return;
+    this.noting = { address, bank: bank ?? this.#six.bankAt(address) ?? null, field };
+  }
+
   // What uses what
 
   /** The first and last byte of what is marked everywhere: what the mouse is at, or else what was chosen. */
@@ -493,12 +515,14 @@ export class Page {
    */
   keepUp(): void {
     const { names, running, look, panels, kind } = this.#machine;
-    if (names !== this.#names) {
+    const before = this.#names;
+    // Someone who names something is still looking at the same program.
+    this.#names = names;
+    if (names.launch !== before.launch) {
       if (kind !== "pc" && names.program !== this.#watchedIn) {
         this.watched = [];
         this.#watchedIn = names.program;
       }
-      this.#names = names;
       this.#back = this.#forward = [];
       this.code = START;
       this.shapes = null;

@@ -196,3 +196,19 @@ There is nothing further back.
 > step 200
 A=F2 X=30 Y=0C SP=F1 ---I--
 FBFA  B1 C3     LDA ($C3),Y
+> name 0607 second
+0607 is now called second.
+> name 0607 after_first
+0607 is now called after_first. It was second.
+> name after_first
+0607 is no longer called after_first.
+> name 0607
+0607 has no name.
+> name 0607 x
+'x' is a register.
+> note 0607 stores the 1
+Wrote that at 0607.
+> note 0607 the second number
+Wrote that at 0607, in place of: stores the 1
+> note 0607
+Took this away from 0607: the second number

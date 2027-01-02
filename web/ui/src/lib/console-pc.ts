@@ -24,6 +24,8 @@ const NOT_HERE: Record<string, string> = {
   blocks: "Nothing finds the routines of a PC's programs yet. To read the code: dis",
   hot: "Nothing finds the routines of a PC's programs yet, so there are none to time.",
   names: "A PC's programs have no names here. Use addresses.",
+  name: "Nothing keeps names for a PC's programs yet. Use addresses.",
+  note: "Nothing keeps comments on a PC's programs yet.",
   banks: "This is about the cartridge in an NES. A PC has none. To see what is where: areas",
   switches: "This is about the cartridge in an NES. A PC has none.",
   voices: "The PC here has no sound yet.",

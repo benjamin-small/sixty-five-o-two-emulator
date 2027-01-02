@@ -33,6 +33,8 @@ export const SHORTCUTS: Shortcut[] = [
   { does: "Step to the end of the picture", command: "frame", inCode: "F" },
   { does: "Add or remove a breakpoint", inCode: "B" },
   { does: "Run to the chosen line", inCode: "U" },
+  { does: "Name the chosen line", inCode: "N", notOnPc: true },
+  { does: "Write a comment on the chosen line", inCode: ";", notOnPc: true },
   { does: "Go to a name or address", inCode: "G" },
   { does: "Choose a line", inCode: "Arrow keys" },
   { does: "In the graph, go to the next block", inCode: "Tab", notOnPc: true },

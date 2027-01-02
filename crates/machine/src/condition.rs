@@ -74,7 +74,8 @@ impl Subject {
         }
     }
 
-    fn is_flag(self) -> bool {
+    /// Whether it is a flag, which is 0 or 1.
+    pub fn is_flag(self) -> bool {
         use Subject::*;
         matches!(
             self,

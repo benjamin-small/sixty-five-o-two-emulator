@@ -672,6 +672,14 @@ export interface Label {
   size?: number;
 }
 
+/** A name or a comment that someone gave an address, or both. `readNotes` gives these. */
+export interface Note extends Label {
+  /** Empty if there is only a comment. */
+  name: string;
+  /** In one line. Empty if there is only a name. */
+  comment: string;
+}
+
 /** A key on the C64's keyboard. */
 export type KeyName =
   | "Delete" | "Return" | "CursorRight" | "F7" | "F1" | "F3" | "F5" | "CursorDown"
