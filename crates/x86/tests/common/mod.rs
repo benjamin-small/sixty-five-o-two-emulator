@@ -5,7 +5,7 @@
 //! The files are in the MOO format: <https://github.com/dbalsom/moo>. They are made of
 //! chunks, each with a name of four letters, a length, and what is in it.
 
-use emu6502_x86::{Bus, Cpu, Flags, Instruction, Tick};
+use emu6502_x86::{Bus, Cpu, Flags, Instruction, Size, Tick};
 
 /// Some registers, in the order the suite has them, with `None` for one that isn't given.
 type Registers = [Option<u32>; 20];
@@ -141,7 +141,7 @@ impl Case {
         cpu.flags = Flags::from_bits(before(EFLAGS));
 
         let start = cpu.ip;
-        let line = Instruction::read(start, |offset| {
+        let line = Instruction::read(start, Size::Word, |offset| {
             memory.bytes[cpu.segments[1].base.wrapping_add(offset) as usize]
         });
         if line.length as usize != self.length() && !line.is_invalid() {

@@ -231,8 +231,19 @@ const fields = (name) => {
   return [...body.matchAll(/^\s*(\w+)\??:/gm)].map((match) => match[1]).sort();
 };
 
+test("the processor's pages and tables can be read and changed", () => {
+  const pc = running(...WRITER);
+  assert.deepEqual(pc.cpu.pages, []);
+  assert.equal(pc.cpu.segments.ds.rights, 0x93);
+  const task = { selector: 0x28, base: 0x1000, limit: 0x67, rights: 0x8b };
+  const pages = [{ linear: 0x3f0001, physical: 0x5000 }, { linear: 0x3f1047, physical: 0x6000 }];
+  pc.change({ cpu: { task, pages } });
+  assert.deepEqual([pc.cpu.task, pc.cpu.pages], [task, pages]);
+});
+
 test("the type definitions list every field", () => {
   const pc = running(...WRITER);
+  pc.change({ cpu: { pages: [{ linear: 0x3f0001, physical: 0x5000 }] } });
   const ahead = pc.lookAhead();
   pc.breakpoints = [{ address: 1, condition: "ax = 1" }, { when: "asked" }];
   const { hit } = pc.run(1000);
@@ -240,6 +251,7 @@ test("the type definitions list every field", () => {
   pc.run(1000);
   const shapes = {
     CpuState: pc.cpu, FlagsState: pc.cpu.flags, SegmentState: pc.cpu.segments.cs, TableState: pc.cpu.segment_table,
+    PageState: pc.cpu.pages[0],
     VideoState: pc.video, ChosenState: pc.video.chosen, TimerState: pc.timer, ChannelState: pc.timer.channels[0],
     InterruptsState: pc.interrupts, KeyboardState: pc.keyboard,
     PcState: Object.fromEntries(PARTS.map((name) => [name, true])),

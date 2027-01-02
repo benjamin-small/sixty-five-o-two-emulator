@@ -4,7 +4,8 @@ use alloc::vec::Vec;
 
 /// Whatever is wired to the processor: memory, and the chips it reaches through ports.
 ///
-/// An address is one number here. The processor has already added the segment.
+/// An address is one number here. The processor has already added the segment, and looked up the
+/// page if the program uses pages.
 pub trait Bus {
     /// Answer a read.
     fn read(&mut self, address: u32) -> u8;

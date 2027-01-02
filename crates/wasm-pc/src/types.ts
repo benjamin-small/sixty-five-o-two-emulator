@@ -198,6 +198,12 @@ export interface CpuState {
   test: number[];
   segment_table: TableState;
   interrupt_table: TableState;
+  /** A second table of segments, which a program can have for itself in protected mode. */
+  local_table: SegmentState;
+  /** The notes about the current task, which protected mode needs to change rings. */
+  task: SegmentState;
+  /** The pages that the processor remembers. */
+  pages: PageState[];
   /** Waiting for an interrupt. */
   halted: boolean;
   /** Interrupts wait until the next instruction is done. */
@@ -215,6 +221,17 @@ export interface SegmentState {
   base: number;
   /** How far into it a program can go. */
   limit: number;
+  /** What it is and who may use it, in the bits of its entry: bits 5 and 6 are its ring, for
+   * example. All segments of DOS programs have `0x93`, which lets them read and write. */
+  rights: number;
+}
+
+/** A page of 4 KB that the processor looked up lately. */
+export interface PageState {
+  /** Its address for the program. The low bits say what may be done with it. */
+  linear: number;
+  /** Its address in memory. */
+  physical: number;
 }
 
 export interface TableState {

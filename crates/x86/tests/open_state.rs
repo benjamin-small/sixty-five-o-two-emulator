@@ -113,7 +113,7 @@ fn the_trap_flag_interrupts_after_each_instruction() {
 }
 
 #[test]
-fn entering_protected_mode_stops_before_it_happens() {
+fn a_program_can_enter_protected_mode() {
     let cases: [&[u8]; 2] = [
         &[0x0F, 0x22, 0xC0], // MOV CR0,EAX
         &[0x0F, 0x01, 0xF0], // LMSW AX
@@ -121,8 +121,11 @@ fn entering_protected_mode_stops_before_it_happens() {
     for code in cases {
         let (mut cpu, mut memory) = start(code);
         cpu.set_ax(1);
-        assert_eq!(cpu.tick(&mut memory), Tick::Stopped(Stop::ProtectedMode));
-        assert_eq!((cpu.ip, cpu.control[0], cpu.instructions), (0, 0, 0));
+        let before = cpu.segments;
+        assert_eq!(cpu.tick(&mut memory), Tick::Done);
+        assert!(cpu.is_protected());
+        // Nothing else changes until the program loads a segment.
+        assert_eq!(cpu.segments, before);
     }
 }
 

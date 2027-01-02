@@ -59,6 +59,9 @@ HOLY_URL=https://github.com/pinobatch/holy-mapperel/releases/download/v0.02/holy
 # instruction: https://github.com/SingleStepTests/80386
 X86_COMMIT=96d4dca7dca4111928391204e0bec7b15ebae757
 X86_TESTS=crates/x86/tests/suite.txt
+# GPL-3.0, so it is downloaded and built here, and never committed. It tests protected mode:
+# https://github.com/barotto/test386.asm
+TEST386_COMMIT=cfd052d1e64d5375dea5a681c1eadeed64ceda2c
 # MIT licensed, two small games for DOS: https://github.com/dalf/stetris and
 # https://github.com/Arkowski24/nasm-tetris
 STETRIS_COMMIT=5541dea110ea2f622f1fd4425bbb466947c69706
@@ -118,6 +121,9 @@ want "https://raw.githubusercontent.com/dalf/stetris/$STETRIS_COMMIT/STETRIS.COM
 want "https://raw.githubusercontent.com/Arkowski24/nasm-tetris/$NASM_TETRIS_COMMIT/bin/TETRIS.EXE" \
   "$dir/dos-games/TETRIS.EXE"
 want "$HOLY_URL" "$dir/holy-mapperel.7z"
+mkdir -p "$dir/test386"
+want "https://codeload.github.com/barotto/test386.asm/tar.gz/$TEST386_COMMIT" \
+  "$dir/test386/source.tar.gz"
 
 if [ -s "$config" ]; then
   # --remove-on-error keeps a broken download from looking finished next time.
@@ -137,6 +143,24 @@ if [ "$(boards)" != 33 ]; then
   rm -rf "$unpacked"
 fi
 
+# It has to be assembled, by NASM if it is here or else in a container. Its text goes to port E9.
+if [ ! -s "$dir/test386/test386.bin" ]; then
+  work="$(mktemp -d)"
+  tar -xzf "$dir/test386/source.tar.gz" -C "$work" --strip-components 1
+  sed 's/^OUT_PORT equ .*/OUT_PORT equ 0xE9/' "$work/src/configuration.asm" >"$work/changed.asm"
+  mv "$work/changed.asm" "$work/src/configuration.asm"
+  build="nasm -i./src/ -f bin src/test386.asm -w-all -o test386.bin"
+  if command -v nasm >/dev/null; then
+    (cd "$work" && $build)
+  else
+    docker run --rm --volume "$work:/work" --workdir /work \
+      --env DEBIAN_FRONTEND=noninteractive debian:trixie-slim sh -c \
+      "apt-get -qq update && apt-get -qq install -y --no-install-recommends nasm >/dev/null && $build"
+  fi
+  cp "$work/test386.bin" "$work/test386-EE-reference.txt" "$dir/test386/"
+  rm -rf "$work"
+fi
+
 count="$(find "$dir/singlestep-6502" -name '*.json' | wc -l | tr -d ' ')"
 [ "$count" = 256 ] || { echo "expected 256 opcode files, found $count" >&2; exit 1; }
 count="$(find "$dir/singlestep-nes" -name '*.json' | wc -l | tr -d ' ')"
@@ -149,4 +173,6 @@ count="$(find "$dir/vice-sound" -name '*.prg' | wc -l | tr -d ' ')"
 [ "$count" = 102 ] || { echo "expected 102 of VICE's sound programs, found $count" >&2; exit 1; }
 count="$(find "$dir/singlestep-386" -name '*.MOO.gz' | wc -l | tr -d ' ')"
 [ "$count" = 941 ] || { echo "expected 941 files for the 386, found $count" >&2; exit 1; }
+count="$(wc -c <"$dir/test386/test386.bin" | tr -d ' ')"
+[ "$count" = 65536 ] || { echo "expected 65536 bytes of test386, found $count" >&2; exit 1; }
 echo "test suites ready in $dir"

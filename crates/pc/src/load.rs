@@ -141,7 +141,7 @@ fn behind(bytes: &[u8]) -> usize {
 /// Whether a file is an `.EXE` with a 32-bit program in it, as most large games from 1993 on are.
 ///
 /// [`Pc::load`] takes those, as they bring what they need to run on DOS. But that switches the
-/// processor to protected mode, which isn't emulated yet, so they stop there at the latest.
+/// processor to protected mode, in which the PC can't run programs yet, so they stop there at the latest.
 #[must_use]
 pub fn is_32_bit(bytes: &[u8]) -> bool {
     let new = behind(bytes);

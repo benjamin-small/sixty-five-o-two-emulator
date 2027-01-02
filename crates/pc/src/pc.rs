@@ -4,7 +4,7 @@ use alloc::collections::{BTreeSet, VecDeque};
 use alloc::vec::Vec;
 use core::fmt;
 
-use emu6502_x86::{Bus, Cpu, Flags, Instruction, Mnemonic, Operand, Tick};
+use emu6502_x86::{Bus, Cpu, Flags, Instruction, Mnemonic, Operand, Size, Tick};
 
 use crate::bios::Bios;
 use crate::board::{board, is_video};
@@ -98,9 +98,9 @@ pub enum Stop {
         /// The instruction.
         at: Address,
     },
-    /// The program is about to enter protected mode, which isn't emulated yet.
+    /// The program has entered protected mode, in which the PC can't run programs yet.
     ProtectedMode {
-        /// The instruction that would do it.
+        /// The instruction that did it.
         at: Address,
     },
     /// The processor couldn't even call the routine for what went wrong. A real PC restarts.
@@ -140,7 +140,7 @@ impl fmt::Display for Stop {
             Self::ProtectedMode { at } => {
                 write!(
                     f,
-                    "the program enters protected mode at {at}, which isn't there yet"
+                    "the program enters protected mode at {at}, and can't go on there yet"
                 )
             }
             Self::Shutdown => {
@@ -279,11 +279,24 @@ impl Pc {
             return (event, flow);
         }
         let mut board = board!(self);
-        let line = self.remembered.next(&self.cpu, &mut board);
+        let at = self.cpu.ip;
+        let line = self.remembered.next(&mut self.cpu, &mut board);
         let flow = line.map_or(Flow::Other, |line| Flow::of(line.mnemonic));
-        let done = self.cpu.tick_with(&mut board, line);
+        let (mut done, is_traced) = self.cpu.tick_before_trap(&mut board, line);
+        // After the switch, it would need a table of interrupts that may not be there yet.
+        if is_traced && !self.cpu.is_protected() {
+            done = match self.cpu.interrupt(&mut board, 1) {
+                Ok(()) => Tick::Interrupted(1),
+                Err(stop) => Tick::Stopped(stop),
+            };
+        }
         self.repeats = done == Tick::Repeats;
         let event = match done {
+            // The processor can go on from there, but the rest of the PC can't yet.
+            Tick::Done if self.cpu.is_protected() => {
+                self.steps += 1;
+                self.stop_at_switch(at)
+            }
             Tick::Done => {
                 self.steps += 1;
                 Event::Done
@@ -296,12 +309,21 @@ impl Pc {
             // It only gets here if an app halted it by hand in between.
             Tick::Halted => Event::Idle,
             Tick::Stopped(emu6502_x86::Stop::Shutdown) => self.stop(Stop::Shutdown),
-            Tick::Stopped(emu6502_x86::Stop::ProtectedMode) => {
-                let at = self.next_address();
-                self.stop(Stop::ProtectedMode { at })
+            Tick::Stopped(emu6502_x86::Stop::Task | emu6502_x86::Stop::Virtual) => {
+                self.stop_at_switch(at)
             }
         };
         (event, flow)
+    }
+
+    /// Stop at the instruction at this offset, as it has to do with protected mode.
+    #[cold]
+    fn stop_at_switch(&mut self, offset: u32) -> Event {
+        let at = Address {
+            segment: self.cpu.cs(),
+            offset: offset as u16,
+        };
+        self.stop(Stop::ProtectedMode { at })
     }
 
     fn stop(&mut self, stop: Stop) -> Event {
@@ -568,7 +590,7 @@ impl Pc {
 
     /// The instruction at any address.
     pub fn instruction_at(&self, address: Address) -> Instruction {
-        Instruction::read(address.offset as u32, |offset| {
+        Instruction::read(address.offset as u32, Size::Word, |offset| {
             self.peek((address.segment as u32) * 16 + (offset & 0xFFFF))
         })
     }

@@ -3,6 +3,7 @@
 mod common;
 
 use common::{at, get, name, pc_with, put};
+use emu6502_pc::x86::Flags;
 use emu6502_pc::{
     Address, Asked, Breakpoint, CallKind, Cause, Condition, Debugger, Event, Goal, History, Key,
     Pause, Pc, Request, Stop, Subject, Touch, When,
@@ -718,4 +719,44 @@ fn a_call_says_where_its_return_address_is() {
         assert_eq!(call.frame.segment, pc.cpu.ss());
         assert_eq!(pc.peek_word(call.frame.linear()), call.back.offset);
     }
+}
+
+/// MOV EAX,CR0, OR AL,1, MOV CR0,EAX, and then to itself.
+const SWITCH: [u8; 10] = [0x0F, 0x20, 0xC0, 0x0C, 1, 0x0F, 0x22, 0xC0, 0xEB, 0xFE];
+
+#[test]
+fn a_program_can_be_rewound_to_right_before_the_switch_to_protected_mode() {
+    let mut pc = pc_with(&SWITCH, "");
+    let (mut debugger, mut history) = (Debugger::default(), History::default());
+    history.run(&mut debugger, &mut pc, 100);
+    assert_eq!(pc.stopped, Some(Stop::ProtectedMode { at: at(0x105) }));
+    assert_eq!(pc.cpu.ip, 0x108);
+    assert_eq!(history.back(&mut debugger, &mut pc, 1), 1);
+    assert_eq!((pc.cpu.ip, pc.stopped), (0x105, None));
+    assert!(!pc.cpu.is_protected());
+}
+
+/// The interrupt after each instruction would need a table that the program doesn't have yet.
+#[test]
+fn a_program_that_is_traced_stops_at_the_switch_too() {
+    let mut pc = pc_with(&SWITCH, "");
+    pc.tick();
+    pc.tick();
+    let stack = pc.cpu.sp();
+    pc.cpu.flags.set(Flags::TRAP, true);
+    let stop = Stop::ProtectedMode { at: at(0x105) };
+    assert_eq!(pc.tick(), Event::Stopped(stop));
+    assert_eq!((pc.cpu.ip, pc.cpu.sp()), (0x108, stack));
+}
+
+#[test]
+fn what_an_instruction_is_follows_from_its_segment() {
+    // INC AX, and back to it
+    let mut pc = pc_with(&[0x40, 0xEB, 0xFD], "");
+    pc.tick();
+    pc.tick();
+    pc.cpu.registers[0] = 0xFFFF;
+    pc.cpu.segments[1].rights.0 |= 1 << 10; // 32-bit code, where it is INC EAX
+    pc.tick();
+    assert_eq!(pc.cpu.registers[0], 0x1_0000);
 }
