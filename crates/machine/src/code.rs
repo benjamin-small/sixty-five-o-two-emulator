@@ -114,6 +114,10 @@ pub struct CodeMap {
     /// Places you know to be code, such as the routines a program has names
     /// for.
     pub known: Vec<u16>,
+    /// Places you know to be code, but where no routine has to start, such as a line
+    /// that someone named in the middle of one. Only [`routines`](Self::routines)
+    /// treats these differently.
+    pub known_places: Vec<u16>,
     /// Places you know to be data, such as the tables a program has names for.
     /// They keep it from running on past a branch that is always taken. What
     /// has run counts for more.
@@ -130,6 +134,7 @@ impl Default for CodeMap {
     fn default() -> Self {
         Self {
             known: Vec::new(),
+            known_places: Vec::new(),
             known_data: Vec::new(),
             ran: vec![None; ADDRESSES],
             bytes: vec![ByteKind::Data; ADDRESSES],
@@ -144,7 +149,7 @@ impl CodeMap {
 
         // These are certain, even where one instruction is inside another.
         let ran = (0..=0xFFFF).filter(|&at| self.ran[at as usize] == Some(machine.peek(at)));
-        let known = self.known.iter().copied();
+        let known = self.known.iter().chain(&self.known_places).copied();
         let known = known.filter(|&at| !machine.disassemble(at).opcode.undocumented);
         let certain: Vec<Instruction> = ran
             .chain([machine.current_instruction()])

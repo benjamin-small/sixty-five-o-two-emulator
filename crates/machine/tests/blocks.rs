@@ -244,3 +244,21 @@ fn nonsense_gets_an_answer_no_longer_than_its_limit() {
     assert_eq!(found[0].instructions.len(), 0x10000);
     assert_eq!(found[0].ways, [way(0x8000, WayKind::On)]);
 }
+
+/// Someone can name a line without cutting its routine in two.
+#[test]
+fn a_known_place_inside_a_routine_does_not_end_it() {
+    // LDX #$05, DEX, BNE back to DEX, RTS. Then RTS, which nothing leads to.
+    let program = [0xA2, 0x05, 0xCA, 0xD0, 0xFD, 0x60, 0x60];
+    let machine = FlatMachine::with_program(0x0600, &program).unwrap();
+    let mut code = CodeMap::default();
+    code.known.push(0x0600);
+    code.known_places = vec![0x0602, 0x0606];
+    code.find(&machine);
+    assert_eq!(code.routines(&machine), [0x0600, 0x0606]);
+    assert_eq!(code.routine_at(&machine, 0x0602), 0x0600);
+    assert!(code.blocks(&machine, 0x0600, MOST)[0]
+        .ways
+        .iter()
+        .all(|way| !way.leaves));
+}

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { C64, initSync, keyForCharacter, palette, parseCondition, programs } from "../pkg/emu6502_wasm.js";
+import { C64, checkName, initSync, keyForCharacter, palette, parseCondition, programs, readNotes, writeNotes } from "../pkg/emu6502_wasm.js";
 
 const pkg = new URL("../pkg/", import.meta.url);
 const { memory } = initSync({ module: readFileSync(new URL("emu6502_wasm_bg.wasm", pkg)) });
@@ -278,6 +278,37 @@ test("pauses only if a condition holds", () => {
   assert.deepEqual(parseCondition("lives < 2", [{ name: "lives", address: 10 }]), lives);
   assert.throws(() => parseCondition("lives < 2"), /'lives' is not a register, a flag or an address/);
 });
+
+test("a place inside a routine doesn't start one", () => {
+  const c64 = running(...CALLING);
+  c64.findCode();
+  const routines = c64.routines();
+  c64.knownPlaces = [0xc006];
+  c64.findCode();
+  assert.deepEqual(c64.routines(), routines);
+  assert.deepEqual([...c64.knownPlaces], [0xc006]);
+});
+
+test("reads and writes names and comments", () => {
+  const text = "0049 raider_spot 12 ; which turnip\n10F3 move_raider code\n3:8123 ; the last one\n";
+  const notes = readNotes(text);
+  assert.deepEqual(notes, [
+    { address: 0x49, name: "raider_spot", code: false, size: 12, comment: "which turnip" },
+    { address: 0x10f3, name: "move_raider", code: true, comment: "" },
+    { address: 0x8123, bank: 3, name: "", comment: "the last one" },
+  ]);
+  assert.equal(writeNotes(notes), text);
+  // The names of a program are the same, without comments.
+  const { labels } = programs()[0];
+  assert.deepEqual(readNotes(writeNotes(labels)).map(({ comment, ...label }) => label), labels.map(plain));
+  assert.throws(() => readNotes("0049 raider spot"), /^Error: line 1: 'spot' should be code/);
+
+  assert.equal(checkName("raider_spot"), undefined);
+  assert.equal(checkName("2nd"), "'2nd' has to start with a letter or an underscore");
+});
+
+/** A variable says that it isn't code. */
+const plain = (label) => (label.size === undefined ? label : { ...label, code: false });
 
 test("a breakpoint that makes no sense changes nothing", () => {
   const c64 = running(...CALLING);

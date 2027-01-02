@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use emu6502_c64::{Roms, C64};
-use emu6502_machine::{FlatMachine, Machine};
+use emu6502_machine::{FlatMachine, Machine, Notes};
 use emu6502_nes::cartridge::Cartridge;
 use emu6502_nes::Nes;
 use emu6502_roms::{open_roms, Program, PROGRAMS};
@@ -255,6 +255,13 @@ fn read_roms(args: &RomArgs) -> Result<Roms, Box<dyn Error>> {
         *rom = Some(bytes);
     }
     Ok(roms)
+}
+
+/// Read a file of names and comments.
+pub fn read_notes(file: &Path) -> Result<Notes, String> {
+    let name = file.display();
+    let text = String::from_utf8(read(file)?).map_err(|_| format!("{name} is not a text file"))?;
+    Notes::parse(&text).map_err(|error| format!("cannot use {name}: {error}"))
 }
 
 pub fn read(file: &Path) -> Result<Vec<u8>, String> {

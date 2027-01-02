@@ -1343,3 +1343,107 @@ fn sound_writes_nothing_without_a_program() {
     );
     assert!(!wav.exists());
 }
+
+/// A file of names and comments, as the page saves them.
+fn names(text: &str) -> String {
+    program("game.names", text.as_bytes())
+}
+
+fn debug_with_names(file: &str, text: &str, commands: &str) -> String {
+    let output = emu6502(&["debug", file, "--names", &names(text)], commands);
+    assert!(output.status.success());
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[test]
+fn debug_uses_names_and_comments_from_a_file() {
+    let text = "0010 total 1\n0604 add_up code\n0606 ; and then this\n";
+    let output = debug_with_names(
+        &calling(),
+        text,
+        "dis 0600 4\nbreak add_up if total = 0\ncontinue\nbreak\nstep\nuses total\nmem total 1\n",
+    );
+    for expected in [
+        "0600  20 04 06  JSR add_up\n",
+        "\nadd_up:\n0604  E6 10     INC total\n",
+        "  ; and then this\n",
+        "Will stop at $0604 if $0010 = 00.\n",
+        "Breakpoint.\n",
+        "changes   0604  E6 10     INC total\n",
+        "> 0010  01 ",
+    ] {
+        assert!(output.contains(expected), "{expected}\n\n{output}");
+    }
+}
+
+#[test]
+fn debug_can_name_and_comment() {
+    let output = debug(
+        &calling(),
+        "name\nname 0604 add_up\nnote add_up once for; each\nname\nnote\nname 10 Add_Up\n\
+         name add_up bump\ndis 0600 1\nname bump\nnote 0604\nnote 0604\nname 0604\nname a b c\n",
+    );
+    let replies: Vec<&str> = output.split("\n> ").skip(1).collect();
+    let expected = [
+        "Nothing has a name yet. Give one with: name 10f3 move_raider",
+        "0604 is now called add_up.",
+        "Wrote that at 0604.",
+        "0604 add_up code ; once for; each",
+        "0604 add_up code ; once for; each",
+        "'Add_Up' is already the name of 0604.",
+        "0604 is now called bump. It was add_up.",
+        "0600  20 04 06  JSR bump",
+        "0604 is no longer called bump.",
+        "Took this away from 0604: once for; each",
+        "There is no comment at 0604.",
+        "0604 has no name.",
+        "That is not how name works. Type help to see.",
+    ];
+    for (reply, expected) in replies.iter().zip(expected) {
+        assert_eq!(reply.trim_end(), expected, "{output}");
+    }
+}
+
+#[test]
+fn debug_says_what_is_wrong_with_a_file_of_names() {
+    let file = names("0010 total\n\n0604 add up\n");
+    let problem = failure(&["debug", &calling(), "--names", &file]);
+    assert!(
+        problem.contains("line 3: 'up' should be code, or how many bytes it has"),
+        "{problem}"
+    );
+    assert!(problem.contains(&file), "{problem}");
+    let problem = failure(&["debug", &calling(), "--names", "no-such-file"]);
+    assert!(problem.contains("cannot read no-such-file"), "{problem}");
+}
+
+/// Our own programs have a file of names each, with the same lines.
+#[test]
+fn debug_reads_the_names_that_come_with_our_programs() {
+    let games = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../roms/turnip-patrol");
+    let path = |name: &str| games.join(name).to_str().unwrap().to_string();
+    let (program, labels) = (path("turnip-patrol.prg"), path("turnip-patrol.labels"));
+    let arguments = ["debug", &program, "--machine", "c64", "--names", &labels];
+    let output = emu6502(&arguments, "until move_raider\nuses raider_spot\n");
+    let output = String::from_utf8(output.stdout).unwrap();
+    assert!(output.contains("\nmove_raider:\n"), "{output}");
+    assert!(output.contains("raider_spot,X\n"), "{output}");
+}
+
+/// Each bank of a cartridge can have its own.
+#[test]
+fn debug_names_what_is_in_one_bank() {
+    let output = debug(
+        &mmc3(),
+        "name 0:8000 first\nname 1:8000 second\nname 0:8000 second\nbreak second\ndis first 1\ndis second 1\nname\n",
+    );
+    for expected in [
+        "0:8000 is now called first.",
+        "1:8000 is now called second.",
+        "0:8000 is now called second. It was first.",
+        "0:8000 second",
+        "1:8000 second",
+    ] {
+        assert!(output.contains(expected), "{expected}\n\n{output}");
+    }
+}

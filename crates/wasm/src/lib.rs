@@ -26,6 +26,7 @@ mod console;
 mod debug;
 mod facts;
 mod nes;
+mod notes;
 mod shared;
 mod state;
 mod types;
@@ -39,6 +40,7 @@ use wasm_bindgen::prelude::*;
 
 pub use c64::{key_for_character, JsC64};
 pub use nes::JsNes;
+pub use notes::{check_name, read_notes, write_notes};
 
 /// Runs once when the module loads, so that a crash in here reaches the
 /// browser's console with a message.
