@@ -73,6 +73,21 @@ test("a comment shows beside its line and in the graph, and goes when it is empt
   await expect(first).not.toContainText(";");
 });
 
+test("the next one can be named straight after saving", async ({ page }) => {
+  await openMine(page);
+  await goTo(page, "0813");
+  await page.keyboard.press("n");
+  await dialog(page).getByLabel("Name").fill("draw_player");
+  // In one go, as the browser only says later that the dialog closed.
+  await list(page).evaluate((code) => {
+    document.querySelector<HTMLFormElement>("dialog[open] form")!.requestSubmit();
+    code.dispatchEvent(new KeyboardEvent("keydown", { key: "n", bubbles: true }));
+  });
+  await expect(line(page, "JSR draw_player")).toHaveCount(1);
+  await expect(dialog(page).getByLabel("Name")).toHaveValue("draw_player");
+  await expect(dialog(page)).toContainText("Name or comment for 0813");
+});
+
 test("a name that is taken says where, and keeps what someone typed", async ({ page }) => {
   await open(page, "inside");
   await press(page, "Pause");
