@@ -12,7 +12,7 @@ itself. Parts 3 and 4 are one each. All have their own docs.
 - [x] 1.5 `frame` in `emu6502 debug` and the console, checked by the sessions that both run. `speed` in the console
 - [x] 1.6 `stop-a-game.md`, from the design, and `web/ui/tests/lessons.test.ts`, which plays every lesson as the design says. Break the lesson in each of those ways once, to see the test fail
 - [x] 1.7 Docs: `docs/lessons.md` on writing one, with every line and check, plus architecture, testing, console, command line and JavaScript. A test compares its table with the checks there are
-- [ ] 1.8 The validation commands in `AGENTS.md`
+- [x] 1.8 The validation commands in `AGENTS.md`
 
 **Try it:** change a word in `crates/lessons/text/stop-a-game.md`, such as `read_controls`, run `pnpm run api` in `web/ui`, and then `pnpm test lessons`.
 
@@ -26,9 +26,9 @@ itself. Parts 3 and 4 are one each. All have their own docs.
 - [x] 2.6 The lesson and step in the address: reloading, sharing, Back in the browser, and addresses from before
 - [x] 2.7 **Learn**, the list, and what was finished, also in a browser that keeps nothing
 - [x] 2.8 A browser test that takes lesson 1 by mouse, once by keyboard alone, and once by touch at phone size. Names for screen readers, less motion, light and dark
-- [ ] 2.9 Real speed with a lesson open, slowed four times
+- [x] 2.9 Real speed with a lesson open, slowed four times
 - [x] 2.10 Docs: `web/ui/README.md`, README and roadmap
-- [ ] 2.11 The validation commands in `AGENTS.md`
+- [x] 2.11 The validation commands in `AGENTS.md`
 - [ ] 2.12 Three people who have never seen the project take lesson 1. What stopped them is fixed, or written down
 
 **Try it:** open the page, press **Learn**, and take the first lesson. Then break something on purpose.
