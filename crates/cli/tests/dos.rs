@@ -58,6 +58,7 @@ fn in_project(path: &str) -> String {
 fn tool(name: &str) -> String {
     match name {
         "COUNT.EXE" => in_project("crates/roms/dos/COUNT.EXE"),
+        "CROSSING.COM" => in_project("crates/roms/crossing/CROSSING.COM"),
         "KEEPER.EXE" => in_project("crates/roms/keepers-light/KEEPER.EXE"),
         _ => in_project(&format!("crates/roms/ms-dos/{name}")),
     }
@@ -468,17 +469,14 @@ fn screen_shows_what_was_printed() {
 }
 
 /// Type a session's commands, and compare every answer.
-#[test]
-fn debug_answers_as_in_the_recorded_session() {
-    let session = include_str!("debug-session-dos.txt").replace('\r', "");
+#[track_caller]
+fn answers_as_recorded(session: &str, arguments: &[&str]) {
+    let session = session.replace('\r', "");
     let commands: Vec<&str> = session
         .lines()
         .filter_map(|line| line.strip_prefix("> "))
         .collect();
-    let files = in_project("crates/pc/tests/tools/files");
-    let count = tool("COUNT.EXE");
-    let arguments = ["debug", &count, "--folder", &files, "--", "fruit.txt"];
-    let output = printed(&emu6502(&arguments, &(commands.join("\n") + "\n")));
+    let output = printed(&emu6502(arguments, &(commands.join("\n") + "\n")));
     let replies = output.split("\n> ").skip(1);
     let answers: String = commands
         .iter()
@@ -486,4 +484,65 @@ fn debug_answers_as_in_the_recorded_session() {
         .map(|(command, reply)| format!("> {command}\n{reply}\n"))
         .collect();
     assert_eq!(answers, session);
+}
+
+#[test]
+fn debug_answers_as_in_the_recorded_session() {
+    let files = in_project("crates/pc/tests/tools/files");
+    let count = tool("COUNT.EXE");
+    let arguments = ["debug", &count, "--folder", &files, "--", "fruit.txt"];
+    answers_as_recorded(include_str!("debug-session-dos.txt"), &arguments);
+}
+
+#[test]
+fn debug_goes_through_a_change_of_mode_as_recorded() {
+    let crossing = tool("CROSSING.COM");
+    answers_as_recorded(
+        include_str!("debug-session-crossing.txt"),
+        &["debug", &crossing],
+    );
+}
+
+#[test]
+fn a_program_with_32_bit_code_runs_and_is_traced() {
+    let crossing = tool("CROSSING.COM");
+    let output = text(&["run", &crossing]);
+    assert_eq!(output.lines().count(), 4, "{output}");
+    let listed = text(&["trace", &crossing]);
+    let wide = listed
+        .lines()
+        .find(|it| it.contains("INT 21") && it.starts_with("0008:"));
+    assert!(
+        wide.unwrap().starts_with("0008:00000151  CD 21 "),
+        "{wide:?}"
+    );
+    // Each request once, from where DOS got it.
+    let requests = text(&["trace", &crossing, "--requests"]);
+    assert_eq!(requests.lines().count(), 6, "{requests}");
+
+    let arguments = ["run", &crossing, "--json", "--until", "$7571"];
+    let end = json(&arguments);
+    assert_eq!(end["stop"], "address");
+    assert_eq!(end["registers"]["protected"], true);
+    assert_eq!(end["registers"]["eip"], 0x151);
+    // Then it says where that is.
+    let output = errors(&emu6502(&["run", &crossing, "--until", "$7571"], ""));
+    assert!(output.contains("Stopped at 0008:00000151"), "{output}");
+}
+
+#[test]
+fn a_program_that_switches_tasks_is_stopped_with_the_address() {
+    let program = [
+        0xFA, // CLI
+        0x0F, 0x01, 0x16, 0x13, 0x01, // LGDT [0113]
+        0x0F, 0x20, 0xC0, 0x0C, 0x01, 0x0F, 0x22, 0xC0, // the switch to protected mode
+        0xEA, 0x00, 0x00, 0x08, 0x00, // JMP 0008:0000
+        0x0F, 0x00, 0x39, 0x75, 0x00, 0x00, // the table's size and place
+        0, 0, 0, 0, 0, 0, 0, 0, 0x67, 0, 0, 0, 0, 0x89, 0, 0, // a task
+    ];
+    let folder = folder(&[("TASK.COM", &program)]);
+    let file = format!("{folder}/TASK.COM");
+    let error = failure(&["run", &file]);
+    assert!(error.contains("0742:010E"), "{error}");
+    assert_eq!(json(&["run", &file, "--json"])["stop"], "task_switch");
 }

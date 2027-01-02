@@ -15,8 +15,9 @@ pub enum Subject {
     Register(u8, Size),
     /// A segment register, by its number.
     Segment(u8),
-    /// The offset of the next instruction.
-    Ip,
+    /// The offset of the next instruction: all of it, or the low half, which is all that 16-bit code
+    /// has.
+    Ip(Size),
     /// A flag, by its bit.
     Flag(u8),
     /// A byte of memory.
@@ -64,7 +65,10 @@ impl Subject {
             return Some(Self::Segment(segment));
         }
         if name.eq_ignore_ascii_case("ip") {
-            return Some(Self::Ip);
+            return Some(Self::Ip(Size::Word));
+        }
+        if name.eq_ignore_ascii_case("eip") {
+            return Some(Self::Ip(Size::Dword));
         }
         let mut flags = FLAGS.iter();
         flags
@@ -77,7 +81,7 @@ impl Subject {
         match self {
             Self::Register(register, size) => pc.cpu.register(register, size),
             Self::Segment(segment) => pc.cpu.segments[segment as usize].selector as u32,
-            Self::Ip => pc.cpu.ip,
+            Self::Ip(size) => pc.cpu.ip & size.mask(),
             Self::Flag(bit) => pc.cpu.flags.to_bits() >> bit & 1,
             Self::Byte(address) => pc.peek(address) as u32,
             Self::Word(address) => pc.peek_word(address) as u32,
@@ -85,12 +89,20 @@ impl Subject {
     }
 
     /// Change it, as far as the value fits. A flag is set by anything but 0. A segment goes with
-    /// its register, as when a program loads that.
+    /// its register, as when a program loads that. If [its number isn't one](Pc::segment), that changes
+    /// nothing.
     pub fn set(self, pc: &mut Pc, value: u32) {
         match self {
             Self::Register(register, size) => pc.cpu.set_register(register, value, size),
-            Self::Segment(segment) => pc.cpu.set_segment(segment as usize, value as u16),
-            Self::Ip => pc.cpu.jump_to(pc.cpu.cs(), value & 0xFFFF),
+            Self::Segment(register) => {
+                if let Some(segment) = pc.segment(value as u16) {
+                    pc.cpu.segments[register as usize] = segment;
+                }
+            }
+            Self::Ip(size) => {
+                pc.cpu.ip = value & size.mask();
+                pc.cpu.halted = false;
+            }
             Self::Flag(bit) => {
                 let others = pc.cpu.flags.to_bits() & !(1 << bit);
                 pc.cpu.flags = Flags::from_bits(others | ((value != 0) as u32) << bit);
@@ -104,7 +116,7 @@ impl Subject {
     fn digits(self) -> usize {
         match self {
             Self::Register(_, Size::Byte) | Self::Byte(_) => 2,
-            Self::Register(_, Size::Dword) => 8,
+            Self::Register(_, Size::Dword) | Self::Ip(Size::Dword) => 8,
             Self::Flag(_) => 0,
             _ => 4,
         }
@@ -120,7 +132,8 @@ impl fmt::Display for Subject {
                 return write!(f, "E{}", REGISTER_NAMES[register as usize & 7]);
             }
             Self::Segment(segment) => SEGMENT_NAMES[segment as usize % 6],
-            Self::Ip => "IP",
+            Self::Ip(Size::Dword) => "EIP",
+            Self::Ip(_) => "IP",
             Self::Flag(bit) => {
                 let known = FLAGS.iter().find(|(_, it)| *it == bit);
                 return write!(f, "{}", known.map_or("?", |it| it.0).to_ascii_uppercase());

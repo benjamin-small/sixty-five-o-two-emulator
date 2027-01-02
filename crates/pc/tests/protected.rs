@@ -5,7 +5,8 @@ mod common;
 use common::{at, gate, pc_with, protected, with_pages, CODE, CODE_16};
 use emu6502_pc::x86::{Flags, Size};
 use emu6502_pc::{
-    Address, Breakpoint, CallKind, Debugger, Event, Goal, History, Pause, Pc, Stop, When,
+    Address, Breakpoint, CallKind, Condition, Debugger, Event, Goal, History, Pause, Pc, Stop,
+    Subject, When,
 };
 
 const PLENTY: u64 = 10_000;
@@ -350,4 +351,46 @@ fn a_request_isnt_over_while_its_return_address_is_elsewhere() {
         counts.push(debugger.calls.len());
     }
     assert_eq!(counts, [1, 1, 1, 1, 1, 1, 1, 1, 0, 0]);
+}
+
+#[test]
+fn a_segment_is_what_its_number_means_now() {
+    let mut pc = pc_with(&[0x90], "");
+    let real = pc.segment(0x1234).unwrap();
+    assert_eq!((real.base, real.limit), (0x12340, 0xFFFF));
+    pc = protected(&[0x90]);
+    let code = pc.segment(CODE).unwrap();
+    assert!(code.rights.is_wide() && code.rights.is_code());
+    assert!(!pc.segment(CODE_16).unwrap().rights.is_wide());
+    assert_eq!(pc.segment(0xFFF8), None);
+    assert_eq!(pc.segment(0), None);
+    // What a program has in a register stays as it was when it loaded that.
+    pc.cpu.segments[4] = code;
+    pc.cpu.segments[4].selector = 0x1234;
+    assert_eq!(pc.segment(0x1234).unwrap().base, code.base);
+}
+
+#[test]
+fn registers_change_by_name_in_protected_mode_too() {
+    let mut pc = protected(&[0x90]);
+    let set = |pc: &mut Pc, name: &str, value| Subject::named(name).unwrap().set(pc, value);
+    let was = pc.cpu.segments[1];
+    set(&mut pc, "eip", 0x12_3456);
+    assert_eq!((pc.cpu.ip, pc.cpu.segments[1]), (0x12_3456, was));
+    assert_eq!(Subject::named("EIP").unwrap().value(&pc), 0x12_3456);
+    assert_eq!(Subject::named("ip").unwrap().value(&pc), 0x3456);
+    set(&mut pc, "es", CODE_16 as u32);
+    assert_eq!(Some(pc.cpu.segments[0]), pc.segment(CODE_16));
+    // One that no table has changes nothing.
+    set(&mut pc, "es", 0xFFF8);
+    assert_eq!(pc.cpu.es(), CODE_16);
+
+    pc.cpu.halted = true;
+    let to = Address::in_segment(&pc.segment(CODE_16).unwrap(), 0x7530);
+    pc.jump_to(to);
+    assert_eq!((pc.next_address(), pc.cpu.halted), (to, false));
+
+    let condition = Condition::parse("eip = 188B48", |_| None).unwrap();
+    assert_eq!(condition.to_string(), "EIP = 00188B48");
+    assert!(Condition::parse("ip = 188B48", |_| None).is_err());
 }

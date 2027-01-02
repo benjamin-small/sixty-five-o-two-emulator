@@ -4,7 +4,7 @@ use alloc::collections::{BTreeSet, VecDeque};
 use alloc::vec::Vec;
 use core::fmt;
 
-use emu6502_x86::{Bus, Cpu, Flags, Instruction, Mnemonic, Operand, Size, Tick};
+use emu6502_x86::{Bus, Cpu, Flags, Instruction, Mnemonic, Operand, Rights, Segment, Size, Tick};
 
 use crate::bios::Bios;
 use crate::board::{board, is_video};
@@ -640,6 +640,38 @@ impl Pc {
             }
         }
         None
+    }
+
+    /// The segment that a number stands for now. In real mode, every number is one. In protected
+    /// mode the processor's tables say, and `None` means that they have none for it. If a segment
+    /// register has that number, it is what the program loaded into that.
+    pub fn segment(&self, selector: u16) -> Option<Segment> {
+        let mut loaded = self.cpu.segments.iter();
+        if let Some(segment) = loaded.find(|it| it.selector == selector && it.rights.is_segment()) {
+            return Some(*segment);
+        }
+        if !self.cpu.is_protected() {
+            return Some(Segment {
+                selector,
+                base: (selector as u32) << 4,
+                limit: 0xFFFF,
+                rights: Rights::REAL_MODE,
+            });
+        }
+        let entry = self
+            .cpu
+            .descriptor(selector, |address| self.peek(address))?;
+        entry.rights().is_segment().then(|| entry.segment(selector))
+    }
+
+    /// Continue at an address. If its number [isn't a segment](Self::segment) now, this changes
+    /// nothing.
+    pub fn jump_to(&mut self, to: Address) {
+        if let Some(segment) = self.segment(to.segment) {
+            self.cpu.segments[1] = segment;
+            self.cpu.ip = to.offset;
+            self.cpu.halted = false;
+        }
     }
 
     /// Where the next instruction is, as a program would name it.

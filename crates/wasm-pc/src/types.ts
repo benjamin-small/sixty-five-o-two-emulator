@@ -55,6 +55,12 @@ export interface Asked {
   /** The instruction that asked, and its segment. */
   from: number;
   from_segment: number;
+  /**
+   * The instruction in 32-bit code that it was for, and its segment. A DOS extender asks for that code, so `from` is in
+   * the extender then. Null if the program asked by itself.
+   */
+  for_program: number | null;
+  for_program_segment: number | null;
   interrupt: number;
   number: number | null;
   name: string;
@@ -162,9 +168,10 @@ export interface Call {
   interrupt: number | null;
 }
 
-/** Where a step that isn't finished will end. */
+/** Where a step that isn't finished will end. `"wide"` is where 32-bit code begins. */
 export interface Goal {
-  kind: "instruction" | "address" | "over" | "out";
+  kind: "instruction" | "address" | "wide" | "over" | "out";
+| "address" | "over" | "out";
   /** The address it is going to, if it is known. */
   address: number | null;
 }

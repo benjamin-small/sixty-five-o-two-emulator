@@ -57,13 +57,23 @@ fn segments(pc: &Pc) -> String {
     text
 }
 
-/// All registers, on two lines.
+/// All registers, on two lines. In protected mode it says so, as a segment's number means something
+/// else there.
 pub fn registers(pc: &Pc) -> String {
+    let ip = if pc.next_address().is_wide || pc.cpu.ip > 0xFFFF {
+        format!("EIP={:08X}", pc.cpu.ip)
+    } else {
+        format!("IP={:04X}", pc.cpu.ip)
+    };
+    let mode = if pc.cpu.is_protected() {
+        " protected"
+    } else {
+        ""
+    };
     format!(
-        "{}\n{} IP={:04X} {}",
+        "{}\n{} {ip} {}{mode}",
         general(pc),
         segments(pc),
-        pc.cpu.ip,
         flags(pc.cpu.flags)
     )
 }
@@ -81,10 +91,30 @@ pub fn registers_on_one_line(pc: &Pc) -> String {
     )
 }
 
+/// An address that isn't in any segment that we know of.
+pub fn only_number(linear: u32) -> Address {
+    Address {
+        segment: 0,
+        offset: linear,
+        base: 0,
+        is_wide: true,
+    }
+}
+
+/// An address as the commands take it too. No segment has the number 0 in protected mode, so that
+/// stands for none.
+pub fn address(at: Address) -> String {
+    if at == only_number(at.offset) {
+        format!("${:08X}", at.offset)
+    } else {
+        at.to_string()
+    }
+}
+
 /// `0742:0100  B4 09                MOV AH,09`
 pub fn instruction(pc: &Pc, at: Address, line: &Instruction) -> String {
     let bytes: Vec<u8> = bytes(pc, at, line);
-    format!("{at}  {:<20} {line}", hex(&bytes))
+    format!("{}  {:<20} {line}", address(at), hex(&bytes))
 }
 
 fn bytes(pc: &Pc, at: Address, line: &Instruction) -> Vec<u8> {
@@ -100,7 +130,7 @@ pub fn hex(bytes: &[u8]) -> String {
 
 /// Bytes that aren't a whole instruction.
 pub fn data(at: Address, bytes: &[u8]) -> String {
-    format!("{at}  {:<20} {}", hex(bytes), data_text(bytes))
+    format!("{}  {:<20} {}", address(at), hex(bytes), data_text(bytes))
 }
 
 fn data_text(bytes: &[u8]) -> String {
@@ -143,6 +173,7 @@ pub fn registers_json(pc: &Pc) -> Value {
         "fs": cpu.segments[4].selector,
         "gs": cpu.segments[5].selector,
         "eip": cpu.ip,
+        "protected": cpu.is_protected(),
         "flags": {
             "overflow": is_set(11),
             "direction": is_set(10),

@@ -610,9 +610,10 @@ impl Debugger {
         });
     }
 
-    /// The `INT` in 32-bit code that led to a request, as it hasn't returned yet. What the routine
-    /// for a chip asks isn't for the code that the chip interrupted.
-    fn asked_for(&self) -> Option<Address> {
+    /// The `INT` in 32-bit code that what runs now is for, if it hasn't returned yet. DOS
+    /// extenders do those, in real mode. The routine for a chip isn't for the code that the chip
+    /// interrupted.
+    pub fn asked_for(&self) -> Option<Address> {
         let calls = self.calls.iter().rev();
         calls
             .take_while(|call| !matches!(call.kind, CallKind::Interrupt(_)))

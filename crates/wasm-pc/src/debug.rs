@@ -36,6 +36,8 @@ impl From<Request> for RequestState {
 struct AskedState {
     from: u32,
     from_segment: u16,
+    for_program: Option<u32>,
+    for_program_segment: Option<u16>,
     interrupt: u8,
     number: Option<u8>,
     name: String,
@@ -48,6 +50,7 @@ pub fn asked_to_js<'a>(asked: impl Iterator<Item = &'a Asked>) -> JsValue {
     let asked = asked.cloned().map(|it| {
         let Asked {
             from,
+            for_program,
             request,
             description,
             result,
@@ -62,6 +65,8 @@ pub fn asked_to_js<'a>(asked: impl Iterator<Item = &'a Asked>) -> JsValue {
         AskedState {
             from: from.linear(),
             from_segment: from.segment,
+            for_program: for_program.map(|it| it.linear()),
+            for_program_segment: for_program.map(|it| it.segment),
             interrupt,
             number,
             name,
@@ -455,6 +460,7 @@ pub fn goal_to_js(goal: Option<Goal>) -> JsValue {
         let (kind, address) = match goal {
             Goal::Instruction => ("instruction", None),
             Goal::Address(address) => ("address", Some(address)),
+            Goal::Wide => ("wide", None),
             Goal::Over { back, .. } => ("over", back),
             Goal::Out { back, .. } => ("out", Some(back)),
         };

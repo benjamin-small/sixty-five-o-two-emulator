@@ -8,7 +8,7 @@ use emu6502_pc::{
     Subject, Touch, When,
 };
 
-use super::{format, place, split, typed, within, Session};
+use super::{format, place, split, typed, within, within_segment, Session};
 
 const HELP: &str = "\
 Moving:
@@ -16,6 +16,8 @@ Moving:
   over                  run one instruction, or a whole routine if it calls one (o)
   out                   run until this routine returns
   until <address>       run to an address, or once around (u)
+  start                 run to where 32-bit code begins. That is where a game with a DOS
+                        extender does
   back [count]          go back one instruction, or several
   continue              run to a breakpoint               (c)
   jump <address>        continue from another address     (j)
@@ -47,8 +49,8 @@ Breakpoints:
   off, on, delete       followed by what came after break: off 0100, or delete dos 3d
 quit                    (q)
 
-An address is 0742:0100, ds:0080, an offset in the program's code such as 0100, or $
-and one number. Two offsets make a range: 0742:0200-02ff.
+An address is 0742:0100, ds:0080, ds:esi, an offset in the program's code such as 0100,
+or $ and one number. Two offsets make a range: 0742:0200-02ff.
 Numbers are hexadecimal, except counts. Enter repeats the last command.";
 
 /// How many instructions to run before handing back the prompt.
@@ -60,10 +62,10 @@ pub struct Debugger {
     session: Session,
     debugger: emu6502_pc::Debugger,
     history: History,
-    /// The segment where the program's code starts, which names its addresses.
-    code: u16,
-    /// The segment that each breakpoint's address was given in.
-    segments: Vec<(What, u16)>,
+    /// Where the program starts. Its segment names addresses.
+    code: Address,
+    /// An address in the segment that each breakpoint's address was given in.
+    segments: Vec<(What, Address)>,
 }
 
 /// What a command prints, or what was wrong with it.
@@ -97,7 +99,7 @@ impl Debugger {
         let mut history = History::default();
         history.limit = copies;
         Self {
-            code: session.pc.cpu.cs(),
+            code: session.pc.next_address(),
             session,
             debugger: emu6502_pc::Debugger::default(),
             history,
@@ -206,6 +208,15 @@ impl Debugger {
                 let pause = self.go(Some(goal));
                 Ok(self.explain(pause))
             }
+            ("start", _) => {
+                if self.pc().next_address().is_wide {
+                    return Err("32-bit code runs already. To see its start, go back.".into());
+                }
+                match self.go(Some(Goal::Wide)) {
+                    Pause::Arrived => Ok(format!("{}\n{}", self.about_start(), self.position())),
+                    pause => Ok(self.explain(pause)),
+                }
+            }
             ("continue" | "c", _) => {
                 let pause = self.go(None);
                 Ok(self.explain(pause))
@@ -228,7 +239,7 @@ impl Debugger {
             }
             ("jump" | "j", [target]) => {
                 let to = place(self.pc(), target)?;
-                self.session.pc.cpu.jump_to(to.segment, to.offset);
+                self.session.pc.jump_to(to);
                 // One that ended can start again.
                 self.session.pc.stopped = None;
                 self.changed();
@@ -255,12 +266,22 @@ impl Debugger {
                 Ok(lines.join("\n"))
             }
             ("stack", _) => {
-                let top = Address::real(self.pc().cpu.ss(), self.pc().cpu.sp());
-                let words = (0..8).map(|index| top.plus(index * 2)).map(|at| {
-                    let value = self.pc().peek_word(at.linear());
-                    format!("{at}  {value:04X}")
+                let (pc, stack) = (self.pc(), self.pc().cpu.segments[2]);
+                // 32-bit code pushes four bytes at a time.
+                let is_wide = stack.rights.is_wide();
+                let (top, size) = match is_wide {
+                    true => (pc.cpu.registers[4], 4),
+                    false => (pc.cpu.sp().into(), 2),
+                };
+                let top = Address::in_segment(&stack, top);
+                let entries = (0..8).map(|index| top.plus(index * size)).map(|at| {
+                    let low = pc.peek_word(at.linear());
+                    match is_wide {
+                        true => format!("{at}  {:04X}{low:04X}", pc.peek_word(at.plus(2).linear())),
+                        false => format!("{at}  {low:04X}"),
+                    }
                 });
-                Ok(words.collect::<Vec<_>>().join("\n"))
+                Ok(entries.collect::<Vec<_>>().join("\n"))
             }
             ("calls", _) => Ok(self.calls()),
             ("files", _) => Ok(self.files()),
@@ -374,7 +395,15 @@ impl Debugger {
             }
             Pause::Reached { .. } => "Breakpoint.".into(),
             Pause::Asked { request, .. } => {
-                format!("Breakpoint: the program asks for {request}.")
+                let asked = format!("Breakpoint: the program asks for {request}.");
+                match self.debugger.asked_for() {
+                    Some(from) => {
+                        let line = self.pc().instruction_at(from);
+                        let line = format::instruction(self.pc(), from, &line);
+                        format!("{asked} This is for 32-bit code:\n{line}")
+                    }
+                    None => asked,
+                }
             }
             Pause::Touched {
                 breakpoint,
@@ -382,7 +411,8 @@ impl Debugger {
                 by,
             } => {
                 let about = What::of(&self.debugger.breakpoints[breakpoint]);
-                let at = within(self.segment_of(about), address).unwrap_or(split(address));
+                let at = within(self.segment_of(about), address);
+                let at = format::address(at.unwrap_or(split(self.pc(), address)));
                 let what = match self.debugger.breakpoints[breakpoint].when {
                     When::Read => format!("{at} was read as {to:02X}"),
                     When::Written => format!("{at} was written with {to:02X}"),
@@ -401,6 +431,21 @@ impl Debugger {
         format!("{why}\n{}", self.position())
     }
 
+    /// What is known about the place where 32-bit code begins, once it is there.
+    fn about_start(&self) -> &'static str {
+        match &self.session.start {
+            Some(start) if start.is_next(self.pc()) => "This is where the 32-bit program begins.",
+            Some(_) => {
+                "32-bit code begins here. It isn't how the 32-bit program in the file does, so it may \
+                 be part of its extender."
+            }
+            None => {
+                "32-bit code begins here. The file doesn't say where its own does, so this may be \
+                 part of an extender."
+            }
+        }
+    }
+
     /// The registers, and what the processor will do next.
     fn position(&self) -> String {
         let pc = self.pc();
@@ -417,7 +462,11 @@ impl Debugger {
         let is_next = at == pc.next_address();
         if is_next {
             if let Some(request) = pc.arrived() {
-                return format!("{at}  {request}, {}", request.describe(pc));
+                return format!(
+                    "{}  {request}, {}",
+                    format::address(at),
+                    request.describe(pc)
+                );
             }
         }
         let line = format::instruction(pc, at, &pc.instruction_at(at));
@@ -461,7 +510,7 @@ impl Debugger {
             },
         }];
         for access in ahead.accesses.iter().take(MOST_TOUCHES) {
-            let at = self.name(access.address);
+            let at = format::address(self.name(access.address));
             let does = if access.is_write { "written" } else { "read" };
             lines.push(format!("{at}  {does} {:02X}", access.to));
         }
@@ -480,6 +529,25 @@ impl Debugger {
                 lines.push(format!("{name:<9}  {from:0digits$X} to {to:0digits$X}"));
             }
         }
+        for register in 0..4 {
+            let [from, to] = [now, then].map(|cpu| cpu.control[register]);
+            if from != to {
+                let name = format!("CR{register}");
+                lines.push(format!("{name:<9}  {from:08X} to {to:08X}"));
+            }
+        }
+        for (name, from, to) in [
+            ("GDT", now.segment_table, then.segment_table),
+            ("IDT", now.interrupt_table, then.interrupt_table),
+        ] {
+            if from != to {
+                let [from, to] = [from, to].map(|it| {
+                    let end = it.base.wrapping_add(it.limit.into());
+                    format!("${:08X}-{end:08X}", it.base)
+                });
+                lines.push(format!("{name:<9}  {from} to {to}"));
+            }
+        }
         for segment in 0..6 {
             let [from, to] = [now, then].map(|cpu| cpu.segments[segment].selector);
             if from != to {
@@ -488,8 +556,12 @@ impl Debugger {
             }
         }
         let is_plain = matches!(ahead.event, Event::Done);
-        if !is_plain || then.ip != ahead.instruction.next_address() {
-            lines.push(format!("{:<9}  to {:04X}", "IP", then.ip));
+        let is_near = now.cs() == then.cs();
+        if !is_plain || !is_near || then.ip != ahead.instruction.next_address() {
+            lines.push(match then.segments[1].rights.is_wide() {
+                true => format!("{:<9}  to {:08X}", "EIP", then.ip),
+                false => format!("{:<9}  to {:04X}", "IP", then.ip),
+            });
         }
         for bit in [0, 2, 4, 6, 7, 8, 9, 10, 11] {
             let [from, to] = [now, then].map(|cpu| cpu.flags.to_bits() >> bit & 1);
@@ -551,17 +623,17 @@ impl Debugger {
     /// A name for an address that an instruction uses: from the start of the nearest segment that
     /// the program has in a register.
     fn name(&self, linear: u32) -> Address {
-        let segments = self.pc().cpu.segments.iter().map(|it| it.selector);
-        let nearest = segments.filter(|it| within(*it, linear).is_some()).max();
+        let segments = self.pc().cpu.segments.iter();
+        let names = segments.filter_map(|it| within_segment(it, linear));
         // Everything low is near segment 0, and that says less.
-        let nearest = nearest.filter(|it| *it > 0);
-        nearest
-            .and_then(|segment| within(segment, linear))
-            .unwrap_or_else(|| split(linear))
+        let names = names.filter(|it| it.segment > 0);
+        names
+            .max_by_key(|it| it.base)
+            .unwrap_or_else(|| split(self.pc(), linear))
     }
 
     /// The segment that a breakpoint's address was given in.
-    fn segment_of(&self, what: What) -> u16 {
+    fn segment_of(&self, what: What) -> Address {
         let given = self.segments.iter().find(|it| it.0 == what);
         given.map_or(self.code, |it| it.1)
     }
@@ -588,7 +660,7 @@ impl Debugger {
                     None => (*text, None),
                 };
                 let first = place(self.pc(), start)?;
-                let segment = first.segment;
+                let segment = first;
                 let first = first.linear();
                 let last = match (end, start.split_once(':')) {
                     (None, _) => first,
@@ -618,12 +690,14 @@ impl Debugger {
         match what {
             What::Place { first, last } => {
                 let segment = self.segment_of(what);
-                let [start, end] =
-                    [first, last].map(|it| within(segment, it).unwrap_or_else(|| split(it)));
+                let [start, end] = [first, last]
+                    .map(|it| within(segment, it).unwrap_or_else(|| split(self.pc(), it)));
+                let digits = if start.is_wide { 8 } else { 4 };
+                let [from, to] = [start, end].map(format::address);
                 match (first == last, start.segment == end.segment) {
-                    (true, _) => start.to_string(),
-                    (_, true) => format!("{start}-{:04X}", end.offset),
-                    _ => format!("{start}-{end}"),
+                    (true, _) => from,
+                    (_, true) => format!("{from}-{:0digits$X}", end.offset),
+                    _ => format!("{from}-{to}"),
                 }
             }
             What::Asked { interrupt, number } => {
@@ -673,7 +747,7 @@ impl Debugger {
         let mut text = match it.when {
             When::Run if it.first == it.last => {
                 let segment = self.segment_of(What::of(it));
-                let at = within(segment, it.first).unwrap_or_else(|| split(it.first));
+                let at = within(segment, it.first).unwrap_or_else(|| split(self.pc(), it.first));
                 format::instruction(self.pc(), at, &self.pc().instruction_at(at))
             }
             When::Run => format!("{name} when it runs"),
@@ -700,18 +774,13 @@ impl Debugger {
         let value = condition
             .map_err(|error| format!("Can't do that: {error}."))?
             .value;
-        let cpu = &mut self.session.pc.cpu;
-        match subject {
-            Subject::Register(register, size) => cpu.set_register(register, value, size),
-            Subject::Segment(1) => cpu.jump_to(value as u16, cpu.ip),
-            Subject::Segment(segment) => cpu.set_segment(segment.into(), value as u16),
-            Subject::Ip => cpu.jump_to(cpu.cs(), value),
-            Subject::Flag(bit) => {
-                let bits = cpu.flags.to_bits() & !(1 << bit) | value << bit;
-                cpu.flags = emu6502_pc::x86::Flags::from_bits(bits);
-            }
-            Subject::Byte(_) | Subject::Word(_) => unreachable!("no name is for memory"),
+        let pc = &mut self.session.pc;
+        if matches!(subject, Subject::Segment(_)) && pc.segment(value as u16).is_none() {
+            return Err(format!(
+                "In protected mode, {subject} has to be in the program's table, and {value:04X} isn't."
+            ));
         }
+        subject.set(pc, value);
         Ok(())
     }
 
@@ -730,7 +799,11 @@ impl Debugger {
                     _ => text::character(byte),
                 })
                 .collect();
-            format!("{at}  {:<47}  {text}", format::hex(bytes))
+            format!(
+                "{}  {:<47}  {text}",
+                format::address(at),
+                format::hex(bytes)
+            )
         });
         rows.collect::<Vec<_>>().join("\n")
     }

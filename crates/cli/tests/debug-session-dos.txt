@@ -66,10 +66,11 @@ handle 3  nothing
 handle 4  nothing
 handle 5  FRUIT.TXT, at 0
 BAD.ASM       218 bytes
-BIOS.ASM      12416 bytes
+BIOS.ASM      12496 bytes
 CARD.ASM      8356 bytes
 FRUIT.TXT     57 bytes
 LAMP.ASM      2340 bytes
+LINE20.ASM    2083 bytes
 REPORT.INC    2145 bytes
 COUNT.EXE     1539 bytes
 > delete dos 3d
@@ -140,7 +141,7 @@ Will no longer stop for INT 10 (the screen).
 007520-09FFFF  Program
 0A0000-0BFFFF  Screen
 0F0000-0FFFFF  BIOS
-100000-7FFFFF  Above 1 MB
+100000-FFFFFF  Above 1 MB
 > set nothing 1
 There is no register or flag called 'nothing'.
 > break dos zz
