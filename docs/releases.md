@@ -10,6 +10,84 @@ checkout, including the full CPU test suite.
 A release is a tag, such as `v0.1.0`, and its notes on GitHub. The crates are
 not on crates.io, so people install from the tag.
 
+## 0.5.0, graphs, names of your own, and DOS programs on the page
+
+See any routine as a picture of where it can go, write down what you work out about a program, and
+run DOS programs in the browser.
+
+[Open the page](https://benjamin-small.github.io/sixty-five-o-two-emulator/) and
+a game is already running. There is nothing to install.
+
+### Find your way in a program
+
+- **See how a routine branches.** **Graph**, beside **Code** in Split and Inside, draws a routine as blocks, with lines
+  for where the processor can go next: green if it jumps, red if it goes on. Press Space to change between
+  the two. Breakpoints and the line that runs next are in both.
+- **Name things, and write about them.** Press **N** on a line of code to name it, or **;** to write a comment. Your
+  name then shows wherever that address does. This is how you make sense of a program that came without names.
+- **They are there the next time.** Your browser keeps them for each file, and they aren't sent anywhere. You can also
+  save them to a text file, to keep or to give to someone else.
+
+[The guide](debugging.md) shows both, on a game of ours and on a small program without names.
+
+### DOS programs in the browser
+
+- **Keeper's Light**, our game about a lighthouse, now plays [on the page](https://benjamin-small.github.io/sixty-five-o-two-emulator/#program=keepers-light),
+  with a keyboard or by touch. Microsoft's own assembler, linker and three more of its tools are there too.
+- **Open your own**: a program with the files it needs, or its whole folder. They stay on your computer.
+- **Choose how fast the PC is.** There are four speeds, as old games often count on a slow one.
+- **Download what a program saved.** The page lists the files that it made or changed.
+
+[Programs for DOS](dos.md) is the guide.
+
+### More from the command line and from code
+
+- In `emu6502 debug`, and in the page's console, `blocks` prints a routine's graph, and `name` and `note` write
+  names and comments. `emu6502 debug --names` starts with a file of them, such as one that the page saved.
+- Rust and JavaScript can do all of this too. The PC has a JavaScript package of its own, in
+  [`crates/wasm-pc`](../crates/wasm-pc/README.md).
+
+### What doesn't work yet
+
+- **You can't look inside a DOS program on the page.** It only has the Play view there. `emu6502 debug` can, but
+  without names, comments or a graph.
+- **DOS programs have no sound or mouse**, and 32-bit ones, such as most large games from 1993 on, don't run.
+- **No light gun on the NES.** *Duck Hunt* starts, but can't be played.
+- **Other kinds of NES cartridge** than the sixteen that run, such as the MMC5. The page names any that it can't run.
+- **On a slow computer**, an NES's sound can have short gaps while you are in Inside.
+- **Only the older of the C64's two sound chips**, the 6581. Music written for the newer one, the
+  8580, can sound different.
+- **No light pen on the C64**, and a program that changes how the picture is drawn partway
+  through a character can be a few dots out.
+- **European timing for the C64, American for the NES.** Programs written for the other may run
+  at the wrong speed.
+- **No disks or tapes**, so a BASIC program is gone when you close the page. What
+  an NES cartridge's battery would keep, your browser keeps.
+- **A joystick in port 1** can act as keys in Pellet Eater, as the two share
+  wires. The page only uses port 2.
+- **Phones are only tested in simulation**, not on a real one. Nor has anyone tried the page with a
+  screen reader.
+
+### Upgrading from 0.4.0
+
+If you only use the page, there is nothing to do. For the command line tool, run this again. It
+needs [Rust](https://rustup.rs) 1.87 or newer:
+
+```sh
+cargo install --locked --git https://github.com/benjamin-small/sixty-five-o-two-emulator --tag v0.5.0 emu6502-cli
+```
+
+What it did before, it still does in the same way, and its `--json` output has not changed.
+
+If you use the library, change the tag in your `Cargo.toml`:
+
+```toml
+emu6502-machine = { git = "https://github.com/benjamin-small/sixty-five-o-two-emulator", tag = "v0.5.0" }
+```
+
+One thing may stop your code from working. In Rust, code that builds a `CodeMap`, or the PC's `Moment`, by naming
+every field has to name the new one too: `known_places` and `asked`. Nothing changed for JavaScript.
+
 ## 0.4.0, a debugger that explains itself, and DOS programs
 
 Split and Inside now look and work like a real debugger, and nearly everything in them says what it is when
