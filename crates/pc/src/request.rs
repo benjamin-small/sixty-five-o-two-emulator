@@ -391,6 +391,12 @@ const DOS: &[Row] = &[
         Gives::Nothing,
     ),
     (0x68, "finish writing a file", About::Handle, Gives::Nothing),
+    (
+        0xFF,
+        "is another DOS extender there?",
+        About::Nothing,
+        Gives::Nothing,
+    ),
 ];
 
 /// The requests of `INT 10h`.
@@ -486,6 +492,14 @@ const SYSTEM: &[Row] = &[
         Gives::Nothing,
     ),
 ];
+
+/// The requests of `INT 67h` that only ask.
+const EXTRA_MEMORY: &[Row] = &[(
+    0xDE,
+    "does another program hand out memory (VCPI)?",
+    About::Nothing,
+    Gives::Nothing,
+)];
 
 /// The requests of `INT 16h`.
 const KEYS: &[Row] = &[
@@ -617,6 +631,7 @@ impl Request {
             0x16 => KEYS,
             0x1A => CLOCK,
             0x21 => DOS,
+            0x67 => EXTRA_MEMORY,
             _ => &[],
         };
         let named = rows.iter().find(|row| row.0 == self.number);

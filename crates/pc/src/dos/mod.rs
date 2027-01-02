@@ -200,7 +200,7 @@ impl Pc {
             return self.answer_other(request);
         }
         // Newer requests say with a flag whether they worked.
-        let has_result = request.number >= 0x38;
+        let has_result = (0x38..0xFF).contains(&request.number);
         let done = self.answer_dos(request.number);
         if let Err(Otherwise::Failed(error)) = done {
             self.dos.last_error = Some(error);
@@ -451,6 +451,9 @@ impl Pc {
                 return self.use_files(number)
             }
             0x48..=0x4A | 0x58 => return self.use_memory(number),
+            // No DOS has that many requests, and this is its answer to all past its last. A DOS
+            // extender that is there already would answer with something else.
+            0xFF => self.cpu.set_al(0),
             _ => return Err(Otherwise::Unknown),
         }
         Ok(())

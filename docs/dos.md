@@ -312,14 +312,16 @@ Ours does this much, and stops a program that asks for more:
 | `INT 1Ah`, 03h | Set the time |
 | `INT 1Ah`, 04h | What day is it? |
 | `INT 1Ah`, 05h | Set the date |
+| `INT 67h`, DEh | Does another program hand out memory (VCPI)? |
 
-To `INT 15h` with another number the answer is that it can't do that. `INT 33h` is for a mouse, and says that there is none.
+To `INT 15h` with another number the answer is that it can't do that. `INT 33h` is for a mouse, and says that there is
+none. `INT 67h` with DEh says no.
 The BIOS keeps notes in memory from `0040:0000` on, where many programs look instead of asking: which
 keys are down, the mode, where the cursor is, and the time.
 
 ## How it works
 
-The PC has a 386, the processor of 1985, and 8 MB of memory. No copy of DOS or of a BIOS is needed, as
+The PC has a 386, the processor of 1985, and 16 MB of memory. No copy of DOS or of a BIOS is needed, as
 we wrote what programs need of them. The processor is checked against
 [1.76 million recordings of a real 386](testing.md#the-full-suites), and Microsoft's tools, the BIOS and
 the card against DOSBox. The date is always 1 January 1990 unless you say otherwise with `--date`, so that running

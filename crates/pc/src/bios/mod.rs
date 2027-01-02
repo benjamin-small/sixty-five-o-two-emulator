@@ -12,7 +12,7 @@ use alloc::collections::BTreeMap;
 pub(crate) use keys::key_for;
 
 use crate::dos::{Answer, Otherwise};
-use crate::{Pc, Request, COUNTS_PER_SECOND};
+use crate::{Pc, Request, COUNTS_PER_SECOND, MEMORY};
 
 /// What the BIOS keeps track of beside its notes in memory.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -137,6 +137,8 @@ impl Pc {
             0x1A => return self.use_clock(request.number),
             // Nothing changes, and that says that there is no mouse.
             0x33 => {}
+            // Whether another program hands out memory. The number for "no such request" says no.
+            0x67 if request.number == 0xDE => self.cpu.set_ah(0x84),
             _ => return Err(Otherwise::Unknown),
         }
         Ok(())
@@ -164,9 +166,9 @@ impl Pc {
                 self.bios.waits_until.remove(&stack);
                 self.return_flag(CARRY, false);
             }
-            // How much memory is above 1 MB. A program can't use it yet, so there is none.
+            // How much memory is above 1 MB, in KB.
             0x88 => {
-                self.cpu.set_ax(0);
+                self.cpu.set_ax(((MEMORY >> 10) - 1024) as u16);
                 self.return_flag(CARRY, false);
             }
             // The rest is for hardware that isn't there, and this is how to say so.

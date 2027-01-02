@@ -16,9 +16,21 @@ use crate::{
     Timer, Video, MEMORY,
 };
 
-/// The segment where the BIOS is. Interrupt `n` leads to offset `n`, unless a program changes
-/// that.
+/// The segment where the BIOS is. Interrupt `n` leads to offset `n`, and those that nothing uses
+/// all lead to `FF`, unless a program changes that.
 pub const BIOS_SEGMENT: u16 = 0xF000;
+
+/// Where the interrupts that nothing uses lead.
+const NOTHING: u8 = 0xFF;
+
+/// Where an interrupt leads at first, in the BIOS's segment. On a real PC too, those that
+/// nothing uses share one address. That is how a program finds one that is free.
+pub(crate) const fn routine_of(interrupt: u8) -> u8 {
+    match interrupt {
+        0x60..=0x66 | 0x68..=0x6F | 0x78..=0xFF => NOTHING,
+        _ => interrupt,
+    }
+}
 
 /// How many instructions a PC runs in a second unless an app says otherwise, about as many as a
 /// fast 486.
@@ -32,7 +44,7 @@ const TICKS_PER_SECOND: u64 = 20_000_000;
 pub struct Pc {
     /// The processor.
     pub cpu: Cpu,
-    /// 8 MB of memory. DOS programs reach the first 1 MB of it.
+    /// 16 MB of memory. In real mode, programs reach the first 1 MB of it.
     pub memory: Memory,
     /// The video card.
     pub video: Video,
@@ -522,10 +534,31 @@ impl Pc {
     /// The request whose routine the processor has got to, if it is at one.
     #[inline(always)]
     pub fn arrived(&self) -> Option<Request> {
-        if self.cpu.segments[1].base != (BIOS_SEGMENT as u32) << 4 || self.cpu.ip > 0xFF {
+        let is_there = self.cpu.segments[1].base == (BIOS_SEGMENT as u32) << 4
+            && self.cpu.ip <= 0xFF
+            && !self.cpu.is_protected();
+        if !is_there {
             return None;
         }
-        Some(self.request(self.cpu.ip as u8))
+        let interrupt = match self.cpu.ip as u8 {
+            NOTHING => self.called_from_program(),
+            interrupt => interrupt,
+        };
+        Some(self.request(interrupt))
+    }
+
+    /// Which of the interrupts that share a routine led there. The instruction that called it
+    /// knows.
+    #[cold]
+    fn called_from_program(&self) -> u8 {
+        let from = self.asked_from();
+        let is_call = self.peek(from.linear()) == 0xCD;
+        let interrupt = self.peek(from.plus(1).linear());
+        if is_call && routine_of(interrupt) == NOTHING {
+            interrupt
+        } else {
+            NOTHING
+        }
     }
 
     fn request(&self, interrupt: u8) -> Request {
@@ -553,7 +586,7 @@ impl Pc {
         };
         let entry = interrupt as u32 * 4;
         let leads_to = (self.peek_word(entry), self.peek_word(entry + 2));
-        (leads_to == (interrupt as u16, BIOS_SEGMENT)).then(|| self.request(interrupt))
+        (leads_to == (routine_of(interrupt) as u16, BIOS_SEGMENT)).then(|| self.request(interrupt))
     }
 
     /// Run until something other than plain instructions happens, for at most this many ticks.

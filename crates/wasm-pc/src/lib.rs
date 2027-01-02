@@ -12,7 +12,7 @@
 //! pc.change({ cpu: { eax: 5 } });    // and touch
 //! ```
 //!
-//! Addresses are plain numbers, from 0 to 8 MB. Where a segment matters, it stands beside the
+//! Addresses are plain numbers, from 0 to 16 MB. Where a segment matters, it stands beside the
 //! address. See the README next to this code for more.
 
 mod debug;

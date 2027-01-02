@@ -225,6 +225,7 @@ impl Bus for Board<'_> {
             0x40..=0x43 => self.timer.input(port, now, rate),
             0x60 | 0x64 => self.keyboard.input(port),
             0x61 => self.timer.read_speaker(now, rate),
+            0x92 => (!self.memory.wraps as u8) << 1,
             _ => self.video.input(port, now, rate).unwrap_or_else(|| {
                 self.tried_ports.insert(port);
                 0xFF
@@ -242,6 +243,18 @@ impl Bus for Board<'_> {
                 .timer
                 .output(port, value, self.now, self.ticks_per_second),
             0x61 => self.timer.speaker = value & 0x0F,
+            // The two ways to switch address line 20, both on bit 1.
+            0x92 => self.memory.wraps = value & 2 == 0,
+            0x60 if self.keyboard.switches_line_20 => {
+                self.keyboard.switches_line_20 = false;
+                self.memory.wraps = value & 2 == 0;
+            }
+            0x64 if value == 0xD1 => self.keyboard.switches_line_20 = true,
+            // What the chip has there now, for the program to read at port 60h.
+            0x64 if value == 0xD0 => {
+                self.keyboard.code = 0xDD | (!self.memory.wraps as u8) << 1;
+                self.keyboard.is_full = true;
+            }
             _ => {
                 if !self.video.output(port, value) {
                     self.tried_ports.insert(port);

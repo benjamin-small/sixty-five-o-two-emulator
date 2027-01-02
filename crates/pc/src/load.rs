@@ -7,6 +7,7 @@ use emu6502_x86::{Cpu, Flags};
 
 use crate::dos::records::parse;
 use crate::dos::{Piece, END, FAR_RETURN, FIRST, OLD_CALL, TABLES};
+use crate::pc::routine_of;
 use crate::{
     text, Address, Bios, Dos, Interrupts, Keyboard, Memory, Name, Pages, Pc, Timer, Video,
     BIOS_SEGMENT,
@@ -315,10 +316,11 @@ impl Pc {
             transfer: Address::real(PROGRAM, 0x80),
             ..Dos::default()
         };
-        // Every interrupt leads into the BIOS, to an instruction that returns. When the
+        // Each interrupt leads into the BIOS, to an instruction that returns. When the
         // processor gets there, the PC does what was asked.
         for interrupt in 0..=0xFF_u32 {
-            self.memory.poke_word(interrupt * 4, interrupt as u16);
+            let routine = routine_of(interrupt as u8);
+            self.memory.poke_word(interrupt * 4, routine as u16);
             self.memory.poke_word(interrupt * 4 + 2, BIOS_SEGMENT);
             self.memory.poke(BIOS_SEGMENT as u32 * 16 + interrupt, 0xCF);
         }

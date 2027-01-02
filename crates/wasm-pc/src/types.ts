@@ -325,6 +325,8 @@ export interface KeyboardState {
   /** What port 60h gives. */
   code: number;
   is_full: boolean;
+  /** Whether the next number written to port 60h switches address line 20. */
+  switches_line_20: boolean;
   /** The tick at which it sends the next one, or null if there is none. */
   next: number | null;
   /** Whether someone may press a key at any time. */

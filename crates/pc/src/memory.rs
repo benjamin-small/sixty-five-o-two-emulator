@@ -4,8 +4,8 @@ use alloc::vec::Vec;
 
 use crate::Pages;
 
-/// How much memory a PC has here: 8 MB.
-pub const MEMORY: usize = 8 << 20;
+/// How much memory a PC has here: 16 MB.
+pub const MEMORY: usize = 16 << 20;
 
 /// Where the BIOS is, from here up to 1 MB. Programs can't write there.
 const BIOS: u32 = 0xF_0000;
@@ -30,8 +30,9 @@ pub struct Access {
 pub struct Memory {
     /// All of it, by address.
     pub bytes: Pages,
-    /// Whether addresses from 1 MB up lead back to 0, as on the first PCs. Programs could
-    /// reach a little past 1 MB with a high segment, and some counted on this.
+    /// Whether address line 20 is off, so that addresses from 1 MB up lead back to 0, as on the
+    /// first PCs. Programs could reach a little past 1 MB with a high segment, and some counted
+    /// on this. One that wants the memory above switches the line on.
     pub wraps: bool,
     /// While this has a list, every byte that a program or DOS reads or writes is added to
     /// it. Reading an instruction to run it doesn't count.
