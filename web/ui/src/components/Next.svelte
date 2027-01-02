@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { describeCycle, describeNext } from "../lib/ahead";
-  import type { Machine } from "../lib/machine.svelte";
+  import type { Shown } from "../lib/panels";
 
-  let { machine }: { machine: Machine } = $props();
+  let { machine }: { machine: Shown } = $props();
 
   /** How many lines the longest words need, from this many pixels up. A test tries them all. */
   const LINES = [
@@ -19,12 +18,16 @@
     // Whenever it moves, or someone changes something.
     machine.look;
     machine.steady;
-    return shows ? describeNext(machine) : null;
+    return shows ? machine.panels.next() : null;
   });
-  const last = $derived(shows && machine.look.last ? describeCycle(machine, machine.look.last) : null);
+  const { hasCycles } = $derived(machine.panels);
+  const last = $derived.by(() => {
+    machine.look;
+    return shows && hasCycles ? machine.panels.lastCycle() : null;
+  });
 </script>
 
-<section aria-label="What happens next" style:--next={lines.next} style:--last={lines.last} bind:clientWidth={width}>
+<section aria-label="What happens next" style:--next={lines.next} style:--last={hasCycles ? lines.last : 0} bind:clientWidth={width}>
   <p class="next" data-explain="debugger/next">
     {#if next}
       <span class="what">{next.begun ? "Now" : "Next"}: {#if next.code}<code>{next.code}</code>{/if}</span>
@@ -34,6 +37,7 @@
       <span class="muted">Running. Pause to see what the next instruction will do.</span>
     {/if}
   </p>
+  {#if hasCycles}
   <p class="last muted" data-explain="debugger/cycle" data-testid="cycle">
     {#if last}
       <span>Last cycle: {last.did} <code>{last.value}</code> {last.way} <code>{last.address}</code></span>
@@ -42,6 +46,7 @@
       Slowed down enough, it also shows what each clock cycle does.
     {/if}
   </p>
+  {/if}
 </section>
 
 <style>

@@ -9,8 +9,9 @@ test.skip(({ browserName }) => browserName === "webkit" && !!process.env.CI, "ne
 // Those that run CI can't keep up with a 486, and nor do they have to.
 const LABEL = process.env.CI ? "1988, 386" : "1992, 486";
 
-test(`Keeper's Light runs at the speed of "${LABEL}"`, async ({ page }) => {
+for (const view of ["Play", "Inside"]) test(`Keeper's Light runs at the speed of "${LABEL}" in ${view}`, async ({ page }) => {
   await openPc(page);
+  await page.getByRole("button", { name: view, exact: true }).click();
   await page.getByLabel("Speed", { exact: true }).selectOption({ label: LABEL });
   await expect.poll(() => isDemo(page)).toBe(1);
   await page.keyboard.press("Space");

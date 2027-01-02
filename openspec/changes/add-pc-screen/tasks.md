@@ -57,16 +57,16 @@ Each step starts with a failing test, and brings its own docs. Each group from 1
 
 ## 4. The page debugs
 
-- [ ] 4.1 `addresses` for each machine, and panels that ask it. The C64's and NES's tests pass without being edited
-- [ ] 4.2 Registers, flags and segments, which can be changed while paused
-- [ ] 4.3 The code panel's moving window, breakpoints beside it, and going to an address
-- [ ] 4.4 Memory, stack, calls, breakpoints with conditions, and stepping by routine and back
-- [ ] 4.5 What happens next, and what just ran
-- [ ] 4.6 Map, and chips in words
-- [ ] 4.7 Requests, and stopping at one
-- [ ] 4.8 Layouts for a PC in Split and Inside. Someone's own arrangement for the other computers survives a visit to a PC
-- [ ] 4.9 The console's commands, and what those say that a PC has no use for
-- [ ] 4.10 The page's heading names the processor that runs
-- [ ] 4.11 The speed test again with Inside showing. Screenshots reviewed at three sizes
-- [ ] 4.12 `docs/dos.md` has a guide: stop Keeper's Light at the moment a boat turns, and find out why
+- [x] 4.1 `addresses` for each machine, and panels that ask it. The C64's and NES's tests pass without being edited
+- [x] 4.2 Registers, flags and segments, which can be changed while paused
+- [x] 4.3 The code panel's moving window, breakpoints beside it, and going to an address
+- [x] 4.4 Memory, stack, calls, breakpoints with conditions, and stepping by routine and back
+- [x] 4.5 What happens next, and what just ran
+- [x] 4.6 Map, and chips in words
+- [x] 4.7 Requests, and stopping at one
+- [x] 4.8 Layouts for a PC in Split and Inside. Someone's own arrangement for the other computers survives a visit to a PC
+- [x] 4.9 The console's commands, and what those say that a PC has no use for
+- [x] 4.10 The page's heading names the processor that runs
+- [x] 4.11 The speed test again with Inside showing. Screenshots reviewed at three sizes
+- [x] 4.12 `docs/dos.md` has a guide: stop Keeper's Light at the moment a boat turns, and find out why
 - [ ] 4.13 A person plays Keeper's Light and a game of their own, on a phone too, and debugs one

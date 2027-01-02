@@ -7,7 +7,8 @@ export type PanelName =
   | "here" | "uses" | "breakpoints" | "variables" | "routines"
   | "map" | "bytes" | "bus" | "stack" | "chips"
   | "cartridge" | "tiles" | "sound"
-  | "sprites" | "line" | "lookup";
+  | "sprites" | "line" | "lookup"
+  | "requests" | "files";
 
 /** Panels about something that only one of the computers has. */
 const ONLY_ON: Partial<Record<PanelName, ComputerName>> = {
@@ -43,6 +44,8 @@ export const TABS: Partial<Record<PanelName, string>> = {
   registers: "Registers",
   next: "What happens next",
   ran: "Just ran",
+  requests: "Requests",
+  files: "Files",
 };
 
 /** The entry that says what each of those panels is for. */
@@ -70,6 +73,8 @@ export const ABOUT: Partial<Record<PanelName, string>> = {
   registers: "debugger/registers",
   next: "debugger/next",
   ran: "debugger/ran",
+  requests: "debugger/requests",
+  files: "debugger/files",
 };
 
 /** One box on the page, holding one or more panels. */
@@ -132,7 +137,7 @@ export const cardsOf = (part: Part): Card[] => (isGroup(part) ? part.parts.flatM
 
 /** What a view has to fit. */
 export interface Setting {
-  computer: ComputerName;
+  computer: ComputerName | "pc";
   /** Whether what runs has source to show. */
   hasSource: boolean;
   /** Whether there is room for panels that could be in tabs to be beside each other. */
@@ -143,8 +148,8 @@ export interface Setting {
  * A view with only the panels that mean something for what runs, laid out for the room
  * there is. `body` is how someone has arranged it, if they have.
  */
-export function viewOn(id: ViewId, setting: Setting, body = VIEWS[id].body): View {
-  return { ...VIEWS[id], body: fitted(body, setting) as Group };
+export function viewOn(id: ViewId, setting: Setting, body = viewsOf(setting.computer)[id].body): View {
+  return { ...viewsOf(setting.computer)[id], body: fitted(body, setting) as Group };
 }
 
 /** The cards that one becomes where there is room, with only those of its panels. */
@@ -287,12 +292,87 @@ export const VIEWS: Record<ViewId, View> = numbered({
   },
 });
 
+/**
+ * The same for a PC. It has panels of its own, and lacks those that go by the names and routines
+ * of a program. How someone arranges them changes nothing for the other computers.
+ */
+export const PC_VIEWS: Record<ViewId, View> = numbered({
+  play: {
+    ...VIEWS.play,
+    body: { way: "down", parts: [{ panels: ["screen"] }, { panels: ["files"] }] },
+  },
+  split: {
+    ...VIEWS.split,
+    top: [],
+    body: {
+      way: "across",
+      parts: [
+        {
+          way: "down",
+          grow: 1,
+          parts: [
+            { panels: ["screen"], grow: 6 },
+            { panels: ["bytes", "map", "chips", "files"], tabs: true, grow: 3 },
+          ],
+        },
+        {
+          way: "down",
+          grow: 1,
+          parts: [
+            { panels: ["registers"] },
+            { panels: ["code"], grow: 6 },
+            { panels: ["next"] },
+            { panels: ["requests", "breakpoints", "stack", "calls", "ran"], tabs: true, grow: 3 },
+          ],
+        },
+      ],
+    },
+  },
+  inside: {
+    ...VIEWS.inside,
+    top: [],
+    body: {
+      way: "across",
+      parts: [
+        {
+          way: "down",
+          grow: 15,
+          parts: [
+            { panels: ["code"], grow: 7 },
+            { panels: ["next"] },
+            {
+              way: "across",
+              grow: 4,
+              parts: [
+                { panels: ["bytes", "map", "chips"], tabs: true, grow: 9 },
+                { panels: ["requests", "breakpoints", "files"], tabs: true, grow: 8 },
+              ],
+            },
+          ],
+        },
+        {
+          way: "down",
+          grow: 6,
+          parts: [
+            { panels: ["screen"], grow: 4 },
+            { panels: ["registers"] },
+            { panels: ["stack", "calls"], tabs: true, grow: 2 },
+            { panels: ["ran"], grow: 2 },
+          ],
+        },
+      ],
+    },
+  },
+}, "pc-");
+
+export const viewsOf = (computer: Setting["computer"]) => (computer === "pc" ? PC_VIEWS : VIEWS);
+
 /** Give every part of each view's body an id. */
-function numbered(views: Record<ViewId, View>): Record<ViewId, View> {
+function numbered(views: Record<ViewId, View>, prefix = ""): Record<ViewId, View> {
   for (const [name, { body }] of Object.entries(views)) {
     let count = 0;
     const number = (part: Part) => {
-      part.id = `${name}-${++count}`;
+      part.id = `${prefix}${name}-${++count}`;
       if (isGroup(part)) part.parts.forEach(number);
     };
     number(body);

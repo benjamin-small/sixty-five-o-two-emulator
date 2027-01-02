@@ -36,12 +36,13 @@
   /** The instruction there, to be sure that it is the right line. */
   const code = $derived.by(() => {
     if (!place || !machine.names.isShowing(place)) return "";
-    const row = untrack(() => page.listing.read(machine.computer, page.listing.rowOf(place.address)));
+    const row = untrack(() => machine.panels.row(page.listing, page.listing.rowOf(place.address)));
     return row.isCode && row.address === place.address ? row.text : "";
   });
 
   $effect(() => {
-    if (!noting) return;
+    // What it was about can be gone, as when a program is dropped on the page.
+    if (!noting) return dialog.close();
     untrack(() => void show(noting));
   });
 

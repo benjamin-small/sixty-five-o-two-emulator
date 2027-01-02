@@ -80,6 +80,7 @@ extern crate alloc;
 
 mod address;
 mod ahead;
+mod around;
 mod bios;
 mod board;
 mod clock;
@@ -102,10 +103,13 @@ pub mod video;
 
 pub use address::Address;
 pub use ahead::Ahead;
+pub use around::Row;
 pub use bios::Bios;
 pub use clock::DateTime;
 pub use condition::{Comparison, Condition, ConditionError, Subject};
-pub use debugger::{Asked, Breakpoint, Call, CallKind, Cause, Debugger, Goal, Pause, Touch, When};
+pub use debugger::{
+    Asked, Breakpoint, Call, CallKind, Cause, Debugger, Goal, Pause, Ran, Touch, When, MOST_RAN,
+};
 pub use dos::{Dos, DosError, Kind, OpenFile, Piece};
 pub use drive::{Drive, File, Name};
 pub use emu6502_x86 as x86;

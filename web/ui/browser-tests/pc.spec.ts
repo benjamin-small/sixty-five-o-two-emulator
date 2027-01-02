@@ -31,13 +31,17 @@ test("the C64 waits while a PC is on, and goes on after it", async ({ page }) =>
   await page.getByRole("button", { name: picker }).click();
   await page.getByRole("button", { name: /Keeper's Light/ }).click();
   await page.getByRole("application", { name: /^PC screen/ }).waitFor();
-  // Nothing about a 6502 is left.
-  for (const name of ["Split", "Inside", "Console"]) await expect(page.getByRole("button", { name, exact: true })).toBeHidden();
+  // The view stays, and nothing about a 6502 is left.
+  await expect(page.getByRole("button", { name: "Split", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("386");
+  for (const name of ["Graph", "Source", "Used here", "Variables", "Routines", "Bus", "Look up", "Sound"]) await expect(page.getByRole("tab", { name })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "All of memory" })).toHaveCount(0);
   expect(await page.evaluate(() => window.c64)).toBeUndefined();
   await page.getByRole("button", { name: picker }).click();
   await page.getByRole("button", { name: /Pellet Eater/ }).click();
   await expect(page.getByRole("application", { name: /^C64 screen/ })).toBeFocused();
   await expect(page.getByRole("button", { name: "Split", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("6502");
   expect(await page.evaluate(() => window.pc)).toBeUndefined();
   const before = await cycles(page);
   await expect.poll(() => cycles(page)).toBeGreaterThan(before);
@@ -195,7 +199,8 @@ test("the page's own keys work in the middle of a game, and the list has only th
   await expect.poll(() => page.evaluate(() => window.pc.ticks)).toBeLessThan(ticks);
   await page.getByRole("button", { name: "Keys" }).click();
   const keys = page.getByRole("dialog", { name: "Debugger keys" });
-  await expect(keys.getByRole("columnheader")).toHaveText(["What it does", "Anywhere"]);
+  await expect(keys.getByRole("columnheader")).toHaveText(["What it does", "Anywhere", "In the code"]);
+  await expect(keys).not.toContainText(/one cycle|what uses/i);
 });
 
 test("sound that was on goes on after a PC", async ({ page, browserName }) => {

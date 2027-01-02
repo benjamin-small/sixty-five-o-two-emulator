@@ -2,16 +2,15 @@ import { type Block, type ChipName, programs, type Use } from "emu6502-wasm";
 import { readAddress, writeAddress } from "./address";
 import { cardAt, evened, folded, isPointless, moved, resized, titleOf, type Moved, type Place as PanePlace } from "./arrange";
 import { keyOf, type Arrangements } from "./arrangements";
-import type { Machine } from "./machine.svelte";
+import { Machine } from "./machine.svelte";
 import type { Names } from "./names";
-import { nameOf, type ComputerName } from "./computers";
-import { DATA, layOut, START as CODE, targetOf, type Layout } from "./listing";
+import { DATA, START as CODE, type Layout } from "./listing";
+import type { CodePlace, Listing, Shown } from "./panels";
 import { loadSource, offsetOf, placeAt, type Source, type SourcePlace } from "./source";
-import { cardsOf, TABS, VIEWS, viewOn, type Card, type Group, type PanelName, type Setting, type View, type ViewId } from "./views";
+import { cardsOf, TABS, VIEWS, viewOn, viewsOf, type Card, type Group, type PanelName, type Setting, type View, type ViewId } from "./views";
 
 /** The byte panel starts at a multiple of this. */
 const LINE = 16;
-const ALL = 0x10000;
 /** How many places to remember in the code. */
 const MOST_PLACES = 100;
 /** How many blocks of a routine to draw. Ours have fewer than 40, but what isn't really code can go on and on. */
@@ -26,7 +25,12 @@ interface Place {
   /** The first line in view, and how many pixels of it are above the edge. If its name shows above it, less than 0. */
   first: number;
   above: number;
+  /** The segment that is shown, for a computer that has those. */
+  segment: number | null;
 }
+
+/** Each view's panes as someone has them, by `keyOf`. */
+type Arranged = Record<string, Group | null | undefined>;
 
 /** What people can say about an address. */
 export type Field = "name" | "comment";
@@ -61,10 +65,10 @@ export interface Piece {
   size: number;
 }
 
-/** A place with something in it from the start: the C64's screen, or the NES's variables. */
-const FIRST_BYTE = { c64: 0x0400, nes: 0x0000 };
+/** For a computer whose routines nothing finds yet. */
+const NO_ROUTINE: Routine = { start: 0, blocks: [], addresses: new Set() };
 
-const START: Place = { line: null, following: true, first: 0, above: 0 };
+const START: Place = { line: null, following: true, first: 0, above: 0, segment: null };
 
 /**
  * What the page is showing: which view, and which part of memory. Kept apart
@@ -97,13 +101,13 @@ export class Page {
   /** Whether there is room for panes side by side. In one column they are always where they usually are. */
   hasRoom = $state(true);
   /** How someone has arranged the panes of each view, if they have. */
-  #own: Partial<Record<ViewId, Group | null>> = $state.raw({});
+  #own: Arranged = $state.raw({});
   /** The same while the address asks for the usual panes, which is only for now. */
-  #forNow: Partial<Record<ViewId, Group | null>> = $state.raw({});
+  #forNow: Arranged = $state.raw({});
   /** Whether the address asked for that. */
   usualPanes = $state(false);
   /** What each view was before its panes were put back, until something else changes. */
-  #before: Partial<Record<ViewId, Group>> = $state.raw({});
+  #before: Arranged = $state.raw({});
   /** The card that someone made as large as the window, if it is still there. */
   #filling: string | null = $state(null);
   /** What just happened to the panes, for those who can't see it. */
@@ -131,13 +135,22 @@ export class Page {
   /** How large the graph is drawn, or null for as large as fits. */
   graphSize: number | null = $state(null);
 
-  #machine: Machine;
+  /** What the page shows. */
+  #machine: Shown = $state.raw(null!);
   #arrangements: Arrangements | null;
-  #lastListing: Layout | undefined;
+  #lastListing: Listing | undefined;
   /** What is code, what is data, and where each row of the code begins. The same object until something moves. */
-  listing: Layout = $derived.by(() => {
-    this.#machine.steady;
-    return (this.#lastListing = layOut(this.#machine.computer, this.#machine.names, this.#lastListing));
+  listing: Listing = $derived.by(() => {
+    const machine = this.#machine;
+    machine.steady;
+    machine.names;
+    const place = () => {
+      // Someone who stays somewhere stays in its segment. Going anywhere else finds the one for that.
+      if (this.wanted !== null) return { address: this.wanted, segment: null };
+      const { following, first, segment } = this.code;
+      return following ? { address: machine.look.at, segment: null } : { address: first, segment };
+    };
+    return (this.#lastListing = machine.panels.layOut(this.#lastListing, place));
   });
   #lastRoutine: (Routine & { launch: object; banks: string; text: string }) | undefined;
   /**
@@ -146,9 +159,11 @@ export class Page {
    * something in it changes.
    */
   routine: Routine = $derived.by(() => {
-    const { starts, kinds, names, banks } = this.listing;
-    this.#machine.steady;
-    const { computer, running } = this.#machine;
+    const machine = this.#six;
+    if (!machine) return NO_ROUTINE;
+    const { starts, kinds, names, banks } = this.listing as Layout;
+    machine.steady;
+    const { computer, running } = machine;
     const last = this.#lastRoutine?.launch === names.launch && this.#lastRoutine.banks === banks ? this.#lastRoutine : undefined;
     let start = last?.start ?? 0;
     // Data is nothing to stay at.
@@ -170,11 +185,13 @@ export class Page {
   });
   /** The instructions that name each address, lowest first. */
   uses: Map<number, Use[]> = $derived.by(() => {
+    const uses = new Map<number, Use[]>();
+    const machine = this.#six;
+    if (!machine) return uses;
     // Laying it out finds the code.
     this.listing;
-    this.#machine.steady;
-    const uses = new Map<number, Use[]>();
-    for (const use of this.#machine.computer.uses()) {
+    machine.steady;
+    for (const use of machine.computer.uses()) {
       const same = uses.get(use.address);
       if (same) same.push(use);
       else uses.set(use.address, [use]);
@@ -185,16 +202,34 @@ export class Page {
   #forward: Place[] = $state.raw([]);
   /** Which program all that is about. */
   #names: Names;
-  #computer: ComputerName;
+  #computer: Shown["kind"];
+  /** The 6502 program that `watched` is about. */
+  #watchedIn: Uint8Array;
   /** When and where the processor last stopped. */
   #stopped = "";
 
-  constructor(machine: Machine, arrangements: Arrangements | null = null) {
+  constructor(machine: Shown, arrangements: Arrangements | null = null) {
     this.#machine = machine;
     this.#arrangements = arrangements;
     this.takeKept(null);
     this.#names = machine.names;
-    this.#computer = nameOf(machine.computer);
+    this.#watchedIn = machine.names.program;
+    this.#computer = machine.kind;
+  }
+
+  /** The machine, if that is a C64 or an NES, for what only they have here. */
+  get #six(): Machine | null {
+    return this.#machine instanceof Machine ? this.#machine : null;
+  }
+
+  /** Show another machine. The view, and how its panes are arranged, stay as they are. */
+  turnOn(machine: Shown): void {
+    if (machine === this.#machine) return;
+    this.#machine = machine;
+    this.#filling = null;
+    this.wanted = null;
+    this.noting = null;
+    this.keepUp();
   }
 
   get view(): ViewId {
@@ -212,12 +247,11 @@ export class Page {
   }
 
   #layoutOf(id: ViewId): View {
-    return viewOn(id, this.#setting, (this.hasRoom && this.#mine[id]) || undefined);
+    return viewOn(id, this.#setting, (this.hasRoom && this.#mine[keyOf(id, this.#machine.kind)]) || undefined);
   }
 
   get #setting(): Setting {
-    const { computer, program } = this.#machine;
-    return { computer: nameOf(computer), hasSource: program !== null, isWide: this.isWide };
+    return { computer: this.#machine.kind, hasSource: Boolean(this.#six?.program), isWide: this.isWide };
   }
 
   // The code panel
@@ -229,15 +263,20 @@ export class Page {
 
   /** Choose a line that is in view, and stay there. That also chooses what it names. */
   choose(line: number | null): void {
-    this.code = { ...this.code, line, following: false };
+    this.code = { ...this.code, line, following: false, segment: this.listing.segment ?? null };
     if (line !== null) this.about = this.targetOf(line) ?? (this.#machine.names.at(line) ? line : null);
   }
 
   /** The address that the instruction on a line names, if it does. */
   targetOf(line: number): number | null {
-    const { kinds } = this.listing;
+    return this.placeNamedBy(line)?.address ?? null;
+  }
+
+  /** The same, with the segment that the instruction goes on in. */
+  placeNamedBy(line: number): CodePlace | null {
+    const { kinds, segment } = this.listing;
     const start = this.#startOf(line);
-    return kinds[start] === DATA ? null : targetOf(this.#machine.computer.disassemble(start, 1)[0]);
+    return kinds[start] === DATA ? null : this.#machine.panels.targetOf(start, segment ?? null);
   }
 
   /**
@@ -246,7 +285,7 @@ export class Page {
    */
   #startOf(line: number): number {
     const { kinds, starts } = this.listing;
-    if (kinds[line] === CODE) return line;
+    if (kinds[line] === CODE || !this.listing.has(line)) return line;
     if (kinds[line] !== DATA && this.#isShowing("graph") && this.routine.addresses.has(line)) return line;
     return starts[this.listing.rowOf(line)];
   }
@@ -269,14 +308,16 @@ export class Page {
 
   /**
    * Go to an address in the code, and remember the way back. If it is in a bank
-   * that isn't showing, that pauses and shows it.
+   * that isn't showing, that pauses and shows it. On a PC it can be in a given segment.
    */
-  goToCode(place: number, bank: number | null = null): void {
+  goToCode(place: number, bank: number | null = null, segment: number | null = null): void {
+    if (this.#machine.panels.whyNoCode(place)) return;
     const address = this.#bringIntoView(place, bank);
     this.#back = [...this.#back, this.code].slice(-MOST_PLACES);
     this.#forward = [];
-    this.choose(address);
+    this.#machine.panels.visit(address, segment);
     this.wanted = address;
+    this.choose(address);
     // That is of any code there is, and the code is for the rest.
     if (this.#isShowing("graph")) {
       const { kinds, starts } = this.listing;
@@ -295,10 +336,10 @@ export class Page {
    */
   #bringIntoView(address: number, bank: number | null): number {
     if (bank === null || this.#machine.names.isShowing({ address, bank })) return address;
-    const start = this.#machine.lookAtBank(bank);
+    const start = this.#six?.lookAtBank(bank) ?? null;
     // It just stopped, and would go to where the processor is.
     this.keepUp();
-    const window = this.#machine.nes?.programWindows().find((it) => it.start === start);
+    const window = this.#six?.nes?.programWindows().find((it) => it.start === start);
     return window ? window.start + (address % window.size) : address;
   }
 
@@ -318,7 +359,7 @@ export class Page {
 
   /** Go to the start of one of the program's banks. */
   goToBank(bank: number): void {
-    const address = this.#machine.lookAtBank(bank);
+    const address = this.#six?.lookAtBank(bank) ?? null;
     if (address === null) return;
     this.keepUp();
     this.goToCode(address);
@@ -334,20 +375,21 @@ export class Page {
 
   /** Fetch the source of what runs, if it has any and it isn't here yet. */
   async fetchSource(): Promise<void> {
-    const { program } = this.#machine;
+    const program = this.#six?.program;
     if (!program || this.source) return;
     this.sourceFailed = false;
     try {
       const source = await loadSource(program.id);
-      if (this.#machine.program === program) this.source = source;
+      if (this.#six?.program === program) this.source = source;
     } catch {
-      if (this.#machine.program === program) this.sourceFailed = true;
+      if (this.#six?.program === program) this.sourceFailed = true;
     }
   }
 
   /** The line of source that made what is at an address, if there is one. */
   lineOf(address: number, bank: number | null = null): SourcePlace | null {
-    const offset = this.source && offsetOf(this.#machine, address, bank);
+    const machine = this.#six;
+    const offset = machine && this.source && offsetOf(machine, address, bank);
     return offset === null ? null : this.source!.lineAt(offset);
   }
 
@@ -366,6 +408,8 @@ export class Page {
   /** Choose a line of source, and the code it made. A label or a comment is about what is under it. */
   chooseSource(line: SourcePlace): void {
     const { source } = this;
+    const machine = this.#six;
+    if (!machine) return;
     const maker = source?.makerFrom(line);
     const spans = maker ? source!.madeBy(maker) : [];
     if (spans.length === 0) {
@@ -373,7 +417,7 @@ export class Page {
       return;
     }
     // What is repeated is in several places. Take one that shows, if there is one.
-    const places = spans.map(({ first }) => placeAt(this.#machine, first));
+    const places = spans.map(({ first }) => placeAt(machine, first));
     const { address, bank } = places.find((it) => it.bank === null) ?? places[0];
     if (bank === null) {
       this.choose(address);
@@ -382,9 +426,13 @@ export class Page {
     this.#read = { file: line.file, line: line.line, address: this.code.line, isEmpty: false };
   }
 
-  /** Let someone name an address, or write about it. Without a bank, that is for the one that shows now. */
+  /**
+   * Let someone name an address, or write about it. Without a bank, that is for the one that shows
+   * now. A PC's programs can't have names yet.
+   */
   note(address: number, field: Field, bank: number | null = null): void {
-    this.noting = { address, bank: bank ?? this.#machine.bankAt(address) ?? null, field };
+    if (!this.#six) return;
+    this.noting = { address, bank: bank ?? this.#six.bankAt(address) ?? null, field };
   }
 
   // What uses what
@@ -466,12 +514,15 @@ export class Page {
    * another program, whose addresses mean something else.
    */
   keepUp(): void {
-    const { names, running, look } = this.#machine;
+    const { names, running, look, panels, kind } = this.#machine;
     const before = this.#names;
     // Someone who names something is still looking at the same program.
     this.#names = names;
     if (names.launch !== before.launch) {
-      if (names.program !== before.program) this.watched = [];
+      if (kind !== "pc" && names.program !== this.#watchedIn) {
+        this.watched = [];
+        this.#watchedIn = names.program;
+      }
       this.#back = this.#forward = [];
       this.code = START;
       this.shapes = null;
@@ -480,11 +531,10 @@ export class Page {
       this.sourceFailed = false;
       this.reading = { file: 0, first: 0, above: 0 };
       this.about = this.pointed = this.over = this.#read = null;
-      const computer = nameOf(this.#machine.computer);
-      if (computer !== this.#computer) this.selected = this.top = FIRST_BYTE[computer];
-      this.#computer = computer;
+      if (kind !== this.#computer) this.selected = this.top = panels.firstByte;
+      this.#computer = kind;
     }
-    const stopped = running ? "" : `${look.cpu.cycles} ${look.at}`;
+    const stopped = running ? "" : `${panels.moment} ${look.at}`;
     if (stopped && stopped !== this.#stopped) this.follow();
     this.#stopped = stopped;
   }
@@ -536,62 +586,70 @@ export class Page {
 
   // Arranging the panes
 
-  get #mine(): Partial<Record<ViewId, Group | null>> {
+  get #mine(): Arranged {
     return this.usualPanes ? this.#forNow : this.#own;
+  }
+
+  /** What this view's arrangement goes by. */
+  get #key(): string {
+    return keyOf(this.view, this.#machine.kind);
   }
 
   /** The whole arrangement of this view, with what doesn't show now. */
   get #body(): Group {
-    return this.#mine[this.view] ?? VIEWS[this.view].body;
+    return this.#mine[this.#key] ?? viewsOf(this.#machine.kind)[this.view].body;
   }
 
   /** `keep` is false while a boundary is on its way somewhere. */
   #arrange(body: Group | null, keep = true): void {
-    const { view } = this;
-    const next = { ...this.#mine, [view]: body };
+    const key = this.#key;
+    const next = { ...this.#mine, [key]: body };
     if (this.usualPanes) this.#forNow = next;
     else this.#own = next;
     if (!keep) return;
-    if (!this.usualPanes) this.#arrangements?.keep(view, body);
-    this.#before = { ...this.#before, [view]: undefined };
+    if (!this.usualPanes) this.#arrangements?.keep(this.view, body, this.#machine.kind);
+    this.#before = { ...this.#before, [key]: undefined };
   }
 
   /** Whether someone has changed this view's panes, so that they can be put back. */
   get isArranged(): boolean {
-    return Boolean(this.#mine[this.view]);
+    return Boolean(this.#mine[this.#key]);
   }
 
   /** Whether they were just put back, which can be undone. */
   get canUndo(): boolean {
-    return Boolean(this.#before[this.view]);
+    return Boolean(this.#before[this.#key]);
   }
 
   /** Whether someone has their own panes in this view, and the address asked for the usual ones. */
   get hasOwnPanes(): boolean {
-    return this.usualPanes && Boolean(this.#own[this.view]);
+    return this.usualPanes && Boolean(this.#own[this.#key]);
   }
 
   /** Put every pane of this view back where it usually is. */
   putBack(): void {
-    const before = this.#mine[this.view];
+    const before = this.#mine[this.#key];
     this.#filling = null;
     this.#arrange(null);
-    this.#before = { ...this.#before, [this.view]: before ?? undefined };
+    this.#before = { ...this.#before, [this.#key]: before ?? undefined };
     this.said = "Every pane is back where it usually is.";
   }
 
   undoPutBack(): void {
-    const before = this.#before[this.view];
+    const before = this.#before[this.#key];
     if (before) this.#arrange(before);
     this.said = "The panes are as you had them.";
   }
 
   /** Take what is kept under a key, as another of the browser's tabs may have changed it, or with null, all there is. */
   takeKept(key: string | null): void {
-    for (const view of Object.keys(VIEWS) as ViewId[]) {
-      if (!this.#arrangements || !VIEWS[view].isWindow || (key !== null && key !== keyOf(view))) continue;
-      this.#own = { ...this.#own, [view]: this.#arrangements.load(view) };
-      if (!this.usualPanes) this.#before = { ...this.#before, [view]: undefined };
+    for (const computer of ["c64", "pc"] as const) {
+      for (const view of Object.keys(VIEWS) as ViewId[]) {
+        const its = keyOf(view, computer);
+        if (!this.#arrangements || !VIEWS[view].isWindow || (key !== null && key !== its)) continue;
+        this.#own = { ...this.#own, [its]: this.#arrangements.load(view, computer) };
+        if (!this.usualPanes) this.#before = { ...this.#before, [its]: undefined };
+      }
     }
   }
 
@@ -614,7 +672,7 @@ export class Page {
 
   /** The state of this view's panes, to go back to with `restore`. */
   get arrangement(): Group | null {
-    return this.#mine[this.view] ?? null;
+    return this.#mine[this.#key] ?? null;
   }
 
   restore(arrangement: Group | null): void {
@@ -666,7 +724,7 @@ export class Page {
     const address = this.#bringIntoView(place, bank);
     this.selected = address;
     if (address >= this.top && address < this.top + this.showing) return;
-    this.top = Math.min(address - (address % LINE), ALL - this.showing);
+    this.top = Math.min(address - (address % LINE), this.#machine.panels.addresses.size - this.showing);
   }
 
   /** Choose a byte from somewhere else on the page, and show it. */
@@ -683,11 +741,16 @@ export class Page {
     this.#forNow = {};
     this.#filling = null;
     const program = programs().find(({ id }) => id === place.program);
-    if (program && program.id !== this.#machine.program?.id) this.#machine.start(program);
+    if (program && this.#six && program.id !== this.#six.program?.id) this.#six.start(program);
+  }
+
+  /** What to call what runs in an address, if it comes with the page. */
+  get #programId(): string | null {
+    return this.#machine instanceof Machine ? (this.#machine.program?.id ?? null) : this.#machine.id;
   }
 
   /** The address that brings someone back here. */
   get address(): string {
-    return writeAddress({ view: this.view, program: this.#machine.program?.id ?? null, ...(this.usualPanes ? { usualPanes: true } : {}) });
+    return writeAddress({ view: this.view, program: this.#programId, ...(this.usualPanes ? { usualPanes: true } : {}) });
   }
 }

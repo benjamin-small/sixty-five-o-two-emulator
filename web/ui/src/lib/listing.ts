@@ -2,6 +2,7 @@ import { C64, type Line } from "emu6502-wasm";
 import type { Computer } from "./computers";
 import { hex2 } from "./hex";
 import type { Names } from "./names";
+import type { Listing } from "./panels";
 
 export interface ListingLine {
   address: number;
@@ -34,13 +35,16 @@ const ACROSS = 8;
 const PAGE = 0x100;
 
 /** Where each row of the code panel begins, for all of memory. */
-export class Layout {
+export class Layout implements Listing {
   /** The first address of each row. A name's row has that of the row it is for. */
   readonly starts: Uint16Array;
   /** How many rows before each one aren't names. */
   readonly lines: Uint32Array;
   /** The banks it is for. */
   readonly banks: string;
+  readonly note = "";
+  /** It is all of memory. */
+  has = () => true;
   /** Where the jumps and branches in it go. Up to date after each `layOut`. */
   jumpedTo = new Set<number>();
 
@@ -193,10 +197,16 @@ const COMPARES = /^(CMP|CPX|CPY)/;
 /** What part of an instruction is, for its color. Punctuation and most mnemonics are plain. */
 export type Kind = "" | "flow" | "number" | "routine" | "variable" | "place";
 
+/** Part of an instruction that has one color. */
+export interface Part {
+  text: string;
+  kind: Kind;
+}
+
 /** Cut an instruction into parts that each have one color. The first is the mnemonic. */
-export function colored(text: string): { text: string; kind: Kind }[] {
+export function colored(text: string): Part[] {
   const flow = FLOW.test(text);
-  const parts: { text: string; kind: Kind }[] = [{ text: text.slice(0, 3), kind: flow ? "flow" : "" }];
+  const parts: Part[] = [{ text: text.slice(0, 3), kind: flow ? "flow" : "" }];
   const [, before, what, after] = /^(\s*\(?)(#?\$[0-9A-F]+|[A-Za-z_@.][\w@.]+)(.*)$/.exec(text.slice(3)) ?? [];
   if (what === undefined) return text.length > 3 ? [...parts, { text: text.slice(3), kind: "" }] : parts;
   const kind = what.startsWith("#") ? "number" : what.startsWith("$") ? "place" : flow ? "routine" : "variable";
@@ -258,10 +268,15 @@ export interface Arrow {
   lane: number;
 }
 
-/** Arrows for those of the rows that jump to another. `first` is the row number of the first. */
-export function arrowsFor(rows: Row[], first: number, layout: Layout): Arrow[] {
+const jumps = (text: string) => /^(B..|JMP) [^(]/.test(text) && !text.startsWith("BIT");
+
+/**
+ * Arrows for those of the rows that jump to another. `first` is the row number of the first,
+ * and `isJump` tells by an instruction's text whether it may go on somewhere else for good.
+ */
+export function arrowsFor(rows: Row[], first: number, layout: Pick<Listing, "rowOf" | "starts">, isJump = jumps): Arrow[] {
   const arrows = rows.flatMap(({ isCode, text, target }, index) => {
-    if (!isCode || target === null || !/^(B..|JMP) [^(]/.test(text) || text.startsWith("BIT")) return [];
+    if (!isCode || target === null || !isJump(text)) return [];
     const to = layout.rowOf(target);
     // Not into the middle of something, and not to itself.
     if (to < first || to >= first + rows.length || layout.starts[to] !== target || to === first + index) return [];

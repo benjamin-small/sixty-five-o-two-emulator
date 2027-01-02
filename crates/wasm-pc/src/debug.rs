@@ -350,6 +350,8 @@ struct CallState {
     back_segment: u16,
     stack: u32,
     stack_segment: u16,
+    frame: u32,
+    frame_segment: u16,
     kind: KindName,
     interrupt: Option<u8>,
 }
@@ -370,6 +372,7 @@ impl From<Call> for CallState {
             to,
             back,
             stack,
+            frame,
             kind,
         } = call;
         let (kind, interrupt) = match kind {
@@ -387,6 +390,8 @@ impl From<Call> for CallState {
             back_segment: back.segment,
             stack: stack.linear(),
             stack_segment: stack.segment,
+            frame: frame.linear(),
+            frame_segment: frame.segment,
             kind,
             interrupt,
         }
@@ -409,6 +414,7 @@ impl TryFrom<CallState> for Call {
             to: place(state.to, state.to_segment)?,
             back: place(state.back, state.back_segment)?,
             stack: place(state.stack, state.stack_segment)?,
+            frame: place(state.frame, state.frame_segment)?,
             kind: match state.kind {
                 KindName::Near => CallKind::Near,
                 KindName::Far => CallKind::Far,

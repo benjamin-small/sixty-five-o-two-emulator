@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as others from "../../wasm/pkg/emu6502_wasm.js";
-import { Pc, dosName, dosPrograms, initSync, is32Bit, keyForCharacter, keyNames, parseCondition } from "../pkg/emu6502_wasm_pc.js";
+import { Pc, dosName, dosPrograms, initSync, is32Bit, keyForCharacter, keyNames, parseCondition, requestName } from "../pkg/emu6502_wasm_pc.js";
 
 const pkg = new URL("../pkg/", import.meta.url);
 initSync({ module: readFileSync(new URL("emu6502_wasm_pc_bg.wasm", pkg)) });
@@ -224,12 +224,14 @@ test("every part survives a round trip", () => {
 });
 const PARTS = ["cpu", "video", "timer", "interrupts", "keyboard"];
 
+const types = readFileSync(new URL("emu6502_wasm_pc.d.ts", pkg), "utf8");
+/** The fields that the type definitions give something, without those it has from another. */
+const fields = (name) => {
+  const body = types.match(new RegExp(`interface ${name} (?:extends \\w+ )?\\{([^}]*)\\}`))[1];
+  return [...body.matchAll(/^\s*(\w+)\??:/gm)].map((match) => match[1]).sort();
+};
+
 test("the type definitions list every field", () => {
-  const types = readFileSync(new URL("emu6502_wasm_pc.d.ts", pkg), "utf8");
-  const fields = (name) => {
-    const body = types.match(new RegExp(`interface ${name} \\{([^}]*)\\}`))[1];
-    return [...body.matchAll(/^\s*(\w+)\??:/gm)].map((match) => match[1]).sort();
-  };
   const pc = running(...WRITER);
   const ahead = pc.lookAhead();
   pc.breakpoints = [{ address: 1, condition: "ax = 1" }, { when: "asked" }];
@@ -252,6 +254,7 @@ test("the type definitions list every field", () => {
   calling.stepInstruction();
   assert.deepEqual(fields("Call"), Object.keys(calling.calls[0]).sort());
   assert.deepEqual([calling.calls[0].from, calling.calls[0].to, calling.calls[0].kind], [START, START + 3, "near"]);
+  assert.equal(calling.calls[0].stack - calling.calls[0].frame, 2);
 });
 
 test("keys go down and up, and text is typed", () => {
@@ -380,6 +383,17 @@ test("gives a program its arguments, and says what it printed", () => {
   assert.match(pc.text().join("\n"), /3/);
 });
 
+test("says which instructions just ran, and after going back too", () => {
+  const pc = running(...WRITER);
+  assert.deepEqual(pc.recentInstructions(3), []);
+  for (let step = 0; step < 3; step++) pc.stepInstruction();
+  const ran = pc.recentInstructions(2);
+  assert.deepEqual(ran.map(({ address }) => address), [START + 2, START + 4]);
+  assert.deepEqual(ran[1], pc.disassemble(START + 4, 1)[0]);
+  pc.back();
+  assert.deepEqual(pc.recentInstructions(9).map(({ address }) => address), [START, START + 2]);
+});
+
 test("code is read in the segment that it runs in", () => {
   const pc = running(0xe9, 0x00, 0x00, 0x90); // JMP to the next one
   const [jump, nop] = pc.disassemble(START, 2);
@@ -387,6 +401,23 @@ test("code is read in the segment that it runs in", () => {
   assert.equal(nop.address, START + 3);
   assert.equal(pc.disassemble(START, 1, 0x752)[0].text, "JMP 0003");
   assert.equal(pc.disassemble(0xf0021, 1)[0].segment, 0xf002);
+});
+
+test("reads the code around a place", () => {
+  // MOV AX,1234; JMP 0100; and a byte that looks like the start of a longer one before INC AX
+  const pc = running(0xb8, 0x34, 0x12, 0xeb, 0xfb, 0xea, 0x40, 0xc3);
+  const lines = pc.codeAround(START + 3, 1, 3, undefined, [START, START + 6]);
+  assert.deepEqual(lines.map(({ address, text, is_code }) => [address - START, text, is_code]), [
+    [0, "MOV AX,1234", true], [3, "JMP 0100", true], [5, "", false], [6, "INC AX", true],
+  ]);
+  assert.deepEqual(lines.map(({ target }) => target), [null, START, null, null]);
+  assert.deepEqual([...lines[2].bytes], [0xea]);
+  assert.deepEqual(pc.codeAround(2 ** 32 - 1, 5, 5), []);
+  assert.deepEqual(fields("CodeLine").sort(), [...Object.keys(lines[0]).filter((name) => !["address", "segment", "bytes", "text"].includes(name))].sort());
+  // CALL 0752:0000; and a jump too far for any.
+  const far = running(0x9a, 0x00, 0x00, 0x52, 0x07, 0x66, 0xe9, 0x00, 0x00, 0x01, 0x00);
+  assert.deepEqual(far.codeAround(START, 0, 2).map(({ target, target_segment }) => [target, target_segment]), [[0x7520, 0x752], [null, null]]);
+  assert.deepEqual(pc.codeAround(START, 2 ** 32 - 1, 0, 0x742).length > 50, true);
 });
 
 test("no single edit can crash the PC", () => {
@@ -423,4 +454,11 @@ test("runs far faster than it has to", () => {
   }
   const seconds = (performance.now() - started) / 1000;
   assert.ok(seconds < 1, `a second of its time took ${seconds}`);
+});
+
+test("names what a breakpoint for requests waits for", () => {
+  assert.equal(requestName(0x21, 0x3d), "DOS 3D (open a file)");
+  assert.equal(requestName(0x21), "anything it asks of DOS");
+  assert.match(requestName(0x10), /^INT 10 \(/);
+  assert.equal(requestName(), "anything it asks of DOS or the BIOS");
 });

@@ -37,8 +37,8 @@ can use all of it on the web page, from the command line, or from Rust or JavaSc
 the [roadmap](docs/ROADMAP.md).
 
 **New: programs for MS-DOS.** The web page and `emu6502` also run DOS programs, on a 386 checked against a real one. Small
-games run, without sound, and one of them is [ours](roms/keepers-light). Open your own from the page's list of programs. So far only
-`emu6502` can debug them. See [Programs for DOS](docs/dos.md).
+games run, without sound, and one of them is [ours](roms/keepers-light). Open your own from the page's list of programs. Both can
+debug them too. See [Programs for DOS](docs/dos.md).
 
 ## Getting started
 

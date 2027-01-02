@@ -634,3 +634,88 @@ fn registers_and_flags_change_by_name() {
     Subject::Word(0x8001).set(&mut pc, 0x1234);
     assert_eq!(get(&pc, 0xBE0, 3), [0xFF, 0x34, 0x12]);
 }
+
+/// The offsets of the latest instructions that ran, last one last.
+fn just_ran(debugger: &Debugger, count: usize) -> Vec<u16> {
+    let latest = debugger.ran.latest(count);
+    latest.iter().map(|it| it.offset).collect()
+}
+
+#[test]
+fn it_knows_which_instructions_just_ran() {
+    let mut pc = pc_with(ROUTINES, "");
+    let mut debugger = Debugger::default();
+    assert_eq!(just_ran(&debugger, 10), []);
+    debugger.run_to(&mut pc, linear(0x124), PLENTY);
+    assert_eq!(just_ran(&debugger, 10), [0x100, 0x120, 0x121, 0x150, 0x151]);
+    assert_eq!(just_ran(&debugger, 2), [0x150, 0x151]);
+    assert_eq!(debugger.ran.latest(1)[0], at(0x151));
+}
+
+#[test]
+fn a_repeated_instruction_ran_once_and_dos_isnt_one() {
+    // MOV CX,3; REP STOSB; MOV AH,2; INT 21; NOP
+    let code = [0xB9, 3, 0, 0xF3, 0xAA, 0xB4, 2, 0xCD, 0x21, 0x90];
+    let mut pc = pc_with(&code, "");
+    pc.cpu.set_di(0x400);
+    let mut debugger = Debugger::default();
+    debugger.run_to(&mut pc, linear(0x109), PLENTY);
+    assert_eq!(just_ran(&debugger, 10), [0x100, 0x103, 0x105, 0x107]);
+}
+
+#[test]
+fn it_forgets_the_oldest_that_ran() {
+    // NOP; JMP back
+    let mut pc = pc_with(&[0x90, 0xEB, 0xFD], "");
+    let mut debugger = Debugger::default();
+    debugger.run(&mut pc, 1001);
+    let ran = just_ran(&debugger, usize::MAX);
+    assert_eq!(ran.len(), emu6502_pc::MOST_RAN);
+    assert_eq!(ran[ran.len() - 3..], [0x100, 0x101, 0x100]);
+}
+
+#[test]
+fn going_back_restores_what_just_ran() {
+    let mut pc = pc_with(ROUTINES, "");
+    let (mut debugger, mut history) = (Debugger::default(), History::default());
+    // A copy every three instructions, so that some of what ran is from before the last.
+    history.every = 3;
+    let mut seen = vec![just_ran(&debugger, 10)];
+    for _ in 0..8 {
+        debugger.goal = Some(Goal::Instruction);
+        history.run(&mut debugger, &mut pc, PLENTY);
+        seen.push(just_ran(&debugger, 10));
+    }
+    for expected in seen.iter().rev().skip(1) {
+        assert_eq!(history.back(&mut debugger, &mut pc, 1), 1);
+        assert_eq!(&just_ran(&debugger, 10), expected);
+    }
+}
+
+#[test]
+fn a_call_says_where_its_return_address_is() {
+    // What calls, SP before it, and SP after it.
+    let cases: [(&[u8], u16, u16); 6] = [
+        (&[0xE8, 0, 0], 0x1000, 0x0FFE),
+        (&[0x66, 0xE8, 0, 0, 0, 0], 0xFFFE, 0xFFFA),
+        (&[0x9A, 0x40, 0x01, 0x42, 0x07], 0x1000, 0x0FFC),
+        (&[0x66, 0x9A, 0x40, 0x01, 0, 0, 0x42, 0x07], 0x1000, 0x0FF8),
+        (&[0xCD, 0x21], 0x1000, 0x0FFA),
+        // Past the bottom of the segment, it goes on at the top.
+        (&[0xE8, 0, 0], 0x0000, 0xFFFE),
+    ];
+    for (program, before, after) in cases {
+        let mut pc = pc_with(program, "");
+        pc.cpu.registers[4] = before.into();
+        let mut debugger = Debugger::default();
+        debugger.goal = Some(Goal::Instruction);
+        debugger.run(&mut pc, PLENTY);
+        let [call] = debugger.calls[..] else {
+            panic!("{program:X?} made {} calls", debugger.calls.len());
+        };
+        assert_eq!(call.stack.offset, before, "{program:X?}");
+        assert_eq!(call.frame.offset, after, "{program:X?}");
+        assert_eq!(call.frame.segment, pc.cpu.ss());
+        assert_eq!(pc.peek_word(call.frame.linear()), call.back.offset);
+    }
+}

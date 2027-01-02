@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { colored } from "../lib/listing";
+  import { colored as colored6502, type Part } from "../lib/listing";
 
   interface Props {
     /** An instruction, with names in it if there are any. */
@@ -10,9 +10,11 @@
     marked?: boolean;
     /** What a click on that does. */
     does?: string;
+    /** Cuts it into parts that each have a color. */
+    colored?: (text: string) => Part[];
   }
 
-  let { text, target = null, marked = false, does }: Props = $props();
+  let { text, target = null, marked = false, does, colored = colored6502 }: Props = $props();
   const NAMES = ["routine", "variable", "place"];
 </script>
 

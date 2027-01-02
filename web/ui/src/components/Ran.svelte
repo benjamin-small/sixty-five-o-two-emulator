@@ -1,19 +1,17 @@
 <script lang="ts">
-  import { hex4 } from "../lib/hex";
-  import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
+  import type { Shown } from "../lib/panels";
   import { rowsIn } from "../lib/rows";
-  import { lastInstructions } from "../lib/trail";
   import Assembly from "./Assembly.svelte";
 
-  let { machine, page }: { machine: Machine; page: Page } = $props();
+  let { machine, page }: { machine: Shown; page: Page } = $props();
 
   const FEWEST = 3;
   let height = $state(0);
 
   const lines = $derived.by(() => {
     machine.steady;
-    return lastInstructions(machine, rowsIn(height, FEWEST));
+    return machine.panels.ran(rowsIn(height, FEWEST));
   });
 </script>
 
@@ -25,8 +23,8 @@
   <ol class="rows" aria-label="Last instructions" style:--rows={FEWEST} bind:clientHeight={height}>
     {#each lines as { address, text, ran }, index (index)}
       <li>
-        <button data-line={address} data-ran={JSON.stringify(ran)} data-explain="instruction" data-does="Click to show it in the code" onclick={() => page.goToCode(address)}>
-          <span class="address">{hex4(address)}</span> <Assembly {text} />
+        <button data-line={address} data-ran={ran && JSON.stringify(ran)} data-explain="instruction" data-does="Click to show it in the code" onclick={() => page.goToCode(address)}>
+          <span class="address">{machine.panels.addresses.writeCode(address)}</span> <Assembly {text} colored={machine.panels.colored} />
         </button>
       </li>
     {:else}

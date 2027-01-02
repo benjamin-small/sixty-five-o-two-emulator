@@ -7,7 +7,7 @@
   import TouchTyping, { type Typist } from "./TouchTyping.svelte";
 
   /** `machine` stays the same for as long as this is there. */
-  let { machine }: { machine: PcMachine } = $props();
+  let { machine, fit = false }: { machine: PcMachine; /** Whether it is as large as its pane allows. */ fit?: boolean } = $props();
 
   /** Every screen of the time was this wide for its height, however many dots a picture had. */
   const SHAPE = 4 / 3;
@@ -61,13 +61,14 @@
   };
 </script>
 
-<section aria-label="Screen">
+<section class={{ fit }} aria-label="Screen">
   <Display
     bind:this={display}
     bind:focused
     label="PC screen: {machine.title}"
     shape={SHAPE}
-    bezel
+    bezel={!fit}
+    {fit}
     onkeydown={keyDown}
     onkeyup={(event) => machine.input.keyUp(event, machine.ticks)}
     onleave={() => machine.input.releaseKeys()}
@@ -85,7 +86,7 @@
       {#if listed}<span class="goal">{listed.description}</span>{/if}
       <!-- Both take their room, so that nothing moves while someone clicks elsewhere. -->
       <span class="keys">
-        <span class={{ waiting: !focused }}>{(machine.id && CONTROLS[machine.id]) || "The program gets the whole keyboard."} Shift+Tab leaves the screen.</span>
+        <span class={{ waiting: !focused }}><span class="how">{(machine.id && CONTROLS[machine.id]) || "The program gets the whole keyboard."}</span> Shift+Tab leaves the screen.</span>
         <span class={{ waiting: focused }}>Click the screen to use the keyboard.</span>
       </span>
     </p>
@@ -115,6 +116,20 @@
     }
   }
 
+  .fit {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+  }
+
+  /* All the room is for the picture. */
+  .fit .goal,
+  .fit .how {
+    display: none;
+  }
+
   .below {
     display: flex;
     flex-wrap: wrap;
@@ -123,6 +138,11 @@
     gap: 0.25rem 2rem;
     padding: 0.625rem 0.25rem 0;
     font-size: var(--small);
+  }
+
+  .fit .below {
+    padding: 0.25rem 0.75rem;
+    font-size: 0.8125rem;
   }
 
   .goal {
