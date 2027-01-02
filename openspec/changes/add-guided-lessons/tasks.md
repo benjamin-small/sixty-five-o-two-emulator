@@ -1,9 +1,7 @@
 # Tasks
 
-Each step starts with a failing test. Each part is one pull request, with its own docs.
-
-**Before part 2:** the debugger's new layout is in, and has agreed to [what lessons need from the page](design.md#what-lessons-need-from-the-page).
-Part 1 doesn't have to wait.
+Each step starts with a failing test. Parts 1 and 2 are one pull request, as nobody could try the first by
+itself. Parts 3 and 4 are one each. All have their own docs.
 
 ## 1. Lessons in the library
 
@@ -16,7 +14,7 @@ Part 1 doesn't have to wait.
 - [ ] 1.7 Docs: `docs/lessons.md` on writing one, with every line and check, plus architecture, testing, console, command line and JavaScript. A test compares its table with the checks there are
 - [ ] 1.8 The validation commands in `AGENTS.md`
 
-**Try it:** change a word in `stop-a-game.md`, such as `read_controls`, and run `pnpm test`.
+**Try it:** change a word in `crates/lessons/text/stop-a-game.md`, such as `read_controls`, and run `pnpm test`.
 
 ## 2. The first lesson on the page
 

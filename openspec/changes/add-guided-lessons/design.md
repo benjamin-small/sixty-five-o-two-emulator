@@ -8,7 +8,7 @@ show what works: one thing at a time, in our own games, by name.
 They also show what doesn't. The debugging guide says `13DB`, which is right until someone rebuilds
 Turnip Patrol. Its test says 13DB as well.
 
-The page's debugger is getting a new layout at the same time. So a lesson here never says where
+People can move the page's panes, fold them and change their size. So a lesson never says where
 something is on the page, only what it is called.
 
 ### What was tried
@@ -106,7 +106,7 @@ block that says how to know, then what to say once it is done:
 Press **Pause**.
 
 ```step
-show: screen
+show: run, screen
 do: pause
 done: paused
 hint: The button is called Resume while it is paused.
@@ -119,7 +119,7 @@ Everything has stopped, even halfway through a picture.
 |---|---|
 | `done` | A check. If there are several, all have to be true at once |
 | `do` | A console command that does the step: for tests, for **Show me**, and for setting up later steps |
-| `show` | What to point to, by the page's name for it |
+| `show` | What the step is about, by the page's names for it. All of it comes to the front of its tabs, and the first is marked until the step is done |
 | `hint` | Something more, shown when asked for, one at a time |
 | `waits` | `yes` if there is nothing to do but let it run |
 
@@ -158,8 +158,7 @@ doesn't happen in ours.
 
 Once a step is done it stays done, whatever happens next.
 
-*Turned down:* **watching the page's buttons**, as there are several ways to do everything, and the
-page is about to change. **Moving on by itself** when a step is done: it takes the text away while
+*Turned down:* **watching the page's buttons**, as there are several ways to do everything. **Moving on by itself** when a step is done: it takes the text away while
 you are reading it.
 
 ### In the library, as a crate of its own
@@ -169,11 +168,15 @@ you are reading it.
 its debugger, whether it is running and how fast, and a way to look up names:
 
 ```rust
-let lesson = Lesson::read(text)?;               // or one of LESSONS
-let mut attempt = Attempt::new(&lesson.steps[0], &machine, &debugger, now);
+let lesson = Lesson::read(text)?;               // or one of Lesson::ours()
+let mut attempt = Attempt::new(&lesson.steps[0]);
+attempt.look(&machine, &debugger, now, find);   // how things are as the step begins
 // after everything the app does:
 if attempt.look(&machine, &debugger, now, find) { /* it is done */ }
 ```
+
+`find` says where a name's first and last byte are, and in which bank. That is how a step can ask for
+any place inside a routine, without this crate having to know what a routine is.
 
 Everything in `Lesson`, `Step` and `Attempt` is public. JavaScript gets all of it too.
 
@@ -218,7 +221,7 @@ them would be wrong after any change to a game.
 
 ### What lessons need from the page
 
-This is all of it. The page can do 2, 3 and 6 today, and most of 1:
+This is all of it. The page could do 2, 3 and 6 before, and most of 1:
 
 | | Name | What the page does |
 |---|---|---|
@@ -228,7 +231,7 @@ This is all of it. The page can do 2, 3 and 6 today, and most of 1:
 | 4 | **Tell** | After each run, step and change, let the lesson look, and say whether it is running and how fast. `step 100` is a hundred steps |
 | 5 | **Point** | Bring something into view and mark it, by name, or say that it isn't there |
 | 6 | **Show a name** | Show a routine in the code, or a variable in memory |
-| 7 | **Room** | A place for the lesson's text that doesn't cover the screen or what it points to, and that is never more than one touch away |
+| 7 | **Room** | A pane for the lesson's text, which people can move like any other, and on a phone a bar that leads back to it |
 | 8 | **Address** | Keep the lesson and the step in the page's address |
 
 The names that **Point** has to know are `screen`, `speed`, `run`, `steps`, `code`, `registers`,
@@ -237,14 +240,17 @@ The names that **Point** has to know are `screen`, `speed`, `run`, `steps`, `cod
 each, and a test fails if a lesson uses another. Words in bold have to be the ones that the page
 shows. Buttons count too, so "Press **Pause**" fails if that button gets another name.
 
-**What has to wait for the new layout:** Point, Room, and the final wording of anything in bold. So
-parts 2 to 4 wait, and part 1 doesn't. What is Registers here is Processor on the page today.
+A lesson's text has a pane at the left: a tab in front of Routines and Variables in Inside, a column of
+its own in Split, and a place after the screen and the controls on a phone. It is only there while a
+lesson is open, as the source is only there for programs that have some. An arrangement that someone
+made before keeps its place, and the lesson joins it.
 
-**The proposal for the new layout answers both.** Its registers are called Registers, and every button keeps
-its name. A lesson's text gets a pane at the left: a tab in front of Routines and Variables in
-Inside, a column of its own in Split, and a place after the screen on a phone. The line about the
-next instruction also says what each clock cycle did, so the step with four cycles in lesson 1 should
-point there.
+**The mark** is a frame with a word on it, drawn over the page and not in it. So no pane cuts it off, and
+nothing moves to make room for it. It lets clicks through.
+
+**Telling the lesson** happens where the page already looks at the machine: after each slice, each
+step, each change, and as it pauses or resumes. A step that takes a while counts once, at its end.
+While someone looks at another bank of a cartridge, the lesson sees the one that the program chose.
 
 ### How lessons are tested
 
@@ -290,8 +296,8 @@ link to the guide that says more.
 
 ## A whole lesson
 
-This is the file `stop-a-game.md`, as people would read it on GitHub. It is the version that was
-played.
+This is the file `stop-a-game.md` as it was first played. What is in `crates/lessons/text` has changed
+since, to go with what the page says now.
 
 ~~~~markdown
 # Stop a running game
@@ -329,7 +335,7 @@ that 50 times a second, and each time the game moves everything a little.
 Press **Pause**.
 
 ```step
-show: screen
+show: run, screen
 do: pause
 done: paused
 ```

@@ -32,8 +32,8 @@ part of this project that is unlike other emulators.
 - **Tests play every lesson** on the real programs, so a rebuilt game can't quietly break one.
 - The console gains `speed` and `frame`, and `emu6502 debug` gains `frame`, as lessons need them.
 
-It comes as four pull requests. The first changes nothing people see. The second puts lesson 1 on
-the page, and has to wait until the new layout of the debugger is in.
+It comes as three pull requests. The first has the library's part and puts lesson 1 on the page. The
+others add the rest of the lessons.
 
 [The design](design.md#a-whole-lesson) has lesson 1 written out in full.
 
@@ -54,7 +54,7 @@ answer before you look, and other languages.
 
 ### Out of scope
 
-- How the debugger is laid out. Lessons name what they need, in [a short
+- How the debugger is laid out. Lessons only need a place for their text, and name the rest in [a short
   list](design.md#what-lessons-need-from-the-page).
 - Accounts, scores, or anything that leaves the browser.
 - Replacing the guides. They explain, and lessons do.
@@ -64,7 +64,7 @@ answer before you look, and other languages.
 1. **The tone.** Lesson 1 is written out in the design. The rest would sound like that.
    *Recommended: as it is there.*
 2. **The first five.** The cartridge is in, as it shows hardware at work like nothing else here. The
-   bug hunt isn't, as its guide already works, and it uses nearly every panel that is about to move.
+   bug hunt isn't, as its guide already works, and it uses nearly every panel there is.
    *Recommended: these five.*
 3. **How people find them.** A **Learn** button at the top of the page, and nothing that pops up.
    The page still opens on a running game. *Recommended: that.*
