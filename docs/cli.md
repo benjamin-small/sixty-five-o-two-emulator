@@ -396,7 +396,7 @@ For a DOS program, `run --json` prints one object:
 
 | Field | Meaning |
 |---|---|
-| `stop` | `finished`, `unknown_request`, `unknown_mode`, `fault`, `protected_mode`, `shutdown`, `halted`, `no_more_input`, `address` or `instruction_limit` |
+| `stop` | `finished`, `unknown_request`, `unknown_mode`, `fault`, `task_switch`, `virtual_8086`, `shutdown`, `halted`, `no_more_input`, `address` or `instruction_limit` |
 | `message` | The same in words |
 | `exit_code` | The code that the program ended with, or `null` |
 | `instructions` | How many it ran |

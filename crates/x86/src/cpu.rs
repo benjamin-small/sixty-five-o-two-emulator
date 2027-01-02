@@ -379,9 +379,9 @@ impl Cpu {
     }
 
     /// The same, but without interrupt 1, which follows each instruction while the trap flag is
-    /// set. This says whether it is due, and [`Cpu::interrupt`] calls it.
+    /// set. This says whether it is due.
     #[inline(never)]
-    pub fn tick_before_trap<B: Bus + ?Sized>(
+    fn tick_before_trap<B: Bus + ?Sized>(
         &mut self,
         bus: &mut B,
         line: Result<&Instruction, Fault>,

@@ -22,12 +22,13 @@ export interface RunResult {
 export interface Stopped {
   /**
    * It ended, it asked for something or chose a mode of the screen that isn't here, an
-   * instruction couldn't be done, it is a 32-bit program, a real PC would restart, it waits
-   * for an interrupt that won't come, or its input has ended.
+   * instruction couldn't be done, it switches to another task or to virtual 8086 mode, which
+   * aren't here, a real PC would restart, it waits for an interrupt that won't come, or its
+   * input has ended.
    */
   reason:
     | "finished" | "unknown_request" | "unknown_mode" | "fault"
-    | "protected_mode" | "shutdown" | "halted" | "no_more_input";
+    | "task_switch" | "virtual_8086" | "shutdown" | "halted" | "no_more_input";
   /** That in words. */
   message: string;
   /** What it ended with. 0 usually means that all went well. */

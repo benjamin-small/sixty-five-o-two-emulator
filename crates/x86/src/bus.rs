@@ -41,6 +41,12 @@ pub trait Bus {
         self.read(address)
     }
 
+    /// Hear which address the program uses for the bytes that are read or written next. Only
+    /// comes while it has pages, and matters only to a debugger, as the other methods get where
+    /// those bytes really are.
+    #[inline(always)]
+    fn uses(&mut self, _linear: u32) {}
+
     /// Read a port. Ports are how a PC's processor reaches its chips. Where nothing
     /// answers, every bit reads as 1.
     fn input(&mut self, _port: u16) -> u8 {

@@ -20,11 +20,16 @@ pub(crate) struct Board<'a> {
     pub tried_ports: &'a mut BTreeSet<u16>,
     pub now: u64,
     pub ticks_per_second: u64,
+    /// The address that the program uses for what comes next, if that isn't where it is.
+    pub linear: Option<u32>,
 }
 
 /// Borrow the parts of a PC that the processor is wired to, and leave the processor.
 macro_rules! board {
     ($pc:expr) => {
+        board!($pc, None)
+    };
+    ($pc:expr, $linear:expr) => {
         $crate::board::Board {
             memory: &mut $pc.memory,
             video: &mut $pc.video,
@@ -34,6 +39,7 @@ macro_rules! board {
             tried_ports: &mut $pc.tried_ports,
             now: $pc.cpu.ticks,
             ticks_per_second: $pc.ticks_per_second,
+            linear: $linear,
         }
     };
 }
@@ -97,17 +103,19 @@ impl Board<'_> {
     #[cold]
     #[inline(never)]
     fn note(&mut self, address: u32, len: u32, written: Option<u32>) {
+        let linear = self.linear.take();
         for offset in 0..len {
-            let address = self.memory.resolve(address.wrapping_add(offset));
-            let from = if is_video(address) {
-                self.video.peek(address)
+            let physical = self.memory.resolve(address.wrapping_add(offset));
+            let from = if is_video(physical) {
+                self.video.peek(physical)
             } else {
-                self.memory.peek(address)
+                self.memory.peek(physical)
             };
             let to = written.map_or(from, |value| (value >> (8 * offset)) as u8);
             if let Some(notes) = &mut self.memory.notes {
                 notes.push(Access {
-                    address,
+                    address: linear.map_or(physical, |it| it.wrapping_add(offset)),
+                    physical,
                     from,
                     to,
                     is_write: written.is_some(),
@@ -212,6 +220,13 @@ impl Bus for Board<'_> {
             self.video.peek(at)
         } else {
             self.memory.peek(at)
+        }
+    }
+
+    #[inline(always)]
+    fn uses(&mut self, linear: u32) {
+        if self.memory.notes.is_some() {
+            self.linear = Some(linear);
         }
     }
 

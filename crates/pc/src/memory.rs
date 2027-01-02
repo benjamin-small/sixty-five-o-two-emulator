@@ -14,8 +14,11 @@ const MEGABYTE: u32 = 0x10_0000;
 /// A byte that was read or written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Access {
-    /// Where it is.
+    /// Its address, as the program used it.
     pub address: u32,
+    /// Where it is in memory. That is only another place while the program has pages, or while
+    /// [line 20](Memory::wraps) is off.
+    pub physical: u32,
     /// Its value before.
     pub from: u8,
     /// Its value after. The same as before for a read.
@@ -50,7 +53,8 @@ impl Default for Memory {
 }
 
 impl Memory {
-    /// The address that an address leads to, which is another one if it wraps.
+    /// The address that an address leads to, which is another one if it wraps. Pages come before
+    /// this, and [`Pc::physical`](crate::Pc::physical) does both.
     #[inline(always)]
     pub fn resolve(&self, address: u32) -> u32 {
         if self.wraps {
