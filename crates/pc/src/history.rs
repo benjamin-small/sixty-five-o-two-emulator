@@ -3,7 +3,7 @@
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 
-use crate::{Asked, Call, Debugger, Pause, Pc};
+use crate::{Asked, Call, Debugger, Pause, Pc, Ran};
 
 /// Copies of a PC as it ran, for going back.
 ///
@@ -40,6 +40,8 @@ pub struct Moment {
     pub calls: Vec<Call>,
     /// What the program had asked for lately.
     pub asked: VecDeque<Asked>,
+    /// The instructions that had just run.
+    pub ran: Ran,
 }
 
 impl Moment {
@@ -126,9 +128,9 @@ impl History {
         let mut there = self.copies[index].clone();
         let mut runner = Debugger::default();
         runner.most_asked = debugger.most_asked;
-        runner.follow(there.calls, there.asked, &there.pc);
+        runner.follow(there.calls, there.asked, there.ran, &there.pc);
         runner.run_to_step(&mut there.pc, target);
-        debugger.follow(runner.calls, runner.asked, &there.pc);
+        debugger.follow(runner.calls, runner.asked, runner.ran, &there.pc);
         *pc = there.pc;
         count
     }
@@ -160,6 +162,7 @@ impl History {
             pc: copy,
             calls: debugger.calls.clone(),
             asked: debugger.asked.clone(),
+            ran: debugger.ran.clone(),
         });
         self.is_changed = false;
     }

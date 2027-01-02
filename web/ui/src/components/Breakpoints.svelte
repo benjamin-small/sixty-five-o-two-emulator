@@ -1,11 +1,10 @@
 <script lang="ts">
-  import type { Breakpoint } from "emu6502-wasm";
   import { tick } from "svelte";
-  import { describeRange, describeWhen, readCondition, readRange, WHENS, type When } from "../lib/breakpoints";
-  import type { Machine } from "../lib/machine.svelte";
+  import type { When } from "../lib/breakpoints";
   import type { Page } from "../lib/page.svelte";
+  import { Wrong, type BreakpointRow, type Shown } from "../lib/panels";
 
-  let { machine, page }: { machine: Machine; page: Page } = $props();
+  let { machine, page }: { machine: Shown; page: Page } = $props();
 
   const id = $props.id();
   let list: HTMLUListElement;
@@ -17,29 +16,28 @@
   /** What is wrong with what someone typed, and in which box. */
   let wrong: { box: "place" | "condition"; why: string } | null = $state(null);
 
-  const breakpoints = $derived(machine.breakpoints);
-  const rows = $derived(breakpoints.map((it) => ({ it, name: describeRange(machine.names, it) })));
+  const { whens, examples } = $derived(machine.panels);
+  const rows = $derived.by(() => {
+    machine.breakpoints;
+    return machine.panels.breakpoints();
+  });
 
   function add() {
-    let box: "place" | "condition" = "place";
     try {
-      const range = readRange(machine.names, place);
-      box = "condition";
-      machine.addBreakpoint({ ...range, when, condition: condition.trim() ? readCondition(machine, condition) : null });
+      machine.panels.addBreakpoint(place, when, condition);
       place = condition = "";
       wrong = null;
       placeBox.focus();
     } catch (error) {
-      wrong = { box, why: (error as Error).message };
+      const { message } = error as Error;
+      const box = error instanceof Wrong ? error.box : "place";
+      wrong = { box, why: message };
       (box === "place" ? placeBox : conditionBox).focus();
     }
   }
 
-  const turn = (index: number, enabled: boolean) =>
-    (machine.breakpoints = breakpoints.map((it, other) => (other === index ? { ...it, enabled } : it)));
-
   async function remove(index: number) {
-    machine.breakpoints = breakpoints.filter((_, other) => other !== index);
+    machine.panels.removeBreakpoint(index);
     await tick();
     // Leave the keyboard somewhere useful.
     const left = list.querySelectorAll<HTMLElement>(".remove");
@@ -47,9 +45,9 @@
   }
 
   /** Show what it is about: its line of code, or its byte of memory. */
-  function show({ first, when, bank }: Breakpoint) {
-    if (when === "run") page.goToCode(first, bank);
-    else page.showByte(first);
+  function show({ address, bank, isCode }: NonNullable<BreakpointRow["place"]>) {
+    if (isCode) page.goToCode(address, bank);
+    else page.showByte(address);
   }
 
   // Safari would spend the first Enter on closing the suggestions.
@@ -63,17 +61,19 @@
 <section class="panel" aria-label="Breakpoints">
   <div class="heading"><h2 data-explain="debugger/breakpoint">Breakpoints</h2></div>
   <ul bind:this={list}>
-    {#each rows as { it, name }, index (index)}
-      <li class={{ off: !it.enabled }}>
+    {#each rows as { name, when, enabled, hits, place }, index (index)}
+      <li class={{ off: !enabled }}>
         <input
           type="checkbox"
-          checked={it.enabled}
+          checked={enabled}
           aria-label="Pause for {name}"
-          onchange={(event) => turn(index, event.currentTarget.checked)}
+          onchange={(event) => machine.panels.turnBreakpoint(index, event.currentTarget.checked)}
         />
-        <button class="name" data-explain="name" data-at={it.first} data-bank={it.bank} data-called={name} data-explain-row data-does="Click to show it" onclick={() => show(it)}>{name}</button>
-        <span class="when" data-explain={it.when === "run" ? "debugger/breakpoint" : "debugger/watch"} data-explain-row>{describeWhen(machine.names, it)}</span>
-        <span class="times">{it.hits} {it.hits === 1 ? "time" : "times"}</span>
+        {#if place}
+          <button class="name" data-explain="name" data-at={place.address} data-bank={place.bank} data-called={name} data-explain-row data-does="Click to show it" onclick={() => show(place)}>{name}</button>
+        {:else}<span class="name">{name}</span>{/if}
+        <span class="when" data-explain={!place || place.isCode ? "debugger/breakpoint" : "debugger/watch"} data-explain-row>{when}</span>
+        <span class="times">{hits} {hits === 1 ? "time" : "times"}</span>
         <button class="remove" aria-label="Remove {name}" title="Remove" onclick={() => remove(index)}>
           <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
             <path d="M3 3 13 13M13 3 3 13" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
@@ -95,8 +95,8 @@
       bind:this={placeBox}
       bind:value={place}
       list="{id}-names"
-      aria-label="Name or address to pause for"
-      placeholder="Name or address"
+      aria-label="{examples.place} to pause for"
+      placeholder={examples.place}
       aria-invalid={wrong?.box === "place"}
       aria-describedby={wrong?.box === "place" ? `${id}-wrong` : undefined}
       oninput={() => (wrong = null)}
@@ -109,7 +109,7 @@
       {#each machine.names.all() as name (name)}<option value={name}></option>{/each}
     </datalist>
     <span data-explain="debugger/watch"><select class="small" bind:value={when} aria-label="When to pause">
-      {#each Object.entries(WHENS) as [value, words] (value)}
+      {#each Object.entries(whens) as [value, words] (value)}
         <option {value}>{words[0].toUpperCase()}{words.slice(1)}</option>
       {/each}
     </select></span>
@@ -118,8 +118,8 @@
       data-explain="debugger/condition"
       bind:this={conditionBox}
       bind:value={condition}
-      aria-label="Only if, for example x = 5"
-      placeholder="Only if, e.g. x = 5"
+      aria-label="Only if, for example {examples.condition}"
+      placeholder="Only if, e.g. {examples.condition}"
       aria-invalid={wrong?.box === "condition"}
       aria-describedby={wrong?.box === "condition" ? `${id}-wrong` : undefined}
       oninput={() => (wrong = null)}

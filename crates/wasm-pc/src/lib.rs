@@ -623,6 +623,74 @@ impl JsPc {
         to_js(&lines.collect::<Vec<_>>())
     }
 
+    /// The code around an address: up to `before` instructions that end where it starts, and up to
+    /// `after` from there on, all in one segment. Nothing in memory says where an instruction
+    /// starts, so what comes before is a guess. `known` are addresses where one does, such as those
+    /// that have run, and each of them starts a line. Bytes that fit into no instruction come as a
+    /// line whose `is_code` is false.
+    #[wasm_bindgen(js_name = codeAround, unchecked_return_type = "CodeLine[]")]
+    pub fn code_around(
+        &self,
+        address: u32,
+        before: u32,
+        after: u32,
+        segment: Option<u16>,
+        known: Option<Vec<u32>>,
+    ) -> JsValue {
+        #[derive(Serialize)]
+        struct CodeLine {
+            address: u32,
+            segment: u16,
+            #[serde(with = "serde_bytes")]
+            bytes: Vec<u8>,
+            text: String,
+            is_code: bool,
+            /// Where it goes on, or can, if it names that.
+            target: Option<u32>,
+            target_segment: Option<u16>,
+        }
+        let Some(at) = self.place(address, segment) else {
+            return js_sys::Array::new().into();
+        };
+        let known = known.unwrap_or_default().into_iter();
+        let known: Vec<_> = known
+            .filter_map(|known| address_in_segment(known, at.segment))
+            .collect();
+        let most = |count: u32| count.min(0x1_0000) as usize;
+        let rows = self.it.code_around(at, most(before), most(after), &known);
+        let lines = rows.into_iter().map(|row| {
+            let mut line = Line::at(&self.it, row.address);
+            let instruction = self.it.instruction_at(row.address);
+            // With a 32-bit offset it can name a place past the end of the segment, which fails.
+            let jump = instruction
+                .jump_target(at.segment)
+                .filter(|&(_, offset)| row.is_code && offset <= 0xFFFF);
+            if !row.is_code {
+                line.bytes.truncate(row.length as usize);
+                line.text = String::new();
+            }
+            CodeLine {
+                address: line.address,
+                segment: line.segment,
+                bytes: line.bytes,
+                text: line.text,
+                is_code: row.is_code,
+                target: jump.map(|(segment, offset)| segment as u32 * 16 + offset),
+                target_segment: jump.map(|(segment, _)| segment),
+            }
+        });
+        to_js(&lines.collect::<Vec<_>>())
+    }
+
+    /// The program's latest instructions, up to 64 of them, last one last. They are as they are in
+    /// memory now, if the program has changed them since.
+    #[wasm_bindgen(js_name = recentInstructions, unchecked_return_type = "Line[]")]
+    pub fn recent_instructions(&self, count: usize) -> JsValue {
+        let ran = self.debugger.ran.latest(count);
+        let lines = ran.into_iter().map(|at| Line::at(&self.it, at));
+        to_js(&lines.collect::<Vec<_>>())
+    }
+
     /// An address as programs name it.
     fn place(&self, address: u32, segment: Option<u16>) -> Option<Address> {
         if let Some(segment) = segment {
@@ -872,6 +940,13 @@ pub fn parse_condition(
     };
     let condition = Condition::parse(text, find).map_err(error)?;
     Ok(debug::condition_to_js(condition))
+}
+
+/// What a breakpoint for requests waits for, in words: `DOS 3D (open a file)`. Leave out the
+/// number for everything asked with an interrupt, and the interrupt too for everything.
+#[wasm_bindgen(js_name = requestName)]
+pub fn request_name(interrupt: Option<u8>, number: Option<u8>) -> String {
+    emu6502_pc::Request::name_of_kind(interrupt, number)
 }
 
 /// The bundled DOS programs, ready to load.

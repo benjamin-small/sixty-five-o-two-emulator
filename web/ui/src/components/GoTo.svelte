@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { readRange } from "../lib/breakpoints";
-  import type { Machine } from "../lib/machine.svelte";
+  import type { Shown } from "../lib/panels";
 
   interface Props {
-    machine: Machine;
+    machine: Shown;
     /** What the box is for, for a screen reader. */
     label: string;
-    onplace: (address: number, bank: number | null) => void;
+    /** Goes there, or says why it can't. */
+    onplace: (address: number, bank: number | null) => string | void;
     /** What Escape does in it, if anything. */
     onleave?: () => void;
   }
@@ -15,7 +15,8 @@
 
   const id = $props.id();
   let wanted = $state("");
-  let lost = $state(false);
+  /** What is wrong with it, if anything. */
+  let lost = $state("");
   let box: HTMLInputElement;
 
   export function focus() {
@@ -24,11 +25,11 @@
 
   function go() {
     try {
-      const { first, bank = null } = readRange(machine.names, wanted);
-      onplace(first, bank);
-      wanted = "";
+      const { first, bank = null } = machine.panels.addresses.read(wanted);
+      lost = onplace(first, bank) ?? "";
+      if (!lost) wanted = "";
     } catch {
-      lost = true;
+      lost = machine.panels.addresses.rule;
     }
   }
 </script>
@@ -44,7 +45,7 @@
     bind:this={box}
     list="{id}-names"
     bind:value={wanted}
-    oninput={() => (lost = false)}
+    oninput={() => (lost = "")}
     onkeydown={(event) => {
       if (event.key === "Escape" && onleave) onleave();
       // Safari would spend the first Enter on closing the suggestions.
@@ -53,9 +54,9 @@
       event.preventDefault();
     }}
     aria-label={label}
-    aria-invalid={lost}
+    aria-invalid={lost !== ""}
     aria-describedby={lost ? `${id}-lost` : undefined}
-    placeholder="Name or address"
+    placeholder={machine.panels.addresses.hint}
     autocomplete="off"
     autocapitalize="off"
     spellcheck="false"
@@ -66,7 +67,7 @@
   <button class="small">Go</button>
   {#if lost}
     <p id="{id}-lost" role="alert">
-      Type an address from 0 to FFFF{machine.program ? `, or one of ${machine.title}'s names such as start` : ""}.
+      {lost}
     </p>
   {/if}
 </form>

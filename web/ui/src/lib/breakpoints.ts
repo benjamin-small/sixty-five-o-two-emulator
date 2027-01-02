@@ -23,20 +23,22 @@ export interface Range {
   bank?: number | null;
 }
 
+type Watched = Range & { when: When | "asked" };
+
 /** Whether two breakpoints wait for the same thing at the same place. */
-export const isSame = (one: Range & { when: When }, other: Range & { when: When }) =>
+export const isSame = (one: Watched, other: Watched) =>
   one.first === other.first && one.last === other.last && one.when === other.when
   && (one.bank ?? null) === (other.bank ?? null);
 
 /** The breakpoint someone gets by clicking beside a line of code. */
-export const isAtLine = (it: Breakpoint, address: number, bank: number | null = null) =>
+export const isAtLine = (it: Watched, address: number, bank: number | null = null) =>
   isSame(it, { first: address, last: address, when: "run", bank });
 
 /** Whether a line pauses always, only sometimes as it has a condition, or not for now. Empty without a breakpoint. */
 export type Stops = "always" | "sometimes" | "off" | "";
 
 /** What the breakpoints at a line come to. */
-export function stopsOf(all: Breakpoint[]): Stops {
+export function stopsOf(all: { enabled: boolean; condition: unknown }[]): Stops {
   const on = all.find((it) => it.enabled);
   if (on) return on.condition ? "sometimes" : "always";
   return all.length > 0 ? "off" : "";

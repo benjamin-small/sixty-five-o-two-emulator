@@ -629,24 +629,8 @@ impl Debugger {
                     _ => format!("{start}-{end}"),
                 }
             }
-            What::Asked {
-                interrupt: 0x21,
-                number: None,
-            } => "anything it asks of DOS".into(),
             What::Asked { interrupt, number } => {
-                let name = match number {
-                    Some(number) => emu6502_pc::Request { interrupt, number }.name(),
-                    None => emu6502_pc::Request::name_of_all(interrupt),
-                };
-                let name = name.map_or(String::new(), |it| format!(" ({it})"));
-                let request = emu6502_pc::Request {
-                    interrupt,
-                    number: number.unwrap_or(0),
-                };
-                match interrupt {
-                    0x21 => format!("{request}{name}"),
-                    _ => format!("INT {interrupt:02X}{name}"),
-                }
+                emu6502_pc::Request::name_of_kind(Some(interrupt), number)
             }
         }
     }

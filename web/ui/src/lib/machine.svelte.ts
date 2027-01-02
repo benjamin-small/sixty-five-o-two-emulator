@@ -10,6 +10,7 @@ import { Input, type Mode } from "./input";
 import { START } from "./listing";
 import { Names, type Place } from "./names";
 import { inOrder, isAt, isSameBank, Notebook, placeName, sentence } from "./notebook";
+import { Panels6502 } from "./panels-6502";
 import { Profile } from "./profile";
 import { Runner } from "./runner.svelte";
 import { Saves, type Store } from "./saves";
@@ -92,6 +93,7 @@ export class Machine extends Runner<Computer, Stop> {
   /** The same for every single byte. */
   readonly heat = new Glow(0x10000);
   readonly profile = new Profile();
+  readonly panels = new Panels6502(this);
   /** What the current program calls its addresses, and what someone does. */
   names: Names = $state.raw(null!);
   /** What someone named and wrote about it themselves, lowest address first. */
@@ -148,6 +150,10 @@ export class Machine extends Runner<Computer, Stop> {
   /** Which computer is running. */
   is(name: ComputerName): boolean {
     return nameOf(this.computer) === name;
+  }
+
+  get kind(): ComputerName {
+    return nameOf(this.computer);
   }
 
   // What runs

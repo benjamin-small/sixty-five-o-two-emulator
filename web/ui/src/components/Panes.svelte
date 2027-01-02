@@ -6,7 +6,7 @@
   import { tick, type Snippet } from "svelte";
   import { canShare, FOLDED, givesOf, isFolded, leastOf, namesOf, zoneAt, type Moved, type Place } from "../lib/arrange";
   import { dragsNotFlicks } from "../lib/finger";
-  import type { Machine } from "../lib/machine.svelte";
+  import type { Shown } from "../lib/panels";
   import type { Page } from "../lib/page.svelte";
   import { ABOUT, cardsOf, isGroup, type Card, type Group, type PanelName, type Part } from "../lib/views";
   import Boundary from "./Boundary.svelte";
@@ -14,7 +14,7 @@
   import Tabs from "./Tabs.svelte";
 
   interface Props {
-    machine: Machine;
+    machine: Shown;
     page: Page;
     /** Draws a panel. */
     panel: Snippet<[PanelName]>;

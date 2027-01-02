@@ -1,11 +1,10 @@
 <script lang="ts">
   import type { BrowserTerminal, ITheme } from "@benjamin-small/browser-terminal";
   import { untrack } from "svelte";
-  import { describeStop } from "../lib/breakpoints";
   import { complete, greeting, register, suggestions } from "../lib/console";
-  import type { Machine } from "../lib/machine.svelte";
+  import type { Shown } from "../lib/panels";
 
-  let { machine, open, onclose }: { machine: Machine; open: boolean; onclose: () => void } = $props();
+  let { machine, open, onclose }: { machine: Shown; open: boolean; onclose: () => void } = $props();
 
   let place: HTMLDivElement;
   let terminal: BrowserTerminal | null = $state.raw(null);
@@ -50,7 +49,6 @@
         filesystem: false, // Nothing here needs files, so ask for no storage.
         terminal: { theme: theme(), fontFamily: style.getPropertyValue("--mono").trim(), fontSize: phone ? FONT_SIZE.phone : FONT_SIZE.usual },
       });
-      register(created, machine);
       created.addCompletionProvider(({ command, argumentIndex }) =>
         complete(machine, command, argumentIndex).map((value) => ({ value })),
       );
@@ -73,6 +71,14 @@
     }
   });
 
+  // Each computer has commands of its own.
+  $effect(() => {
+    const shown = terminal;
+    if (!shown) return;
+    const names = register(shown, machine);
+    return () => names.forEach((name) => shown.unregisterCommand(name));
+  });
+
   // What it suggested for one game doesn't work in another.
   $effect(() => {
     const now = suggestions(machine);
@@ -84,7 +90,7 @@
   $effect(() => {
     if (!terminal) return;
     const { stop } = machine;
-    if (stop) untrack(() => terminal!.print(describeStop(machine, stop)));
+    if (stop) untrack(() => terminal!.print(machine.panels.stopped()));
   });
 
   $effect(() => {

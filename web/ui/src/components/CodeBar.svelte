@@ -3,12 +3,12 @@
   import type { Snippet } from "svelte";
   import { isAtLine } from "../lib/breakpoints";
   import { toggle } from "../lib/code-keys";
-  import type { Machine } from "../lib/machine.svelte";
-  import type { Page } from "../lib/page.svelte";
+    import type { Page } from "../lib/page.svelte";
+  import type { Shown } from "../lib/panels";
   import GoTo from "./GoTo.svelte";
 
   interface Props {
-    machine: Machine;
+    machine: Shown;
     page: Page;
     title: string;
     /** The entry that says what the panel is for. */
@@ -35,7 +35,9 @@
   const pausesHere = $derived(subject !== null && machine.breakpoints.some((it) => isAtLine(it, subject, machine.bankAt(subject))));
 
   /** Go somewhere, and on with the keys from there. */
-  function goToPlace(address: number, bank: number | null) {
+  function goToPlace(address: number, bank: number | null): string | void {
+    const problem = machine.panels.whyNoCode(address);
+    if (problem) return problem;
     page.goToCode(address, bank);
     page.focusCode();
   }
@@ -60,15 +62,17 @@
     onclick={() => (page.code.following ? page.choose(null) : page.follow())}>Follow</button>
   {@render children?.()}
   <span class="space"></span>
-  <button
-    class="small arrow"
-    aria-label={subject === null ? "Your names and comments" : "Name or comment"}
-    data-explain="debugger/notes"
-    data-does={subject === null ? "Click to see all of yours. Choose a line first to name it" : `Click to name ${hasChosen ? "the chosen line" : "the line that runs next"}, or write about it`}
-    aria-haspopup="dialog"
-    onclick={() => (subject === null ? (page.noting = "all") : page.note(subject, "name"))}>
-    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 13l.7-3L10.8 2.9l2.3 2.3L6 12.3zM9.3 4.4l2.3 2.3" /></svg>
-  </button>
+  {#if machine.kind !== "pc"}
+    <button
+      class="small arrow"
+      aria-label={subject === null ? "Your names and comments" : "Name or comment"}
+      data-explain="debugger/notes"
+      data-does={subject === null ? "Click to see all of yours. Choose a line first to name it" : `Click to name ${hasChosen ? "the chosen line" : "the line that runs next"}, or write about it`}
+      aria-haspopup="dialog"
+      onclick={() => (subject === null ? (page.noting = "all") : page.note(subject, "name"))}>
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 13l.7-3L10.8 2.9l2.3 2.3L6 12.3zM9.3 4.4l2.3 2.3" /></svg>
+    </button>
+  {/if}
   <button
     class="small"
     data-explain="debugger/breakpoint"

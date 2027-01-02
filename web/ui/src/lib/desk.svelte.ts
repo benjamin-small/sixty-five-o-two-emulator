@@ -1,4 +1,4 @@
-import { readAddress, writeAddress } from "./address";
+import { readAddress } from "./address";
 import { type Chosen, clashing, isDosProgram, leftOut, sortOut } from "./dos-files";
 import { DOS_PROGRAMS, type Listed } from "./dos-programs";
 import type { Machine } from "./machine.svelte";
@@ -55,6 +55,7 @@ export class Desk {
     this.losing?.answer(false);
     const { pc } = this;
     if (!pc) return;
+    this.page.turnOn(this.machine);
     this.pc = null;
     pc.free();
     if (!this.machine.running) this.machine.resume();
@@ -170,10 +171,12 @@ export class Desk {
         return false;
       }
       this.question = null;
-      this.pc?.free();
+      const last = this.pc;
       this.machine.pause();
       this.machine.input.releaseAll();
+      this.page.turnOn(pc);
       this.pc = pc;
+      last?.free();
       return true;
     } catch (error) {
       if (pick === this.#picks) this.problem = messageOf(error);
@@ -204,8 +207,7 @@ export class Desk {
 
   /** The address that brings someone back here. */
   get address(): string {
-    if (!this.pc) return this.page.address;
-    return writeAddress({ view: this.page.view, program: this.pc.id });
+    return this.page.address;
   }
 }
 

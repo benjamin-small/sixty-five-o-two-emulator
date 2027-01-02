@@ -226,6 +226,14 @@ function from(id: string, now: Explanation["now"] = null, value: number | null =
   return { name: entry.name, meaning: entry.meaning, entry, ...costOf(id), now, value: now ? value : null, links: linksOf(entry) };
 }
 
+/** What an entry says whatever runs, with links only to those that `isTrue` too. */
+export function explainPlainly(id: string, isTrue: (id: string) => boolean): Explanation | null {
+  const entry = entryOf(id);
+  if (!entry) return null;
+  const links = linksOf({ ...entry, see: entry.see.filter(isTrue) });
+  return { name: entry.name, meaning: entry.meaning, entry, measured: "", ways: [], now: null, value: null, links };
+}
+
 /** What an instruction costs in each way to write it, as `emu6502 explain` has it. */
 function costOf(id: string): Pick<Explanation, "measured" | "ways"> {
   const ways = waysToWrite(id);

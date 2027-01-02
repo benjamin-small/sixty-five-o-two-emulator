@@ -3,7 +3,7 @@ import type { CommandCtx, CommandSpec, PosArg, Value } from "@benjamin-small/bro
 import type { BankWindow, Breakpoint, BusCycle, C64, ChipName, FlagsState, Line, Nes, Way } from "emu6502-wasm";
 import { effects, plural, summarize } from "./ahead";
 import {
-  describeCondition, describeGoal, describeMaker, describePlace, describeRange, promise, readCondition, readRange, WHENS, type When,
+  describeCondition, describeMaker, describePlace, describeRange, promise, readCondition, readRange, WHENS, type When,
 } from "./breakpoints";
 import { describeScreens, sizeInWords } from "./cartridge";
 import { describe } from "./computers";
@@ -12,6 +12,8 @@ import { decimal, hex2, hex4, parseHex } from "./hex";
 import { loadLibrary, theLibrary } from "./library.svelte";
 import { named } from "./listing";
 import type { Machine, RegisterName } from "./machine.svelte";
+import { PC_NAMES, pcCommands } from "./console-pc";
+import type { Shown } from "./panels";
 import { describeFilter } from "./sid";
 import type { Place } from "./names";
 import { placeName } from "./notebook";
@@ -71,25 +73,11 @@ const count = (what: string): PosArg => ({ name: "count", shape: "str", desc: `H
 export function commands(machine: Machine): Command[] {
   const where = (text: string) => findAddress(machine, text);
   const place = (at: number) => describePlace(machine, at);
+  const [step, ...others] = moving(machine, { registers: () => registers(machine), where });
 
   return [
     // Moving
-    {
-      name: "step", short: "s", summary: "Pause, then run one instruction or several",
-      optional: [count("instructions")],
-      async run(words, { signal }) {
-        let left = readCount(words[0], 1);
-        machine.pause();
-        while (left > 0 && !machine.lockedUp && !signal.aborted) {
-          const now = Math.min(left, STEPS_AT_ONCE);
-          machine.step("instruction", now);
-          if (machine.stop) break;
-          left -= now;
-          if (left > 0) await new Promise((next) => setTimeout(next));
-        }
-        return registers(machine);
-      },
-    },
+    step,
     {
       name: "tick", short: "t", summary: "Pause, then run one clock cycle or several, and list them",
       optional: [count("cycles")],
@@ -111,55 +99,7 @@ export function commands(machine: Machine): Command[] {
         }));
       },
     },
-    {
-      name: "over", short: "o", summary: "Run one instruction, or a whole routine if it calls one",
-      run(_, { say }) {
-        machine.stepOver();
-        return arrived(machine, say);
-      },
-    },
-    {
-      name: "out", summary: "Run until this routine returns",
-      run(_, { say }) {
-        if (!machine.stepOut()) throw new Error(NO_CALLER);
-        return arrived(machine, say);
-      },
-    },
-    {
-      name: "until", short: "u", summary: "Run to an address, or once around to it from there",
-      required: [address], completes: "address",
-      run([to], { say }) {
-        machine.runTo(where(to));
-        return arrived(machine, say);
-      },
-    },
-    {
-      name: "back", summary: "Go back one instruction or several",
-      optional: [count("instructions")],
-      run([text], { say }) {
-        const wanted = readCount(text, 1);
-        const went = machine.back(wanted);
-        if (went === 0 && wanted > 0) throw new Error("There is nothing further back.");
-        if (went < wanted) say(`Went back ${went}, which is as far as it goes.`);
-        return registers(machine);
-      },
-    },
-    {
-      name: "continue", short: "c", summary: "Carry on. The prompt comes straight back",
-      run(_, { say }) {
-        if (machine.lockedUp) throw new Error("The processor has locked up. Use jump or reset to free it.");
-        if (machine.running) say("It is already running.");
-        else machine.resume();
-        return [];
-      },
-    },
-    {
-      name: "pause", summary: "Pause",
-      run() {
-        machine.pause();
-        return registers(machine);
-      },
-    },
+    ...others,
     {
       name: "jump", short: "j", summary: "Carry on from another address",
       required: [address], completes: "address",
@@ -504,10 +444,87 @@ export function commands(machine: Machine): Command[] {
   ];
 }
 
+interface Moving {
+  /** What to show once it is there. */
+  registers(): Value;
+  where(text: string): number;
+}
+
+/** The commands that run any computer for a while. */
+export function moving(machine: Shown, { registers, where }: Moving): Command[] {
+  return [
+    {
+      name: "step", short: "s", summary: "Pause, then run one instruction or several",
+      optional: [count("instructions")],
+      async run(words, { signal }) {
+        let left = readCount(words[0], 1);
+        machine.pause();
+        while (left > 0 && !machine.lockedUp && !signal.aborted) {
+          const now = Math.min(left, STEPS_AT_ONCE);
+          machine.step("instruction", now);
+          if (machine.stop) break;
+          left -= now;
+          if (left > 0) await new Promise((next) => setTimeout(next));
+        }
+        return registers();
+      },
+    },
+    {
+      name: "over", short: "o", summary: "Run one instruction, or a whole routine if it calls one",
+      run(_, { say }) {
+        machine.stepOver();
+        return arrived(machine, registers, say);
+      },
+    },
+    {
+      name: "out", summary: "Run until this routine returns",
+      run(_, { say }) {
+        if (!machine.stepOut()) throw new Error(NO_CALLER);
+        return arrived(machine, registers, say);
+      },
+    },
+    {
+      name: "until", short: "u", summary: "Run to an address, or once around to it from there",
+      required: [address], completes: "address",
+      run([to], { say }) {
+        machine.runTo(where(to));
+        return arrived(machine, registers, say);
+      },
+    },
+    {
+      name: "back", summary: "Go back one instruction or several",
+      optional: [count("instructions")],
+      run([text], { say }) {
+        const wanted = readCount(text, 1);
+        const went = machine.back(wanted);
+        if (went === 0 && wanted > 0) throw new Error("There is nothing further back.");
+        if (went < wanted) say(`Went back ${went}, which is as far as it goes.`);
+        return registers();
+      },
+    },
+    {
+      name: "continue", short: "c", summary: "Carry on. The prompt comes straight back",
+      run(_, { say }) {
+        if (machine.lockedUp) throw new Error(machine.panels.stuck);
+        if (machine.running) say("It is already running.");
+        else machine.resume();
+        return [];
+      },
+    },
+    {
+      name: "pause", summary: "Pause",
+      run() {
+        machine.pause();
+        return registers();
+      },
+    },
+  ];
+}
+
 /** Where a step ended, or what it is still waiting for. */
-function arrived(machine: Machine, say: Context["say"]): Value {
-  if (!machine.goal) return registers(machine);
-  say(`${describeGoal(machine, machine.goal)} Type pause to give up.`);
+function arrived(machine: Shown, registers: () => Value, say: Context["say"]): Value {
+  if (!machine.goal) return registers();
+  say(`${machine.panels.why()} Type pause to give up.`);
   return [];
 }
 
@@ -554,33 +571,47 @@ interface Terminal {
   ): void;
 }
 
-/** Give the console our commands, under their short names too. */
-export function register(terminal: Terminal, machine: Machine): void {
-  for (const { run, short, completes, ...spec } of commands(machine)) {
+/** Give the console the commands for a computer, under their short names too. Returns all of those. */
+export function register(terminal: Terminal, machine: Shown): string[] {
+  const names: string[] = [];
+  for (const { run, short, completes, ...spec } of commandsOf(machine)) {
     const act = (args: { positionals: Value[] }, _: Value, { log, signal }: Pick<CommandCtx, "log" | "signal">) =>
       run(args.positionals.map(String), { say: log, signal });
     terminal.registerCommand(spec, act);
     if (short) terminal.registerCommand({ ...spec, name: short, summary: `Short for ${spec.name}` }, act);
+    names.push(spec.name, ...(short ? [short] : []));
   }
+  return names;
 }
 
+/** The commands for whatever is on. */
+export const commandsOf = (machine: Shown) => (machine.kind === "pc" ? pcCommands(machine) : commands(machine));
+
 /** What Tab could finish a word with. */
-export function complete(machine: Machine, command: string, wordsBefore: number): string[] {
+export function complete(machine: Shown, command: string, wordsBefore: number): string[] {
   if (wordsBefore > 0) return [];
-  const found = commands(machine).find(({ name, short }) => name === command || short === command);
+  const found = commandsOf(machine).find(({ name, short }) => name === command || short === command);
+  if (machine.kind === "pc") return found?.completes === "register" ? PC_NAMES : [];
   if (found?.completes === "register") return [...REGISTERS, ...Object.keys(FLAGS), ...LINES];
   if (found?.completes === "entry") return (theLibrary()?.entries ?? []).map(({ id }) => id);
   return found?.completes ? machine.names.all() : [];
 }
 
 /** Commands worth trying in what is running now. */
-export function suggestions(machine: Machine): string {
+export function suggestions(machine: Shown): string {
+  if (machine.kind === "pc") return "Try: requests       mem ds:0000       break dos 3d";
   const examples = machine.program?.suggestions ?? describe(machine.computer).suggestions;
   return `Try: ${[...examples, "hot | head 5"].join("       ")}`;
 }
 
 /** What to say when the console first opens. */
-export function greeting(machine: Machine): string {
+export function greeting(machine: Shown): string {
+  if (machine.kind === "pc") {
+    return [
+      `This is the PC on the page. ${suggestions(machine)}`,
+      "Addresses are hexadecimal: 0742:0100, ds:0080 or $7520. Type help for more, or Escape to leave.",
+    ].join("\n");
+  }
   return [
     `This is the ${describe(machine.computer).name} on the page. ${suggestions(machine)}`,
     "Addresses are hexadecimal, without a $: d020, not $d020. Tab finishes names. Type help for more, or Escape to leave.",
@@ -624,19 +655,19 @@ function videoOf(machine: Machine): C64 {
   return machine.c64;
 }
 
-function readByte(text: string): number {
+export function readByte(text: string): number {
   const value = parseHex(text, 2);
   if (value === null) throw new Error(`'${text}' is not a hexadecimal byte from 00 to FF.`);
   return value;
 }
 
-function readCount(text: string | undefined, usual: number): number {
+export function readCount(text: string | undefined, usual: number): number {
   if (text === undefined) return usual;
   if (!/^\d+$/.test(text)) throw new Error(`'${text}' is not a count, such as 10.`);
   return Number(text);
 }
 
-function readLength(text: string | undefined, usual: number): number {
+export function readLength(text: string | undefined, usual: number): number {
   const length = readCount(text, usual);
   if (length > LONGEST_LIST) throw new Error(`${text} is too many to list. Ask for up to ${LONGEST_LIST}.`);
   return length;
@@ -756,6 +787,9 @@ async function explain(machine: Machine, name: string | undefined, say: Context[
   lines.forEach(say);
   return [];
 }
+
+/** Words that began a line, to go on inside a sentence. Names such as DOS and INT keep their letters. */
+export const sentenceOf = (words: string) => (/^[A-Z][a-z]/.test(words) ? words[0].toLowerCase() + words.slice(1) : words);
 
 const sentence = (words: string) => `${words}.`;
 

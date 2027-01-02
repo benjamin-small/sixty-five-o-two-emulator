@@ -1,46 +1,33 @@
 <script lang="ts">
-  import { hex2, hex4 } from "../lib/hex";
-  import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
-  import { stackEntries } from "../lib/stack";
+  import type { Shown } from "../lib/panels";
 
-  let { machine, page }: { machine: Machine; page: Page } = $props();
+  let { machine, page }: { machine: Shown; page: Page } = $props();
 
-  const ALL = 0x100;
-
-  /** One for each byte, or for both bytes of a return address. */
-  const entries = $derived.by(() => {
+  const { writeStack, width } = $derived(machine.panels.addresses);
+  const stack = $derived.by(() => {
     machine.steady;
-    const bytes = stackEntries(machine.computer, machine.names, ALL);
-    return bytes.flatMap(({ value, ...entry }, index) => {
-      if (bytes[index - 1]?.returnsTo) return [];
-      const both = entry.returnsTo ? [value, bytes[index + 1].value] : [value];
-      return { ...entry, values: both.map(hex2).join(" ") };
-    });
-  });
-  const size = $derived.by(() => {
-    machine.steady;
-    return 0xff - machine.computer.cpu.sp;
+    return machine.panels.stack();
   });
 </script>
 
 <section class="panel" aria-label="Stack">
   <div class="heading">
     <h2 data-explain="debugger/stack">Stack</h2>
-    <p class="size">{size} {size === 1 ? "byte" : "bytes"}<span class="order">, latest first</span></p>
+    <p class="size">{#if stack.size}{stack.size}<span class="order">, latest first</span>{:else}<span class="order">Latest first</span>{/if}</p>
   </div>
-  <ol class="scrolls">
-    {#each entries as { address, values, returnsTo, isFlags } (address)}
+  <ol class="scrolls" style:--address="{width + 2}ch" style:--values="{width > 4 ? width + 1 : width + 2.5}ch">
+    {#each stack.rows as { address, values, returnsTo, note, about } (address)}
       <li>
-        <span class="address" data-explain="byte" data-at={address} data-explain-row>{hex4(address)}</span>
+        <span class="address" data-explain="byte" data-at={address} data-explain-row>{writeStack(address)}</span>
         <span data-explain="byte" data-at={address} data-explain-row>{values}</span>
         {#if returnsTo}
           <button data-explain="debugger/return" data-explain-row data-does="Click to show it in the code"
             onclick={() => page.goToCode(returnsTo.address)}>
-            <span class="note">back to</span> {machine.names.offset(returnsTo.address) || hex4(returnsTo.address)}
+            <span class="note">back to</span> {returnsTo.name}
           </button>
-        {:else if isFlags}
-          <span class="note" data-explain="register/p" data-explain-row>the flags from before the interrupt</span>
+        {:else if note}
+          <span class="note" data-explain={about} data-explain-row>{note}</span>
         {/if}
       </li>
     {:else}
@@ -70,7 +57,7 @@
 
   li {
     display: grid;
-    grid-template-columns: 6ch 7ch minmax(0, 1fr);
+    grid-template-columns: var(--address) var(--values) minmax(0, 1fr);
     height: var(--row);
     font-family: var(--mono);
     line-height: var(--row);

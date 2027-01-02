@@ -1,35 +1,31 @@
 <script lang="ts">
-  import { FLAG_LETTERS } from "../lib/ahead";
-  import type { Machine } from "../lib/machine.svelte";
+  import type { Shown } from "../lib/panels";
 
   interface Props {
-    machine: Machine;
+    machine: Shown;
     /** Say 0 or 1 beside each. */
     numbered?: boolean;
   }
 
   let { machine, numbered = false }: Props = $props();
 
-  /** What a screen reader calls them. */
-  const NAMES: Record<string, string> = {
-    N: "Negative", V: "Overflow", D: "Decimal", I: "Interrupts off", Z: "Zero", C: "Carry",
-  };
-
-  const { flags } = $derived(machine.look.cpu);
-  const before = $derived(machine.look.before);
+  const flags = $derived.by(() => {
+    machine.look;
+    return machine.panels.flags();
+  });
 </script>
 
 <ul class={{ numbered }} aria-label="Flags">
-  {#each FLAG_LETTERS as [letter, flag] (flag)}
+  {#each flags as { id, letter, name, on, changed } (id)}
     <li>
       <button
-        class={{ on: flags[flag], changed: before !== null && before.flags[flag] !== flags[flag] }}
+        class={{ on, changed }}
         data-explain="flag/{letter.toLowerCase()}"
         data-does="Click to switch it"
-        aria-label={NAMES[letter]}
-        aria-pressed={flags[flag]}
-        onclick={() => machine.flipFlag(flag)}
-      >{letter}{#if numbered}<span>{Number(flags[flag])}</span>{/if}</button>
+        aria-label={name}
+        aria-pressed={on}
+        onclick={() => machine.panels.flipFlag(id)}
+      >{letter}{#if numbered}<span>{Number(on)}</span>{/if}</button>
     </li>
   {/each}
 </ul>

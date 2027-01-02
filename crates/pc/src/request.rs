@@ -630,6 +630,28 @@ impl Request {
         others.find(|row| row.0 == interrupt).map(|row| row.1)
     }
 
+    /// What a breakpoint for requests waits for: `DOS 3D (open a file)`. Without a number, that is
+    /// everything asked with an interrupt, and without that, everything.
+    pub fn name_of_kind(interrupt: Option<u8>, number: Option<u8>) -> String {
+        let Some(interrupt) = interrupt else {
+            return "anything it asks of DOS or the BIOS".into();
+        };
+        let request = Self {
+            interrupt,
+            number: number.unwrap_or(0),
+        };
+        let name = match number {
+            Some(_) => request.name(),
+            None if interrupt == 0x21 => return "anything it asks of DOS".into(),
+            None => Self::name_of_all(interrupt),
+        };
+        let name = name.map_or(String::new(), |it| format!(" ({it})"));
+        match number {
+            Some(_) => format!("{request}{name}"),
+            None => format!("INT {interrupt:02X}{name}"),
+        }
+    }
+
     /// Whether AH says which request it is, as for `INT 21h`.
     pub fn has_number(self) -> bool {
         matches!(
