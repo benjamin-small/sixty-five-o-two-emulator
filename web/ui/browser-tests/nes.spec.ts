@@ -111,7 +111,7 @@ test("shows what sprites, the background and the processor each see with an MMC5
   });
   for (const name of ["Sprites see", "The background sees"]) await expect(panel(page).getByRole("heading", { name })).toBeVisible();
   await expect(panel(page)).toContainText("Program RAM, 64 KB in 8 banks of 8 KB");
-  await expect(panel(page).getByRole("heading", { level: 3 })).toHaveText(["The processor sees", "The processor sees", "Sprites see", "The background sees"]);
+  await expect(panel(page).getByRole("heading", { level: 3 })).toHaveText(["The processor sees", "The processor sees", "Sprites see", "The background sees", "Latest switches"]);
   await expect(panel(page).getByRole("button", { name: "MMC5 board" })).toHaveCount(1);
   // Memory shows where it is in view.
   const memory = panel(page).locator('.bank[data-chip="ProgramRam"]');
