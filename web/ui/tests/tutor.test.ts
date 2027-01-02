@@ -88,6 +88,11 @@ test("looking back changes nothing, and the step goes on where it was", async ()
   tutor.previous();
   tutor.previous();
   expect([tutor.step, tutor.pointed, machine.computer.cpu.cycles]).toEqual([2, null, cycles]);
+  tutor.next();
+  tutor.next();
+  expect([tutor.step, tutor.isDone, tutor.pointed]).toEqual([4, false, thingNamed("next")]);
+  tutor.previous();
+  tutor.previous();
   machine.step("cycle", 3);
   expect([tutor.isDone, tutor.done[4]]).toEqual([false, true]);
   tutor.next();
@@ -107,6 +112,17 @@ test("a step counts only what was done since it began", async () => {
   // As many at once as there are is the same as one by one.
   machine.step("cycle");
   expect(tutor.isDone).toBe(true);
+});
+
+test("a step that is done again is said again", async () => {
+  const { machine, tutor } = desk();
+  await tutor.open(LESSON, 1);
+  machine.pause();
+  expect(tutor.said).toBe("Step 2 is done.");
+  await tutor.setUp();
+  expect(tutor.said).toBe("");
+  machine.pause();
+  expect(tutor.said).toBe("Step 2 is done.");
 });
 
 test("a step stays done, whatever happens after it", async () => {

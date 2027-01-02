@@ -112,7 +112,11 @@ export class Tutor {
     const isNew = this.step === this.trying;
     const wasDone = this.isDone;
     this.#show(this.step + 1);
-    if (!isNew) return;
+    if (!isNew) {
+      // Back where they were
+      if (this.step === this.trying && !this.isDone) this.#mark();
+      return;
+    }
     this.#turn++;
     this.isShowing = false;
     this.trying = this.step;
@@ -138,11 +142,17 @@ export class Tutor {
       const thing = thingNamed(name);
       if (thing) this.#page.show(thing.panel);
     }
-    this.pointed = thingNamed(show[0] ?? "");
+    this.#mark();
+    this.said = "";
     this.done = this.done.with(this.step, false);
     this.#attempt = new Attempt(done);
     this.#tried = this.#machine.computer;
     this.#look();
+  }
+
+  /** Point to what the step that shows is about. */
+  #mark(): void {
+    this.pointed = thingNamed(this.lesson!.steps[this.step].show[0] ?? "");
   }
 
   /** See whether the step is done. */
