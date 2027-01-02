@@ -258,6 +258,7 @@ export class Machine extends Runner<Computer, Stop> {
     this.keepsMemory = this.nes?.savedMemory() ? this.#saves.store !== null : null;
     this.#knownCode = computer.knownCode;
     this.notes = this.#notebook.load(launch.file);
+    this.keepsNotes = this.#notebook.keeps(launch.file);
     this.names = this.#namesFor(launch, computer).with(this.notes);
     this.#markCode();
     this.program = launch.program;

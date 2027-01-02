@@ -46,6 +46,11 @@ export class Notebook {
     }
   }
 
+  /** Whether the browser has all there is for a file, as far as it was asked. */
+  keeps(file: Uint8Array | null): boolean {
+    return this.store !== null && !this.#refused.has(this.keyOf(file));
+  }
+
   /** Returns whether the browser took them. It may be full, or refuse. */
   keep(file: Uint8Array | null, notes: Note[]): boolean {
     const key = this.keyOf(file);

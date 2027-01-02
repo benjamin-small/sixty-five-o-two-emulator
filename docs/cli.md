@@ -245,18 +245,18 @@ $ emu6502 debug examples/fibonacci.prg --names fibonacci.txt
 ```
 
 Each line of it is an address, a name if it has one, and a comment if there is one. After the name can be `code`, or how many
-bytes it has. For one bank of a cartridge, the bank goes in front of the address.
+bytes it has.
 
 ```
 ; What I found out about fibonacci.prg
 0200 numbers 14
 060C add_up code ; each is the sum of the two before
 0616 ; on to the next one
-3:8123 draw_player code
 ```
 
-[The web page](debugging.md#write-down-what-you-find) saves the same kind of file, and so are the `.labels` files of our own
-programs. If a line can't be read, `debug` says which one and why, and doesn't start.
+For one bank of a cartridge, the bank goes in front of the address: `3:8123 draw_player code`.
+[The web page](debugging.md#write-down-what-you-find) saves the same kind of file, and the `.labels` files of our own
+programs are of that kind too. If a line can't be read, `debug` says which one and why, and doesn't start.
 
 `back` undoes the last instruction, and `back 100` the last hundred. Everything is as
 it was then, changes of your own included. It works by keeping copies of the machine,

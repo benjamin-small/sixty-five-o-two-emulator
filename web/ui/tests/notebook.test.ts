@@ -176,6 +176,17 @@ test("a name inside a routine doesn't cut its graph in two", () => {
   expect(page.routine.blocks.length).toBe(blocks.length);
 });
 
+test("whether the browser keeps them is about the program that is on", () => {
+  machine.start(bundled("turnip-patrol"));
+  store.refuses = true;
+  machine.write({ address: 0x10f3, bank: null }, { name: "sneak", comment: "" });
+  expect(machine.keepsNotes).toBe(false);
+  machine.start(bundled("pellet-eater"));
+  expect(machine.keepsNotes).toBe(true);
+  machine.start(bundled("turnip-patrol"));
+  expect(machine.keepsNotes).toBe(false);
+});
+
 test("a browser that refuses still has them until the page closes", () => {
   store.refuses = true;
   machine.write(SPOT, { name: "spots", comment: "" });
