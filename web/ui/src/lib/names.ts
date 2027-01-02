@@ -20,7 +20,7 @@ export interface Place {
   bank: number | null;
 }
 
-const placeOf = ({ address, bank = null }: { address: number; bank?: number | null }): Place => ({ address, bank });
+export const placeOf = ({ address, bank = null }: { address: number; bank?: number | null }): Place => ({ address, bank });
 
 /** What `Names` needs of a machine whose memory can change places. */
 export interface Banked {
@@ -126,8 +126,8 @@ export class Names {
       banks: key,
       labels,
       routines: labels.filter(({ address }) => this.inProgram(address)),
-      // Someone can name code anywhere.
-      variables: labels.filter((label) => !this.inProgram(label.address) && !(label.code && this.#own.includes(label as Note))),
+      // Someone can name code and variables anywhere.
+      variables: labels.filter((label) => (this.#own.includes(label as Note) ? !label.code : !this.inProgram(label.address))),
       byAddress: new Map(labels.map((label) => [label.address, label])),
       comments: new Map(this.#own.filter((it) => it.comment && isIn(it)).map(({ address, comment }) => [address, comment])),
     };
@@ -158,6 +158,11 @@ export class Names {
   comment(address: number, bank: number | null = null): string {
     if (bank !== null) return this.#own.find((it) => it.comment && isAt(it, { address, bank }))?.comment ?? "";
     return this.#now.comments.get(address) ?? "";
+  }
+
+  /** Whether anyone wrote about anything. */
+  get hasComments(): boolean {
+    return this.#own.some(({ comment }) => comment);
   }
 
   /** Whether someone gave this address its name themselves. */
@@ -268,17 +273,18 @@ export class Names {
     return this.#all.map((label) => ({ name: label.name, ...placeOf(label) }));
   }
 
-  /** What the program keeps outside itself, lowest address first. */
+  /** What the program keeps outside itself, and whatever else someone named that isn't code, lowest address first. */
   variables(): Variable[] {
     return this.#now.variables.map(({ address, name }) => ({ address, name, size: this.sizeOf(address) }));
   }
 
-  /** How many bytes something has. If nobody said, those up to the next name. */
+  /** How many bytes something has. If a program doesn't say, those up to the next name. */
   sizeOf(address: number): number {
     const { labels } = this.#now;
     const label = labels.find((it) => it.address === address);
     if (!label) return 1;
     if (label.size !== undefined) return label.size;
+    if (this.#own.includes(label as Note)) return 1;
     const next = labels.find((other) => other.address > address)?.address ?? Infinity;
     // If that is far off, this is the last of a group, and there is no telling.
     return next - address <= MOST_BYTES ? next - address : 1;

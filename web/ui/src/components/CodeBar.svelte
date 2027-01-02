@@ -61,6 +61,15 @@
   {@render children?.()}
   <span class="space"></span>
   <button
+    class="small arrow"
+    aria-label={subject === null ? "Your names and comments" : "Name or comment"}
+    data-explain="debugger/notes"
+    data-does={subject === null ? "Click to see all of yours. Choose a line first to name it" : `Click to name ${hasChosen ? "the chosen line" : "the line that runs next"}, or write about it`}
+    aria-haspopup="dialog"
+    onclick={() => (subject === null ? (page.noting = "all") : page.note(subject, "name"))}>
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 13l.7-3L10.8 2.9l2.3 2.3L6 12.3zM9.3 4.4l2.3 2.3" /></svg>
+  </button>
+  <button
     class="small"
     data-explain="debugger/breakpoint"
     data-does={subject === null ? "Choose a line first" : `Click to ${pausesHere ? "stop pausing" : "pause"} at ${hasChosen ? "the chosen line" : "the line that runs next"}`}
@@ -132,6 +141,18 @@
     .more > .break {
       display: block;
       flex-basis: 100%;
+    }
+  }
+
+  /* So that its buttons stay in one line. */
+  @container (max-width: 26rem) {
+    .more {
+      gap: 0.25rem;
+      padding: 0 0.625rem;
+    }
+
+    .more > button {
+      padding: 0 0.3125rem;
     }
   }
 </style>

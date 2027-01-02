@@ -41,7 +41,7 @@ const address = (name: string) => machine.names.find(name)!;
 test("has the commands agreed on", () => {
   expect(commands(machine).map(({ name }) => name)).toEqual([
     "step", "tick", "over", "out", "until", "back", "continue", "pause", "jump", "reset",
-    "regs", "next", "explain", "mem", "dis", "source", "uses", "blocks", "stack", "calls", "hot", "names",
+    "regs", "next", "explain", "mem", "dis", "source", "uses", "blocks", "stack", "calls", "hot", "names", "name", "note",
     "banks", "switches", "voices", "writes", "line", "sprites",
     "set", "poke", "break", "watch", "off", "on", "delete",
   ]);
@@ -78,6 +78,10 @@ test("answers as `emu6502 debug` does", async () => {
     if (command === "next") {
       const parts = (result as Row[]).map(({ what, does }) => `${String(what).padEnd(4)}  ${does}`);
       expect([...said.splice(0), ...parts], command).toEqual(reply);
+      continue;
+    }
+    if (/^(name|note) /.test(command)) {
+      expect(said, command).toEqual(reply);
       continue;
     }
     if (!Array.isArray(result)) {
@@ -194,6 +198,25 @@ function asLine(row: Row): string {
   if ("code" in row) return `${row.address}  ${String(row.bytes).padEnd(8)} ${star(String(row.code))}`;
   return `${row.address}  ${String(row.bytes).padEnd(47)}  ${row.text}`;
 }
+
+test("names and comments show in what the other commands say", async () => {
+  expect((await rows("name")).length).toBe(0);
+  expect(said.at(-1)).toContain("You haven't named anything yet");
+  const move = machine.names.find("bank_pellets")!;
+  const at = move.toString(16).toUpperCase().padStart(4, "0");
+  await type("name bank_pellets sneak");
+  expect(said.at(-1)).toBe(`${at} is now called sneak.`);
+  await type("note sneak 'goes left,' then right");
+  const [line] = await rows("dis sneak 1");
+  expect([line.label, line.comment]).toEqual(["sneak", "goes left, then right"]);
+  expect(await rows("name")).toEqual([{ address: at, name: "sneak", comment: "goes left, then right" }]);
+  expect((await rows("names sneak")).length).toBe(1);
+  await type("name sneak");
+  expect(said.at(-1)).toBe(`${at} is no longer called sneak. It is bank_pellets again.`);
+  await expect(type("name bank_pellets")).rejects.toThrow("is the program's own name");
+  await expect(type("name 0049 bank_pellets")).rejects.toThrow(`'bank_pellets' is already the name of ${at}.`);
+  await expect(type("name 0200-02ff buffer")).rejects.toThrow("That is about one address.");
+});
 
 test("takes a name wherever an address goes", async () => {
   await type("poke lives 9");
@@ -422,7 +445,7 @@ test("finds names by part of them", async () => {
   ]);
   machine.startAtPrompt();
   expect(await rows("names")).toEqual([]);
-  expect(said.at(-1)).toContain("Only the page's own programs");
+  expect(said.at(-1)).toContain("This program came without names");
 });
 
 test("explains a change that can't be seen, and mistakes", async () => {
@@ -458,7 +481,7 @@ test("short names do the same", () => {
   const names: string[] = [];
   register({ registerCommand: ({ name }) => names.push(name) }, machine);
   expect(names.filter((name) => name.length === 1).sort()).toEqual(["b", "c", "d", "j", "m", "n", "o", "r", "s", "t", "u"]);
-  expect(names).toHaveLength(35 + 11);
+  expect(names).toHaveLength(37 + 11);
 });
 
 test("Tab offers what fits", () => {

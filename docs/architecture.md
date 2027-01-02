@@ -180,6 +180,11 @@ routine starts at a name, wherever something calls, or where there is code that 
 leads to, and going to another one is told apart from staying in this one. Tests run all six of our programs and hold every step the
 processor takes against these blocks. How to draw them is up to an app.
 
+`Notes`, beside the debugger, holds names that people give to addresses and comments on them, and reads and
+writes them as text. It knows nothing of the map. An app passes on the names that are code as `CodeMap::known_places`: they are
+code for certain, but unlike those in `known`, no routine has to start there, so naming a line in the middle of one doesn't cut it in
+two. The web page keeps that same text in the browser, under a number worked out from the bytes of the file that it is about.
+
 `crates/roms` also has the source of our programs, and which line made which bytes. The build
 script gets that from the assembler, and tests check that every instruction has a line. The
 page fetches the same files by itself when someone looks, so they aren't in the WebAssembly.

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
+  import { pressOnName } from "../lib/code-keys";
   import { hex2, hex4 } from "../lib/hex";
   import { characterOf } from "../lib/listing";
   import type { Machine } from "../lib/machine.svelte";
@@ -58,7 +59,8 @@
     const name = names.at(page.selected);
     machine.steady;
     const where = names.whereIs(page.selected, computer.regions());
-    return name && name !== where ? `${name}, in ${where}` : where;
+    const comment = names.comment(page.selected);
+    return `${name && name !== where ? `${name}, in ${where}` : where}${comment ? ` ; ${comment}` : ""}`;
   });
 
   async function focusChosen() {
@@ -89,7 +91,7 @@
     };
     if (event.key in steps) move(page.selected + steps[event.key]);
     else if (/^[0-9a-f]$/i.test(event.key)) edit(page.selected, event.key.toUpperCase());
-    else return;
+    else return pressOnName(page, event, page.selected);
     event.preventDefault();
   }
 </script>
@@ -98,6 +100,10 @@
   <div class="heading">
     <h2 data-explain="debugger/bytes">Memory</h2>
     <p class="about" data-explain="byte" data-at={page.selected}><span class="mono">{hex4(page.selected)}</span> {about}</p>
+    <button class="small" aria-label="Name {hex4(page.selected)}, or write about it" data-explain="debugger/notes" data-does="Click to name the chosen byte, or write about it"
+      aria-haspopup="dialog" onclick={() => page.note(page.selected, "name")}>
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 13l.7-3L10.8 2.9l2.3 2.3L6 12.3zM9.3 4.4l2.3 2.3" /></svg>
+    </button>
     <GoTo {machine} label="Go to a byte, by name or address" onplace={(address, bank) => page.goTo(address, bank)} />
   </div>
   <div
@@ -237,5 +243,13 @@
 
   .editing {
     text-align: center;
+  }
+
+  .heading path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 </style>

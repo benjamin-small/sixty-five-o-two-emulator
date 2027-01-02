@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { pressOnName } from "../lib/code-keys";
   import { hex4 } from "../lib/hex";
   import type { Machine } from "../lib/machine.svelte";
   import type { Page } from "../lib/page.svelte";
@@ -91,7 +92,7 @@
       data-explain-row
       data-does="Click to show it in the code"
       onclick={() => show(routine)}
-      onkeydown={(event) => event.key.toLowerCase() === "x" && shows(routine) && page.askUses(routine.address)}
+      onkeydown={(event) => pressOnName(page, event, routine.address, routine.bank)}
       onpointerenter={() => (page.pointed = shows(routine) ? routine.address : null)}
       onpointerleave={() => (page.pointed = null)}
     >

@@ -250,7 +250,7 @@ describe("Looking something up", () => {
    */
   test("no tooltip explains anything", () => {
     const NAMES = ["Remove", "Mute", "Only this", "Back to where you were", "Forward again", "Smaller", "Larger"];
-    const CUT_OFF = ["why || undefined", "exactly"];
+    const CUT_OFF = ["why || undefined", "exactly", "comment", "yours", "machine.names.comment(address)"];
     const files = import.meta.glob<string>("../src/**/*.svelte", { query: "?raw", import: "default", eager: true });
     for (const [file, text] of Object.entries(files)) {
       // Those of components, such as a dialog's, are something else.

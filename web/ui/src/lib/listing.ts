@@ -20,6 +20,8 @@ export interface Row extends ListingLine {
   isCode: boolean;
   /** The address the instruction names, if it does. */
   target: number | null;
+  /** What someone wrote about it. */
+  comment: string;
 }
 
 /** What `findCode` calls the first byte of an instruction, and data. */
@@ -93,16 +95,17 @@ export class Layout {
     const address = this.starts[row];
     if (this.isName(row)) {
       const label = this.names.at(address);
-      return { address, label, bytes: new Uint8Array(), text: "", isName: true, isCode: false, target: null };
+      return { address, label, bytes: new Uint8Array(), text: "", isName: true, isCode: false, target: null, comment: "" };
     }
+    const comment = this.names.comment(address);
     if (this.kinds[address] === START) {
       const line = computer.disassemble(address, 1)[0];
-      return { ...named(line, this.names), isName: false, isCode: true, target: targetOf(line) };
+      return { ...named(line, this.names), isName: false, isCode: true, target: targetOf(line), comment };
     }
     const next = row + 1 < this.rows ? this.starts[row + 1] : ALL;
     const bytes = computer.peekRange(address, next - address);
     const text = Array.from(bytes, characterOf(computer)).join("");
-    return { address, label: this.names.at(address), bytes, text, isName: false, isCode: false, target: null };
+    return { address, label: this.names.at(address), bytes, text, isName: false, isCode: false, target: null, comment };
   }
 }
 

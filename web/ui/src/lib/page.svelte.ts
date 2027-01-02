@@ -28,6 +28,16 @@ interface Place {
   above: number;
 }
 
+/** What people can say about an address. */
+export type Field = "name" | "comment";
+
+/** A place to name or write about, and which of the two to start with. */
+export interface Noting {
+  address: number;
+  bank: number | null;
+  field: Field;
+}
+
 /** Where someone is in the source. */
 interface Reading {
   file: number;
@@ -114,6 +124,8 @@ export class Page {
   pointed: number | null = $state(null);
   /** The address of the line of code or source that the mouse is at. */
   over: number | null = $state(null);
+  /** What someone is naming or writing about, or the list of all they did, or null. */
+  noting: Noting | "all" | null = $state.raw(null);
   /** What should take the keyboard: the code, its graph, or the list of uses. */
   wantsFocus: "code" | "graph" | "uses" | null = $state(null);
   /** How large the graph is drawn, or null for as large as fits. */
@@ -368,6 +380,11 @@ export class Page {
       this.wanted = address;
     } else this.goToCode(address, bank);
     this.#read = { file: line.file, line: line.line, address: this.code.line, isEmpty: false };
+  }
+
+  /** Let someone name an address, or write about it. Without a bank, that is for the one that shows now. */
+  note(address: number, field: Field, bank: number | null = null): void {
+    this.noting = { address, bank: bank ?? this.#machine.bankAt(address) ?? null, field };
   }
 
   // What uses what

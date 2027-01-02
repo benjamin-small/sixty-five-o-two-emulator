@@ -241,3 +241,18 @@ test("our own files of names change nothing where they belong", () => {
   expect(machine.notes).toEqual([]);
   expect(machine.names.all()).toEqual(before);
 });
+
+test("on a cartridge, a name is for the bank that shows", () => {
+  machine.start(bundled("deep-roots"));
+  machine.pause();
+  const bank = machine.bankAt(0x8000)!;
+  machine.write({ address: 0x8000, bank }, { name: "here_first", comment: "" });
+  const other = bank === 0 ? 1 : 0;
+  machine.write({ address: 0x8000, bank: other }, { name: "here_first", comment: "another one" });
+  expect(machine.notes.map(({ bank }) => bank).sort()).toEqual([bank, other].sort());
+  expect([machine.names.at(0x8000), machine.names.comment(0x8000)]).toEqual(["here_first", ""]);
+  machine.lookAtBank(other);
+  expect(machine.names.comment(0x8000)).toBe("another one");
+  // What is always there has no bank.
+  expect(machine.bankAt(0xfff0)).toBe(null);
+});

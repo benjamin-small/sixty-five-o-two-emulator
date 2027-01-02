@@ -178,6 +178,14 @@ export function heldBy(machine: Machine, { bits, places }: Entry, at?: number): 
 
 /** Explain something. Null if there is nothing to say, or the entries haven't arrived. */
 export function explain(machine: Machine, subject: Subject): Explanation | null {
+  const about = explainIt(machine, subject);
+  if (!about || (subject.kind !== "instruction" && subject.kind !== "byte" && subject.kind !== "name")) return about;
+  const comment = machine.names.comment(subject.at, subject.kind === "name" ? subject.bank : null);
+  if (!comment) return about;
+  return { ...about, now: { title: about.now?.title ?? hex4(subject.at), says: [`You wrote: ${comment}`, ...(about.now?.says ?? [])] } };
+}
+
+function explainIt(machine: Machine, subject: Subject): Explanation | null {
   switch (subject.kind) {
     case "instruction":
       return explainInstruction(machine, subject.at, subject.ran);

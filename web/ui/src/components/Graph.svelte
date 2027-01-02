@@ -54,17 +54,25 @@
   const chosen = $derived(page.code.line === null ? null : page.subject);
 
   const nameOf = (address: number) => machine.names.offset(address) || hex4(address);
+  /** How much of a comment there is room for. The code shows more. */
+  const LONGEST_COMMENT = 30;
+  /** What someone wrote about a line, as the graph has it. */
+  function commentAt(address: number): string {
+    const comment = machine.names.comment(address);
+    if (!comment) return "";
+    return `  ; ${comment.length > LONGEST_COMMENT ? `${comment.slice(0, LONGEST_COMMENT - 1).trimEnd()}…` : comment}`;
+  }
   /** What is at the top of a block: its name, if it has one. The first always says where this is. */
   const titleOf = (start: number) => machine.names.at(start) || (start === routine.start ? hex4(start) : "");
 
   const texts = $derived(
-    new Map(routine.blocks.flatMap(({ lines }) => lines).map((line) => [line.address, { text: named(line, machine.names).text, target: targetOf(line) }])),
+    new Map(routine.blocks.flatMap(({ lines }) => lines).map((line) => [line.address, { text: named(line, machine.names).text, target: targetOf(line), comment: commentAt(line.address) }])),
   );
   const drawing = $derived(
     draw(routine.blocks, {
       block: ({ start, lines }) => {
         const title = titleOf(start);
-        const longest = Math.max(title.length, ...lines.map(({ address }) => texts.get(address)!.text.length));
+        const longest = Math.max(title.length, ...lines.map(({ address }) => texts.get(address)!.text.length + texts.get(address)!.comment.length));
         return {
           width: Math.ceil(Math.max(NARROWEST, BESIDE + longest * wide + RIGHT)),
           height: (lines.length + (title ? 1 : 0)) * tall + 2 * INSIDE,
@@ -108,8 +116,8 @@
     drawing.boxes.map((box, index) => {
       const title = box.block ? titleOf(box.address) : nameOf(box.address);
       const lines = (box.block?.lines ?? []).map(({ address }) => {
-        const { text, target } = texts.get(address)!;
-        return { address, text, target, goes: address === chosen && target !== null, ...marks.get(address)! };
+        const { text, target, comment } = texts.get(address)!;
+        return { address, text, target, comment, goes: address === chosen && target !== null, ...marks.get(address)! };
       });
       return { box, index, title, lines, isHere: box.block ? lines.some(({ address }) => address === at) : box.address === elsewhere };
     }),
@@ -361,7 +369,7 @@
                       <span class={{ marked: page.isMarked(box.address) }} data-name={box.address} data-explain="name" data-called={title}>{title}</span>
                     </div>
                   {/if}
-                  {#each lines as { address, text, target, goes, stop, ran } (address)}
+                  {#each lines as { address, text, target, comment, goes, stop, ran } (address)}
                     <div
                       class={["line", { now: address === at, over: page.over === address }]}
                       role="option"
@@ -373,6 +381,7 @@
                       <Stop {stop} />
                       <span class="ran" style:opacity={ran}></span>
                       <span class={["text", { names: goes }]}><Assembly {text} {target} marked={page.isMarked(target)} does={goes ? "Click to go there" : undefined} /></span>
+                      {#if comment}<span class="comment" title={machine.names.comment(address)}>{comment}</span>{/if}
                     </div>
                   {/each}
                 </div>
@@ -514,7 +523,7 @@
 
   .line {
     display: grid;
-    grid-template-columns: 1rem 0.1875rem 1fr;
+    grid-template-columns: 1rem 0.1875rem auto 1fr;
     gap: 0 0.25rem;
     height: var(--row);
     line-height: var(--row);
@@ -530,6 +539,11 @@
     padding-left: 26px;
     color: var(--ran);
     font-weight: 600;
+  }
+
+  .comment {
+    white-space: pre;
+    opacity: 0.8;
   }
 
   .ran {

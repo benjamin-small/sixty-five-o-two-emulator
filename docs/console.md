@@ -217,6 +217,8 @@ Several have a one-letter short form, shown in brackets.
 | `calls` | The calls that led here, latest first |
 | `hot` | Routines by their share of the time |
 | `names [text]` | Routines and variables, or those with some text in their name |
+| `name <address> [name]` | Name an address, or without a name, take away one of yours. `name` alone lists yours |
+| `note <address> [words]` | Write a comment on an address, or without any words, take it away. `note` alone lists yours |
 | `banks` | NES only: which bank of each of the cartridge's chips is where |
 | `switches` | NES only: the latest times the cartridge changed what is where, latest first |
 | `line` | C64 only: what the video chip did on each cycle of a line, and when the processor waited |
@@ -241,8 +243,9 @@ one.
   when anything on the screen changes.
 - **One bank of a cartridge** goes before the address: `break 3:8123`.
 - **`step` and `tick` with a count** stop early at a breakpoint.
-- **Names** work wherever an address does, and Tab finishes them. Only the
-  page's own programs have names; for others, use addresses.
+- **Names** work wherever an address does, and Tab finishes them. The
+  page's own programs come with names. For others, [give your own](debugging.md#write-down-what-you-find):
+  `name 0813 draw_player`.
 - **Results are tables**, so the console's filters work on them. For example,
   `names | filter {|n| $n.kind == 'variable'}` lists only the variables.
 - **Changes don't pause the game.** Changing a value in one of the page's panels

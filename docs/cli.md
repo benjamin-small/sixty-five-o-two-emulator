@@ -219,6 +219,45 @@ roms/pellet-eater/rules.s
    177          lda unbanked
 ```
 
+A program from a file has only addresses. `name` gives one a name, and `note` writes a comment on
+it. Both show wherever the address does, and every command takes the name in its place:
+
+```
+$ emu6502 debug examples/fibonacci.prg
+> name 0200 numbers
+0200 is now called numbers.
+> name 060c add_up
+060C is now called add_up.
+> note add_up each is the sum of the two before
+Wrote that at 060C.
+> dis add_up 2
+add_up:
+060C  18        CLC  ; each is the sum of the two before
+060D  BD 00 02  LDA numbers,X
+> break add_up if x = 3
+```
+
+With only an address, they take it away again, and alone they list what there is. To start with
+names, put them in a text file and use `--names`:
+
+```
+$ emu6502 debug examples/fibonacci.prg --names fibonacci.txt
+```
+
+Each line of it is an address, a name if it has one, and a comment if there is one. After the name can be `code`, or how many
+bytes it has. For one bank of a cartridge, the bank goes in front of the address.
+
+```
+; What I found out about fibonacci.prg
+0200 numbers 14
+060C add_up code ; each is the sum of the two before
+0616 ; on to the next one
+3:8123 draw_player code
+```
+
+[The web page](debugging.md#write-down-what-you-find) saves the same kind of file, and so are the `.labels` files of our own
+programs. If a line can't be read, `debug` says which one and why, and doesn't start.
+
 `back` undoes the last instruction, and `back 100` the last hundred. Everything is as
 it was then, changes of your own included. It works by keeping copies of the machine,
 one for each second of a C64's time and one after each change you make. `--copies`

@@ -338,12 +338,18 @@ export class Machine extends Runner<Computer, Stop> {
       if (taken) throw new Error(`'${wanted}' is already the name of ${placeName(taken)}.`);
     }
     const note: Note = { address, ...(bank === null ? {} : { bank }), name: wanted, comment: comment.replace(/\s+/g, " ").trim() };
-    this.#setNotes([...this.notes.filter((it) => !isAt(it, place)), this.#withKind(note)]);
+    this.setNotes([...this.notes.filter((it) => !isAt(it, place)), this.#withKind(note)]);
+  }
+
+  /** What someone said about a place, or nothing yet. */
+  noteAt(place: Place): { name: string; comment: string } {
+    const { name = "", comment = "" } = this.notes.find((it) => isAt(it, place)) ?? {};
+    return { name, comment };
   }
 
   /** The text of a file with all of them, for `addNotes` or `emu6502 debug --names`. */
   notesFile(): string {
-    return `; Names and comments for ${this.title}\n${writeNotes(this.notes)}`;
+    return `; Names and comments for ${this.title.replace(/\s+/g, " ")}\n${writeNotes(this.notes)}`;
   }
 
   /**
@@ -370,7 +376,7 @@ export class Machine extends Runner<Computer, Stop> {
       const others = notes.filter((old) => old !== before).map((old) => (it.name && isOld(old) ? { ...old, name: "" } : old));
       notes = [...others, { ...named, comment: it.comment || (before?.comment ?? "") }];
     }
-    this.#setNotes(notes);
+    this.setNotes(notes);
     return { names: read.filter(({ name }) => name).length, comments: read.filter(({ comment }) => comment).length };
   }
 
@@ -381,7 +387,8 @@ export class Machine extends Runner<Computer, Stop> {
     this.#useNotes();
   }
 
-  #setNotes(notes: Note[]): void {
+  /** Have exactly these, and keep them. */
+  setNotes(notes: Note[]): void {
     this.notes = inOrder(notes);
     this.keepsNotes = this.#notebook.keep(this.#launch.file, this.notes);
     this.#useNotes();
