@@ -1,7 +1,7 @@
 //! Programs for a PC with DOS.
 //!
-//! [`KEEPERS_LIGHT`] is a game, and [`COUNT`] a small tool. Both are our own, and written to be
-//! read. The rest are Microsoft's, from its MS-DOS repository, under its MIT license. With
+//! [`KEEPERS_LIGHT`] is a game, [`COUNT`] a small tool, and [`CROSSING`] shows what 32-bit
+//! programs do. They are our own, and written to be read. The rest are Microsoft's, from its MS-DOS repository, under its MIT license. With
 //! [`MASM`] and [`LINK`] you can build DOS programs in the emulator, which is how ours are made.
 
 /// A DOS program.
@@ -63,6 +63,18 @@ pub static COUNT: DosProgram = DosProgram {
     map: None,
 };
 
+/// Our own: goes to protected mode and back, as 32-bit programs for DOS do, and prints each step.
+/// Its source is in `roms/crossing`.
+pub static CROSSING: DosProgram = DosProgram {
+    id: "crossing",
+    title: "Crossing",
+    name: "CROSSING.COM",
+    description: "Crosses to 32-bit protected mode and back.",
+    arguments: "",
+    file: include_bytes!("../crossing/CROSSING.COM"),
+    map: None,
+};
+
 /// Microsoft's `SORT`, from MS-DOS 2.0.
 pub static SORT: DosProgram = DosProgram {
     id: "sort",
@@ -119,5 +131,13 @@ pub static LINK: DosProgram = DosProgram {
 };
 
 /// All of them.
-pub static DOS_PROGRAMS: [&DosProgram; 7] =
-    [&KEEPERS_LIGHT, &COUNT, &SORT, &FIND, &DEBUG, &MASM, &LINK];
+pub static DOS_PROGRAMS: [&DosProgram; 8] = [
+    &KEEPERS_LIGHT,
+    &COUNT,
+    &CROSSING,
+    &SORT,
+    &FIND,
+    &DEBUG,
+    &MASM,
+    &LINK,
+];

@@ -142,6 +142,7 @@ fn the_tools_do_the_same_as_in_dosbox() {
     }
     for (file, contents) in files("../roms/ms-dos")
         .into_iter()
+        .chain(files("../roms/crossing"))
         .chain(files("tests/tools/files"))
     {
         if ["COM", "EXE", "TXT", "ASM", "INC"]
